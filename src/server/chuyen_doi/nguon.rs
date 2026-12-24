@@ -76,6 +76,18 @@ fn nguon(loai: Loai, ten: String, dia_chi: Value, luoi: Vec<Vec<String>>) -> Res
     Ok(Nguon { id: ma_moi(), loai, ten, dia_chi, tieu_de, luoi })
 }
 
+/// Lưới đã đọc sẵn từ một file khác Excel (CSV).
+pub fn tu_luoi(ten: &str, luoi: Vec<Vec<String>>) -> Result<Nguon, String> {
+    nguon(Loai::Excel, ten.chars().take(80).collect(), json!({}), luoi_deu(luoi))
+}
+
+/// Các dòng của CSV có thể khác số ô.
+fn luoi_deu(mut luoi: Vec<Vec<String>>) -> Vec<Vec<String>> {
+    let rong = luoi.iter().map(Vec::len).max().unwrap_or(0).min(COT_TOI_DA + 1);
+    luoi.iter_mut().for_each(|r| r.resize(rong, String::new()));
+    luoi
+}
+
 /// Kết quả đọc, hoặc các tab để người dùng chọn.
 pub enum Doc {
     Xong(Nguon),

@@ -1,6 +1,6 @@
 //! Phần thuần của ghi ngược lên Google Sheet: vị trí vùng đọc, so ô, lệnh gửi Google. Không database, không mạng.
 
-use chrono::NaiveDate;
+use chrono::{NaiveDate, NaiveDateTime};
 use serde_json::{json, Value};
 
 use crate::server::import::text::{clean, key};
@@ -105,7 +105,14 @@ pub fn so_o(khoa: &str, cu: &str, moi: &str, sheet: &str) -> SoO {
 pub enum O {
     Chu(String),
     Ngay(NaiveDate),
+    Luc(NaiveDateTime),
     So(f64),
+}
+
+/// Ngày giờ dạng số của Google Sheet: phần nguyên là ngày, phần lẻ là giờ.
+pub fn so_ngay(t: &NaiveDateTime) -> f64 {
+    let moc = NaiveDate::from_ymd_opt(1899, 12, 30).expect("mốc ngày của Google Sheet").and_time(chrono::NaiveTime::MIN);
+    (*t - moc).num_seconds() as f64 / 86_400.0
 }
 
 /// Lệnh ghi một ô (dòng, cột tính từ 0): chỉ đổi giá trị ô đó.
@@ -114,6 +121,11 @@ pub fn lenh_o(gid: i64, dong: usize, cot: usize, o: &O) -> Value {
         O::Chu(t) if t.is_empty() => (json!({}), "userEnteredValue"),
         O::Chu(t) => (json!({ "userEnteredValue": { "stringValue": t } }), "userEnteredValue"),
         O::So(n) => (json!({ "userEnteredValue": { "numberValue": n } }), "userEnteredValue"),
+        O::Luc(t) => (
+            json!({ "userEnteredValue": { "numberValue": so_ngay(t) },
+                    "userEnteredFormat": { "numberFormat": { "type": "DATE_TIME", "pattern": "dd/MM/yyyy HH:mm:ss" } } }),
+            "userEnteredValue,userEnteredFormat.numberFormat",
+        ),
         O::Ngay(d) => {
             let so = (*d - NaiveDate::from_ymd_opt(1899, 12, 30).expect("mốc ngày của Google Sheet")).num_days();
             (

@@ -275,6 +275,13 @@ pub async fn tool_qr_xoa(id: String) -> Result<KetQua, ServerFnError> {
     qr::mau::xoa(pool(), &me, &id).await.map_err(loi_db)
 }
 
+/// Tắt mã hoặc bật dùng lại; `ma` rỗng = cả mẫu.
+#[server(prefix = "/api/tool", input = server_fn::codec::Json)]
+pub async fn tool_qr_bat_tat(mau: String, ma: Vec<String>, tat: bool) -> Result<KetQua, ServerFnError> {
+    let me = crate::api::auth::require_editor().await?;
+    qr::bat_tat::dat(pool(), &me, &mau, &ma, tat).await.map_err(loi_db)
+}
+
 /// Đọc lại nguồn để cập nhật danh sách mã.
 #[server(prefix = "/api/tool")]
 pub async fn tool_qr_doc_lai(id: String) -> Result<KetQua, ServerFnError> {
@@ -316,6 +323,12 @@ pub async fn tool_qr_ls_quet(loc: LocQr) -> Result<TrangLs<LanQuet>, ServerFnErr
 }
 
 #[server(prefix = "/api/tool")]
+pub async fn tool_qr_ls_tat(loc: LocQr) -> Result<TrangLs<LanQuet>, ServerFnError> {
+    crate::api::auth::require_user().await?;
+    qr::lich_su::cac_tat(pool(), &loc).await.map_err(loi_db)
+}
+
+#[server(prefix = "/api/tool")]
 pub async fn tool_qr_ls_in(loc: LocQr) -> Result<TrangLs<LanIn>, ServerFnError> {
     crate::api::auth::require_user().await?;
     qr::lich_su::cac_in(pool(), &loc).await.map_err(loi_db)
@@ -323,7 +336,7 @@ pub async fn tool_qr_ls_in(loc: LocQr) -> Result<TrangLs<LanIn>, ServerFnError> 
 
 // Form tự tạo của mẫu QR
 
-use super::kieu_form::{BanForm, CauHinhForm, FormChiTiet, FormDong, KiemForm, LocGui, TrangGui};
+use super::kieu_form::{Noi, BanForm, CauHinhForm, FormChiTiet, FormDong, KiemForm, LocGui, TrangGui};
 
 #[server(prefix = "/api/tool")]
 pub async fn tool_qrf_cac(mau: String) -> Result<Vec<FormDong>, ServerFnError> {
@@ -336,6 +349,20 @@ pub async fn tool_qrf_cac(mau: String) -> Result<Vec<FormDong>, ServerFnError> {
 pub async fn tool_qrf_mot(id: String, ban: Option<i32>) -> Result<Option<FormChiTiet>, ServerFnError> {
     crate::api::auth::require_user().await?;
     qr::form::mot(pool(), &id, ban).await.map_err(loi_db)
+}
+
+/// Các cột đang có ở nơi lưu ngoài app, để ghép với ô của form.
+#[server(prefix = "/api/tool", input = server_fn::codec::Json)]
+pub async fn tool_qrf_noi_luu(noi: Noi, nguon: NguonQr) -> Result<KiemNguon, ServerFnError> {
+    crate::api::auth::require_editor().await?;
+    qr::form_ghi::doc_noi(pool(), noi, &nguon, &[]).await.map_err(loi_db)
+}
+
+/// Ghi ngay các dòng đang giữ ra nơi lưu.
+#[server(prefix = "/api/tool")]
+pub async fn tool_qrf_thu_lai(id: String) -> Result<KetQua, ServerFnError> {
+    crate::api::auth::require_editor().await?;
+    qr::form_ghi::thu_lai(pool(), &id).await.map_err(loi_db)
 }
 
 /// Kiểm tra trước khi lưu, kèm form xem trước. Chưa lưu gì.

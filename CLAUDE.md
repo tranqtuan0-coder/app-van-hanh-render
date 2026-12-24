@@ -12,6 +12,7 @@ Dự án: app nội bộ quản lý kỹ thuật (Rust, Leptos 0.8, axum, sqlx 0
 - Trả lời tiếng Việt; người dùng là **anh**, AI xưng **em**. Nội dung chưa kiểm chứng gắn nhãn [Suy luận] / [Suy đoán] / [Chưa xác minh].
 - Đã có thông tin trong docs thì làm luôn, đọc lại file trước khi làm; không hỏi lại, không nhắc câu hỏi cũ. Điểm tự chọn phải ghi ra cho người dùng duyệt.
 - Repo này là repo dev. **Không tự đẩy repo deploy** `techvvk2025/technical` (người dùng tự đồng bộ). Không push `--force` / `--mirror`.
+- **Deploy khi người dùng yêu cầu** (người dùng 24/12/2026: "e tự deploy qua git này cho anh khi a yêu cầu"): đẩy `main` đã duyệt sang `tranqtuan0-coder/app-van-hanh-render` bằng `git push render main`. Mỗi lần đẩy cần một lần người dùng yêu cầu; không tự đẩy. Các bước: `docs/quy-trinh-repo.md` mục 3.1.
 - Repo public: không đưa ID thật, khóa, mật khẩu, email thật, tên khách thật, PDF BEO thật vào repo/docs.
 - **Không tự tạo thông tin, không báo cáo sai sự thật:** chỉ báo "đã xong" khi đã kiểm thật và ghi rõ kiểm bằng gì; đọc docs đúng chữ, chữ chưa rõ thì hỏi.
 - Lỗi ghi vào `read.md` Nhật ký lỗi; "Đã xong" chỉ khi người dùng xác nhận.

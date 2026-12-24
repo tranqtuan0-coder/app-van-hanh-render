@@ -120,8 +120,7 @@ Hướng làm (đã duyệt 17/12/2026, đã viết code trên nhánh `tool-qr`)
 
 **Đã có:** danh sách mẫu, tạo / sửa / xóa mẫu (nguồn Database hoặc Google Sheet, 2 form có sẵn), danh sách mã có lọc, in tem, tải PDF, tải ảnh, lịch sử 3 tab (so 2 bản, Tạo bản sao, Khôi phục), quét mã trên điện thoại.
 
-**Chưa làm, còn theo bản vẽ:**
-- Form tự tạo đợt 2: ghi lên Google Sheet, chọn bảng có sẵn làm nơi lưu, tần suất ghi, giữ tạm, báo lỗi ghi (`ToolHoTro_MauQR_LoiGhi`). Đợt 1 ở mục ngay dưới.
+Form tự tạo đợt 1, đợt 2: hai mục dưới.
 
 **Điểm tự chọn, chờ người dùng duyệt:**
 1. **Thư viện** (Rust, chạy trong app, không gọi dịch vụ ngoài): `qrcode` tạo mã; `rqrr` đọc lại (khác thư viện tạo, để lỗi bên này không che lỗi bên kia); `png`, `zip`, `flate2` tạo file; `ttf-parser` vẽ chữ Việt bằng nét từ font Be Vietnam Pro (giấy phép OFL).
@@ -130,7 +129,7 @@ Hướng làm (đã duyệt 17/12/2026, đã viết code trên nhánh `tool-qr`)
 4. **Đọc lại** ở độ nét máy in 203 dpi, đúng cỡ tem. Có một mã không đọc lại được thì khóa nút xuất. Ô nhỏ hơn 0,4 mm thì chỉ cảnh báo. Mỗi lần in / tải tối đa 1.000 mã.
 5. Tem mặc định 60 × 50 mm, A4 đứng, 3 × 5. Giấy A4, A5, đứng hoặc ngang. Mã in đủ; tên tối đa 2 dòng (tem ngang 3 dòng). Có viền mờ để cắt.
 6. Ảnh tải từng mã chỉ có mã QR, không có chữ.
-7. Một mã có nhiều tên khác nhau thì không cho lưu mẫu. Dòng trùng hẳn thì gộp. Dòng không có mã thì bỏ qua và báo số dòng.
+7. ~~Một mã có nhiều tên khác nhau thì không cho lưu mẫu.~~ Đổi ở đợt 2 (24/12/2026): lấy tên ở dòng đầu, có nhắc. Dòng trùng hẳn thì gộp. Dòng không có mã thì bỏ qua và báo số dòng.
 8. Danh sách mã là bản chụp lúc lưu mẫu; nguồn đổi thì bấm **Đọc lại nguồn**. App tự chọn tối đa 3 cột làm bộ lọc (cột có 2–50 giá trị khác nhau).
 9. Hai quyền: `tool.qr` (xem, in, tải, lịch sử) và `tool.qr_sua` (tạo, sửa, xóa mẫu). Ban đầu chỉ Admin có. Ai có `tool.qr` đều xem được mã, tên trong mẫu và toàn bộ lịch sử.
 10. Form có sẵn: **Báo sửa chữa**, **Ghi bảo trì**. Khi lưu, ít nhất một mã phải có trong Danh sách thiết bị; màn hình kiểm tra ghi "x trên y mã".
@@ -139,9 +138,7 @@ Hướng làm (đã duyệt 17/12/2026, đã viết code trên nhánh `tool-qr`)
 13. Bảng danh sách mã và lịch sử thu gọn khi mở; tự mở khi lọc hoặc tick chọn.
 
 **Câu hỏi còn lại:**
-1. Mã có nhiều tên khác nhau: giữ cách không cho lưu (đề xuất), hay cho lưu và lấy tên ở dòng đầu?
-2. App đã có tên miền dùng lâu dài chưa? Nên có trước khi in tem hàng loạt (điểm 2).
-3. Làm tiếp Form tự tạo ngay, hay dùng thử đợt 1 trước (đề xuất)?
+1. App đã có tên miền dùng lâu dài chưa? Nên có trước khi in tem hàng loạt (điểm 2).
 
 ## Form tự tạo cho mã QR: code đợt 1
 
@@ -162,6 +159,28 @@ Hướng làm (đã duyệt 17/12/2026, đã viết code trên nhánh `tool-qr`)
 6. Lịch sử form là thẻ riêng "Tạo form" (bản vẽ gộp trong "Tạo tool").
 7. Mẫu không gắn form nào vẫn lưu được, để tạo form sau (trước đây bắt buộc có form).
 8. Ảnh lưu trong database của app (JPEG nén trên điện thoại, tối đa 2 MB mỗi ảnh).
+
+## Tạo mã QR code đợt 2: nơi lưu của form, mọi bảng đều tạo được mã, tắt / bật mã (24/12/2026, nhánh `qr-form-2`)
+
+> 🔒 **CHỐT (người dùng, 24/12/2026):**
+> 1. **1b:** người dùng tự tạo trang tính và hàng tiêu đề; app chỉ thêm dòng ở cuối. App không tạo trang tính, không thêm cột, không sửa dòng cũ. Mỗi ô ghép với một cột hoặc chọn rõ "Không ghi ô này".
+> 2. **2a (sửa lại, người dùng "ok"):** bảng có sẵn chọn được = bảng do Chuyển đổi dữ liệu tạo ra và Admin đã "Cho phép ghi". Danh sách thiết bị, Lịch sử bảo trì, Dữ liệu chung không chọn được. Không chọn nơi lưu thì lưu trong app.
+> 3. "nhớ là a đưa bất kỳ bảng nào đều có thẻ tạo được mã", "kể cả nguồn dữ liệu bên ngoài".
+> 4. "bất kỳ links nào cũng có cở chế tắt mã hoặc tuếp tục sử dụng mã".
+
+- **Nơi lưu** (Tạo form, bước 3): Trong app / Bảng có sẵn / Google Sheet; tần suất Mọi lúc, 15 phút, 1 giờ, 1 ngày. Kiểm tra: đọc được, đủ cột, thử quyền ghi. Ghi lỗi: form vẫn nhận, dòng vẫn giữ, báo lỗi kèm mã tra cứu, tự thử lại và có nút Thử lại.
+- **Nguồn mã:** bảng trong app, Google Sheet, file Excel hoặc CSV. File chưa có cột mã thì tick để app tự đánh số.
+- **Tắt / bật:** từng mã (tick chọn ở Danh sách mã) hoặc cả mẫu. Quét mã đang tắt chỉ thấy "Mã QR này đang tắt.". Tem đã in giữ nguyên, bật lại là dùng tiếp. Lịch sử mã đã tạo › Tắt / bật mã ghi ai, lúc nào.
+
+**Điểm tự chọn, đã duyệt 24/12/2026 (người dùng: "ok"):**
+1. App luôn giữ một bản trong Dữ liệu đã gửi, kể cả khi đã ghi ra Sheet (thay bản chốt 17/12: giữ tạm ở database do người tạo chọn, ghi xong thì xóa).
+2. Ghi lỗi thì tự thử lại sau 1, 2, 4… phút, thưa dần tới 1 giờ một lần. Bảng có sẵn thì luôn ghi ngay, không chọn tần suất.
+3. Lần gửi trước khi chọn nơi lưu thì không ghi bù ra Sheet. Đổi nơi lưu thì dòng đang chờ ghi theo nơi mới; đổi về Trong app thì thôi ghi.
+4. Google mất kết nối giữa chừng: lần sau app tìm dòng đó trên Sheet trước, có rồi thì không ghi thêm. Không ghép cột Thời gian gửi thì chỉ tìm trong các dòng mới thêm.
+5. Cột có công thức: không cho ghép; cột công thức từng dòng thì chép công thức xuống dòng mới. Ô ảnh ghi "2 ảnh", ảnh xem trong app.
+6. Cột làm mã có giá trị lặp lại với tên khác nhau: gộp thành một mã, lấy tên ở dòng đầu, có nhắc. Mã dài quá 100 ký tự: bỏ mã đó, vẫn tạo các mã khác. Không bắt buộc chọn cột tên.
+7. File Excel, CSV đưa vào thành một bảng trong app (tên trùng thì thêm số), chưa cho phép ghi. Đưa file mới là bảng mới; mẫu cũ không tự đổi theo. Tối đa 10 MB, 20.000 dòng, 100 cột.
+8. Mã tắt vẫn tắt khi đọc lại nguồn và khi đổi ID thiết bị. Quyền tắt / bật: `tool.qr_sua`. In mã đang tắt thì có nhắc, không chặn. Tắt cả mẫu có hỏi lại, tắt từng mã thì không.
 
 ## Dữ liệu chung
 

@@ -88,6 +88,90 @@ pub struct NguonGhep {
 pub struct CauHinhForm {
     pub nguon: Vec<NguonGhep>,
     pub o: Vec<O>,
+    pub luu: Luu,
+}
+
+/// Dữ liệu gửi luôn có một bản trong app; ngoài ra ghi thêm vào đâu.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Noi {
+    #[default]
+    App,
+    /// Bảng do Chuyển đổi dữ liệu tạo ra, Admin đã cho phép ghi
+    Bang,
+    Sheet,
+}
+
+impl Noi {
+    pub const HET: [Noi; 3] = [Noi::App, Noi::Bang, Noi::Sheet];
+    pub fn ten(self) -> &'static str {
+        match self {
+            Noi::App => "Trong app",
+            Noi::Bang => "Bảng có sẵn",
+            Noi::Sheet => "Google Sheet",
+        }
+    }
+}
+
+/// Nơi lưu và cách ghép ô với cột đang có. App chỉ thêm dòng, không thêm cột, không tạo trang tính (24/12/2026).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Luu {
+    pub noi: Noi,
+    pub nguon: NguonQr,
+    /// Mã ô hoặc khóa trong `CHUNG` -> cột; `None` = không ghi ô này; thiếu = chưa chọn
+    pub ghep: BTreeMap<String, Option<String>>,
+    /// Google Sheet: ghi sau chừng này phút, 0 = ngay khi gửi
+    pub phut: i32,
+}
+
+pub const TAN_SUAT: [(i32, &str); 4] = [(0, "Mọi lúc (ghi ngay khi gửi)"), (15, "15 phút"), (60, "1 giờ"), (1440, "1 ngày")];
+/// Thông tin chung của một lần gửi: (khóa, tên)
+pub const CHUNG: [(&str, &str); 4] = [("luc", "Thời gian gửi"), ("nguoi", "Người gửi"), ("ma", "Mã"), ("ten", "Tên")];
+
+impl CauHinhForm {
+    /// (khóa, tên) mọi thứ có thể ghi ra một dòng.
+    pub fn cac_muc_ghi(&self) -> Vec<(String, String)> {
+        CHUNG.iter().map(|c| (c.0.to_string(), c.1.to_string())).chain(self.o.iter().filter(|o| o.loai.la_nhap()).map(|o| (o.ma.clone(), o.ten.trim().to_string()))).collect()
+    }
+
+    /// Lỗi của cách ghép; `cot` = các cột đang có ở nơi lưu.
+    pub fn loi_ghep(&self, cot: &[String]) -> Vec<String> {
+        let mut ra = Vec::new();
+        let muc = self.cac_muc_ghi();
+        let chua: Vec<&str> = muc.iter().filter(|m| !self.luu.ghep.contains_key(&m.0)).map(|m| m.1.as_str()).collect();
+        if !chua.is_empty() {
+            ra.push(format!("Chưa ghép cột: {}.", chua.join(", ")));
+        }
+        let co: Vec<(&str, &str)> = muc.iter().filter_map(|m| Some((m.1.as_str(), self.luu.ghep.get(&m.0)?.as_deref()?))).collect();
+        if co.is_empty() && chua.is_empty() {
+            ra.push("Chưa ghi ô nào.".into());
+        }
+        for (i, (ten, c)) in co.iter().enumerate() {
+            match cot.iter().filter(|x| x == c).count() {
+                0 => ra.push(format!("“{ten}”: không có cột “{c}”.")),
+                1 => {}
+                n => ra.push(format!("“{ten}”: có {n} cột cùng tên “{c}”.")),
+            }
+            if let Some(k) = co[..i].iter().find(|x| x.1 == *c) {
+                ra.push(format!("“{}” và “{ten}” cùng ghi vào cột “{c}”.", k.0));
+            }
+        }
+        ra
+    }
+
+    /// Mô tả nơi lưu, để xem và so hai bản.
+    pub fn mo_ta_luu(&self) -> Vec<(String, String)> {
+        if self.luu.noi == Noi::App {
+            return vec![("Nơi lưu".into(), Noi::App.ten().into())];
+        }
+        let mut ra = vec![("Nơi lưu".to_string(), format!("{} · {}", self.luu.noi.ten(), self.luu.nguon.ten))];
+        if self.luu.noi == Noi::Sheet {
+            ra.push(("Tần suất ghi".into(), TAN_SUAT.iter().find(|t| t.0 == self.luu.phut).map_or("", |t| t.1).into()));
+        }
+        ra.push(("Ghép cột".into(), self.cac_muc_ghi().iter().map(|(k, ten)| format!("{ten} → {}", self.luu.ghep.get(k).cloned().flatten().unwrap_or_else(|| "không ghi".into()))).collect::<Vec<_>>().join(" · ")));
+        ra
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -98,6 +182,13 @@ pub struct FormDong {
     pub nguoi: String,
     pub luc: String,
     pub so_gui: i64,
+    /// Tên nơi lưu ngoài app; rỗng = chỉ lưu trong app
+    pub noi: String,
+    /// Số dòng đang giữ, chờ ghi ra nơi lưu ngoài
+    pub cho: i64,
+    /// Lỗi ghi gần nhất và mã tra cứu; rỗng = không lỗi
+    pub loi: String,
+    pub ma_loi: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -142,6 +233,9 @@ pub struct KetGui {
     pub loi_o: BTreeMap<String, String>,
     /// Giờ gửi, dạng 14:52
     pub luc: String,
+    /// Còn phải ghi ra nơi lưu ngoài app; chỉ máy chủ dùng
+    #[serde(skip)]
+    pub cho_ghi: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -307,6 +401,7 @@ impl BanForm {
         let mut ra = vec![("Tên form".to_string(), self.ten.clone())];
         ra.extend(c.nguon.iter().enumerate().map(|(i, n)| (format!("Nguồn thêm {}", i + 1), format!("{} · {} = mã vừa quét", n.nguon.ten, n.cot_ma))));
         ra.extend(c.o.iter().enumerate().map(|(i, o)| (format!("Ô {}", i + 1), format!("{} · {}", o.ten, o.mo_ta(c)))));
+        ra.extend(c.mo_ta_luu());
         ra
     }
 }
@@ -404,6 +499,20 @@ mod tests {
         assert_eq!(c(vec![O { chon: vec!["x".into()], ..o("a", LoaiO::Chon, false) }]).len(), 1);
         assert_eq!(c(vec![o("a", LoaiO::Chu, false), O { nguon: "n9".into(), cot: "X".into(), ..o("b", LoaiO::Hien, false) }]).len(), 1);
         assert_eq!(c(vec![o("a", LoaiO::Chu, false), o("b", LoaiO::LichSu, false)]).len(), 2);
+    }
+
+    #[test]
+    fn ghep_cot_noi_luu() {
+        let cot = ["Lúc", "Mã", "Nhiệt độ", "Trùng", "Trùng"].map(String::from);
+        let mut c = CauHinhForm { o: vec![o("o1", LoaiO::So, true), o("o2", LoaiO::Hien, false)], ..Default::default() };
+        assert!(c.loi_ghep(&cot)[0].contains("Thời gian gửi, Người gửi, Mã, Tên, o1"));
+        let g = |v: &[(&str, Option<&str>)]| v.iter().map(|(k, c)| (k.to_string(), c.map(String::from))).collect::<BTreeMap<_, _>>();
+        c.luu.ghep = g(&[("luc", Some("Lúc")), ("nguoi", None), ("ma", Some("Mã")), ("ten", None), ("o1", Some("Nhiệt độ"))]);
+        assert!(c.loi_ghep(&cot).is_empty());
+        c.luu.ghep.extend(g(&[("nguoi", Some("Mã")), ("ten", Some("Lạ")), ("o1", Some("Trùng"))]));
+        assert_eq!(c.loi_ghep(&cot).len(), 3);
+        c.luu.ghep = g(&[("luc", None), ("nguoi", None), ("ma", None), ("ten", None), ("o1", None)]);
+        assert_eq!(c.loi_ghep(&cot), ["Chưa ghi ô nào."]);
     }
 
     #[test]

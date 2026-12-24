@@ -14,6 +14,7 @@ fn noi_dung(q: QrThietBi) -> impl IntoView {
     view! {
         <div class="mx-auto size-36 [&>svg]:block [&>svg]:size-full" role="img" aria-label="Mã QR" data-testid="anh-ma-qr" inner_html=q.svg></div>
         <p class="m-0 text-center text-xs text-ui-muted">{q.mau}</p>
+        {q.tat.then(|| view! { <p class="m-0 text-center text-xs font-semibold text-ui-late-ink">"Mã đang tắt"</p> })}
         <TheoQuyen feature="tool.qr">
             <div class="flex justify-center gap-1.5">
                 <a href=anh.clone() download="" rel="external" class=NUT>"Tải ảnh"</a>

@@ -16,6 +16,7 @@ use serde_json::json;
 use sqlx::types::{Json, Uuid};
 use sqlx::{PgPool, Postgres, QueryBuilder};
 
+use super::bat_tat::CAU_TAT;
 use super::form::dong;
 use super::form_doc::{cac_o, CanDoc};
 use crate::server::auth::users::AuthUser;
@@ -52,13 +53,13 @@ struct Tim {
     goc: Goc,
 }
 
-type HangTim = (Uuid, i32, String, Option<Uuid>, Json<CauHinhForm>, Uuid, Json<crate::tool::kieu_qr::CauHinh>, i32);
+type HangTim = (Uuid, i32, String, Option<Uuid>, Json<CauHinhForm>, Uuid, Json<crate::tool::kieu_qr::CauHinh>, i32, bool);
 
 /// Form gắn với mẫu, mã còn trong danh sách, người mở được phép. `Err((câu báo, cần đăng nhập))`.
 async fn tim(pool: &PgPool, me: Option<&AuthUser>, mau: &str, ma: &str, form: &str) -> Result<Result<Tim, (String, bool)>, sqlx::Error> {
     let loi = |s: &str, dn: bool| Ok(Err((s.to_string(), dn)));
     let r: Option<HangTim> = sqlx::query_as(
-        "SELECT f.id, f.ban, f.ten, f.nguoi_id, f.cau_hinh, m.id, m.cau_hinh, m.ban FROM qr_form f JOIN qr_mau m ON m.id = f.mau_id WHERE f.id::text = $1 AND m.ma_ngan = $2 AND NOT f.da_xoa AND NOT m.da_xoa",
+        "SELECT f.id, f.ban, f.ten, f.nguoi_id, f.cau_hinh, m.id, m.cau_hinh, m.ban, m.tat FROM qr_form f JOIN qr_mau m ON m.id = f.mau_id WHERE f.id::text = $1 AND m.ma_ngan = $2 AND NOT f.da_xoa AND NOT m.da_xoa",
     )
     .bind(form)
     .bind(mau)
@@ -69,15 +70,21 @@ async fn tim(pool: &PgPool, me: Option<&AuthUser>, mau: &str, ma: &str, form: &s
     if me.is_none() && gan != Some(false) {
         return loi("Cần đăng nhập để mở form này.", true);
     }
-    let (Some((form, ban, ten_form, nguoi, ch, mid, cm, ban_mau)), Some(_)) = (r, gan) else { return loi("Form này không còn dùng cho mã vừa quét.", false) };
+    let (Some((form, ban, ten_form, nguoi, ch, mid, cm, ban_mau, tat)), Some(_)) = (r, gan) else { return loi("Form này không còn dùng cho mã vừa quét.", false) };
+    if tat {
+        return loi(CAU_TAT, false);
+    }
     let mut moi_ma = BangMa::doc(pool).await?.moi_ma(ma);
-    let tb: Option<(String, String)> = sqlx::query_as("SELECT ma, ten FROM qr_ma WHERE mau_id = $1 AND (ma = $2 OR upper(ma) = ANY($3)) ORDER BY ma = $2 DESC LIMIT 1")
+    let tb: Option<(String, String, bool)> = sqlx::query_as("SELECT ma, ten, EXISTS (SELECT 1 FROM qr_tat t WHERE t.mau_id = $1 AND t.ma = qr_ma.ma) FROM qr_ma WHERE mau_id = $1 AND (ma = $2 OR upper(ma) = ANY($3)) ORDER BY ma = $2 DESC LIMIT 1")
         .bind(mid)
         .bind(ma)
         .bind(if moi_ma.len() > 1 { &moi_ma[..] } else { &[] })
         .fetch_optional(pool)
         .await?;
-    let Some((ma, ten)) = tb else { return loi("Mã này không còn trong danh sách của mẫu.", false) };
+    let Some((ma, ten, tat)) = tb else { return loi("Mã này không còn trong danh sách của mẫu.", false) };
+    if tat {
+        return loi(CAU_TAT, false);
+    }
     // ID đang dùng đứng trước, để ô Hiện dữ liệu lấy đúng dòng mới
     let nay = ma.to_uppercase();
     moi_ma.retain(|m| *m != nay);
@@ -150,7 +157,7 @@ pub async fn gui(pool: &PgPool, me: Option<&AuthUser>, g: &Gui<'_>) -> Result<Ke
             return loi("Form này đã nhận đủ số lần gửi trong ngày. Hãy đăng nhập để gửi.");
         }
     }
-    let luc: Option<String> = sqlx::query_scalar("INSERT INTO qr_form_gui (id, form_id, ban, ma, ten, gia_tri, nguoi_id, nguoi) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (id) DO NOTHING RETURNING to_char(luc AT TIME ZONE 'Asia/Ho_Chi_Minh', 'HH24:MI')")
+    let luc: Option<String> = sqlx::query_scalar("INSERT INTO qr_form_gui (id, form_id, ban, ma, ten, gia_tri, nguoi_id, nguoi, ghi) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT (id) DO NOTHING RETURNING to_char(luc AT TIME ZONE 'Asia/Ho_Chi_Minh', 'HH24:MI')")
         .bind(lan)
         .bind(t.form)
         .bind(t.ban)
@@ -159,6 +166,7 @@ pub async fn gui(pool: &PgPool, me: Option<&AuthUser>, g: &Gui<'_>) -> Result<Ke
         .bind(Json(&gt))
         .bind(id)
         .bind(me.map_or(KHONG_DANG_NHAP, |m| m.username.as_str()))
+        .bind(if t.ch.luu.noi == Noi::App { "" } else { "cho" })
         .fetch_optional(pool)
         .await?;
     // Hai yêu cầu của cùng một lần gửi tới cùng lúc
@@ -167,7 +175,7 @@ pub async fn gui(pool: &PgPool, me: Option<&AuthUser>, g: &Gui<'_>) -> Result<Ke
         None => sqlx::query_scalar(da).bind(lan).bind(t.form).bind(id).fetch_optional(pool).await?,
     };
     match luc {
-        Some(luc) => Ok(KetGui { ok: true, luc, ..Default::default() }),
+        Some(luc) => Ok(KetGui { ok: true, luc, cho_ghi: t.ch.luu.noi != Noi::App, ..Default::default() }),
         None => loi("Chưa gửi được. Hãy quét lại mã."),
     }
 }

@@ -27,6 +27,7 @@ Ghi ngày 19/12/2026 theo yêu cầu của người dùng. Mọi người và m�
 | Repo | Vai trò | Quy tắc |
 |---|---|---|
 | `techvvk2025/technical` | **Repo deploy chính.** Render lấy nhánh `main` của repo này để build và chạy. | Chỉ nhận code đã xong và đã được người dùng duyệt. Không phát triển trực tiếp ở đây. |
+| `tranqtuan0-coder/app-van-hanh-render` | **Repo deploy mới** (từ 24/12/2026). | Claude đẩy `main` sang khi người dùng yêu cầu (mục 3.1). Repo để Public: không có khóa, mật khẩu, tên khách, email thật. |
 | `techvvk2025/technical-dev` | **Repo thử nghiệm.** Phát triển, kiểm tra, nghiên cứu tính năng mới. | Làm mọi việc ở đây. Xong và được duyệt mới đồng bộ sang repo deploy. |
 
 - Repo cũ `tranqtuan0-coder/tech-gop-new`: **không dùng nữa, không thao tác gì** (không đọc để làm việc, không push, không merge).
@@ -179,6 +180,14 @@ Lệnh 8. Đẩy lại sang repo deploy:
 ```
 git push deploy main
 ```
+
+### 3.1. Claude đẩy sang repo deploy mới (khi người dùng yêu cầu)
+
+1. Chỉ đẩy `main` đã duyệt; `git status` sạch, `main` trùng `origin/main`.
+2. Soát phần sắp đẩy (`git diff render/main..main`): không có khóa, mật khẩu, tên khách, email thật.
+3. Đo RAM bản chính thức nếu có phần code lớn (mục 5.1).
+4. `git fetch render main`, kiểm `render/main` nằm trong `main`, rồi `git push render main`. Không `--force`, không `--mirror`. Bị từ chối thì dừng và báo người dùng.
+5. Đối chiếu `git ls-remote render refs/heads/main` với `main`, báo số commit. Trạng thái build trên Render do người dùng xem ở tab Events.
 
 ## 4. Ghi lỗi (bắt buộc)
 

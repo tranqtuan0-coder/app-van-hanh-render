@@ -83,7 +83,7 @@ pub(super) fn TaoMau(id: String, goc: MauChiTiet, tu_ban: Option<i32>, gan: Stri
                 <div class="flex min-w-[16rem] flex-1 flex-col gap-1">
                     <label class=NHAN_O>{nhan}
                         <select class=CHON_RONG data-testid=id on:change=move |ev| { let v = event_target_value(&ev); ch.update(|c| if la_ma { c.cot_ma = v } else { c.cot_ten = v }) }>
-                            <option value="">"— Chọn —"</option>
+                            <option value="">{if la_ma { "— Chọn —" } else { "— Không in tên —" }}</option>
                             {cot.iter().map(|c| view! { <option value=c.ten.clone() selected=c.ten == nay>{c.ten.clone()}</option> }).collect_view()}
                         </select>
                     </label>

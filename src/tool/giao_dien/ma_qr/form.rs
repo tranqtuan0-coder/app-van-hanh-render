@@ -24,18 +24,32 @@ pub(super) fn CacForm(mau: String) -> impl IntoView {
             moi.update(|m| *m += 1);
         }
     });
+    let thu_lai = Action::new(move |id: &String| {
+        let id = id.clone();
+        async move {
+            match tool_qrf_thu_lai(id).await {
+                Ok(k) => toasts.push(k.ok, k.message),
+                Err(e) => toasts.push(false, err_text(&e)),
+            }
+            moi.update(|m| *m += 1);
+        }
+    });
     let dong = move |f: FormDong| {
         let k = StoredValue::new((f.id.clone(), f.ten.clone()));
+        let (co_cho, co_loi) = (f.cho > 0, !f.loi.is_empty());
         let sua = mau.with_value(|m| href(&[("form", &f.id), ("mau", m)]));
         view! {
             <div class="flex flex-wrap items-center justify-between gap-2 border-t border-ui-line-soft pt-2" data-testid="form-tu-tao">
                 <div class="min-w-0">
                     <p class="m-0 break-words text-sm font-semibold">{f.ten}</p>
                     <p class="m-0 text-xs text-ui-muted">{format!("Bản {} · {} · {}", f.ban, f.nguoi, f.luc)}</p>
+                    {(!f.noi.is_empty()).then(|| view! { <p class="m-0 break-words text-xs text-ui-muted" data-testid="noi-luu-form">{format!("Lưu vào {}", f.noi)}{(f.cho > 0).then(|| format!(" · {} dòng đang chờ ghi", fmt_int(f.cho)))}</p> })}
+                    {(!f.loi.is_empty()).then(|| view! { <p class="m-0 mt-1 break-words rounded-lg bg-ui-late-bg px-2.5 py-1.5 text-xs text-ui-late-ink" role="alert" data-testid="loi-ghi">{format!("Chưa ghi được: {} Dữ liệu vẫn giữ trong app. Mã tra cứu {}.", f.loi, f.ma_loi)}</p> })}
                 </div>
                 <div class="flex flex-wrap gap-1.5">
                     <a class=format!("{NUT_PHU} {NUT_LINK}") href=href(&[("gui", &f.id)])>{format!("Dữ liệu đã gửi ({})", fmt_int(f.so_gui))}</a>
                     <TheoQuyen feature=SUA>
+                        {co_cho.then(|| view! { <button type="button" class=NUT_CHINH data-testid="thu-lai" disabled=move || thu_lai.pending().get() on:click=move |_| { thu_lai.dispatch(k.with_value(|k| k.0.clone())); }>{move || match (thu_lai.pending().get(), co_loi) { (true, _) => "Đang ghi…", (_, true) => "Thử lại", _ => "Ghi ngay" }}</button> })}
                         <a class=format!("{NUT_PHU} {NUT_LINK}") href=sua.clone()>"Sửa"</a>
                         <button type="button" class=NUT_PHU on:click=move |_| hoi.set(Some(k.get_value()))>"Xóa"</button>
                     </TheoQuyen>

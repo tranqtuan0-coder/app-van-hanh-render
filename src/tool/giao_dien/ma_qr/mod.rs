@@ -13,6 +13,7 @@ mod form;
 mod in_tem;
 mod lich_su;
 mod mau;
+mod noi_luu;
 mod tao_form;
 mod tao_mau;
 

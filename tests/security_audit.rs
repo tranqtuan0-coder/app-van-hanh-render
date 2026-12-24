@@ -68,6 +68,7 @@ const USER: &[&str] = &[
     "tool_qrf_cac",
     "tool_qrf_mot",
     "tool_qrf_ls",
+    "tool_qr_ls_tat",
     "tool_qrf_da_gui",
     "tool_dlc_danh_sach",
     "tool_dlc_so_sanh",
@@ -102,6 +103,9 @@ const EDITOR: &[&str] = &[
     "tool_qr_luu",
     "tool_qr_xoa",
     "tool_qr_doc_lai",
+    "tool_qr_bat_tat",
+    "tool_qrf_noi_luu",
+    "tool_qrf_thu_lai",
     // Đổi ID thiết bị: chỉ sửa bảng đang soạn của chính người gọi
     "tool_dm_sua",
     "tool_dm_goi_y",

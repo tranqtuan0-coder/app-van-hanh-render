@@ -170,6 +170,12 @@ async fn hoan_tat(main: &PgPool, kho: &[Writer; 3], lan: Uuid, nguoi: Uuid, ds: 
     .await?;
     lo.chay(
         &mut tx,
+        "UPDATE qr_tat q SET ma = t.ma_moi FROM {t} WHERE t.ma_cu <> t.ma_moi AND upper(q.ma) = upper(t.ma_cu) \
+         AND NOT EXISTS (SELECT 1 FROM qr_tat x WHERE x.mau_id = q.mau_id AND x.ma = t.ma_moi)",
+    )
+    .await?;
+    lo.chay(
+        &mut tx,
         "UPDATE sheet_cho_ghi c SET ma = t.ma_moi, du_lieu = CASE WHEN c.du_lieu ? 'equipment_code' THEN jsonb_set(c.du_lieu, '{equipment_code}', to_jsonb(t.ma_moi)) ELSE c.du_lieu END \
          FROM {t} WHERE t.ma_cu <> t.ma_moi AND c.kind IN ('equipment', 'maintenance_log') AND upper(c.ma) = upper(t.ma_cu) AND c.trang_thai IN ('CHO_GHI', 'CHO_DUYET', 'XUNG_DOT')",
     )

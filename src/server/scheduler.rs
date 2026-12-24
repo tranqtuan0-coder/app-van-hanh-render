@@ -50,6 +50,7 @@ pub async fn tick(pool: &PgPool) -> Duration {
     run_due_sources(pool).await;
     crate::sua_chua::sync::tick(pool).await;
     crate::ho_so::sync::tick(pool).await;
+    crate::server::ma_qr::form_ghi::tick(pool).await;
     let wait = next_wait(pool).await;
 
     let _ = sqlx::query("SELECT pg_advisory_unlock($1)").bind(LOCK_KEY).execute(&mut *conn).await;
@@ -60,7 +61,8 @@ async fn next_wait(pool: &PgPool) -> Duration {
     let a = sync_schedule::secs_until_next(pool).await.ok().flatten();
     let b = crate::sua_chua::sync::secs_until_next(pool).await;
     let c = crate::ho_so::sync::secs_until_next(pool).await;
-    clamp_wait([a, b, c].into_iter().flatten().reduce(f64::min))
+    let d = crate::server::ma_qr::form_ghi::secs_until_next(pool).await;
+    clamp_wait([a, b, c, d].into_iter().flatten().reduce(f64::min))
 }
 
 async fn run_due_sources(pool: &PgPool) {

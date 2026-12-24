@@ -11,7 +11,7 @@ pub(super) fn DanhSachMa(t: TrangMa, loc: RwSignal<LocMa>, chon: RwSignal<BTreeS
     let toasts = expect_context::<Toasts>();
     let id = StoredValue::new(t.mau.id.clone());
     let l = loc.get_untracked();
-    let dang_loc = !l.tim.trim().is_empty() || l.cot.iter().any(|c| !c.is_empty());
+    let dang_loc = !l.tim.trim().is_empty() || l.cot.iter().any(|c| !c.is_empty()) || !l.tt.is_empty();
     // Bảng dài thu gọn khi mở trang; đang lọc, đã sang trang khác hoặc đã tick thì mở sẵn
     let mo = RwSignal::new(dang_loc || l.trang > 1 || chon.with_untracked(|c| !c.is_empty()));
     let tong = t.tong;
@@ -33,6 +33,20 @@ pub(super) fn DanhSachMa(t: TrangMa, loc: RwSignal<LocMa>, chon: RwSignal<BTreeS
         }
         moi.update(|m| *m += 1);
     });
+    let bat_tat = Action::new(move |(ma, tat): &(Vec<String>, bool)| {
+        let (ma, tat) = (ma.clone(), *tat);
+        async move {
+            match tool_qr_bat_tat(id.get_value(), ma, tat).await {
+                Ok(k) => toasts.push(k.ok, k.message),
+                Err(e) => toasts.push(false, err_text(&e)),
+            }
+            moi.update(|m| *m += 1);
+        }
+    });
+    let nut_tat = move |tat: bool, ten: &'static str| view! {
+        <button type="button" class=NUT_PHU data-testid=if tat { "tat-ma" } else { "bat-ma" } disabled=move || bat_tat.pending().get()
+            on:click=move |_| { bat_tat.dispatch((chon.with_untracked(|c| c.iter().cloned().collect()), tat)); }>{ten}</button>
+    };
     let so = move || chon.with(|c| c.len());
     let xuat = move |cach: &'static str, ten: &'static str, lop: &'static str| view! {
         <a class=move || format!("{lop} {NUT_LINK} {}", if so() == 0 { "pointer-events-none opacity-60" } else { "" }) aria-disabled=move || (so() == 0).to_string()
@@ -40,7 +54,7 @@ pub(super) fn DanhSachMa(t: TrangMa, loc: RwSignal<LocMa>, chon: RwSignal<BTreeS
             {move || if so() == 0 { ten.to_string() } else { format!("{ten} ({})", fmt_int(so() as i64)) }}
         </a>
     };
-    let dau: Vec<String> = ["", "Mã", "Tên"].into_iter().map(String::from).chain(t.loc.iter().map(|c| c.ten.clone())).chain(["Ảnh QR".to_string()]).collect();
+    let dau: Vec<String> = ["", "Mã", "Tên"].into_iter().map(String::from).chain(t.loc.iter().map(|c| c.ten.clone())).chain(["Trạng thái".to_string(), "Ảnh QR".to_string()]).collect();
     let so_cot = t.loc.len();
     let dong = StoredValue::new(t.dong);
     let dau = StoredValue::new(dau);
@@ -52,10 +66,12 @@ pub(super) fn DanhSachMa(t: TrangMa, loc: RwSignal<LocMa>, chon: RwSignal<BTreeS
                 <div class="flex flex-wrap items-center gap-1.5">
                     <span class="text-xs text-ui-muted">{format!("Đọc nguồn lúc {}", t.doc_luc)}</span>
                     <TheoQuyen feature=SUA>
+                        <super::mau::TatMau id=t.mau.id.clone() ten=t.mau.ten.clone() tat=t.mau.tat moi=moi />
                         <button type="button" class=NUT_PHU disabled=move || doc_lai.pending().get() on:click=move |_| { doc_lai.dispatch(()); }>{move || if doc_lai.pending().get() { "Đang đọc…" } else { "Đọc lại nguồn" }}</button>
                     </TheoQuyen>
                 </div>
             </div>
+            {t.mau.tat.then(|| view! { <p class="m-0 rounded-lg bg-ui-late-bg px-3 py-2 text-[0.8125rem] font-semibold text-ui-late-ink" role="status" data-testid="bao-mau-tat">"Mẫu đang tắt: quét mã nào cũng báo mã đang tắt."</p> })}
             <div class="flex flex-wrap items-center gap-1.5">
                 <input type="search" class=O_NHAP placeholder="Mã, tên" aria-label="Tìm mã, tên" prop:value=l.tim.clone() on:change=move |ev| loc.update(|l| (l.tim, l.trang) = (event_target_value(&ev), 1)) />
                 {t.loc.into_iter().enumerate().map(|(i, c)| {
@@ -67,6 +83,9 @@ pub(super) fn DanhSachMa(t: TrangMa, loc: RwSignal<LocMa>, chon: RwSignal<BTreeS
                         </select>
                     }
                 }).collect_view()}
+                <select class=CHON aria-label="Trạng thái" data-testid="loc-tt" on:change=move |ev| loc.update(|l| (l.tt, l.trang) = (event_target_value(&ev), 1))>
+                    {[("", "Trạng thái: tất cả"), ("dung", "Đang dùng"), ("tat", "Đang tắt")].map(|(k, t)| { let d = l.tt == k; view! { <option value=k selected=d>{t}</option> } }).collect_view()}
+                </select>
                 {dang_loc.then(|| view! { <button type="button" class=NUT_PHU on:click=move |_| loc.set(LocMa { trang: 1, ..Default::default() })>"Xóa bộ lọc"</button> })}
             </div>
             <div class="flex flex-wrap items-center justify-between gap-2">
@@ -74,7 +93,7 @@ pub(super) fn DanhSachMa(t: TrangMa, loc: RwSignal<LocMa>, chon: RwSignal<BTreeS
                     <span class="font-semibold" data-testid="dem-ma">{format!("{} mã", fmt_int(tong))}</span>
                     <NutAnHien mo=mo />
                     <button type="button" class=NUT_PHU data-testid="chon-het" disabled=move || tong == 0 || het.pending().get() on:click=move |_| { het.dispatch(()); }>{format!("Chọn cả {} mã", fmt_int(tong))}</button>
-                    {move || (so() > 0).then(|| view! { <button type="button" class=NUT_PHU on:click=move |_| chon.update(|c| c.clear())>"Bỏ chọn"</button> })}
+                    {move || (so() > 0).then(|| view! { <button type="button" class=NUT_PHU on:click=move |_| chon.update(|c| c.clear())>"Bỏ chọn"</button> <TheoQuyen feature=SUA>{nut_tat(true, "Tắt mã")} {nut_tat(false, "Bật lại mã")}</TheoQuyen> })}
                 </div>
                 <div class="flex flex-wrap items-center gap-1.5">{xuat("anh", "Tải ảnh", NUT_PHU)} {xuat("in", "In tem", NUT_CHINH)}</div>
             </div>
@@ -91,6 +110,9 @@ pub(super) fn DanhSachMa(t: TrangMa, loc: RwSignal<LocMa>, chon: RwSignal<BTreeS
                                 <td class=format!("{TD} break-all font-semibold")>{d.ma.clone()}</td>
                                 <td class=TD>{d.ten.clone()}</td>
                                 {d.cot.into_iter().take(so_cot).map(|c| view! { <td class=TD>{c}</td> }).collect_view()}
+                                <td class=format!("{TD} whitespace-nowrap") data-testid="tt-ma">
+                                    {if d.tat.is_empty() { view! { <span class=format!("{NHAN} {XANH}")>"Đang dùng"</span> }.into_any() } else { view! { <span class=format!("{NHAN} {DO}")>"Đang tắt"</span><span class="ml-1.5 text-xs text-ui-muted">{d.tat.clone()}</span> }.into_any() }}
+                                </td>
                                 <td class=format!("{TD} whitespace-nowrap")>
                                     {["png", "svg"].map(|l| view! { <a class=format!("{NUT_PHU} {NUT_LINK} mr-1.5") href=anh(&d.ma, l) download rel="external">{l.to_uppercase()}</a> }).collect_view()}
                                 </td>

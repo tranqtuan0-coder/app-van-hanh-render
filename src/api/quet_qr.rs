@@ -17,6 +17,8 @@ pub struct Quet {
     /// (id, tên, không cần đăng nhập) các form tự tạo mở được
     pub tu_tao: Vec<(String, String, bool)>,
     pub da_dang_nhap: bool,
+    /// Mã hoặc cả mẫu đang tắt
+    pub tat: bool,
     /// Số form chỉ thấy sau khi đăng nhập
     pub can_dang_nhap: usize,
 }
@@ -44,7 +46,7 @@ pub async fn quet_qr(mau: String, ma: String) -> Result<Quet, ServerFnError> {
         leptos::logging::error!("quét mã QR: {e}");
         ServerFnError::new("Không đọc được dữ liệu. Thử lại sau.")
     })?;
-    if me.is_none() && k.tu_tao.is_empty() {
+    if me.is_none() && k.tu_tao.is_empty() && !k.tat {
         leptos_axum::redirect(&dang_nhap(&mau, &ma));
         return Ok(Quet { loi: "Cần đăng nhập để dùng mã này.".into(), ..Default::default() });
     }

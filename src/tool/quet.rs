@@ -29,5 +29,10 @@ pub async fn quet_gui_form(mau: String, ma: String, form: String, lan: String, g
     use crate::server::ma_qr::form_gui::{gui, Gui};
     let me = nguoi_quet().await?;
     let ip = crate::api::auth::request_ip().await;
-    gui(crate::server::db::pool(), me.as_ref(), &Gui { mau: &mau, ma: &ma, form: &form, lan: &lan, gia_tri: &gia_tri, ip: &ip }).await.map_err(loi_db)
+    let pool = crate::server::db::pool();
+    let k = gui(pool, me.as_ref(), &Gui { mau: &mau, ma: &ma, form: &form, lan: &lan, gia_tri: &gia_tri, ip: &ip }).await.map_err(loi_db)?;
+    if k.cho_ghi {
+        crate::server::ma_qr::form_ghi::sau_khi_gui(pool);
+    }
+    Ok(k)
 }

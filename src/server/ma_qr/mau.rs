@@ -30,7 +30,7 @@ pub(super) async fn doc_nguon(pool: &PgPool, me: &AuthUser, quyen: &[String], n:
         }),
         Loai::Db if n.bang.is_empty() => Err("Chọn bảng.".into()),
         Loai::Db => nguon::doc_db(pool, &n.bang, me, quyen).await.map(|n| KetDoc::Xong(Box::new(n))),
-        Loai::Excel => Err("Nguồn mã chỉ nhận Database hoặc Google Sheet.".into()),
+        Loai::Excel => Err("Chọn file.".into()),
     }
 }
 
@@ -70,35 +70,35 @@ struct DocMa {
     cot_loc: Vec<String>,
     trong: usize,
     gop: usize,
-    /// Mã có nhiều tên khác nhau
+    /// Mã có nhiều tên khác nhau: lấy tên ở dòng đầu
     lech: Vec<String>,
+    /// Mã dài quá, không tạo
     dai: Vec<String>,
 }
 
-fn lay_ma(dau: &[String], dong: &[Vec<String>], cot_ma: usize, cot_ten: usize) -> DocMa {
+fn lay_ma(dau: &[String], dong: &[Vec<String>], cot_ma: usize, cot_ten: Option<usize>) -> DocMa {
     let mut ra = DocMa::default();
     let mut vi_tri: HashMap<&str, usize> = HashMap::new();
     let mut goc = Vec::new();
     for d in dong.iter().filter(|d| d.iter().any(|c| !c.is_empty())) {
-        let (ma, ten) = (d[cot_ma].as_str(), &d[cot_ten]);
+        let (ma, ten) = (d[cot_ma].as_str(), cot_ten.map_or("", |i| d[i].as_str()));
         if ma.is_empty() {
             ra.trong += 1;
         } else if let Some(i) = vi_tri.get(ma) {
             ra.gop += 1;
-            if ra.dong[*i].ten != *ten && !ra.lech.iter().any(|l| l == ma) {
+            if ra.dong[*i].ten != ten && !ra.lech.iter().any(|l| l == ma) {
                 ra.lech.push(ma.into());
             }
+        } else if ma.chars().count() > MA_DAI_NHAT {
+            ra.dai.push(ma.chars().take(30).collect());
         } else {
-            if ma.chars().count() > MA_DAI_NHAT {
-                ra.dai.push(ma.chars().take(30).collect());
-            }
             vi_tri.insert(ma, ra.dong.len());
             goc.push(d);
-            ra.dong.push(DongMa { ma: ma.into(), ten: ten.clone(), ..Default::default() });
+            ra.dong.push(DongMa { ma: ma.into(), ten: ten.into(), ..Default::default() });
         }
     }
     let loc: Vec<usize> = (0..dau.len())
-        .filter(|i| *i != cot_ma && *i != cot_ten && !dau[*i].is_empty())
+        .filter(|i| *i != cot_ma && Some(*i) != cot_ten && !dau[*i].is_empty())
         .filter(|i| {
             let mut khac = HashSet::new();
             goc.iter().all(|d| d[*i].is_empty() || !khac.insert(&d[*i]) || khac.len() <= GIA_TRI_LOC) && khac.len() > 1 && khac.len() < goc.len()
@@ -157,20 +157,22 @@ pub async fn kiem_mau(pool: &PgPool, me: &AuthUser, quyen: &[String], id: &str, 
                 1 => Ok(dau.iter().position(|d| d == c).unwrap_or_default()),
                 n => Err(format!("Nguồn có {n} cột cùng tên “{c}”.")),
             };
-            match (tim(&ch.cot_ma), tim(&ch.cot_ten)) {
+            // Không chọn cột tên thì tem chỉ có mã
+            let tim_ten = if ch.cot_ten.is_empty() { Ok(None) } else { tim(&ch.cot_ten).map(Some) };
+            match (tim(&ch.cot_ma), tim_ten) {
                 (Ok(a), Ok(b)) => {
                     ma = lay_ma(dau, dong, a, b);
-                    let mut loi = Vec::new();
-                    if ma.dong.is_empty() {
-                        loi.push("Cột này không có mã nào.".to_string());
-                    }
+                    let mut nhac = Vec::new();
                     if !ma.lech.is_empty() {
-                        loi.push(format!("{} mã có nhiều tên khác nhau: {}.", ma.lech.len(), vai_ma(&ma.lech)));
+                        nhac.push(format!("{} mã có nhiều tên khác nhau, lấy tên ở dòng đầu: {}.", ma.lech.len(), vai_ma(&ma.lech)));
                     }
                     if !ma.dai.is_empty() {
-                        loi.push(format!("{} mã dài quá {MA_DAI_NHAT} ký tự: {}.", ma.dai.len(), vai_ma(&ma.dai)));
+                        nhac.push(format!("Bỏ {} mã dài quá {MA_DAI_NHAT} ký tự: {}.", ma.dai.len(), vai_ma(&ma.dai)));
                     }
-                    if loi.is_empty() {
+                    if ma.dong.is_empty() {
+                        nhac.insert(0, "Cột này không có mã nào.".to_string());
+                        them(false, "Cột làm mã", nhac.join(" "));
+                    } else {
                         let mut s = format!("{} mã", ma.dong.len());
                         if ma.gop > 0 {
                             s += &format!(", gộp {} dòng trùng", ma.gop);
@@ -178,14 +180,15 @@ pub async fn kiem_mau(pool: &PgPool, me: &AuthUser, quyen: &[String], id: &str, 
                         if ma.trong > 0 {
                             s += &format!(", bỏ qua {} dòng không có mã", ma.trong);
                         }
+                        if !nhac.is_empty() {
+                            s += &format!(". {}", nhac.join(" "));
+                        }
                         them(true, "Cột làm mã", s);
-                    } else {
-                        them(false, "Cột làm mã", loi.join(" "));
                     }
-                    them(true, "Cột tên in trên tem", ch.cot_ten.clone());
+                    them(true, "Cột tên in trên tem", if ch.cot_ten.is_empty() { "Không in tên".into() } else { ch.cot_ten.clone() });
                 }
                 (a, b) => {
-                    for (k, r, c) in [("Cột làm mã", a, &ch.cot_ma), ("Cột tên in trên tem", b, &ch.cot_ten)] {
+                    for (k, r, c) in [("Cột làm mã", a.map(|_| ()), &ch.cot_ma), ("Cột tên in trên tem", b.map(|_| ()), &ch.cot_ten)] {
                         match r {
                             Ok(_) => them(true, k, c.clone()),
                             Err(e) => them(false, k, e),
@@ -215,7 +218,7 @@ pub async fn kiem_mau(pool: &PgPool, me: &AuthUser, quyen: &[String], id: &str, 
     }
 
     let mut tem = String::new();
-    if let Some(d) = ma.dong.first().filter(|_| ma.dai.is_empty()) {
+    if let Some(d) = ma.dong.first() {
         let c = CaiTem::default();
         let thu = Ma::tao(noi_dung(dia_chi, "MMMMMM", &d.ma)).and_then(|qr| {
             let t = Tem { ma: d.ma.clone(), ten: d.ten.clone(), qr };
@@ -317,14 +320,16 @@ pub async fn doc_lai(pool: &PgPool, me: &AuthUser, quyen: &[String], id: &str, d
     Ok(KetQua::xong(format!("Đã đọc lại: {} mã, thêm {}, bớt {}.", moi.len(), moi.difference(&cu).count(), cu.difference(&moi).count()), ""))
 }
 
-type HangMau = (Uuid, String, Json<CauHinh>, i32, String, String, i64);
+type HangMau = (Uuid, String, Json<CauHinh>, i32, String, String, i64, bool, i64, i64);
+const DEM: &str = "(SELECT count(*) FROM qr_ma x WHERE x.mau_id = m.id), m.tat, (SELECT count(*) FROM qr_ma x JOIN qr_tat t USING (mau_id, ma) WHERE x.mau_id = m.id), \
+    (SELECT count(*) FROM qr_form f JOIN qr_form_ghi g ON g.form_id = f.id WHERE f.mau_id = m.id AND NOT f.da_xoa AND g.loi <> '')";
 
-fn dong_mau((id, ten, c, ban, nguoi, luc, so_ma): HangMau) -> MauDong {
-    MauDong { id: id.to_string(), ten, nguon: c.0.nguon.ten, loai: c.0.nguon.loai.ten().into(), so_ma, form: c.0.form.iter().map(|f| ten_form(f).to_string()).chain(c.0.form_tt.iter().map(FormGan::chu)).collect(), ban, nguoi, luc }
+fn dong_mau((id, ten, c, ban, nguoi, luc, so_ma, tat, so_tat, form_loi): HangMau) -> MauDong {
+    MauDong { id: id.to_string(), ten, nguon: c.0.nguon.ten, loai: c.0.nguon.loai.ten().into(), so_ma, form: c.0.form.iter().map(|f| ten_form(f).to_string()).chain(c.0.form_tt.iter().map(FormGan::chu)).collect(), ban, nguoi, luc, tat, so_tat, form_loi }
 }
 
 pub async fn cac_mau(pool: &PgPool) -> Result<Vec<MauDong>, sqlx::Error> {
-    let r: Vec<HangMau> = sqlx::query_as(&format!("SELECT m.id, m.ten, m.cau_hinh, m.ban, m.nguoi, {GIO}, (SELECT count(*) FROM qr_ma x WHERE x.mau_id = m.id) FROM qr_mau m WHERE NOT m.da_xoa ORDER BY lower(m.ten)")).fetch_all(pool).await?;
+    let r: Vec<HangMau> = sqlx::query_as(&format!("SELECT m.id, m.ten, m.cau_hinh, m.ban, m.nguoi, {GIO}, {DEM} FROM qr_mau m WHERE NOT m.da_xoa ORDER BY lower(m.ten)")).fetch_all(pool).await?;
     Ok(r.into_iter().map(dong_mau).collect())
 }
 
@@ -342,6 +347,11 @@ fn loc(q: &mut QueryBuilder<Postgres>, id: Uuid, l: &LocMa, bo: usize) {
     for (i, v) in l.cot.iter().enumerate().filter(|(i, v)| *i != bo && !v.is_empty()) {
         q.push(format!(" AND x.loc[{}] = ", i + 1)).push_bind(v.clone());
     }
+    match l.tt.as_str() {
+        "dung" => { q.push(" AND NOT EXISTS (SELECT 1 FROM qr_tat t WHERE t.mau_id = x.mau_id AND t.ma = x.ma)"); }
+        "tat" => { q.push(" AND EXISTS (SELECT 1 FROM qr_tat t WHERE t.mau_id = x.mau_id AND t.ma = x.ma)"); }
+        _ => {}
+    }
     for tu in l.tim.split_whitespace().take(8) {
         q.push(" AND strpos(lower(x.ma || ' ' || x.ten), lower(").push_bind(tu.to_string()).push(")) > 0");
     }
@@ -351,7 +361,7 @@ pub async fn trang_ma(pool: &PgPool, l: &LocMa) -> Result<Option<TrangMa>, sqlx:
     let Ok(id) = Uuid::parse_str(&l.mau) else { return Ok(None) };
     let r: Option<(Vec<String>, String)> = sqlx::query_as("SELECT cot_loc, to_char(doc_luc AT TIME ZONE 'Asia/Ho_Chi_Minh', 'DD/MM/YYYY HH24:MI') FROM qr_mau WHERE id = $1 AND NOT da_xoa").bind(id).fetch_optional(pool).await?;
     let Some((ten_cot, doc_luc)) = r else { return Ok(None) };
-    let mau: HangMau = sqlx::query_as(&format!("SELECT m.id, m.ten, m.cau_hinh, m.ban, m.nguoi, {GIO}, (SELECT count(*) FROM qr_ma x WHERE x.mau_id = m.id) FROM qr_mau m WHERE m.id = $1")).bind(id).fetch_one(pool).await?;
+    let mau: HangMau = sqlx::query_as(&format!("SELECT m.id, m.ten, m.cau_hinh, m.ban, m.nguoi, {GIO}, {DEM} FROM qr_mau m WHERE m.id = $1")).bind(id).fetch_one(pool).await?;
     let mut cot_loc = Vec::new();
     for (i, ten) in ten_cot.into_iter().enumerate() {
         let mut q = QueryBuilder::new(format!("SELECT DISTINCT x.loc[{}] AS v FROM qr_ma x", i + 1));
@@ -362,11 +372,11 @@ pub async fn trang_ma(pool: &PgPool, l: &LocMa) -> Result<Option<TrangMa>, sqlx:
     let mut q = QueryBuilder::new("SELECT count(*) FROM qr_ma x");
     loc(&mut q, id, l, 9);
     let tong: i64 = q.build_query_scalar().fetch_one(pool).await?;
-    let mut q = QueryBuilder::new("SELECT x.ma, x.ten, x.loc[1], x.loc[2], x.loc[3] FROM qr_ma x");
+    let mut q = QueryBuilder::new("SELECT x.ma, x.ten, x.loc[1], x.loc[2], x.loc[3], coalesce((SELECT t.nguoi || ' · ' || to_char(t.luc AT TIME ZONE 'Asia/Ho_Chi_Minh', 'DD/MM/YYYY HH24:MI') FROM qr_tat t WHERE t.mau_id = x.mau_id AND t.ma = x.ma), '') FROM qr_ma x");
     loc(&mut q, id, l, 9);
     q.push(" ORDER BY x.stt LIMIT ").push_bind(MOI_TRANG as i64).push(" OFFSET ").push_bind((l.trang.max(1) - 1).saturating_mul(MOI_TRANG as i64));
-    let r: Vec<(String, String, String, String, String)> = q.build_query_as().fetch_all(pool).await?;
-    Ok(Some(TrangMa { mau: dong_mau(mau), loc: cot_loc, tong, doc_luc, dong: r.into_iter().map(|(ma, ten, a, b, c)| DongMa { ma, ten, cot: [a, b, c] }).collect() }))
+    let r: Vec<(String, String, String, String, String, String)> = q.build_query_as().fetch_all(pool).await?;
+    Ok(Some(TrangMa { mau: dong_mau(mau), loc: cot_loc, tong, doc_luc, dong: r.into_iter().map(|(ma, ten, a, b, c, tat)| DongMa { ma, ten, cot: [a, b, c], tat }).collect() }))
 }
 
 /// Mọi mã theo bộ lọc, để chọn hết; tối đa số mã của một lần in, tải.
@@ -390,10 +400,14 @@ mod tests {
     fn lay_ma_gop_dong_trung_va_chi_ra_ma_nhieu_ten() {
         let dau = r(&["ID", "Tên", "Khu", "Ghi chú"]);
         let d = [r(&["A1", "Quạt", "Bếp", "x"]), r(&["A1", "Quạt", "Bếp", ""]), r(&["A2", "Bơm", "Kho", ""]), r(&["", "Không mã", "Kho", ""]), r(&["A3", "Đèn", "Kho", ""]), r(&["A2", "Loa", "Kho", ""]), r(&["", "", "", ""])];
-        let m = lay_ma(&dau, &d, 0, 1);
+        let m = lay_ma(&dau, &d, 0, Some(1));
         assert_eq!((m.dong.len(), m.gop, m.trong, m.lech), (3, 2, 1, r(&["A2"])));
         assert_eq!(m.cot_loc, ["Khu"], "cột có từ 2 giá trị lặp lại mới làm bộ lọc");
         assert_eq!(m.dong[1].cot[0], "Kho");
+        assert_eq!(m.dong[1].ten, "Bơm", "nhiều tên thì lấy dòng đầu");
+        let d = [r(&[&"x".repeat(MA_DAI_NHAT + 1)]), r(&["B"])];
+        let m = lay_ma(&r(&["Tên"]), &d, 0, None);
+        assert_eq!((m.dong.len(), m.dai.len(), m.dong[0].ten.as_str()), (1, 1, ""));
     }
 
     #[test]

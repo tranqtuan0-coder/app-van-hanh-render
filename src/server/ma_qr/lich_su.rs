@@ -14,6 +14,7 @@ enum Bang {
     Quet,
     In,
     Form,
+    Tat,
 }
 
 impl Bang {
@@ -22,6 +23,7 @@ impl Bang {
             Bang::Ban => " FROM qr_ban h JOIN qr_mau m ON m.id = h.mau_id",
             Bang::Quet => " FROM qr_quet h JOIN qr_mau m ON m.id = h.mau_id",
             Bang::In => " FROM qr_in h JOIN qr_mau m ON m.id = h.mau_id",
+            Bang::Tat => " FROM qr_tat_ls h JOIN qr_mau m ON m.id = h.mau_id",
             Bang::Form => " FROM qr_form_ban h JOIN qr_mau m ON m.id = h.mau_id",
         }
     }
@@ -71,6 +73,12 @@ pub async fn cac_ban_form(pool: &PgPool, l: &LocQr) -> Result<TrangLs<BanForm>, 
 
 pub async fn cac_quet(pool: &PgPool, l: &LocQr) -> Result<TrangLs<LanQuet>, sqlx::Error> {
     trang(pool, Bang::Quet, "h.ma, h.ten, m.ten", l, |(luc, nguoi, ma, ten, mau): (String, String, String, String, String)| LanQuet { luc, nguoi, ma, ten, mau }).await
+}
+
+/// Các lần tắt, bật lại mã. Dùng chung kiểu với lần quét: `ten` = việc.
+pub async fn cac_tat(pool: &PgPool, l: &LocQr) -> Result<TrangLs<LanQuet>, sqlx::Error> {
+    let ma = "CASE WHEN h.ma = '{}' THEN 'Cả mẫu' ELSE array_to_string(h.ma[1:30], ', ') || CASE WHEN cardinality(h.ma) > 30 THEN ' và ' || cardinality(h.ma) - 30 || ' mã khác' ELSE '' END END";
+    trang(pool, Bang::Tat, &format!("{ma}, CASE WHEN h.tat THEN 'Tắt' ELSE 'Bật lại' END, m.ten"), l, |(luc, nguoi, ma, ten, mau): (String, String, String, String, String)| LanQuet { luc, nguoi, ma, ten, mau }).await
 }
 
 type HangIn = (String, String, String, String, String, i32, String, Vec<String>);

@@ -28,7 +28,6 @@
 
 | Việc | Ở đâu | Trạng thái |
 |---|---|---|
-| Mã QR: Form tự tạo đợt 2: ghi lên Google Sheet, bảng có sẵn, tần suất, giữ tạm | chưa có nhánh | Làm tiếp ngay |
 
 ## 3. Việc tiếp theo (thứ tự người dùng đồng ý 22/12/2026)
 
@@ -39,7 +38,7 @@ Nhóm **D — code còn khác bản vẽ đã chốt** (đã có quyết định
 3. **MAINTENANCE REQUIRED / Sửa chữa** (`sua-chua.md` mục 4): 7 câu chốt + form một ô xong 22/12/2026 (mục 5). Xuất Excel / CSV xong (mục 5). Quyền tách riêng QT14, E5 xong (mục 5). Mục con menu xong. Còn: các câu hỏi ở cuối `sua-chua.md`.
 4. **Bảo trì** (`bao-tri.md` mục 5): xong bộ lọc có điều kiện, bỏ nhập CSV, ô ngày chung (mục 5). Xóa dòng trên Sheet sau khi Admin duyệt (B6, B7) xong (mục 5).
 
-Nhóm **C — chưa có code, phải hỏi kỹ từng phần trước khi viết**: Bảo trì màn hình Bổ sung thông tin · Quản trị › Dữ liệu chung đợt 2, 3 · Tool hỗ trợ QR: Form tự tạo (đợt 1 xong, đợt 2 ở mục 2).
+Nhóm **C — chưa có code, phải hỏi kỹ từng phần trước khi viết**: Bảo trì màn hình Bổ sung thông tin · Quản trị › Dữ liệu chung đợt 2, 3 · Tool hỗ trợ QR: Form tự tạo (đợt 1, 2 xong).
 
 ## 4. Chờ người dùng (không nhắc lại trong chat; chỉ ghi ở đây)
 
@@ -116,7 +115,8 @@ Nhóm **C — chưa có code, phải hỏi kỹ từng phần trước khi viế
 | 23/12 | Bong bóng thông báo theo ứng dụng và tài khoản, migration `0048` (đã merge dev `main`): 760 test qua, 0 hỏng, 5 bỏ qua; chạy thử trên app thật bằng dữ liệu giả; RAM bản phát hành chưa đo |
 | 24/12 | Giảm RAM dựng app: tách 3 khối `khoi_nen` → `khoi_the` → ứng dụng, `Dockerfile` dựng lần lượt. Dựng trọn trong giới hạn cứng 4 GB, cao nhất 2.967 MB (trước 5.913 MB), 33 phút; 792 test qua, 0 hỏng, 5 bỏ qua. Chưa dựng trên Render |
 | 24/12 | Tách khối giảm RAM (`tach-khoi`), Đổi ID thiết bị (`doi-ma`, migration 0056), từ khóa BEO theo nhóm (`tu-khoa-beo`, `kho_cc_dc/0004`, 0057). 834 test qua; RAM cao nhất 2.409 MB (chưa gồm từ khóa BEO). Chưa thử với Google Sheet thật, phiếu BEO thật, quét tem bằng điện thoại thật | merge vào main 24/12 |
-| 24/12 | Năng Lượng: số liệu bất thường, tự lấy Sự kiện và Số line sảnh từ Lịch tiệc (migration 0058). Mã QR: Form tự tạo đợt 1 (migration 0059). 848 test qua, 0 hỏng, 5 bỏ qua; bấm thử máy tính + khung iPhone giả lập, dữ liệu giả, không lỗi trình duyệt. Chưa thử Google thật, điện thoại thật, chưa đo RAM bản phát hành | nhánh `nang-luong-kiem`, `qr-form` (merge commit này) |
+| 24/12 | Năng Lượng: số liệu bất thường, tự lấy Sự kiện và Số line sảnh từ Lịch tiệc (migration 0058). Mã QR: Form tự tạo đợt 1 (migration 0059). 848 test qua, 0 hỏng, 5 bỏ qua; bấm thử máy tính + khung iPhone giả lập, dữ liệu giả, không lỗi trình duyệt. Bản phát hành (`d8a7bed`) dựng trọn trong giới hạn cứng 4 GB, cao nhất 2.461 MB (khoi_the), 46 phút. Chưa thử Google thật, điện thoại thật, chưa dựng trên Render | nhánh `nang-luong-kiem`, `qr-form` (merge commit này) |
+| 24/12 | Mã QR đợt 2 (migration 0060): form ghi ra Google Sheet, bảng có sẵn; mã từ Excel, CSV; tắt / bật mã. Người dùng xem ảnh, duyệt 8 điểm tự chọn. 858 test qua, 0 hỏng, 5 bỏ qua; bấm thử trình duyệt với Google giả. Bản phát hành dựng trọn trong giới hạn cứng 4 GB, cao nhất 2.444 MB (khoi_the), 51 phút. Chưa thử Google thật, điện thoại thật, chưa dựng trên Render | nhánh `qr-form-2` (merge commit này) |
 
 ## 6. Cách làm việc (tóm tắt; đầy đủ ở `docs/quy-trinh-repo.md`)
 

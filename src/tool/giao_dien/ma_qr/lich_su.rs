@@ -1,4 +1,4 @@
-//! Lịch sử mã đã tạo (`/tool/lich-su-ma-qr[?tab=quet|in]`): các bản của mẫu, các lần quét, các lần in và tải.
+//! Lịch sử mã đã tạo (`/tool/lich-su-ma-qr[?tab=form|quet|in|tat]`): các bản của mẫu, các lần quét, các lần in và tải.
 
 use std::future::Future;
 
@@ -8,7 +8,7 @@ use leptos_router::hooks::use_query_map;
 use super::*;
 use crate::components::ui::{DateInput, NutAnHien, PhanTrang};
 
-const TAB: [(&str, &str); 4] = [("", "Tạo tool"), ("form", "Tạo form"), ("quet", "Quét mã"), ("in", "In tem / tải ảnh")];
+const TAB: [(&str, &str); 5] = [("", "Tạo tool"), ("form", "Tạo form"), ("quet", "Quét mã"), ("in", "In tem / tải ảnh"), ("tat", "Tắt / bật mã")];
 
 /// Dữ liệu của một tab; chỉ tải khi tab đang mở.
 fn tai<T, F>(co: impl Fn() -> bool + Copy + Send + Sync + 'static, loc: RwSignal<LocQr>, ham: fn(LocQr) -> F) -> Resource<Result<TrangLs<T>, ServerFnError>>
@@ -48,6 +48,8 @@ pub fn LichSuMaQrPage() -> impl IntoView {
     let quet = tai(move || tab.get() == "quet", loc, tool_qr_ls_quet);
     let lan_in = tai(move || tab.get() == "in", loc, tool_qr_ls_in);
 
+    let tat = tai(move || tab.get() == "tat", loc, tool_qr_ls_tat);
+
     let nut_tab = TAB.map(|(k, t)| {
         let h = if k.is_empty() { HREF_LS.to_string() } else { format!("{HREF_LS}?tab={k}") };
         view! {
@@ -64,6 +66,10 @@ pub fn LichSuMaQrPage() -> impl IntoView {
                     match tab.get() {
                         "quet" => match quet.await {
                             Ok(t) => view! { <Loc loc=loc mau=t.mau nguoi=t.nguoi nhan_nguoi="Mọi người quét" tu=tu den=den /> <BangQuet dong=t.dong tong=t.tong loc=loc mo=mo /> }.into_any(),
+                            Err(e) => loi(&e),
+                        },
+                        "tat" => match tat.await {
+                            Ok(t) => view! { <Loc loc=loc mau=t.mau nguoi=t.nguoi nhan_nguoi="Mọi người làm" tu=tu den=den /> <BangQuet dong=t.dong tong=t.tong loc=loc mo=mo tat=true /> }.into_any(),
                             Err(e) => loi(&e),
                         },
                         "in" => match lan_in.await {
@@ -118,13 +124,13 @@ fn cot(c: &[&str]) -> impl IntoView {
 }
 
 #[component]
-fn BangQuet(dong: Vec<LanQuet>, tong: i64, loc: RwSignal<LocQr>, mo: RwSignal<bool>) -> impl IntoView {
+fn BangQuet(dong: Vec<LanQuet>, tong: i64, loc: RwSignal<LocQr>, mo: RwSignal<bool>, #[prop(optional)] tat: bool) -> impl IntoView {
     let dong = StoredValue::new(dong);
     view! {
-        {dem(tong, "lần quét", mo)}
+        {dem(tong, if tat { "lần" } else { "lần quét" }, mo)}
         <Show when=move || mo.get() && (tong > 0)>
             <div class="bang-cuon overflow-x-auto"><table class=BANG data-testid="bang-quet">
-                {cot(&["Lúc", "Người quét", "Mã", "Tên", "Mẫu"])}
+                {cot(&if tat { ["Lúc", "Người làm", "Mã", "Việc", "Mẫu"] } else { ["Lúc", "Người quét", "Mã", "Tên", "Mẫu"] })}
                 <tbody>{dong.get_value().into_iter().map(|d| view! { <tr>
                     <td class=format!("{TD} whitespace-nowrap")>{d.luc}</td><td class=TD>{d.nguoi}</td><td class=format!("{TD} break-all font-semibold")>{d.ma}</td><td class=TD>{d.ten}</td><td class=TD>{d.mau}</td>
                 </tr> }).collect_view()}</tbody>

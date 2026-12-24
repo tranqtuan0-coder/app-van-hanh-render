@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use sqlx::types::{Json, Uuid};
 use sqlx::PgPool;
 
+use super::form_ghi;
 use super::form_doc::{cot_can, rut, vi_tri, Rut};
 use super::mau::{self, doc_nguon, KetDoc};
 use crate::server::auth::users::AuthUser;
@@ -13,26 +14,30 @@ use crate::tool::kieu::KetQua;
 use crate::tool::kieu_form::*;
 use crate::tool::kieu_qr::{FormGan, MucKiem};
 
-const GIO: &str = "to_char(f.luc AT TIME ZONE 'Asia/Ho_Chi_Minh', 'DD/MM/YYYY HH24:MI')";
+/// (id, tên, bản, người, lúc, số đã gửi, nơi lưu, số dòng chờ ghi, lỗi ghi, mã tra cứu, tên mẫu)
+type HangForm = (Uuid, String, i32, String, String, i64, Json<Luu>, i64, String, String, String);
 
-type HangForm = (Uuid, String, i32, String, String, i64);
+const LAY: &str = "SELECT f.id, f.ten, f.ban, f.nguoi, to_char(f.luc AT TIME ZONE 'Asia/Ho_Chi_Minh', 'DD/MM/YYYY HH24:MI'), \
+    (SELECT count(*) FROM qr_form_gui g WHERE g.form_id = f.id), coalesce(f.cau_hinh->'luu', '{}'), \
+    (SELECT count(*) FROM qr_form_gui g WHERE g.form_id = f.id AND g.ghi IN ('cho', 'thu')), coalesce(x.loi, ''), coalesce(x.ma_loi, ''), m.ten \
+    FROM qr_form f JOIN qr_mau m ON m.id = f.mau_id LEFT JOIN qr_form_ghi x ON x.form_id = f.id WHERE";
 
-fn dong_form((id, ten, ban, nguoi, luc, so_gui): HangForm) -> FormDong {
-    FormDong { id: id.to_string(), ten, ban, nguoi, luc, so_gui }
+fn dong_form((id, ten, ban, nguoi, luc, so_gui, luu, cho, loi, ma_loi, mau): HangForm) -> (FormDong, String) {
+    let noi = if luu.noi == Noi::App { String::new() } else { format!("{} · {}", luu.noi.ten(), luu.nguon.ten) };
+    (FormDong { id: id.to_string(), ten, ban, nguoi, luc, so_gui, noi, cho, loi, ma_loi }, mau)
 }
 
 /// Form còn dùng của một mẫu.
 pub async fn cac_form(pool: &PgPool, mau: &str) -> Result<Vec<FormDong>, sqlx::Error> {
     let Ok(mau) = Uuid::parse_str(mau) else { return Ok(Vec::new()) };
-    let r: Vec<HangForm> = sqlx::query_as(&format!("SELECT f.id, f.ten, f.ban, f.nguoi, {GIO}, (SELECT count(*) FROM qr_form_gui g WHERE g.form_id = f.id) FROM qr_form f WHERE f.mau_id = $1 AND NOT f.da_xoa ORDER BY lower(f.ten)")).bind(mau).fetch_all(pool).await?;
-    Ok(r.into_iter().map(dong_form).collect())
+    let r: Vec<HangForm> = sqlx::query_as(&format!("{LAY} f.mau_id = $1 AND NOT f.da_xoa ORDER BY lower(f.ten)")).bind(mau).fetch_all(pool).await?;
+    Ok(r.into_iter().map(|r| dong_form(r).0).collect())
 }
 
 /// Một form (kể cả đã xóa) và tên mẫu.
 pub async fn dong(pool: &PgPool, form: Uuid) -> Result<Option<(FormDong, String)>, sqlx::Error> {
-    let r: Option<(Uuid, String, i32, String, String, i64, String)> =
-        sqlx::query_as(&format!("SELECT f.id, f.ten, f.ban, f.nguoi, {GIO}, (SELECT count(*) FROM qr_form_gui g WHERE g.form_id = f.id), m.ten FROM qr_form f JOIN qr_mau m ON m.id = f.mau_id WHERE f.id = $1")).bind(form).fetch_optional(pool).await?;
-    Ok(r.map(|(a, b, c, d, e, f, mau)| (dong_form((a, b, c, d, e, f)), mau)))
+    let r: Option<HangForm> = sqlx::query_as(&format!("{LAY} f.id = $1")).bind(form).fetch_optional(pool).await?;
+    Ok(r.map(dong_form))
 }
 
 /// Cài đặt hiện tại của form, hoặc của một bản cũ.
@@ -58,7 +63,11 @@ fn cap_ma(ch: &mut CauHinhForm, da_co: &[String]) {
         // Chỉ nhận mã đúng dạng app cấp, không trùng
         if o.ma.is_empty() || o.ma != format!("o{}", so(&o.ma)) || dung.contains(&o.ma) {
             lon += 1;
-            o.ma = format!("o{lon}");
+            let cu = std::mem::replace(&mut o.ma, format!("o{lon}"));
+            // Cách ghép cột đi theo ô
+            if let Some(c) = ch.luu.ghep.remove(&cu) {
+                ch.luu.ghep.insert(o.ma.clone(), c);
+            }
         }
         dung.push(o.ma.clone());
     }
@@ -153,10 +162,21 @@ pub async fn kiem(pool: &PgPool, me: &AuthUser, quyen: &[String], mau_id: &str, 
         tx.rollback().await
     };
     match thu.await {
-        Ok(()) => them(true, "Nơi lưu", "Ghi thử 1 dòng vào database của app rồi bỏ".into()),
+        Ok(()) => them(true, "Lưu trong app", "Ghi thử 1 dòng vào database của app rồi bỏ".into()),
         Err(e) => {
             tracing::error!("form mã QR, ghi thử: {e}");
-            them(false, "Nơi lưu", "Không ghi thử được. Thử lại sau.".into());
+            them(false, "Lưu trong app", "Không ghi thử được. Thử lại sau.".into());
+        }
+    }
+    if ch.luu.noi == Noi::App {
+        ch.luu = Luu::default();
+    } else {
+        // Bỏ cách ghép của ô không còn trên form
+        let muc: Vec<String> = ch.cac_muc_ghi().into_iter().map(|m| m.0).collect();
+        ch.luu.ghep.retain(|k, _| muc.contains(k));
+        match form_ghi::kiem(pool, &mut ch).await? {
+            Ok(m) => them(true, "Nơi lưu", m),
+            Err(m) => them(false, "Nơi lưu", m),
         }
     }
 
@@ -249,5 +269,9 @@ mod tests {
         let mut c = CauHinhForm { o: vec![o("o2"), o(""), o("o2"), o("<x>"), o("o1")], ..Default::default() };
         cap_ma(&mut c, &["o7".into()]);
         assert_eq!(c.o.iter().map(|o| o.ma.as_str()).collect::<Vec<_>>(), ["o2", "o8", "o9", "o10", "o1"]);
+        let mut c = CauHinhForm { o: vec![o("m1"), o("o1")], ..Default::default() };
+        c.luu.ghep = [("m1".to_string(), Some("A".to_string())), ("o1".to_string(), None)].into();
+        cap_ma(&mut c, &[]);
+        assert_eq!(c.luu.ghep, [("o2".to_string(), Some("A".to_string())), ("o1".to_string(), None)].into());
     }
 }

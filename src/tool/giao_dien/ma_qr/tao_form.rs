@@ -139,10 +139,7 @@ fn TaoForm(mau: MauChiTiet, id: String, goc: FormChiTiet, ban: Option<i32>) -> i
                     <For each=move || ch.with(|c| c.o.iter().map(|o| (o.ma.clone(), o.loai)).collect::<Vec<_>>()) key=|k| (k.0.clone(), k.1 as u8) children=move |(m, l)| view! { <MotO c=c ma=m loai=l /> } />
                     <div class="flex flex-wrap gap-1.5">{nut_them(LoaiO::Hien, "+ Hiện dữ liệu")} {nut_them(LoaiO::Chu, "+ Ô nhập")} {nut_them(LoaiO::LichSu, "+ Bảng lịch sử")}</div>
                 </section>
-                <section class=KHUNG>
-                    <h2 class=H2>"3. Nơi lưu"</h2>
-                    <p class="m-0 text-[0.8125rem]">"Bảng riêng của form, trong database của app"</p>
-                </section>
+                <super::noi_luu::NoiLuu ch=ch bang=bang />
                 <section class=KHUNG>
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <h2 class=H2>"4. Kiểm tra và lưu"</h2>

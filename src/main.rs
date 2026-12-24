@@ -209,6 +209,10 @@ async fn main() {
             axum::routing::post(maintenance_dashboard::server::doi_ma::tep::tep).layer(axum::extract::DefaultBodyLimit::max(11 * 1024 * 1024)),
         )
         .route("/tool/doi-ma/xuat", get(maintenance_dashboard::server::doi_ma::tep::xuat))
+        .route(
+            "/tool/ma-qr/tep",
+            axum::routing::post(maintenance_dashboard::server::ma_qr::tep::tep).layer(axum::extract::DefaultBodyLimit::max(11 * 1024 * 1024)),
+        )
         .route("/tool/ma-qr/anh", get(maintenance_dashboard::server::ma_qr::tai::anh))
         .route("/tool/ma-qr/anh-form/{id}", get(maintenance_dashboard::server::ma_qr::form_gui::anh_xem))
         .route("/tool/ma-qr/du-lieu/xuat", get(maintenance_dashboard::server::ma_qr::form_gui::xuat))

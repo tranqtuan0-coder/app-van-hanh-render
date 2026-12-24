@@ -59,9 +59,14 @@ async fn mau_qr_kiem_luu_ban_khoi_phuc() {
     // Chưa đạt thì không lưu
     assert!(!luu(&p, &a, "", " ", &cau_hinh(), "").await.ok, "chưa đặt tên");
     assert!(!luu(&p, &a, "", "Mẫu", &CauHinh { cot_ma: "Mã lạ".into(), ..cau_hinh() }, "").await.ok);
-    let r = luu(&p, &a, "", "Mẫu", &CauHinh { cot_ma: "Khu".into(), ..cau_hinh() }, "").await;
-    assert!(r.message.contains("2 mã có nhiều tên khác nhau"), "{}", r.message);
-    assert!(mau::cac_mau(&p).await.unwrap().is_empty());
+    let r = luu(&p, &a, "", "Mẫu", &CauHinh { cot_ma: "Khu".into(), form: vec![], ..cau_hinh() }, "").await;
+    // Cột nào cũng làm mã được: mã lặp lại gộp thành một, lấy tên ở dòng đầu và nói rõ
+    assert!(r.ok, "{}", r.message);
+    let k = mau::kiem_mau(&p, &a, &[], &r.ma, "Mẫu", &CauHinh { cot_ma: "Khu".into(), cot_ten: String::new(), form: vec![], ..cau_hinh() }, GOC).await.unwrap().kq;
+    assert!(k.dat && k.muc.iter().any(|m| m.chi_tiet == "Không in tên"), "{:?}", k.muc);
+    let k = mau::kiem_mau(&p, &a, &[], &r.ma, "Mẫu", &CauHinh { cot_ma: "Khu".into(), form: vec![], ..cau_hinh() }, GOC).await.unwrap().kq;
+    assert!(k.dat && k.muc.iter().any(|m| m.chi_tiet.contains("2 mã có nhiều tên khác nhau")), "{:?}", k.muc);
+    sqlx::query("DELETE FROM qr_mau").execute(&p).await.unwrap();
 
     let r = luu(&p, &a, "", "Tem thiết bị", &cau_hinh(), "").await;
     assert!(r.ok, "{}", r.message);
@@ -71,7 +76,7 @@ async fn mau_qr_kiem_luu_ban_khoi_phuc() {
     assert_eq!((m.so_ma, m.ban, m.nguon.as_str(), m.form.len()), (60, 1, "Danh mục", 2));
 
     // Danh sách mã: lọc theo cột, theo chữ
-    let l = |cot: &str, tim: &str| LocMa { mau: id.clone(), tim: tim.into(), cot: [cot.into(), String::new(), String::new()], trang: 1 };
+    let l = |cot: &str, tim: &str| LocMa { mau: id.clone(), tim: tim.into(), cot: [cot.into(), String::new(), String::new()], trang: 1, ..Default::default() };
     let t = mau::trang_ma(&p, &l("", "")).await.unwrap().unwrap();
     assert_eq!((t.tong, t.dong.len(), t.loc[0].ten.as_str(), t.loc[0].gia_tri.join(",")), (60, 50, "Khu", "Bếp,Kho".to_string()));
     assert_eq!(mau::trang_ma(&p, &l("Bếp", "tb-1")).await.unwrap().unwrap().tong, 5);
@@ -157,6 +162,7 @@ fn cau_hinh_form() -> CauHinhForm {
             o_form("m3", "Ghi chú", LoaiO::Chu, false),
             o_form("m4", "Ảnh máy", LoaiO::Anh, false),
         ],
+        ..Default::default()
     }
 }
 
@@ -262,4 +268,122 @@ async fn form_tu_tao_tu_luu_den_gui() {
     assert_eq!(form::mot(&p, &f, None).await.unwrap().unwrap().cau_hinh, nay.cau_hinh);
     let ls = lich_su::cac_ban_form(&p, &LocQr::default()).await.unwrap();
     assert_eq!(ls.dong.iter().filter(|b| b.form == f).map(|b| b.viec.as_str()).collect::<Vec<_>>(), ["khoi_phuc", "xoa", "sua", "tao"]);
+}
+
+#[tokio::test]
+async fn tat_ma_roi_bat_lai() {
+    let Some((p, a)) = dung().await else { return };
+    let id = luu(&p, &a, "", "Mẫu", &cau_hinh(), "").await.ma;
+    let f = luu_form(&p, &a, &id, "", "Kiểm máy", &cau_hinh_form(), "").await.ma;
+    let gan = CauHinh { form_tt: vec![FormGan { id: f.clone(), ten: String::new(), dang_nhap: Some(false) }], ..cau_hinh() };
+    assert!(luu(&p, &a, &id, "Mẫu", &gan, "").await.ok);
+    let ngan: String = sqlx::query_scalar("SELECT ma_ngan FROM qr_mau").fetch_one(&p).await.unwrap();
+    let ma = |m: &[&str]| m.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    let dat = |m: Vec<String>, tat: bool| { let (p, a, id) = (p.clone(), a.clone(), id.clone()); async move { super::bat_tat::dat(&p, &a, &id, &m, tat).await.unwrap() } };
+
+    assert!(!dat(ma(&["LẠ"]), true).await.ok, "mã không có trong mẫu");
+    assert_eq!(dat(ma(&["TB-1", "TB-2", "LẠ"]), true).await.message, "Đã tắt 2 mã.");
+    assert!(!dat(ma(&["TB-1"]), true).await.ok, "đang tắt sẵn");
+    // Cả hai đường đều chặn: trang chọn việc và mở thẳng form; mã khác vẫn dùng
+    for me in [None, Some(&a)] {
+        let q = quet(&p, me, &ngan, "TB-2", &["bao_sua"]).await.unwrap();
+        assert!(q.tat && q.form.is_empty() && q.tu_tao.is_empty());
+        assert_eq!(form_gui::mo(&p, me, &ngan, "TB-2", &f).await.unwrap().loi, super::bat_tat::CAU_TAT);
+    }
+    assert!(quet(&p, None, &ngan, "TB-3", &[]).await.unwrap().loi.is_empty());
+    // Đọc lại nguồn, sửa mẫu: vẫn tắt
+    assert!(mau::doc_lai(&p, &a, &[], &id, GOC).await.unwrap().ok);
+    let loc = |tt: &str| LocMa { mau: id.clone(), tt: tt.into(), trang: 1, ..Default::default() };
+    let t = mau::trang_ma(&p, &loc("tat")).await.unwrap().unwrap();
+    assert_eq!((t.tong, t.mau.so_tat, t.dong[0].tat.starts_with("quan · ")), (2, 2, true));
+    assert_eq!(mau::het_ma(&p, &loc("dung")).await.unwrap().len(), 58);
+    assert!(super::thiet_bi::cua(&p, "TB-1", GOC).await.unwrap().unwrap().tat);
+    assert_eq!(dat(ma(&["TB-1", "TB-2"]), false).await.message, "Đã bật lại 2 mã.");
+    assert!(form_gui::mo(&p, None, &ngan, "TB-2", &f).await.unwrap().loi.is_empty());
+
+    // Cả mẫu
+    assert!(dat(vec![], true).await.ok && !dat(vec![], true).await.ok);
+    assert!(quet(&p, None, &ngan, "TB-3", &[]).await.unwrap().tat);
+    let lan = Uuid::from_u128(1).to_string();
+    let gt = std::collections::BTreeMap::new();
+    assert_eq!(form_gui::gui(&p, None, &form_gui::Gui { mau: &ngan, ma: "TB-3", form: &f, lan: &lan, gia_tri: &gt, ip: "unknown" }).await.unwrap().message, super::bat_tat::CAU_TAT);
+    assert!(dat(vec![], false).await.ok);
+    assert!(quet(&p, None, &ngan, "TB-3", &[]).await.unwrap().loi.is_empty());
+    let ls = lich_su::cac_tat(&p, &LocQr::default()).await.unwrap();
+    assert_eq!(ls.dong.iter().map(|d| (d.ten.as_str(), d.ma.as_str())).collect::<Vec<_>>(), [("Bật lại", "Cả mẫu"), ("Tắt", "Cả mẫu"), ("Bật lại", "TB-1, TB-2"), ("Tắt", "TB-1, TB-2")]);
+}
+
+#[tokio::test]
+async fn file_thanh_bang_roi_thanh_ma() {
+    let Some((p, a)) = dung().await else { return };
+    let r = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    let n = crate::server::chuyen_doi::nguon::tu_luoi("Kho", vec![r(&["Tên", "Chỗ"]), r(&["Bơm", "A"]), r(&["Bơm", "B"])]).unwrap();
+    let k = super::tep::tao_bang(&p, &a, &n, true).await.unwrap();
+    assert!(k.ok, "{}", k.message);
+    let ch = CauHinh { nguon: NguonQr { loai: Loai::Db, bang: k.ma, ..Default::default() }, cot_ma: "Mã app cấp".into(), cot_ten: "Tên".into(), form: vec![], ..cau_hinh() };
+    let id = luu(&p, &a, "", "Kho", &ch, "").await;
+    assert!(id.ok, "{}", id.message);
+    let t = mau::trang_ma(&p, &LocMa { mau: id.ma, ..Default::default() }).await.unwrap().unwrap();
+    assert_eq!(t.dong.iter().map(|d| (d.ma.as_str(), d.ten.as_str())).collect::<Vec<_>>(), [("M00001", "Bơm"), ("M00002", "Bơm")]);
+    // Đưa lại cùng file: bảng thứ hai, bảng cũ và tem đã in không đổi
+    assert!(super::tep::tao_bang(&p, &a, &n, false).await.unwrap().message.contains("Kho (2)"));
+}
+
+#[tokio::test]
+async fn form_ghi_ra_bang_co_san() {
+    let Some((p, a)) = dung().await else { return };
+    let mau_id = luu(&p, &a, "", "Mẫu", &cau_hinh(), "").await.ma;
+    let ngan: String = sqlx::query_scalar("SELECT ma_ngan FROM qr_mau").fetch_one(&p).await.unwrap();
+    let bang = Uuid::from_u128(2);
+    sqlx::query("INSERT INTO cd_bang (id, ten, cot, cho_ghi) VALUES ($1, 'Sổ đo', '[{\"ten\":\"Lúc\",\"la_so\":false},{\"ten\":\"Mã máy\",\"la_so\":false},{\"ten\":\"Độ C\",\"la_so\":true},{\"ten\":\"Để trống\",\"la_so\":false}]', false)").bind(bang).execute(&p).await.unwrap();
+    let mut ch = cau_hinh_form();
+    ch.luu = Luu { noi: Noi::Bang, nguon: NguonQr { bang: format!("bang:{bang}"), ..Default::default() }, ..Default::default() };
+    let g = |v: &[(&str, Option<&str>)]| v.iter().map(|(k, c)| (k.to_string(), c.map(String::from))).collect::<Vec<_>>();
+    assert!(luu_form(&p, &a, &mau_id, "", "Đo", &ch, "").await.message.contains("chưa cho phép ghi"));
+    sqlx::query("UPDATE cd_bang SET cho_ghi = true WHERE id = $1").bind(bang).execute(&p).await.unwrap();
+    assert!(luu_form(&p, &a, &mau_id, "", "Đo", &ch, "").await.message.contains("Chưa ghép cột"));
+    ch.luu.ghep.extend(g(&[("luc", Some("Lúc")), ("nguoi", None), ("ma", Some("Mã máy")), ("ten", None), ("m2", Some("Độ C")), ("m3", None), ("m4", None)]));
+    let r = luu_form(&p, &a, &mau_id, "", "Đo", &ch, "").await;
+    assert!(r.ok, "{}", r.message);
+    let f = r.ma;
+    let gan = CauHinh { form_tt: vec![FormGan { id: f.clone(), ten: String::new(), dang_nhap: Some(true) }], ..cau_hinh() };
+    assert!(luu(&p, &a, &mau_id, "Mẫu", &gan, "").await.ok);
+    let o = form_gui::mo(&p, Some(&a), &ngan, "TB-2", &f).await.unwrap().o[1].o.ma.clone();
+    let gui = |i: u128, v: &'static str| {
+        let (p, a, ngan, f, gt) = (p.clone(), a.clone(), ngan.clone(), f.clone(), std::collections::BTreeMap::from([(o.clone(), v.to_string())]));
+        async move { form_gui::gui(&p, Some(&a), &form_gui::Gui { mau: &ngan, ma: "TB-2", form: &f, lan: &Uuid::from_u128(i).to_string(), gia_tri: &gt, ip: "unknown" }).await.unwrap() }
+    };
+    let so = || async { sqlx::query_scalar::<_, i64>("SELECT count(*) FROM cd_bang_dong WHERE bang_id = $1").bind(bang).fetch_one(&p).await.unwrap() };
+    let dong = || async { form::cac_form(&p, &mau_id).await.unwrap().remove(0) };
+    assert!(gui(11, "4.5").await.cho_ghi);
+    assert_eq!(dong().await.cho, 1);
+    super::form_ghi::tick(&p).await;
+    assert_eq!((so().await, dong().await.cho), (1, 0));
+    let r: Vec<String> = sqlx::query_scalar("SELECT jsonb_array_elements_text(o) FROM cd_bang_dong WHERE bang_id = $1").bind(bang).fetch_all(&p).await.unwrap();
+    assert_eq!((r.len(), r[0].len(), &r[1..]), (4, 19, &["TB-2".to_string(), "4,5".to_string(), String::new()][..]));
+
+    // Admin tắt quyền ghi: form vẫn nhận, dòng giữ lại, có lỗi và mã tra cứu; chưa tới giờ thì không thử lại
+    sqlx::query("UPDATE cd_bang SET cho_ghi = false WHERE id = $1").bind(bang).execute(&p).await.unwrap();
+    assert!(gui(12, "5").await.ok);
+    super::form_ghi::tick(&p).await;
+    let d = dong().await;
+    assert!(d.cho == 1 && d.loi.contains("Cho phép ghi") && d.ma_loi.starts_with("QR-"), "{d:?}");
+    assert_eq!(mau::cac_mau(&p).await.unwrap()[0].form_loi, 1);
+    let con = super::form_ghi::secs_until_next(&p).await.unwrap();
+    assert!((50.0..=60.0).contains(&con), "{con}");
+    super::form_ghi::tick(&p).await;
+    assert_eq!(dong().await.ma_loi, d.ma_loi);
+    sqlx::query("UPDATE cd_bang SET cho_ghi = true WHERE id = $1").bind(bang).execute(&p).await.unwrap();
+    assert_eq!(super::form_ghi::thu_lai(&p, &f).await.unwrap().message, "Đã ghi 1 dòng.");
+    let d = dong().await;
+    assert_eq!((so().await, d.cho, d.loi.as_str()), (2, 0, ""));
+
+    // Đổi về Trong app: dòng đang chờ không ghi ra nữa, bản trong app còn đủ
+    gui(13, "6").await;
+    let mut nay = form::mot(&p, &f, None).await.unwrap().unwrap().cau_hinh;
+    nay.luu = Luu::default();
+    assert!(luu_form(&p, &a, &mau_id, &f, "Đo", &nay, "").await.ok);
+    super::form_ghi::tick(&p).await;
+    let d = dong().await;
+    assert_eq!((so().await, d.cho, d.so_gui, d.noi.as_str()), (2, 0, 3, ""));
 }

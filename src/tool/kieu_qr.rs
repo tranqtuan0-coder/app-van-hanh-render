@@ -77,6 +77,12 @@ pub struct MauDong {
     pub ban: i32,
     pub nguoi: String,
     pub luc: String,
+    /// Cả mẫu đang tắt
+    pub tat: bool,
+    /// Số mã đang tắt riêng
+    pub so_tat: i64,
+    /// Số form chưa ghi được ra nơi lưu
+    pub form_loi: i64,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -118,6 +124,7 @@ pub struct QrThietBi {
     pub ma: String,
     /// Ảnh mã (SVG), do máy chủ vẽ
     pub svg: String,
+    pub tat: bool,
 }
 
 /// Một dòng của "Kiểm tra trước khi lưu".
@@ -145,6 +152,9 @@ pub struct LocMa {
     /// Giá trị đang lọc của tối đa 3 cột; rỗng = tất cả
     #[serde(default)]
     pub cot: [String; 3],
+    /// "dung" = đang dùng, "tat" = đang tắt, rỗng = tất cả
+    #[serde(default)]
+    pub tt: String,
     #[serde(default)]
     pub trang: i64,
 }
@@ -161,6 +171,8 @@ pub struct DongMa {
     pub ma: String,
     pub ten: String,
     pub cot: [String; 3],
+    /// Ai tắt, lúc nào; rỗng = đang dùng
+    pub tat: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

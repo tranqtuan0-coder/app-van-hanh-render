@@ -114,6 +114,10 @@ pub async fn xem(pool: &PgPool, y: &YeuCauIn, dia_chi: &str) -> Result<XemIn, sq
     if s.mat > 0 {
         x.canh_bao.push(format!("{} mã đã chọn không còn trong danh sách, bỏ qua.", s.mat));
     }
+    let tat: i64 = sqlx::query_scalar("SELECT count(*) FROM qr_ma m JOIN qr_mau q ON q.id = m.mau_id WHERE m.mau_id = $1 AND m.ma = ANY($2) AND (q.tat OR EXISTS (SELECT 1 FROM qr_tat t WHERE t.mau_id = m.mau_id AND t.ma = m.ma))").bind(s.id).bind(&y.ma).fetch_one(pool).await?;
+    if tat > 0 {
+        x.canh_bao.push(format!("{tat} mã đang tắt: in ra quét chưa mở được, tới khi bật lại."));
+    }
     if s.bo.o_nho > 0 {
         x.canh_bao.push(format!("{} mã có ô nhỏ hơn 0,4 mm, điện thoại có thể khó quét. Tăng cỡ tem.", s.bo.o_nho));
     }

@@ -3,19 +3,23 @@
 //! - `ve`: tạo mã trong app, đọc lại để kiểm, ảnh PNG, SVG · `chu`: chữ trên tem vẽ bằng nét của phông có sẵn trong app
 //! - `trang`: xếp tem lên trang, ra SVG và PDF · `mau`: mẫu, các bản đã lưu, danh sách mã · `lich_su`: quét, in, các bản
 //! - `tai`: đọc lại trước khi xuất, đường dẫn tải ảnh, in, tải PDF, ZIP · `thiet_bi`: ô Mã QR ở Chi tiết thiết bị
+//! - `bat_tat`: tắt mã, bật dùng lại · `tep`: nguồn mã từ file Excel, CSV
 //! - `form`: form tự tạo (kiểm, lưu từng bản) · `form_doc`: đọc nguồn theo mã, giữ tạm trong bộ nhớ · `form_gui`: mở, gửi, ảnh, dữ liệu đã gửi
 //!
 //! Mã chỉ chứa địa chỉ app + mã ngắn của mẫu + mã; không chứa dữ liệu của thiết bị.
 
+pub mod bat_tat;
 pub mod chu;
 pub mod form;
 pub mod form_doc;
+pub mod form_ghi;
 pub mod form_gui;
 pub mod lich_su;
 pub mod mau;
 #[cfg(test)]
 mod pg_tests;
 pub mod tai;
+pub mod tep;
 pub mod thiet_bi;
 pub mod trang;
 pub mod ve;
