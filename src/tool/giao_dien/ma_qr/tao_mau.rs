@@ -3,21 +3,13 @@
 use leptos::prelude::*;
 use leptos_router::hooks::use_navigate;
 
+use super::chon_nguon::{cac_muc, doc_nguon, ChonNguon, CHON_RONG, NHAN_O};
 use super::*;
-use crate::browser::copy_text;
-use crate::components::format::fmt_int;
-use crate::tool::kieu::Loai;
+use crate::components::ui::{Dialog, DialogActions};
 
-const NHAN_O: &str = "flex flex-col gap-1 text-[0.8125rem] text-ui-ink-3";
-const CHON_RONG: &str = "h-9 w-full rounded-lg border border-ui-line-strong bg-ui-surface px-2 text-[0.8125rem] text-ui-ink";
-
-fn loi_view(m: String) -> impl IntoView {
-    view! { <p class="m-0 rounded-lg bg-ui-late-bg px-3 py-2 text-[0.8125rem] text-ui-late-ink" role="alert">{m}</p> }
-}
-
-/// `id` rỗng = mẫu mới. `goc` = cài đặt điền sẵn. `tu_ban` = bản cũ đang khôi phục hoặc sao chép.
+/// `id` rỗng = mẫu mới. `goc` = cài đặt điền sẵn. `tu_ban` = bản cũ đang khôi phục hoặc sao chép. `gan` = form vừa tạo, tick sẵn.
 #[component]
-pub(super) fn TaoMau(id: String, goc: MauChiTiet, tu_ban: Option<i32>) -> impl IntoView {
+pub(super) fn TaoMau(id: String, goc: MauChiTiet, tu_ban: Option<i32>, gan: String) -> impl IntoView {
     let toasts = expect_context::<Toasts>();
     let sao = id.is_empty() && !goc.id.is_empty();
     let ghi_tu_ban = match tu_ban {
@@ -29,6 +21,10 @@ pub(super) fn TaoMau(id: String, goc: MauChiTiet, tu_ban: Option<i32>) -> impl I
     let ten = RwSignal::new(if sao { format!("{} (bản sao)", goc.ten) } else { goc.ten.clone() });
     let co_san = !goc.id.is_empty();
     let ch = RwSignal::new(goc.cau_hinh);
+    if sao {
+        // Form tự tạo thuộc về mẫu gốc, bản sao không dùng chung
+        ch.update_untracked(|c| c.form_tt.clear());
+    }
     let nguon_kq = RwSignal::new(None::<KiemNguon>);
     let kiem_kq = RwSignal::new(None::<KiemMau>);
     let dong_y = RwSignal::new(false);
@@ -47,7 +43,7 @@ pub(super) fn TaoMau(id: String, goc: MauChiTiet, tu_ban: Option<i32>) -> impl I
         let giu = *giu_cot;
         async move {
             let n = ch.with_untracked(|c| c.nguon.clone());
-            let k = tool_qr_nguon(n).await.unwrap_or_else(|e| KiemNguon { message: err_text(&e), ..Default::default() });
+            let k = doc_nguon(n).await;
             if k.ok && !giu {
                 ch.update(|c| (c.cot_ma, c.cot_ten) = k.goi_y.clone());
             }
@@ -77,71 +73,8 @@ pub(super) fn TaoMau(id: String, goc: MauChiTiet, tu_ban: Option<i32>) -> impl I
         }
     });
 
-    let doi_nguon = move |f: Box<dyn FnOnce(&mut NguonQr)>| {
-        ch.update(|c| f(&mut c.nguon));
-        nguon_kq.set(None);
-    };
     let bang = Resource::new(|| (), |_| tool_qr_bang());
-    let loai = Memo::new(move |_| ch.with(|c| c.nguon.loai));
-    let nut_loai = move |l: Loai| view! {
-        <button type="button" aria-pressed=move || (loai.get() == l).to_string()
-            class=move || format!("{NUT_LOC} {}", if loai.get() == l { "border-ui-accent-2 bg-ui-accent-2 text-ui-surface" } else { "border-ui-line-strong bg-ui-surface text-ui-ink" })
-            on:click=move |_| if loai.get_untracked() != l { doi_nguon(Box::new(move |n| *n = NguonQr { loai: l, ..Default::default() })) }>{l.ten()}</button>
-    };
-    let o_nguon = move || match loai.get() {
-        Loai::Db => view! {
-            <label class=format!("{NHAN_O} min-w-[18rem] flex-1")>"Bảng"
-                <Suspense fallback=|| view! { <span class="h-9 text-ui-muted">"Đang tải…"</span> }>
-                    {move || Suspend::new(async move {
-                        let ds = bang.await.map(|b| b.0).unwrap_or_default();
-                        let dang = ch.with_untracked(|c| c.nguon.bang.clone());
-                        view! {
-                            <select class=CHON_RONG data-testid="chon-bang" on:change=move |ev| { let v = event_target_value(&ev); doi_nguon(Box::new(move |n| n.bang = v)) }>
-                                <option value="">"— Chọn —"</option>
-                                {ds.into_iter().map(|b| { let c = b.ma == dang; view! { <option value=b.ma selected=c>{b.ten}</option> } }).collect_view()}
-                            </select>
-                        }
-                    })}
-                </Suspense>
-            </label>
-        }.into_any(),
-        _ => view! {
-            <label class=format!("{NHAN_O} min-w-[18rem] flex-1")>"Link Google Sheet"
-                <input type="text" class=O_NHAP data-testid="link-sheet" prop:value=move || ch.with(|c| c.nguon.link.clone())
-                    on:change=move |ev| { let v = event_target_value(&ev); doi_nguon(Box::new(move |n| { n.link = v; n.tab.clear(); })) } />
-            </label>
-        }.into_any(),
-    };
-    let email = move || (loai.get() == Loai::Sheet).then(|| view! {
-        <Suspense fallback=|| ()>{move || Suspend::new(async move {
-            match bang.await.ok().and_then(|b| b.1) {
-                Some(e) => {
-                    let chep = e.clone();
-                    view! {
-                        <div class="flex flex-wrap items-center gap-2 text-[0.8125rem]">"Chia sẻ Sheet cho:"
-                            <span class="break-all rounded-md border border-ui-line-strong px-2 py-1 font-mono text-xs">{e}</span>
-                            <button type="button" class=NUT_PHU on:click=move |_| copy_text(&chep, move |ok| toasts.push(ok, if ok { "Đã chép email" } else { "Không chép được. Hãy chọn email rồi chép bằng tay." }))>"Chép email"</button>
-                        </div>
-                    }.into_any()
-                }
-                None => loi_view("App chưa có khóa Google cho mục này nên chưa đọc được Google Sheet. Nhờ Admin thêm ở Quản trị.".into()).into_any(),
-            }
-        })}</Suspense>
-    });
-    let kq_nguon = move || nguon_kq.get().map(|k| {
-        if !k.tab.is_empty() {
-            return view! {
-                <div class="flex flex-col gap-1.5" data-testid="chon-tab">
-                    <span class="text-[0.8125rem] font-semibold">"File có nhiều tab, chọn một tab:"</span>
-                    <div class="flex flex-wrap gap-1.5">{k.tab.into_iter().map(|t| { let g = t.clone(); view! {
-                        <button type="button" class=NUT_PHU on:click=move |_| { let g = g.clone(); doi_nguon(Box::new(move |n| n.tab = g)); doc.dispatch(false); }>{t}</button>
-                    } }).collect_view()}</div>
-                </div>
-            }.into_any();
-        }
-        if !k.ok {
-            return loi_view(k.message).into_any();
-        }
+    let kq_nguon = move || nguon_kq.get().filter(|k| k.ok).map(|k| {
         let vi_du = StoredValue::new(k.cot.clone());
         let o = move |nhan: &'static str, id: &'static str, la_ma: bool, cot: &[CotNguon]| {
             let dang = Memo::new(move |_| ch.with(|c| if la_ma { c.cot_ma.clone() } else { c.cot_ten.clone() }));
@@ -158,10 +91,7 @@ pub(super) fn TaoMau(id: String, goc: MauChiTiet, tu_ban: Option<i32>) -> impl I
                 </div>
             }
         };
-        view! {
-            <p class="m-0 text-[0.8125rem] font-semibold text-ui-beo-ink" data-testid="nguon-dat">{format!("✓ Đọc được {}: {} dòng, {} cột", k.ten, fmt_int(k.so_dong as i64), k.cot.len())}</p>
-            <div class="flex flex-wrap gap-3">{o("Cột làm mã", "cot-ma", true, &k.cot)} {o("Cột tên in trên tem", "cot-ten", false, &k.cot)}</div>
-        }.into_any()
+        view! { <div class="flex flex-wrap gap-3">{o("Cột làm mã", "cot-ma", true, &k.cot)} {o("Cột tên in trên tem", "cot-ten", false, &k.cot)}</div> }
     });
     let dat = move || kiem_kq.with(|k| k.as_ref().is_some_and(|k| k.dat));
 
@@ -173,14 +103,8 @@ pub(super) fn TaoMau(id: String, goc: MauChiTiet, tu_ban: Option<i32>) -> impl I
         </section>
         <section class=KHUNG>
             <h2 class=H2>"1. Nguồn mã"</h2>
-            <div class="flex flex-wrap gap-1.5">{nut_loai(Loai::Db)} {nut_loai(Loai::Sheet)}</div>
-            {email}
-            <div class="flex flex-wrap items-end gap-2">
-                {o_nguon}
-                <button type="button" class=NUT_CHINH data-testid="kiem-nguon" disabled=move || doc.pending().get() on:click=move |_| { doc.dispatch(false); }>
-                    {move || if doc.pending().get() { "Đang đọc…" } else { "Kiểm tra nguồn" }}
-                </button>
-            </div>
+            <ChonNguon nguon=Signal::derive(move || ch.with(|c| c.nguon.clone())) kq=nguon_kq.into() dang=doc.pending().into() bang=bang
+                doi=Callback::new(move |n| { ch.update(|c| c.nguon = n); nguon_kq.set(None); }) doc=Callback::new(move |()| { doc.dispatch(false); }) />
             {kq_nguon}
         </section>
         <section class=KHUNG>
@@ -195,6 +119,7 @@ pub(super) fn TaoMau(id: String, goc: MauChiTiet, tu_ban: Option<i32>) -> impl I
                     </label>
                 }).collect_view()}
             </div>
+            <GanForm mau=ma.get_value() ch=ch gan=gan />
         </section>
         <section class=KHUNG>
             <div class="flex flex-wrap items-center justify-between gap-2">
@@ -205,14 +130,7 @@ pub(super) fn TaoMau(id: String, goc: MauChiTiet, tu_ban: Option<i32>) -> impl I
             </div>
             {move || kiem_kq.get().map(|k| view! {
                 <div class="flex flex-wrap items-start gap-4" data-testid="ket-qua-kiem">
-                    <ul class="m-0 flex min-w-[20rem] flex-1 list-none flex-col gap-1.5 p-0 text-[0.8125rem]">
-                        {k.muc.into_iter().map(|m| view! {
-                            <li class="flex gap-2">
-                                <span class=if m.ok { "font-bold text-ui-beo-ink" } else { "font-bold text-ui-late-ink" } aria-label=if m.ok { "Đạt" } else { "Chưa đạt" }>{if m.ok { "✓" } else { "✗" }}</span>
-                                <span class="min-w-0 break-words"><b class="font-semibold">{m.ten}</b>": "{m.chi_tiet}</span>
-                            </li>
-                        }).collect_view()}
-                    </ul>
+                    {cac_muc(k.muc)}
                     {(!k.tem.is_empty()).then(|| view! { <div class="w-[17rem] shrink-0 [&>svg]:block [&>svg]:w-full" data-testid="tem-mau" inner_html=k.tem></div> })}
                 </div>
             })}
@@ -226,5 +144,82 @@ pub(super) fn TaoMau(id: String, goc: MauChiTiet, tu_ban: Option<i32>) -> impl I
                 </button>
             </div>
         </section>
+    }
+}
+
+/// Form tự tạo của mẫu: tick để gắn, mỗi form phải tự chọn có cần đăng nhập không.
+#[component]
+fn GanForm(mau: String, ch: RwSignal<CauHinh>, gan: String) -> impl IntoView {
+    let hoi = RwSignal::new(None::<(String, String)>);
+    // Tăng để vẽ lại ô chọn khi người dùng bấm Hủy
+    let ve_lai = RwSignal::new(0u32);
+    let ds = Resource::new(move || mau.clone(), |m| async move { if m.is_empty() { Ok(Vec::new()) } else { tool_qrf_cac(m).await } });
+    let gan = StoredValue::new(gan);
+    Effect::new(move |xong: Option<bool>| {
+        if xong == Some(true) {
+            return true;
+        }
+        let g = gan.get_value();
+        let Some(Ok(d)) = ds.get() else { return false };
+        if let Some(f) = d.into_iter().find(|f| f.id == g && ch.with_untracked(|c| !c.form_tt.iter().any(|x| x.id == f.id))) {
+            ch.update(|c| c.form_tt.push(FormGan { id: f.id, ten: f.ten, dang_nhap: None }));
+        }
+        true
+    });
+    let dat = move |id: &str, v: Option<bool>| ch.update(|c| if let Some(g) = c.form_tt.iter_mut().find(|g| g.id == id) { g.dang_nhap = v });
+    let dong = move |id: String, ten: String, da_xoa: bool| {
+        let k = StoredValue::new((id, ten.clone()));
+        let nay = Memo::new(move |_| k.with_value(|k| ch.with(|c| c.form_tt.iter().find(|g| g.id == k.0).map(|g| g.dang_nhap))));
+        view! {
+            <div class="flex flex-wrap items-center gap-2 text-sm" data-testid="gan-form">
+                <label class="flex items-center gap-2">
+                    <input type="checkbox" class="size-4" prop:checked=move || nay.get().is_some()
+                        on:change=move |ev| { let co = event_target_checked(&ev); let (id, ten) = k.get_value(); ch.update(|c| { c.form_tt.retain(|g| g.id != id); if co { c.form_tt.push(FormGan { id, ten, dang_nhap: None }); } }) } />
+                    {ten}
+                </label>
+                {da_xoa.then(|| view! { <span class=format!("{NHAN} {DO}")>"Form đã xóa"</span> })}
+                {move || { ve_lai.track(); nay.get().map(|d| view! {
+                    <select class=CHON aria-label="Đăng nhập" data-testid="dang-nhap" on:change=move |ev| k.with_value(|k| match event_target_value(&ev).as_str() {
+                        "co" => dat(&k.0, Some(true)),
+                        "khong" => hoi.set(Some(k.clone())),
+                        _ => dat(&k.0, None),
+                    })>
+                        <option value="" selected=d.is_none()>"— Chọn —"</option>
+                        <option value="co" selected=d == Some(true)>"Bắt buộc đăng nhập"</option>
+                        <option value="khong" selected=d == Some(false)>"Không cần đăng nhập"</option>
+                    </select>
+                    {d.is_none().then(|| view! { <span class="text-xs font-semibold text-ui-late-ink">"Chưa chọn đăng nhập"</span> })}
+                }) }}
+            </div>
+        }
+    };
+    view! {
+        <Suspense fallback=|| ()>{move || Suspend::new(async move {
+            let d = ds.await.unwrap_or_default();
+            let mat: Vec<FormGan> = ch.with_untracked(|c| c.form_tt.iter().filter(|g| !d.iter().any(|f| f.id == g.id)).cloned().collect());
+            view! {
+                {d.into_iter().map(|f| dong(f.id, f.ten, false)).collect_view()}
+                {mat.into_iter().map(|g| dong(g.id, g.ten, true)).collect_view()}
+            }
+        })}</Suspense>
+        {move || hoi.get().map(|(id, ten)| {
+            let hieu = RwSignal::new(false);
+            let huy = { let id = id.clone(); Callback::new(move |()| { dat(&id, None); hoi.set(None); ve_lai.update(|v| *v += 1); }) };
+            view! {
+                <Dialog title="Form không cần đăng nhập?" narrow=true on_close=huy>
+                    <div class="flex flex-col gap-3 px-5 pb-5 pt-4">
+                        <p class="m-0 text-sm">{format!("Ai có mã QR đều xem được dữ liệu hiện trên form “{ten}” và gửi được. App không biết ai đã gửi.")}</p>
+                        <label class="flex items-start gap-2 text-sm">
+                            <input type="checkbox" class="mt-0.5 size-4 shrink-0" data-testid="toi-hieu" prop:checked=move || hieu.get() on:change=move |ev| hieu.set(event_target_checked(&ev)) />
+                            "Tôi hiểu ai có mã cũng xem và gửi được form này."
+                        </label>
+                        <DialogActions>
+                            <button type="button" class=NUT_PHU on:click=move |_| huy.run(())>"Hủy"</button>
+                            <button type="button" class=NUT_CHINH data-testid="xac-nhan-khong-can" disabled=move || !hieu.get() on:click=move |_| { dat(&id, Some(false)); hoi.set(None); }>"Xác nhận Không cần"</button>
+                        </DialogActions>
+                    </div>
+                </Dialog>
+            }
+        })}
     }
 }

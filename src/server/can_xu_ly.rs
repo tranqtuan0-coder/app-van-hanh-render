@@ -33,8 +33,8 @@ pub async fn load(user: &AuthUser) -> Result<Option<TodoBox>, ServerFnError> {
     let kinds = |key: &str| -> Vec<&'static str> {
         TODO_APPS.iter().zip(&allowed).filter(|(a, ok)| a.key == key && **ok).flat_map(|(a, _)| s.kinds_of(a)).collect()
     };
-    let (k_maintenance, k_repairs, k_events, k_records) = (kinds("maintenance"), kinds("suachua"), kinds("events"), kinds("hoso"));
-    let (maintenance, repairs, events, records) = tokio::join!(
+    let (k_maintenance, k_repairs, k_events, k_records, k_energy) = (kinds("maintenance"), kinds("suachua"), kinds("events"), kinds("hoso"), kinds("nangluong"));
+    let (maintenance, repairs, events, records, energy) = tokio::join!(
         async {
             if k_maintenance.is_empty() { Ok(Vec::new()) } else { maintenance_items(db::pool(), &k_maintenance).await.map_err(db_error) }
         },
@@ -47,10 +47,13 @@ pub async fn load(user: &AuthUser) -> Result<Option<TodoBox>, ServerFnError> {
         async {
             if k_records.is_empty() { Ok(Vec::new()) } else { crate::ho_so::api::viec_hom_nay(&k_records).await }
         },
+        async {
+            if k_energy.is_empty() { Ok(Vec::new()) } else { crate::nang_luong::api::viec_hom_nay(&k_energy).await }
+        },
     );
     let mut groups: Vec<(&TodoApp, Vec<TodoItem>)> = Vec::new();
     let mut failed = Vec::new();
-    for (app, result) in TODO_APPS.iter().zip([maintenance, repairs, events, records]) {
+    for (app, result) in TODO_APPS.iter().zip([maintenance, repairs, events, records, energy]) {
         match result {
             Ok(items) => groups.push((app, items)),
             Err(e) => {

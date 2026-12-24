@@ -9,14 +9,26 @@ use crate::server::auth::users::AuthUser;
 use crate::server::databases::{lookup::THIET_BI, routing};
 use crate::server::ma_thiet_bi::BangMa;
 
-/// `duoc` = khóa các form người này có quyền.
-pub async fn quet(pool: &PgPool, me: &AuthUser, mau: &str, ma: &str, duoc: &[&str]) -> Result<Quet, sqlx::Error> {
+/// `me` = `None` khi chưa đăng nhập. `duoc` = khóa các form có sẵn người này có quyền.
+pub async fn quet(pool: &PgPool, me: Option<&AuthUser>, mau: &str, ma: &str, duoc: &[&str]) -> Result<Quet, sqlx::Error> {
     let loi = |s: &str| Ok(Quet { loi: s.into(), ma: ma.chars().take(100).collect(), ..Default::default() });
     let r: Option<(Uuid, String, bool, Vec<String>)> =
         sqlx::query_as("SELECT id, ten, da_xoa, ARRAY(SELECT jsonb_array_elements_text(cau_hinh->'form')) FROM qr_mau WHERE ma_ngan = $1").bind(mau).fetch_optional(pool).await?;
     let Some((id, ten_mau, da_xoa, form)) = r else { return loi("Mã QR này không thuộc app.") };
     if da_xoa {
         return loi("Mẫu của mã QR này đã bị xóa.");
+    }
+    let tu_tao: Vec<(Uuid, String, Option<bool>)> = sqlx::query_as(
+        "SELECT f.id, f.ten, (g->>'dang_nhap')::boolean FROM qr_mau m, jsonb_array_elements(coalesce(m.cau_hinh->'form_tt', '[]')) WITH ORDINALITY AS x (g, stt) \
+         JOIN qr_form f ON f.id::text = g->>'id' AND NOT f.da_xoa WHERE m.id = $1 AND f.mau_id = $1 ORDER BY stt",
+    )
+    .bind(id)
+    .fetch_all(pool)
+    .await?;
+    let tong = form.len() + tu_tao.len();
+    let tu_tao: Vec<(String, String, bool)> = tu_tao.into_iter().filter(|f| me.is_some() || f.2 == Some(false)).map(|(id, ten, d)| (id.to_string(), ten, d == Some(false))).collect();
+    if me.is_none() && tu_tao.is_empty() {
+        return loi("Cần đăng nhập để dùng mã này.");
     }
     // Tem in trước khi đổi ID: tìm theo mọi ID của thiết bị, đúng chữ trên tem trước
     let moi_ma = BangMa::doc(pool).await?.moi_ma(ma);
@@ -25,18 +37,19 @@ pub async fn quet(pool: &PgPool, me: &AuthUser, mau: &str, ma: &str, duoc: &[&st
         return loi("Mã này không còn trong danh sách của mẫu.");
     };
     // Mở lại trang trong vòng 1 phút thì vẫn tính là một lần quét. Admin đang xem thử thì không ghi dưới tên người đó
-    if !me.xem_thu {
-        sqlx::query("INSERT INTO qr_quet (mau_id, ma, ten, nguoi_id, nguoi) SELECT $1, $2, $3, $4, $5 WHERE NOT EXISTS (SELECT 1 FROM qr_quet WHERE luc > now() - interval '1 minute' AND mau_id = $1 AND ma = $2 AND nguoi_id = $4)")
+    if !me.is_some_and(|m| m.xem_thu) {
+        sqlx::query("INSERT INTO qr_quet (mau_id, ma, ten, nguoi_id, nguoi) SELECT $1, $2, $3, $4, $5 WHERE NOT EXISTS (SELECT 1 FROM qr_quet WHERE luc > now() - interval '1 minute' AND mau_id = $1 AND ma = $2 AND nguoi_id IS NOT DISTINCT FROM $4)")
             .bind(id)
             .bind(&ma)
             .bind(&ten)
-            .bind(me.id)
-            .bind(&me.username)
+            .bind(me.map(|m| m.id))
+            .bind(me.map_or("Không đăng nhập", |m| m.username.as_str()))
             .execute(pool)
             .await?;
     }
+    let co_san = !form.is_empty();
     let tb: Option<(Uuid, String)> = sqlx::query_as("SELECT id, code FROM equipment WHERE deleted_at IS NULL AND upper(code) = ANY($1)").bind(if moi_ma.len() > 1 { moi_ma } else { vec![ma.to_uppercase()] }).fetch_optional(&routing::pool_or(THIET_BI, pool)).await?;
-    let form = FORM
+    let form: Vec<(String, String)> = FORM
         .iter()
         .filter(|f| form.iter().any(|x| x == f.0) && duoc.contains(&f.0))
         .filter_map(|f| {
@@ -48,6 +61,7 @@ pub async fn quet(pool: &PgPool, me: &AuthUser, mau: &str, ma: &str, duoc: &[&st
             Some((f.1.to_string(), href))
         })
         .collect();
-    let loi = if tb.is_none() { "Mã này không có trong Danh sách thiết bị nên chưa mở được form.".to_string() } else { String::new() };
-    Ok(Quet { loi, mau: ten_mau, ma, ten, form })
+    let loi = if co_san && tb.is_none() && tu_tao.is_empty() { "Mã này không có trong Danh sách thiết bị nên chưa mở được form.".to_string() } else { String::new() };
+    let can_dang_nhap = if me.is_some() { 0 } else { tong - tu_tao.len() };
+    Ok(Quet { loi, mau: ten_mau, ma, ten, form, tu_tao, da_dang_nhap: me.is_some(), can_dang_nhap })
 }

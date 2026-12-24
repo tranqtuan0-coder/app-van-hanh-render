@@ -3,6 +3,7 @@
 use leptos::prelude::*;
 use crate::api::sheet_sources::SheetSourceItem;
 use crate::nang_luong::cot::KINDS;
+use crate::nang_luong::ui::DieuKienKiem;
 use super::chung::{ShareInfo, ROW_GRID};
 use super::form_nguon::FormTarget;
 use super::nhom_nguon::NhomNguon;
@@ -54,5 +55,6 @@ pub(super) fn ONangLuong(
                 </section>
             </div>
         </div>
+        <DieuKienKiem />
     }
 }

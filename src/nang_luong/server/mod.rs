@@ -6,6 +6,7 @@ pub mod dong_bo;
 pub mod ghi;
 #[cfg(test)]
 mod ghi_tests;
+pub mod kiem;
 pub mod nhap;
 #[cfg(test)]
 mod pg_tests;

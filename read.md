@@ -668,9 +668,16 @@ Câu trả lời chốt ở `docs/giao-dien/quan-tri.md` mục D ("Phần 2 – 
 - Thêm ô nhập: sửa `nhap` / `nhap_them` trong `cot.rs`. Thêm loại nguồn: mở CHECK `sheet_cho_ghi_kind_check` bằng migration mới.
 - Test: `src/nang_luong/server/ghi_tests.rs` (Sheet giả có công thức, Postgres thật).
 
+### Loại ngày và số liệu bất thường (migration 0058, 24/12/2026)
+
+- `nang_luong_dieu_kien` (1 dòng, database chính): `tu_ngay` (từ ngày này lấy Sự kiện, Số line sảnh ở Lịch tiệc), `nguong` theo loại nguồn, `doi_su_kien`, `doi_line`, `lech_line`.
+- `event_visual::api::tiec_theo_ngay`: số tiệc, tổng line (`ccdc::tinh::so_line`), ngày setup (`ngay_setup` đọc ngày trong `events.setup_time`). Đọc lỗi thì trang Năng Lượng vẫn mở, chỉ thiếu loại ngày.
+- `nang_luong::server::kiem`: `lich` → `dien_ngay` (điền cột Sự kiện, Số line sảnh cho cả 4 trang và file xuất, không lưu database) và `doc_kiem` → `bat_thuong` (khung ở Tổng quan, thanh đỏ, ô "Cần xử lý hôm nay").
+
 ## 9r. Tạo mã QR code và quét mã (migration 0051, 24/12/2026, nhánh `tool-qr`)
 
 - **Bảng** (nhóm Hệ thống, database chính): `qr_mau` (mẫu) · `qr_ban` (mỗi lần lưu / xóa / khôi phục một bản, giữ toàn bộ cài đặt) · `qr_ma` (bản chụp mã, tên, cột lọc) · `qr_quet` (lịch sử quét) · `qr_in` (lịch sử in, tải).
+- **Form tự tạo** (migration 0059: `qr_form`, `qr_form_ban`, `qr_form_gui`, `qr_form_anh`): luật ô ở `src/tool/kieu_form.rs` (máy chủ và trình duyệt dùng chung) · `form.rs` kiểm, lưu từng bản, cấp mã ô (không dùng lại mã ô đã bỏ) · `form_doc.rs` đọc nguồn theo mã, giữ tạm 1 phút · `form_gui.rs` mở, gửi, ảnh, bảng dữ liệu · `src/tool/quet.rs` hai hàm người quét gọi, **chạy được khi chưa đăng nhập** (chỉ form chọn "Không cần"). `/q/…` và `/quet/anh` đi qua `require_login` khi chưa đăng nhập, hàm phía sau tự kiểm.
 - **Lõi** `src/server/ma_qr/` (`khoi_ho_tro`): `ve.rs` tạo mã, PNG, SVG và đọc lại · `chu.rs` vẽ chữ bằng nét · `trang.rs` xếp tem, trang in, PDF · `tai.rs` hai đường dẫn `/tool/ma-qr/anh`, `/tool/ma-qr/tai` · `mau.rs` kiểm nguồn, lưu mẫu · `lich_su.rs`.
 - **Đọc lại** (`Ma::doc_lai`): dựng điểm in ở 203 dpi, phóng 3 lần như camera chụp rồi mới giải mã. Đừng đọc thẳng ảnh 203 dpi: tem 30 mm bị báo hỏng oan 200/200 mã (test `co_tem_nao_tu_20_mm_cung_doc_lai_duoc`).
 - **Quét** `/q/<mẫu>?m=<mã>`: `src/pages/quet_qr.rs`, `src/api/quet_qr.rs`, `src/server/quet_qr.rs`. Người quét không cần quyền Tool hỗ trợ; form hiện theo quyền của người quét. Chưa đăng nhập thì tới `/login?next=…`; `duong_quet` (`src/browser.rs`) chỉ nhận đường dẫn `/q/…`.
@@ -1165,3 +1172,9 @@ Ghi mọi lỗi từ lúc build đến lúc deploy tính năng. Quy tắc ghi: `
 - **Nguyên nhân:** hết phút build của kỳ. Tài liệu Render ghi gói Hobby có 500 phút mỗi tháng; app dựng khoảng 23 phút mỗi lần (3:02 – 3:25 ngày 24/12/2026).
 - **Cách xử lý:** (a) dựng image trên GitHub Actions rồi để Render tải về chạy, (b) mua thêm phút, (c) chờ kỳ mới. Người dùng để lại, tính sau.
 - **Lưu ý:** đừng deploy lại nhiều lần cùng một bản; gộp nhiều phần rồi deploy một lần.
+
+### L046. Máy cá nhân (Windows): `cargo leptos watch` báo `rustc-LLVM ERROR: out of memory` — Chưa sửa (chờ người dùng thử lại; không phải lỗi code)
+- **Nơi xảy ra:** máy người dùng, bản `96a5bce`, 24/12/2026, lần build đầu của thư mục mới.
+- **Thông báo lỗi:** `rustc-LLVM ERROR: out of memory`, `memory allocation of 1048576 bytes failed`, kéo theo `internal compiler error`, `only metadata stub found for rlib dependency core`, `STATUS_STACK_BUFFER_OVERRUN` ở nhiều thư viện.
+- **Nguyên nhân:** hết bộ nhớ. `watch` biên dịch giao diện và máy chủ cùng lúc, mỗi bên nhiều tiến trình.
+- **Cách xử lý:** `cargo clean`; `$env:CARGO_BUILD_JOBS="1"; $env:CARGO_INCREMENTAL="0"; $env:CARGO_PROFILE_DEV_DEBUG="0"`; chạy `cargo leptos build --frontend-only`, `cargo leptos build --server-only`, rồi `cargo leptos watch`. Vẫn thiếu thì tăng bộ nhớ ảo của Windows [Suy luận, chưa thử trên máy đó].

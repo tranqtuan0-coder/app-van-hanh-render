@@ -116,6 +116,12 @@ pub(crate) fn user_from_row(row: UserRow) -> Option<AuthUser> {
     to_auth_user(row)
 }
 
+/// Tài khoản còn hoạt động theo id.
+pub async fn theo_id(pool: &PgPool, id: Uuid) -> Result<Option<AuthUser>, sqlx::Error> {
+    let row: Option<UserRow> = sqlx::query_as("SELECT id, username, full_name, role, must_change_password, department_id FROM users WHERE id = $1 AND is_active AND deleted_at IS NULL").bind(id).fetch_optional(pool).await?;
+    Ok(row.and_then(to_auth_user))
+}
+
 /// Tạo tài khoản KHÔNG có mật khẩu (`password_hash = '!unset'`): người dùng tự đặt ở lần đăng nhập đầu tiên.
 /// Trả về id tài khoản mới.
 pub async fn create_user(

@@ -139,6 +139,9 @@ pub const FILES: [FileNangLuong; 4] = [
     },
 ];
 
+/// Vị trí cột SỐ LINE SẢNH trong `FILES[DIEN].so`.
+pub const SO_LINE: usize = 11;
+
 pub const DIEN: usize = 0;
 pub const NUOC_CAP: usize = 1;
 pub const W_CAFE: usize = 2;
@@ -221,6 +224,7 @@ mod tests {
     fn cot_tong_va_cot_tien_dung_cho() {
         assert_eq!(FILES[DIEN].so[FILES[DIEN].tong].sheet, "TỔNG KW");
         assert_eq!(FILES[DIEN].so[FILES[DIEN].tien.unwrap()].sheet, "TỔNG TIỀN");
+        assert_eq!(FILES[DIEN].so[SO_LINE].sheet, "SỐ LINE SẢNH");
         assert_eq!(FILES[NUOC_CAP].so[FILES[NUOC_CAP].tong].sheet, "TỔNG/M3");
         assert_eq!(FILES[NUOC_CAP].so[FILES[NUOC_CAP].tien.unwrap()].sheet, "THÀNH TIỀN");
         assert_eq!(FILES[W_CAFE].so[FILES[W_CAFE].tong].sheet, "TỔNG W-CAFE (Kw)");

@@ -2,12 +2,18 @@
 //! Phần đã chốt: `docs/giao-dien/tool-ho-tro.md`.
 //!
 //! `/tool/ma-qr`: danh sách mẫu · `?tao=1[&tu=<mẫu>&ban=<n>]` tạo mẫu, có sẵn cài đặt khi tạo bản sao ·
+//! `?form=moi&mau=<mẫu>[&tu=<form>&ban=<n>]` tạo form tự tạo · `?form=<form>[&ban=<n>]` sửa form · `?gui=<form>` dữ liệu đã gửi ·
 //! `?sua=<mẫu>[&ban=<n>]` sửa, có sẵn cài đặt của bản cũ khi khôi phục · `?mau=<mẫu>` danh sách mã · `?mau=<mẫu>&xuat=in|pdf|anh` in tem.
 
+mod chon_nguon;
 mod danh_sach;
+mod dien;
+mod du_lieu;
+mod form;
 mod in_tem;
 mod lich_su;
 mod mau;
+mod tao_form;
 mod tao_mau;
 
 use std::collections::BTreeSet;
@@ -15,10 +21,12 @@ use std::collections::BTreeSet;
 use leptos::prelude::*;
 use leptos_router::hooks::use_query_map;
 
+pub use self::dien::DienForm;
 pub use self::lich_su::LichSuMaQrPage;
 use super::super::api::*;
+use super::super::kieu_form::*;
 use super::super::kieu_qr::*;
-use super::chuyen_doi::{dau_bang, BANG, H2, NHAN, O_NHAP, XAM, XANH};
+use super::chuyen_doi::{dau_bang, BANG, DO, H2, NHAN, O_NHAP, XAM, XANH};
 use super::{KHUNG, NUT_CHINH, NUT_LOC, NUT_PHU, TD};
 use crate::api::export::build;
 use crate::components::equipment_table::{ErrorNotice, TableSkeleton};
@@ -38,8 +46,11 @@ fn href(p: &[(&str, &str)]) -> String {
 #[derive(Clone, PartialEq)]
 enum Xem {
     Mau,
-    /// (mẫu đang sửa, mẫu lấy cài đặt, bản)
-    Sua(String, String, Option<i32>),
+    /// (mẫu đang sửa, mẫu lấy cài đặt, bản, form vừa tạo cần gắn)
+    Sua(String, String, Option<i32>, String),
+    /// (mẫu, form đang sửa, form lấy cài đặt, bản)
+    Form(String, String, String, Option<i32>),
+    Gui(String),
     Ma(String),
     Xuat(String, Cach),
 }
@@ -73,9 +84,15 @@ pub fn MaQrPage() -> impl IntoView {
             let lay = |k: &str| m.get(k).unwrap_or_default();
             let ban = lay("ban").parse().ok();
             if !lay("tao").is_empty() {
-                Xem::Sua(String::new(), lay("tu"), ban)
+                Xem::Sua(String::new(), lay("tu"), ban, String::new())
             } else if !lay("sua").is_empty() {
-                Xem::Sua(lay("sua"), lay("sua"), ban)
+                Xem::Sua(lay("sua"), lay("sua"), ban, lay("gan"))
+            } else if lay("form") == "moi" {
+                Xem::Form(lay("mau"), String::new(), lay("tu"), ban)
+            } else if !lay("form").is_empty() {
+                Xem::Form(lay("mau"), lay("form"), lay("form"), ban)
+            } else if !lay("gui").is_empty() {
+                Xem::Gui(lay("gui"))
             } else if !lay("mau").is_empty() {
                 Cach::tu(&lay("xuat")).map_or_else(|| Xem::Ma(lay("mau")), |c| Xem::Xuat(lay("mau"), c))
             } else {
@@ -87,7 +104,7 @@ pub fn MaQrPage() -> impl IntoView {
     let ds = Resource::new(move || (xem.get() == Xem::Mau, moi.get()), |(co, _)| async move { if co { tool_qr_mau().await } else { Ok(Vec::new()) } });
     let mot = Resource::new(
         move || match xem.get() {
-            Xem::Sua(_, tu, ban) if !tu.is_empty() => Some((tu, ban)),
+            Xem::Sua(_, tu, ban, _) if !tu.is_empty() => Some((tu, ban)),
             _ => None,
         },
         |k| async move { match k { Some((id, ban)) => tool_qr_mot(id, ban).await, None => Ok(None) } },
@@ -119,13 +136,16 @@ pub fn MaQrPage() -> impl IntoView {
         Xem::Sua(..) => "Sửa mẫu QR",
         Xem::Xuat(_, Cach::Anh) => "Tải ảnh QR",
         Xem::Xuat(..) => "In tem QR",
+        Xem::Form(_, id, ..) if id.is_empty() => "Tạo form",
+        Xem::Form(..) => "Sửa form",
+        Xem::Gui(_) => "Dữ liệu đã gửi",
         _ => "Tạo mã QR code",
     };
     let nut = move || match xem.get() {
         Xem::Mau => view! {
             <TheoQuyen feature=SUA><a href=format!("{HREF}?tao=1") class=format!("{NUT_CHINH} {NUT_LINK}") data-testid="tao-mau">"+ Tạo mẫu"</a></TheoQuyen>
         }.into_any(),
-        Xem::Xuat(m, _) => quay_lai(href(&[("mau", &m)])).into_any(),
+        Xem::Xuat(m, _) | Xem::Form(m, ..) if !m.is_empty() => quay_lai(href(&[("mau", &m)])).into_any(),
         _ => quay_lai(HREF.into()).into_any(),
     };
     let than = move || match xem.get() {
@@ -139,21 +159,22 @@ pub fn MaQrPage() -> impl IntoView {
                 })}
             </Transition>
         }.into_any(),
-        Xem::Sua(id, tu, ban) => view! {
+        Xem::Sua(id, tu, ban, gan) => view! {
             <Suspense fallback=|| view! { <TableSkeleton /> }>
                 {move || {
-                    let (id, tu) = (id.clone(), tu.clone());
+                    let (id, tu, gan) = (id.clone(), tu.clone(), gan.clone());
                     Suspend::new(async move {
                         match mot.await {
                             Ok(None) if !tu.is_empty() => khong_co(),
-                            Ok(m) => view! { <tao_mau::TaoMau id=id goc=m.unwrap_or_default() tu_ban=ban /> }.into_any(),
+                            Ok(m) => view! { <tao_mau::TaoMau id=id goc=m.unwrap_or_default() tu_ban=ban gan=gan /> }.into_any(),
                             Err(e) => view! { <ErrorNotice title="Không tải được mẫu này." message=err_text(&e) /> }.into_any(),
                         }
                     })
                 }}
             </Suspense>
         }.into_any(),
-        Xem::Ma(_) => view! {
+        Xem::Ma(m) => view! {
+            <form::CacForm mau=m />
             <Transition fallback=|| view! { <TableSkeleton /> }>
                 {move || Suspend::new(async move {
                     match ma.await {
@@ -164,6 +185,8 @@ pub fn MaQrPage() -> impl IntoView {
                 })}
             </Transition>
         }.into_any(),
+        Xem::Form(m, id, tu, ban) => view! { <tao_form::MoTaoForm mau=m id=id tu=tu ban=ban /> }.into_any(),
+        Xem::Gui(f) => view! { <du_lieu::DaGui form=f /> }.into_any(),
         Xem::Xuat(m, c) => view! { <in_tem::InTem mau=m cach=c chon=chon /> }.into_any(),
     };
     khung(tieu_de, nut.into_any(), than.into_any())

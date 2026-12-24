@@ -5,7 +5,7 @@ use chrono::NaiveDate;
 use leptos::prelude::ServerFnError;
 use sqlx::PgPool;
 
-use super::{loi_he_thong, NHOM};
+use super::{kiem, loi_he_thong, NHOM};
 use crate::api::auth::{feature_allowed, require_user};
 use crate::components::ui::day::Day;
 use crate::components::ui::period::{Ky, Period, PeriodQuery};
@@ -17,19 +17,29 @@ use crate::server::databases::routing;
 
 type Dong = (NaiveDate, String, String, Vec<Option<f64>>);
 
-/// Các ngày của một file trong kỳ, mới nhất trước.
+/// Các ngày của một file trong kỳ, mới nhất trước, kèm Sự kiện và Số line sảnh của ngày.
 pub async fn dong_cua(pool: &PgPool, f: &FileNangLuong, p: Period) -> Result<Vec<Ngay>, sqlx::Error> {
     let (tu, den) = p.range();
+    let (Some(tu), Some(den)) = (tu.to_naive(), den.to_naive()) else { return Ok(Vec::new()) };
     let rows: Vec<Dong> = sqlx::query_as(
         "SELECT DISTINCT ON (ngay) ngay, su_kien, nguoi_nhap, so FROM nang_luong_ngay \
          WHERE loai = $1 AND ngay BETWEEN $2 AND $3 ORDER BY ngay DESC, ghi_luc DESC, source_id",
     )
     .bind(f.kind)
-    .bind(tu.to_naive())
-    .bind(den.to_naive())
+    .bind(tu)
+    .bind(den)
     .fetch_all(&routing::pool_or(NHOM, pool))
     .await?;
-    Ok(rows.into_iter().map(|(d, su_kien, nguoi_nhap, so)| Ngay { ngay: Day::from(d).dmy(), su_kien, nguoi_nhap, so }).collect())
+    let tu_ngay = kiem::cai_dat(pool).await?.tu_ngay;
+    let lich = kiem::lich(pool, tu_ngay, tu, den).await?;
+    Ok(rows
+        .into_iter()
+        .map(|(d, su_kien, nguoi_nhap, so)| {
+            let mut n = Ngay { ngay: Day::from(d).dmy(), su_kien, nguoi_nhap, line: None, so };
+            kiem::dien_ngay(f, &lich, d, &mut n);
+            n
+        })
+        .collect())
 }
 
 /// Số của 4 file (theo thứ tự `FILES`) trong kỳ, kỳ trước và cùng kỳ năm trước.
@@ -73,7 +83,8 @@ async fn co_nguon(pool: &PgPool, loai: Option<&str>) -> Result<bool, sqlx::Error
 }
 
 pub async fn dung_tong_quan(pool: &PgPool, p: Period, today: Day) -> Result<TongQuan, sqlx::Error> {
-    let (so, co_nguon) = tokio::try_join!(so_bon_file(pool, p), co_nguon(pool, None))?;
+    let tim = async { Ok(kiem::doc_kiem(pool, &kiem::cai_dat(pool).await?).await?.bat_thuong(p)) };
+    let (so, co_nguon, thay) = tokio::try_join!(so_bon_file(pool, p), co_nguon(pool, None), tim)?;
     let o = |ten: &str, don_vi: &str, file: usize, cot: usize| o_so(ten, don_vi, &so.cot(file, cot), p, today);
     let tien = |file: usize| FILES[file].tien.expect("file có cột tiền");
     // Thứ tự và tên theo bản vẽ NangLuong
@@ -85,14 +96,14 @@ pub async fn dung_tong_quan(pool: &PgPool, p: Period, today: Day) -> Result<Tong
         o("Nước thải · Tổng/m3", "m³", NUOC_THAI, FILES[NUOC_THAI].tong),
         o("Điện W Cafe · Tổng W-Cafe (Kw)", "Kw", W_CAFE, FILES[W_CAFE].tong),
     ];
-    let ve = |ten: &str, file: usize| bieu_do(ten, FILES[file].don_vi, &so.cot(file, FILES[file].tong), p, today);
+    let ve = |ten: &str, file: usize| bieu_do(ten, FILES[file].don_vi, &so.cot(file, FILES[file].tong), p, today, &kiem::ngay_do(&thay, file));
     let bieu_do = vec![
         ve("Điện · Tổng Kw", DIEN),
         ve("Điện W Cafe · Tổng W-Cafe", W_CAFE),
         ve("Nước thủy cục · Tổng/m3", NUOC_CAP),
         ve("Nước thải · Tổng/m3", NUOC_THAI),
     ];
-    Ok(TongQuan { co_nguon, o_so, bieu_do })
+    Ok(TongQuan { co_nguon, o_so, bieu_do, ky: p.label(), bat_thuong: thay.into_iter().map(|t| t.dong).collect() })
 }
 
 pub async fn dung_the(pool: &PgPool, today: Day) -> Result<TheTrangChu, sqlx::Error> {
@@ -134,5 +145,6 @@ pub async fn so_lieu(file: usize, ky: Option<String>, nam: Option<i32>) -> Resul
     let ngay = dong_cua(pool, f, p).await.map_err(loi_he_thong)?;
     let co_nguon = co_nguon(pool, Some(f.kind)).await.map_err(loi_he_thong)?;
     let (nhap, cho) = tokio::try_join!(super::nhap::nguon_nhap(pool, f), super::nhap::dang_cho(pool, f)).map_err(loi_he_thong)?;
-    Ok(Some(SoLieu { co_nguon, ky: p.label(), ngay, nhap: nhap.is_some(), hom_nay: today_vn().to_string(), cho }))
+    let tu_lich = kiem::cai_dat(pool).await.map_err(loi_he_thong)?.tu_ngay.to_string();
+    Ok(Some(SoLieu { tu_lich, co_nguon, ky: p.label(), ngay, nhap: nhap.is_some(), hom_nay: today_vn().to_string(), cho }))
 }

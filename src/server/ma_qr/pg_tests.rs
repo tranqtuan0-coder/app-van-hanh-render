@@ -4,10 +4,11 @@ use sqlx::postgres::PgPoolOptions;
 use sqlx::types::Uuid;
 use sqlx::PgPool;
 
-use super::{lich_su, mau, tai};
+use super::{form, form_gui, lich_su, mau, tai};
 use crate::server::auth::users::{AuthUser, Role};
 use crate::server::quet_qr::quet;
 use crate::tool::kieu::Loai;
+use crate::tool::kieu_form::*;
 use crate::tool::kieu_qr::*;
 
 const GOC: &str = "https://ky-thuat.example.com";
@@ -40,6 +41,7 @@ fn cau_hinh() -> CauHinh {
         cot_ma: "ID".into(),
         cot_ten: "Tên".into(),
         form: vec!["bao_sua".into(), "bao_tri".into()],
+        form_tt: vec![],
     }
 }
 
@@ -56,7 +58,6 @@ async fn mau_qr_kiem_luu_ban_khoi_phuc() {
 
     // Chưa đạt thì không lưu
     assert!(!luu(&p, &a, "", " ", &cau_hinh(), "").await.ok, "chưa đặt tên");
-    assert!(!luu(&p, &a, "", "Mẫu", &CauHinh { form: vec![], ..cau_hinh() }, "").await.ok, "chưa có form");
     assert!(!luu(&p, &a, "", "Mẫu", &CauHinh { cot_ma: "Mã lạ".into(), ..cau_hinh() }, "").await.ok);
     let r = luu(&p, &a, "", "Mẫu", &CauHinh { cot_ma: "Khu".into(), ..cau_hinh() }, "").await;
     assert!(r.message.contains("2 mã có nhiều tên khác nhau"), "{}", r.message);
@@ -105,18 +106,18 @@ async fn quet_va_xem_truoc_khi_in() {
 
     // Admin đang xem thử như người này: vẫn mở được, không ghi lịch sử quét
     let xem = AuthUser { xem_thu: true, ..a.clone() };
-    assert!(quet(&p, &xem, &ngan, "TB-2", &["bao_sua"]).await.unwrap().loi.is_empty());
+    assert!(quet(&p, Some(&xem), &ngan, "TB-2", &["bao_sua"]).await.unwrap().loi.is_empty());
     assert_eq!(sqlx::query_scalar::<_, i64>("SELECT count(*) FROM qr_quet").fetch_one(&p).await.unwrap(), 0);
-    let q = quet(&p, &a, &ngan, "TB-2", &["bao_sua", "bao_tri"]).await.unwrap();
+    let q = quet(&p, Some(&a), &ngan, "TB-2", &["bao_sua", "bao_tri"]).await.unwrap();
     assert_eq!((q.loi.as_str(), q.ten.as_str(), q.form.len()), ("", "Thiết bị 2", 2));
     assert!(q.form[0].1.starts_with("/sua-chua?bao-hong=") && q.form[1].1 == "/maintenance/history?them=TB-2");
     // Mở lại trong 1 phút: không ghi thêm. Không có quyền thì không thấy form
-    assert_eq!(quet(&p, &a, &ngan, "TB-2", &["bao_tri"]).await.unwrap().form.len(), 1);
-    assert!(quet(&p, &a, &ngan, "TB-2", &[]).await.unwrap().form.is_empty());
-    let q = quet(&p, &a, &ngan, "TB-50", &["bao_sua"]).await.unwrap();
+    assert_eq!(quet(&p, Some(&a), &ngan, "TB-2", &["bao_tri"]).await.unwrap().form.len(), 1);
+    assert!(quet(&p, Some(&a), &ngan, "TB-2", &[]).await.unwrap().form.is_empty());
+    let q = quet(&p, Some(&a), &ngan, "TB-50", &["bao_sua"]).await.unwrap();
     assert!(q.loi.contains("Danh sách thiết bị") && q.form.is_empty());
-    assert!(!quet(&p, &a, &ngan, "TB-999", &["bao_sua"]).await.unwrap().loi.is_empty());
-    assert!(!quet(&p, &a, "XXXXXX", "TB-2", &["bao_sua"]).await.unwrap().loi.is_empty());
+    assert!(!quet(&p, Some(&a), &ngan, "TB-999", &["bao_sua"]).await.unwrap().loi.is_empty());
+    assert!(!quet(&p, Some(&a), "XXXXXX", "TB-2", &["bao_sua"]).await.unwrap().loi.is_empty());
     let ls = lich_su::cac_quet(&p, &LocQr::default()).await.unwrap();
     assert_eq!(ls.dong.iter().map(|d| d.ma.as_str()).collect::<Vec<_>>(), ["TB-50", "TB-2"]);
 
@@ -140,5 +141,125 @@ async fn quet_va_xem_truoc_khi_in() {
 
     mau::xoa(&p, &a, &id).await.unwrap();
     assert!(qr("TB-2").await.unwrap().is_none());
-    assert!(quet(&p, &a, &ngan, "TB-2", &["bao_sua"]).await.unwrap().loi.contains("đã bị xóa"));
+    assert!(quet(&p, Some(&a), &ngan, "TB-2", &["bao_sua"]).await.unwrap().loi.contains("đã bị xóa"));
+}
+
+fn o_form(ma: &str, ten: &str, loai: LoaiO, bat_buoc: bool) -> O {
+    O { ma: ma.into(), ten: ten.into(), loai, bat_buoc, ..Default::default() }
+}
+
+fn cau_hinh_form() -> CauHinhForm {
+    CauHinhForm {
+        nguon: vec![],
+        o: vec![
+            O { cot: "Khu".into(), ..o_form("m1", "Khu vực", LoaiO::Hien, false) },
+            O { den: "50".into(), ..o_form("m2", "Nhiệt độ", LoaiO::So, true) },
+            o_form("m3", "Ghi chú", LoaiO::Chu, false),
+            o_form("m4", "Ảnh máy", LoaiO::Anh, false),
+        ],
+    }
+}
+
+async fn luu_form(p: &PgPool, me: &AuthUser, mau: &str, id: &str, ten: &str, c: &CauHinhForm, tu: &str) -> crate::tool::kieu::KetQua {
+    let k = form::kiem(p, me, &[], mau, id, ten, c).await.unwrap();
+    form::luu(p, me, id, ten, k, tu).await.unwrap()
+}
+
+#[tokio::test]
+async fn form_tu_tao_tu_luu_den_gui() {
+    let Some((p, a)) = dung().await else { return };
+    let mau_id = luu(&p, &a, "", "Mẫu", &cau_hinh(), "").await.ma;
+    let ngan: String = sqlx::query_scalar("SELECT ma_ngan FROM qr_mau").fetch_one(&p).await.unwrap();
+
+    // Kiểm: cột lạ, thiếu tên, nguồn hỏng thì không lưu; ghi thử không để lại gì
+    let mut sai = cau_hinh_form();
+    sai.o[0].cot = "Cột lạ".into();
+    assert!(!luu_form(&p, &a, &mau_id, "", "Kiểm máy", &sai, "").await.ok);
+    assert!(!luu_form(&p, &a, &mau_id, "", " ", &cau_hinh_form(), "").await.ok);
+    assert!(!luu_form(&p, &a, "", "", "Kiểm máy", &cau_hinh_form(), "").await.ok);
+    let k = form::kiem(&p, &a, &[], &mau_id, "", "Kiểm máy", &cau_hinh_form()).await.unwrap().kq;
+    assert!(k.dat, "{:?}", k.muc);
+    assert_eq!((k.xem.ma.as_str(), k.xem.o[0].gia_tri.as_str()), ("TB-1", "Kho"));
+    assert_eq!(sqlx::query_scalar::<_, i64>("SELECT (SELECT count(*) FROM qr_form) + (SELECT count(*) FROM qr_form_gui)").fetch_one(&p).await.unwrap(), 0);
+
+    let r = luu_form(&p, &a, &mau_id, "", "Kiểm máy", &cau_hinh_form(), "").await;
+    assert!(r.ok, "{}", r.message);
+    let f = r.ma;
+    assert!(!luu_form(&p, &a, &mau_id, "", "kiểm MÁY", &cau_hinh_form(), "").await.ok, "trùng tên");
+    let f2 = luu_form(&p, &a, &mau_id, "", "Nội bộ", &cau_hinh_form(), "").await.ma;
+
+    // Gắn vào mẫu: phải tự chọn đăng nhập
+    let gan = |dn1: Option<bool>| CauHinh { form: vec![], form_tt: vec![FormGan { id: f.clone(), ten: String::new(), dang_nhap: dn1 }, FormGan { id: f2.clone(), ten: String::new(), dang_nhap: Some(true) }], ..cau_hinh() };
+    let r = luu(&p, &a, &mau_id, "Mẫu", &gan(None), "").await;
+    assert!(!r.ok && r.message.contains("Chưa chọn đăng nhập"), "{}", r.message);
+    assert!(!quet(&p, None, &ngan, "TB-2", &[]).await.unwrap().loi.is_empty(), "chưa có form mở: người ngoài không thấy gì");
+    assert!(luu(&p, &a, &mau_id, "Mẫu", &gan(Some(false)), "").await.ok);
+    let q = quet(&p, None, &ngan, "TB-2", &[]).await.unwrap();
+    assert_eq!((q.loi.as_str(), q.tu_tao.len(), q.can_dang_nhap, q.ten.as_str()), ("", 1, 1, "Thiết bị 2"));
+    assert_eq!(quet(&p, Some(&a), &ngan, "TB-2", &[]).await.unwrap().tu_tao.len(), 2);
+    assert_eq!(sqlx::query_scalar::<_, i64>("SELECT count(*) FROM qr_quet WHERE nguoi = 'Không đăng nhập'").fetch_one(&p).await.unwrap(), 1);
+
+    // Mở: người ngoài không mở được form nội bộ, không mở được mã lạ
+    let m = form_gui::mo(&p, None, &ngan, "TB-2", &f2).await.unwrap();
+    assert!(m.can_dang_nhap && m.o.is_empty() && m.ten_form.is_empty());
+    assert!(!form_gui::mo(&p, None, &ngan, "TB-999", &f).await.unwrap().loi.is_empty());
+    let m = form_gui::mo(&p, None, &ngan, "TB-2", &f).await.unwrap();
+    assert_eq!((m.loi.as_str(), m.o[0].gia_tri.as_str(), m.o[0].o.cot.as_str(), m.o[1].o.ma.as_str()), ("", "Bếp", "", "o6"), "mã ô do máy chủ cấp, tên cột nguồn không đưa ra ngoài");
+    let ma_o: Vec<String> = m.o.iter().map(|o| o.o.ma.clone()).collect();
+
+    // Gửi: kiểm lại ở máy chủ, bấm hai lần chỉ ghi một dòng
+    let gt = |so: &str| std::collections::BTreeMap::from([(ma_o[1].clone(), so.to_string()), (ma_o[3].clone(), "2".to_string())]);
+    let gui = |me: Option<AuthUser>, form: String, lan: String, gt| {
+        let (p, ngan) = (p.clone(), ngan.clone());
+        async move { form_gui::gui(&p, me.as_ref(), &form_gui::Gui { mau: &ngan, ma: "TB-2", form: &form, lan: &lan, gia_tri: &gt, ip: "203.0.113.9" }).await.unwrap() }
+    };
+    let k = gui(None, f.clone(), m.lan.clone(), gt("51")).await;
+    assert!(!k.ok && k.loi_o.contains_key(&ma_o[1]));
+    assert!(!gui(None, f2.clone(), m.lan.clone(), gt("5")).await.ok, "form nội bộ");
+    for _ in 0..2 {
+        assert!(gui(None, f.clone(), m.lan.clone(), gt("12.5")).await.ok);
+    }
+    let so_gui = || async { sqlx::query_scalar::<_, i64>("SELECT count(*) FROM qr_form_gui").fetch_one(&p).await.unwrap() };
+    assert_eq!(so_gui().await, 1);
+    assert!(!gui(Some(a.clone()), f.clone(), m.lan.clone(), gt("9")).await.ok, "lần gửi của người khác");
+
+    // Ảnh: đúng số đã khai, đúng ô, đúng người
+    let lan = Uuid::parse_str(&m.lan).unwrap();
+    let jpg = [0xFF, 0xD8, 0xFF, 0];
+    assert!(form_gui::luu_anh(&p, None, lan, &ma_o[3], 0, &jpg).await.unwrap());
+    assert!(!form_gui::luu_anh(&p, None, lan, &ma_o[3], 2, &jpg).await.unwrap());
+    assert!(!form_gui::luu_anh(&p, None, lan, &ma_o[1], 0, &jpg).await.unwrap());
+    assert!(!form_gui::luu_anh(&p, Some(a.id), lan, &ma_o[3], 1, &jpg).await.unwrap());
+
+    // Sửa form (bỏ ô Ghi chú, Ảnh): dữ liệu cũ vẫn xem được, có tài khoản thì ghi tên
+    let nay = form::mot(&p, &f, None).await.unwrap().unwrap();
+    let mut ch = nay.cau_hinh.clone();
+    ch.o.truncate(2);
+    assert!(luu_form(&p, &a, &mau_id, &f, "Kiểm máy", &ch, "").await.ok);
+    assert!(gui(Some(a.clone()), f.clone(), Uuid::from_u128(7).to_string(), gt("3")).await.ok);
+    let t = form_gui::trang(&p, &LocGui { form: f.clone(), ..Default::default() }).await.unwrap().unwrap();
+    assert_eq!((t.tong, t.cot.join("|").as_str()), (2, "Nhiệt độ|Ảnh máy (ô đã bỏ)"));
+    let cu = t.dong.iter().find(|d| d.nguoi == "Không đăng nhập").unwrap();
+    assert_eq!((cu.gia_tri[0].as_str(), cu.gia_tri[1].as_str(), cu.anh[0].1.len()), ("12,5", "nhận 1/2 ảnh", 1));
+    let loc = |tim: &str, tu: &str| LocGui { form: f.clone(), tim: tim.into(), tu: tu.into(), ..Default::default() };
+    assert_eq!(form_gui::trang(&p, &loc("quan", "")).await.unwrap().unwrap().tong, 1);
+    assert_eq!(form_gui::trang(&p, &loc("", "2999-01-01")).await.unwrap().unwrap().tong, 0);
+
+    // Mỗi địa chỉ mạng chỉ gửi được một số lần khi không đăng nhập
+    let mut chan = false;
+    for i in 0..40u128 {
+        chan |= !gui(None, f.clone(), Uuid::from_u128(100 + i).to_string(), gt("1")).await.ok;
+    }
+    assert!(chan && so_gui().await <= 32);
+
+    // Xóa: quét không thấy, dữ liệu còn; khôi phục bản 1 lấy lại ô cũ đúng mã
+    assert!(form::xoa(&p, &a, &f).await.unwrap().ok && !form::xoa(&p, &a, &f).await.unwrap().ok);
+    assert_eq!(quet(&p, Some(&a), &ngan, "TB-2", &[]).await.unwrap().tu_tao.len(), 1);
+    assert!(form_gui::trang(&p, &loc("", "")).await.unwrap().unwrap().tong > 1);
+    assert!(!luu(&p, &a, &mau_id, "Mẫu", &gan(Some(false)), "").await.ok, "form đã xóa không gắn được");
+    let b1 = form::mot(&p, &f, Some(1)).await.unwrap().unwrap();
+    assert!(luu_form(&p, &a, &mau_id, &f, "Kiểm máy", &b1.cau_hinh, "bản 1").await.ok);
+    assert_eq!(form::mot(&p, &f, None).await.unwrap().unwrap().cau_hinh, nay.cau_hinh);
+    let ls = lich_su::cac_ban_form(&p, &LocQr::default()).await.unwrap();
+    assert_eq!(ls.dong.iter().filter(|b| b.form == f).map(|b| b.viec.as_str()).collect::<Vec<_>>(), ["khoi_phuc", "xoa", "sua", "tao"]);
 }

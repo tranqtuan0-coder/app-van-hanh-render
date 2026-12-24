@@ -38,6 +38,25 @@ pub struct CauHinh {
     pub cot_ten: String,
     /// Khóa các form gắn với mẫu (`FORM`)
     pub form: Vec<String>,
+    /// Form tự tạo gắn với mẫu
+    #[serde(default)]
+    pub form_tt: Vec<FormGan>,
+}
+
+/// Form tự tạo gắn vào mẫu. Người tạo phải tự chọn đăng nhập, không có giá trị sẵn (17/12/2026).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct FormGan {
+    pub id: String,
+    #[serde(default)]
+    pub ten: String,
+    /// `None` = chưa chọn, `Some(true)` = Bắt buộc, `Some(false)` = Không cần
+    pub dang_nhap: Option<bool>,
+}
+
+impl FormGan {
+    pub fn chu(&self) -> String {
+        format!("{} ({})", self.ten, match self.dang_nhap { Some(false) => "không cần đăng nhập", _ => "bắt buộc đăng nhập" })
+    }
 }
 
 /// Form có sẵn gắn được vào mẫu: (khóa, tên). Quyền và đường dẫn: `api/quet_qr.rs`.
@@ -306,7 +325,7 @@ impl BanMau {
             ("Nguồn mã", n.ten.clone()),
             ("Cột làm mã", c.cot_ma.clone()),
             ("Cột tên in trên tem", c.cot_ten.clone()),
-            ("Form mở ra khi quét", c.form.iter().map(|f| ten_form(f)).collect::<Vec<_>>().join(", ")),
+            ("Form mở ra khi quét", c.form.iter().map(|f| ten_form(f).to_string()).chain(c.form_tt.iter().map(FormGan::chu)).collect::<Vec<_>>().join(", ")),
         ]
     }
 }

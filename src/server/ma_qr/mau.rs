@@ -17,12 +17,12 @@ use crate::tool::kieu_qr::*;
 const GIA_TRI_LOC: usize = 50;
 const GIO: &str = "to_char(m.luc AT TIME ZONE 'Asia/Ho_Chi_Minh', 'DD/MM/YYYY HH24:MI')";
 
-enum KetDoc {
+pub(super) enum KetDoc {
     Xong(Box<Nguon>),
     ChonTab(Vec<String>),
 }
 
-async fn doc_nguon(pool: &PgPool, me: &AuthUser, quyen: &[String], n: &NguonQr) -> Result<KetDoc, String> {
+pub(super) async fn doc_nguon(pool: &PgPool, me: &AuthUser, quyen: &[String], n: &NguonQr) -> Result<KetDoc, String> {
     match n.loai {
         Loai::Sheet => Ok(match nguon::doc_sheet(&n.link, &n.tab).await? {
             Doc::Xong(n) => KetDoc::Xong(Box::new(n)),
@@ -35,7 +35,7 @@ async fn doc_nguon(pool: &PgPool, me: &AuthUser, quyen: &[String], n: &NguonQr) 
 }
 
 /// Dòng tiêu đề và các dòng dữ liệu.
-fn tach(n: &Nguon) -> (&[String], &[Vec<String>]) {
+pub(super) fn tach(n: &Nguon) -> (&[String], &[Vec<String>]) {
     (&n.luoi[n.tieu_de], &n.luoi[n.tieu_de + 1..])
 }
 
@@ -143,6 +143,7 @@ pub async fn kiem_mau(pool: &PgPool, me: &AuthUser, quyen: &[String], id: &str, 
     }
 
     let mut ma = DocMa::default();
+    let mut cot_nguon = Vec::new();
     match doc_nguon(pool, me, quyen, &ch.nguon).await {
         Err(e) => them(false, "Nguồn mã", e),
         Ok(KetDoc::ChonTab(_)) => them(false, "Nguồn mã", "Chưa chọn tab.".into()),
@@ -150,6 +151,7 @@ pub async fn kiem_mau(pool: &PgPool, me: &AuthUser, quyen: &[String], id: &str, 
             ch.nguon.ten = n.ten.clone();
             them(true, "Nguồn mã", format!("Đọc được {}", n.ten));
             let (dau, dong) = tach(&n);
+            cot_nguon = dau.to_vec();
             let tim = |c: &str| match dau.iter().filter(|d| !c.is_empty() && *d == c).count() {
                 0 => Err(if c.is_empty() { "Chưa chọn cột.".to_string() } else { format!("Nguồn không có cột “{c}”.") }),
                 1 => Ok(dau.iter().position(|d| d == c).unwrap_or_default()),
@@ -197,15 +199,19 @@ pub async fn kiem_mau(pool: &PgPool, me: &AuthUser, quyen: &[String], id: &str, 
     ch.form.retain(|f| FORM.iter().any(|x| x.0 == f));
     ch.form.sort();
     ch.form.dedup();
-    if ch.form.is_empty() {
-        them(false, "Form mở ra khi quét", "Chưa chọn form nào.".into());
-    } else if !ma.dong.is_empty() {
+    if ch.form.is_empty() && ch.form_tt.is_empty() {
+        them(true, "Form mở ra khi quét", "Chưa gắn form nào, quét chỉ thấy mã và tên.".into());
+    } else if !ch.form.is_empty() && !ma.dong.is_empty() {
         // Hai form có sẵn đều cần một thiết bị trong Danh sách thiết bị
         let cac: Vec<&str> = ma.dong.iter().map(|d| d.ma.as_str()).collect();
         let khop: i64 = sqlx::query_scalar("SELECT count(*) FROM (SELECT DISTINCT upper(x) AS x FROM unnest($1::text[]) x) s WHERE EXISTS (SELECT 1 FROM equipment e WHERE e.deleted_at IS NULL AND upper(e.code) = s.x)").bind(&cac).fetch_one(pool).await?;
         for f in &ch.form {
             them(khop > 0, ten_form(f), format!("{khop} trên {} mã có trong Danh sách thiết bị", cac.len()));
         }
+    }
+
+    for (g, ok, chi_tiet) in super::form::kiem_gan(pool, id, &mut ch.form_tt, &cot_nguon).await? {
+        them(ok, &g, chi_tiet);
     }
 
     let mut tem = String::new();
@@ -314,7 +320,7 @@ pub async fn doc_lai(pool: &PgPool, me: &AuthUser, quyen: &[String], id: &str, d
 type HangMau = (Uuid, String, Json<CauHinh>, i32, String, String, i64);
 
 fn dong_mau((id, ten, c, ban, nguoi, luc, so_ma): HangMau) -> MauDong {
-    MauDong { id: id.to_string(), ten, nguon: c.0.nguon.ten, loai: c.0.nguon.loai.ten().into(), so_ma, form: c.0.form.iter().map(|f| ten_form(f).to_string()).collect(), ban, nguoi, luc }
+    MauDong { id: id.to_string(), ten, nguon: c.0.nguon.ten, loai: c.0.nguon.loai.ten().into(), so_ma, form: c.0.form.iter().map(|f| ten_form(f).to_string()).chain(c.0.form_tt.iter().map(FormGan::chu)).collect(), ban, nguoi, luc }
 }
 
 pub async fn cac_mau(pool: &PgPool) -> Result<Vec<MauDong>, sqlx::Error> {

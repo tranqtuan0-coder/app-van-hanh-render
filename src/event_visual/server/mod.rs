@@ -9,6 +9,7 @@ pub mod mail_settings;
 //pub mod baotri; bỏ coment vì chưa viết xong, nếu muốn viết thì bỏ comment
 pub mod banquet;
 pub mod matching;
+pub mod ngay_tiec;
 pub mod parties;
 pub mod stage_info;
 pub mod summary;

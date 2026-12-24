@@ -1,0 +1,311 @@
+//! Loại ngày của từng ngày số liệu và Điều kiện kiểm tra (đọc, lưu cài đặt, tìm số bất thường).
+//! Ngày trước `tu_ngay`: chữ và số line người dùng đã gõ ở file Điện. Từ `tu_ngay`: tự lấy từ Lịch tiệc, dùng cho cả 4 file.
+
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+
+use chrono::{Datelike, NaiveDate};
+use leptos::prelude::ServerFnError;
+use serde_json::json;
+use sqlx::types::Uuid;
+use sqlx::PgPool;
+
+use super::{loi_he_thong, NHOM};
+use crate::api::auth::require_admin;
+use crate::api::equipment::MutationResult;
+use crate::components::ui::day::Day;
+use crate::components::ui::tong_quan::due_label;
+use crate::components::ui::{Period, PeriodQuery, TodoItem, Tone};
+use crate::event_visual::api::{tiec_theo_ngay, TiecTheoNgay};
+use crate::nang_luong::api::{BatThuong, KiemCaiDat, KiemLuu, Ngay, TrungBinhLoai};
+use crate::nang_luong::cot::{FileNangLuong, So, DIEN, FILES, KINDS, SO_LINE};
+use crate::nang_luong::kiem::{LoaiNgay, Nguong, TrungBinh, LOAI_NGAY};
+use crate::nang_luong::logic::viet_so;
+use crate::server::auto_plan::today_vn;
+use crate::server::databases::routing;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct CaiDat {
+    pub tu_ngay: NaiveDate,
+    /// Theo thứ tự `FILES`
+    pub nguong: [Nguong; 4],
+    /// Đối chiếu chữ, số line gõ tay với Lịch tiệc
+    pub doi_su_kien: bool,
+    pub doi_line: bool,
+    pub lech_line: i32,
+}
+
+impl CaiDat {
+    fn dang_luu(&self) -> KiemLuu {
+        KiemLuu { tu_ngay: self.tu_ngay.to_string(), doi_su_kien: self.doi_su_kien, doi_line: self.doi_line, lech_line: self.lech_line, nguong: self.nguong.to_vec() }
+    }
+}
+
+pub async fn cai_dat(pool: &PgPool) -> Result<CaiDat, sqlx::Error> {
+    let (tu_ngay, nguong, doi_su_kien, doi_line, lech_line): (NaiveDate, serde_json::Value, bool, bool, i32) = sqlx::query_as("SELECT tu_ngay, nguong, doi_su_kien, doi_line, lech_line FROM nang_luong_dieu_kien WHERE id = 1").fetch_one(pool).await?;
+    Ok(CaiDat { tu_ngay, nguong: KINDS.map(|k| serde_json::from_value(nguong[k].clone()).unwrap_or_default()), doi_su_kien, doi_line, lech_line })
+}
+
+/// Một ngày: chữ hiện ở cột Sự kiện, loại ngày, số line sảnh.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MotNgay {
+    pub chu: String,
+    pub loai: LoaiNgay,
+    pub line: Option<f64>,
+}
+
+pub struct Lich {
+    pub tu_ngay: NaiveDate,
+    /// Đã gõ ở file Điện: chữ, số line
+    pub tay: HashMap<NaiveDate, (String, Option<f64>)>,
+    pub tiec: TiecTheoNgay,
+}
+
+impl Lich {
+    /// `None` = không biết loại ngày: ngày cũ không có ở file Điện, ngày mới nằm ngoài khoảng Lịch tiệc có phiếu.
+    pub fn cua(&self, ngay: NaiveDate) -> Option<MotNgay> {
+        let tay = |(chu, line): &(String, Option<f64>)| MotNgay { chu: chu.clone(), loai: LoaiNgay::tu_chu(chu), line: *line };
+        if ngay < self.tu_ngay {
+            return self.tay.get(&ngay).map(tay);
+        }
+        self.tu_lich(ngay).or_else(|| self.tay.get(&ngay).filter(|(chu, _)| !chu.is_empty()).map(tay))
+    }
+
+    /// Chỉ theo Lịch tiệc.
+    pub fn tu_lich(&self, ngay: NaiveDate) -> Option<MotNgay> {
+        self.tiec.pham_vi.filter(|(a, b)| (*a..=*b).contains(&ngay))?;
+        let t = self.tiec.ngay.get(&ngay).copied().unwrap_or_default();
+        let loai = match (t.so_tiec, t.setup) {
+            (0, false) => LoaiNgay::NoEvent,
+            (0, true) => LoaiNgay::Setup,
+            _ => LoaiNgay::Event,
+        };
+        let mut chu = loai.ten().to_string();
+        if t.so_tiec > 0 {
+            chu.push_str(&format!(" · {} tiệc", t.so_tiec));
+        }
+        if t.chua_line > 0 {
+            chu.push_str(&format!(" ({} tiệc chưa có số line)", t.chua_line));
+        }
+        Some(MotNgay { chu, loai, line: Some(t.line as f64) })
+    }
+
+    /// Chữ, số line đã gõ ở file Điện lệch Lịch tiệc. Ô Sự kiện trống của ngày tự lấy, ô số line trống: bỏ qua.
+    fn lech(&self, ngay: NaiveDate, cd: &CaiDat) -> Option<String> {
+        let (Some((chu, line)), Some(lich)) = (self.tay.get(&ngay), self.tu_lich(ngay)) else { return None };
+        let mut ra = Vec::new();
+        let co_go = !chu.is_empty() || ngay < self.tu_ngay;
+        if cd.doi_su_kien && co_go && (LoaiNgay::tu_chu(chu) == LoaiNgay::Event) != (lich.loai == LoaiNgay::Event) {
+            let go = if chu.is_empty() { "để trống".to_string() } else { format!("ghi \"{chu}\"") };
+            ra.push(format!("Sự kiện {go}, Lịch tiệc: {}", lich.chu));
+        }
+        let du_line = self.tiec.ngay.get(&ngay).is_none_or(|t| t.chua_line == 0);
+        if let (true, true, Some(go), Some(l)) = (cd.doi_line, du_line, *line, lich.line) {
+            if (go - l).abs() > cd.lech_line as f64 {
+                ra.push(format!("Số line sảnh ghi {}, Lịch tiệc: {}", viet_so(go, So::Luong), viet_so(l, So::Luong)));
+            }
+        }
+        (!ra.is_empty()).then(|| ra.join(". "))
+    }
+}
+
+type HangDien = (NaiveDate, String, Vec<Option<f64>>);
+
+/// Lịch của khoảng `tu`–`den`. Lịch tiệc đọc lỗi thì ghi log và coi như chưa có phiếu: trang số liệu vẫn mở được.
+pub async fn lich(pool: &PgPool, tu_ngay: NaiveDate, tu: NaiveDate, den: NaiveDate) -> Result<Lich, sqlx::Error> {
+    let nhom = routing::pool_or(NHOM, pool);
+    let dien = sqlx::query_as::<_, HangDien>(
+        "SELECT DISTINCT ON (ngay) ngay, su_kien, so FROM nang_luong_ngay WHERE loai = $1 AND ngay BETWEEN $2 AND $3 ORDER BY ngay, ghi_luc DESC, source_id",
+    )
+    .bind(KINDS[DIEN])
+    .bind(tu)
+    .bind(den)
+    .fetch_all(&nhom);
+    let tiec = async {
+        tiec_theo_ngay(pool, tu, den).await.unwrap_or_else(|e| {
+            tracing::error!("Năng Lượng: không đọc được Lịch tiệc: {e}");
+            TiecTheoNgay::default()
+        })
+    };
+    let (dien, tiec) = tokio::join!(dien, tiec);
+    let tay = dien?.into_iter().map(|(d, chu, so)| (d, (chu.trim().to_string(), so.get(SO_LINE).copied().flatten()))).collect();
+    Ok(Lich { tu_ngay, tay, tiec })
+}
+
+/// Điền Sự kiện, Số line sảnh cho các ngày của một trang số liệu.
+pub fn dien_ngay(f: &FileNangLuong, l: &Lich, ngay: NaiveDate, n: &mut Ngay) {
+    let Some(m) = l.cua(ngay) else { return };
+    n.su_kien = m.chu;
+    n.line = m.line;
+    if f.co_su_kien {
+        if let Some(o) = n.so.get_mut(SO_LINE) {
+            *o = m.line;
+        }
+    }
+}
+
+type HangKiem = (String, NaiveDate, String, Vec<Option<f64>>);
+
+/// Mọi số đang có kèm loại ngày và trung bình từng loại ngày của 4 file.
+pub struct Kiem {
+    /// (ngày, số, loại ngày, user nhập) theo thứ tự `FILES`
+    so: [Vec<(NaiveDate, f64, LoaiNgay, String)>; 4],
+    pub trung_binh: [TrungBinh; 4],
+    nguong: [Nguong; 4],
+    /// Chữ, số line gõ tay ở file Điện lệch Lịch tiệc: (ngày, lỗi, user nhập)
+    lech: Vec<(NaiveDate, String, String)>,
+}
+
+pub async fn doc_kiem(pool: &PgPool, cd: &CaiDat) -> Result<Kiem, sqlx::Error> {
+    let hang: Vec<HangKiem> = sqlx::query_as(
+        "SELECT DISTINCT ON (loai, ngay) loai, ngay, nguoi_nhap, so FROM nang_luong_ngay WHERE loai = ANY($1) ORDER BY loai, ngay, ghi_luc DESC, source_id",
+    )
+    .bind(KINDS.map(String::from).to_vec())
+    .fetch_all(&routing::pool_or(NHOM, pool))
+    .await?;
+    let mut so: [Vec<_>; 4] = Default::default();
+    let (Some(tu), Some(den)) = (hang.iter().map(|h| h.1).min(), hang.iter().map(|h| h.1).max()) else {
+        return Ok(Kiem { so, trung_binh: Default::default(), nguong: cd.nguong, lech: Vec::new() });
+    };
+    let l = lich(pool, cd.tu_ngay, tu, den).await?;
+    let mut lech = Vec::new();
+    for (loai, ngay, nguoi, s) in hang {
+        let Some(k) = KINDS.iter().position(|x| *x == loai) else { continue };
+        if k == DIEN {
+            lech.extend(l.lech(ngay, cd).into_iter().map(|x| (ngay, x, nguoi.clone())));
+        }
+        if let (Some(v), Some(m)) = (s.get(FILES[k].tong).copied().flatten(), l.cua(ngay)) {
+            so[k].push((ngay, v, m.loai, nguoi));
+        }
+    }
+    let trung_binh = std::array::from_fn(|k| TrungBinh::tinh(so[k].iter().map(|x| (x.2, x.1))));
+    Ok(Kiem { so, trung_binh, nguong: cd.nguong, lech })
+}
+
+/// Một dòng bất thường: vị trí file, ngày, dòng để hiện.
+pub struct Thay {
+    pub file: usize,
+    pub ngay: NaiveDate,
+    /// Số tiêu thụ cao / thấp (tô đỏ biểu đồ); không thì là lệch Lịch tiệc
+    pub so: bool,
+    pub dong: BatThuong,
+}
+
+fn dong(file: usize, ngay: NaiveDate, loi: String, nguoi: &str) -> BatThuong {
+    let f = &FILES[file];
+    BatThuong { ngay: Day::from(ngay).dmy(), slug: f.slug.into(), ky: format!("t{}", ngay.month()), nam: ngay.year(), ten: f.ten.into(), loi, nguoi_nhap: nguoi.into() }
+}
+
+impl Kiem {
+    /// Số bất thường trong kỳ, ngày mới nhất trước, cùng ngày thì theo thứ tự file.
+    pub fn bat_thuong(&self, p: Period) -> Vec<Thay> {
+        let (tu, den) = p.range();
+        let (Some(tu), Some(den)) = (tu.to_naive(), den.to_naive()) else { return Vec::new() };
+        let mut ra = Vec::new();
+        for (k, f) in FILES.iter().enumerate() {
+            for (ngay, v, loai, nguoi) in self.so[k].iter().filter(|x| (tu..=den).contains(&x.0)) {
+                let Some(cao) = self.trung_binh[k].bat_thuong(*loai, *v, self.nguong[k]) else { continue };
+                let tb = self.trung_binh[k].cua(*loai).1.round();
+                let loai_loi = if cao { "Cao bất thường" } else { "Thấp bất thường" };
+                let loi = format!("{loai_loi}: {} {} (trung bình ngày {}: {} {})", viet_so(*v, So::Luong), f.don_vi, loai.ten(), viet_so(tb, So::Luong), f.don_vi);
+                ra.push(Thay { file: k, ngay: *ngay, so: true, dong: dong(k, *ngay, loi, nguoi) });
+            }
+        }
+        for (ngay, loi, nguoi) in self.lech.iter().filter(|x| (tu..=den).contains(&x.0)) {
+            ra.push(Thay { file: DIEN, ngay: *ngay, so: false, dong: dong(DIEN, *ngay, loi.clone(), nguoi) });
+        }
+        ra.sort_by(|a, b| b.ngay.cmp(&a.ngay).then(a.file.cmp(&b.file)));
+        ra
+    }
+}
+
+/// Các ngày bất thường của một file, để tô đỏ biểu đồ.
+pub fn ngay_do(thay: &[Thay], file: usize) -> BTreeSet<Day> {
+    thay.iter().filter(|t| t.so && t.file == file).map(|t| Day::from(t.ngay)).collect()
+}
+
+/// Ô "Cần xử lý hôm nay": một dòng cho tháng này, cột Hạn là ngày bất thường mới nhất.
+pub async fn viec_hom_nay(kinds: &[&str]) -> Result<Vec<TodoItem>, ServerFnError> {
+    if !kinds.contains(&"nangluong.abnormal") {
+        return Ok(Vec::new());
+    }
+    let pool = crate::server::db::pool();
+    let today = Day::from(today_vn());
+    let ky = PeriodQuery::default().resolve(today);
+    let doc = async { doc_kiem(pool, &cai_dat(pool).await?).await };
+    let thay = doc.await.map_err(loi_he_thong)?.bat_thuong(ky);
+    // Số đã tiêu thụ thì không "xử lý xong" được từng ngày: gộp một dòng, khỏi lấp việc của ứng dụng khác
+    Ok(thay
+        .first()
+        .map(|moi| TodoItem {
+            at: moi.ngay.to_string(),
+            work: format!("Số liệu bất thường · {}", ky.label()),
+            due: due_label(Day::from(moi.ngay), today),
+            status: format!("{} dòng", thay.len()),
+            tone: Tone::Late,
+            href: Some("/nang-luong/tong-quan".into()),
+        })
+        .into_iter()
+        .collect())
+}
+
+pub async fn xem_cai_dat() -> Result<KiemCaiDat, ServerFnError> {
+    require_admin().await?;
+    let pool = crate::server::db::pool();
+    let cd = cai_dat(pool).await.map_err(loi_he_thong)?;
+    dung_cai_dat(pool, &cd).await.map_err(loi_he_thong)
+}
+
+pub async fn dung_cai_dat(pool: &PgPool, cd: &CaiDat) -> Result<KiemCaiDat, sqlx::Error> {
+    let k = doc_kiem(pool, cd).await?;
+    Ok(KiemCaiDat {
+        luu: cd.dang_luu(),
+        trung_binh: LOAI_NGAY.map(|l| TrungBinhLoai { ten: l.ten().into(), file: k.trung_binh.iter().map(|t| t.cua(l)).map(|(n, v)| (n as u32, v)).collect() }).to_vec(),
+    })
+}
+
+pub async fn bam_luu(n: KiemLuu) -> Result<MutationResult, ServerFnError> {
+    let toi = require_admin().await?;
+    luu(crate::server::db::pool(), toi.id, &n).await.map_err(loi_he_thong)
+}
+
+pub async fn luu(pool: &PgPool, nguoi: Uuid, n: &KiemLuu) -> Result<MutationResult, sqlx::Error> {
+    let Some(tu_ngay) = n.tu_ngay.parse::<NaiveDate>().ok().filter(|d| (2000..=2100).contains(&d.year())) else {
+        return Ok(MutationResult::failure("Ngày bắt đầu không hợp lệ."));
+    };
+    let Ok(nguong) = <[Nguong; 4]>::try_from(n.nguong.clone()) else { return Ok(MutationResult::failure("Thiếu số đo, tải lại trang rồi thử lại.")) };
+    for (f, x) in FILES.iter().zip(&nguong) {
+        if let Err(e) = x.kiem_nhap() {
+            return Ok(MutationResult::failure(format!("{}: {e}", f.ten)));
+        }
+    }
+    if !(0..=1000).contains(&n.lech_line) {
+        return Ok(MutationResult::failure("Số line được lệch từ 0 đến 1000."));
+    }
+    let cu = cai_dat(pool).await?;
+    let moi = CaiDat { tu_ngay, nguong, doi_su_kien: n.doi_su_kien, doi_line: n.doi_line, lech_line: n.lech_line };
+    if cu == moi {
+        return Ok(MutationResult { ok: true, message: "Không có gì thay đổi.".into(), code: String::new() });
+    }
+    let theo_loai: BTreeMap<&str, Nguong> = KINDS.into_iter().zip(nguong).collect();
+    let mut tx = pool.begin().await?;
+    sqlx::query("UPDATE nang_luong_dieu_kien SET tu_ngay = $1, nguong = $2, updated_by = $3, doi_su_kien = $4, doi_line = $5, lech_line = $6, updated_at = now() WHERE id = 1")
+        .bind(tu_ngay)
+        .bind(json!(theo_loai))
+        .bind(nguoi)
+        .bind(n.doi_su_kien)
+        .bind(n.doi_line)
+        .bind(n.lech_line)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query(
+        "INSERT INTO maintenance_history (user_id, entity_type, entity_id, action, summary, before_data, after_data) \
+         VALUES ($1, 'app', NULL, 'UPDATE', 'Sửa Điều kiện kiểm tra Năng Lượng', $2, $3)",
+    )
+    .bind(nguoi)
+    .bind(json!(cu.dang_luu()))
+    .bind(json!(moi.dang_luu()))
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(MutationResult { ok: true, message: "Đã lưu.".into(), code: String::new() })
+}

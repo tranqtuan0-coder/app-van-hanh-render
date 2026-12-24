@@ -8,6 +8,8 @@ use std::path::PathBuf;
 /// `db_schema_warning` tự kiểm Admin và trả `None` cho người khác thay vì báo lỗi).
 const SELF_CHECKED: &[&str] = &["current_user", "xem_thu_thoat", "login", "logout", "change_password", "setup_first_password", "db_schema_warning", "am_root_admin",
     "mua_hien_tai", // công khai: trang đăng nhập cần câu chúc theo mùa; không trả dữ liệu nào của app
+    // Quét mã QR: form "Không cần đăng nhập" thì người ngoài cũng mở, gửi được; form khác trả "cần đăng nhập" (pg_tests của ma_qr)
+    "quet_qr", "quet_mo_form", "quet_gui_form",
 ];
 
 /// Mọi người dùng đã đăng nhập (kể cả Viewer): chỉ ĐỌC dữ liệu.
@@ -63,7 +65,10 @@ const USER: &[&str] = &[
     "tool_dm_xem",
     "tool_dm_lich_su",
     "tool_dm_mot_lan",
-    "quet_qr", // ai đăng nhập cũng quét được; chỉ ghi lịch sử quét của chính người gọi, form trả về theo quyền
+    "tool_qrf_cac",
+    "tool_qrf_mot",
+    "tool_qrf_ls",
+    "tool_qrf_da_gui",
     "tool_dlc_danh_sach",
     "tool_dlc_so_sanh",
     "tool_dlc_lich_su",
@@ -88,6 +93,9 @@ const EDITOR: &[&str] = &[
     "tool_dlc_sua_muc",
     "tool_dlc_xoa_muc",
     // quyền `tool.qr_sua` do lớp `guard` kiểm
+    "tool_qrf_kiem",
+    "tool_qrf_luu",
+    "tool_qrf_xoa",
     "tool_qr_bang",
     "tool_qr_nguon",
     "tool_qr_kiem",
@@ -233,6 +241,7 @@ fn read_server_functions() -> Vec<ServerFn> {
         .filter(|p| p.extension().map(|e| e == "rs").unwrap_or(false))
         .collect();
     files.push(manifest_dir().join("src/tool/api.rs"));
+    files.push(manifest_dir().join("src/tool/quet.rs"));
     files.sort();
 
     let mut found = Vec::new();
@@ -331,6 +340,9 @@ fn every_server_function_is_classified_and_guarded() {
         );
     }
     assert!(body_of("db_schema_warning").contains("require_admin().await"), "db_schema_warning chỉ được lộ cho Admin");
+    for f in ["quet_qr", "quet_mo_form", "quet_gui_form"] {
+        assert!(body_of(f).contains("request_user()") || body_of(f).contains("nguoi_quet()"), "{f} phải biết ai đang quét");
+    }
     assert!(body_of("login").contains("throttle::check"), "login phải kiểm tra khóa tạm");
     assert!(body_of("login").contains("throttle::record"), "login phải ghi lần thử");
     // Public like `login` (no session yet): the body delegates to `first_password::attempt`, which owns the throttle

@@ -1,6 +1,6 @@
 //! Phần tính thuần của Năng Lượng: kỳ so sánh, tổng, phần trăm, biểu đồ, cách viết số. Không database, không mạng.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::api::{BieuDo, Dong, OSo, SoSanh};
 use super::cot::So;
@@ -88,7 +88,7 @@ fn ngay_thang(d: Day) -> String {
 }
 
 /// Tháng: mỗi ngày một dòng, các ngày liền nhau chưa có số gộp một dòng. Quý: 3 tháng.
-pub fn bieu_do(ten: &str, don_vi: &str, so: &TheoNgay, p: Period, today: Day) -> BieuDo {
+pub fn bieu_do(ten: &str, don_vi: &str, so: &TheoNgay, p: Period, today: Day, bat_thuong: &BTreeSet<Day>) -> BieuDo {
     let mut dong = Vec::new();
     match p.ky {
         Ky::Month(m) => {
@@ -104,7 +104,7 @@ pub fn bieu_do(ten: &str, don_vi: &str, so: &TheoNgay, p: Period, today: Day) ->
                 match so.get(&ngay) {
                     Some(v) => {
                         dong_trong(trong.take(), &mut dong);
-                        dong.push(Dong::So { nhan: ngay_thang(ngay), gia_tri: *v, hom_nay: ngay == today });
+                        dong.push(Dong::So { nhan: ngay_thang(ngay), gia_tri: *v, hom_nay: ngay == today, bat_thuong: bat_thuong.contains(&ngay) });
                     }
                     None => trong = Some((trong.map_or(ngay, |t| t.0), ngay)),
                 }
@@ -117,7 +117,7 @@ pub fn bieu_do(ten: &str, don_vi: &str, so: &TheoNgay, p: Period, today: Day) ->
                 let (a, b) = thang.range();
                 let nhan = format!("Tháng {m}");
                 dong.push(match tong(so, a, b) {
-                    Some(v) => Dong::So { nhan, gia_tri: v, hom_nay: thang.contains(today) },
+                    Some(v) => Dong::So { nhan, gia_tri: v, hom_nay: thang.contains(today), bat_thuong: false },
                     None => Dong::Trong { nhan },
                 });
             }
@@ -187,20 +187,20 @@ mod tests {
     #[test]
     fn bieu_do_gop_ngay_trong() {
         let so: TheoNgay = [(d(2026, 12, 1), 5.0), (d(2026, 12, 3), 7.0)].into();
-        let b = bieu_do("Điện · Tổng Kw", "Kw", &so, thang(12, 2026), d(2026, 12, 3));
+        let b = bieu_do("Điện · Tổng Kw", "Kw", &so, thang(12, 2026), d(2026, 12, 3), &[d(2026, 12, 3)].into());
         assert_eq!((b.ten.as_str(), b.pham_vi.as_str()), ("Điện · Tổng Kw theo ngày", "Tháng 12/2026 · Kw"));
         assert_eq!(
             b.dong,
             [
-                Dong::So { nhan: "01/12".into(), gia_tri: 5.0, hom_nay: false },
+                Dong::So { nhan: "01/12".into(), gia_tri: 5.0, hom_nay: false, bat_thuong: false },
                 Dong::Trong { nhan: "02/12".into() },
-                Dong::So { nhan: "03/12".into(), gia_tri: 7.0, hom_nay: true },
+                Dong::So { nhan: "03/12".into(), gia_tri: 7.0, hom_nay: true, bat_thuong: true },
                 Dong::Trong { nhan: "04/12 – 31/12".into() },
             ]
         );
-        let q = bieu_do("Điện · Tổng Kw", "Kw", &so, Period { ky: Ky::Quarter(4), year: 2026 }, d(2026, 12, 3));
+        let q = bieu_do("Điện · Tổng Kw", "Kw", &so, Period { ky: Ky::Quarter(4), year: 2026 }, d(2026, 12, 3), &BTreeSet::new());
         assert_eq!(q.ten, "Điện · Tổng Kw theo tháng");
-        assert_eq!(q.dong.last(), Some(&Dong::So { nhan: "Tháng 12".into(), gia_tri: 12.0, hom_nay: true }));
+        assert_eq!(q.dong.last(), Some(&Dong::So { nhan: "Tháng 12".into(), gia_tri: 12.0, hom_nay: true, bat_thuong: false }));
         assert_eq!(q.dong.len(), 3);
     }
 }

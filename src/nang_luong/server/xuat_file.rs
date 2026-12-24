@@ -32,23 +32,25 @@ fn so_tho(v: Option<f64>, so: So) -> String {
 pub fn bang(f: &FileNangLuong, ky: &str, ngay: &[Ngay]) -> Table {
     let mut headers = vec!["Ngày".to_string()];
     let mut widths = vec![12.0];
-    if f.co_su_kien {
-        headers.push("Sự kiện".into());
-        widths.push(24.0);
-    }
+    headers.push("Sự kiện".into());
+    widths.push(24.0);
     let dau = headers.len();
     headers.extend(f.so.iter().map(|c| c.ten.to_string()));
     widths.extend(f.so.iter().map(|c| (c.ten.chars().count() as f64 + 4.0).max(12.0)));
+    if !f.co_su_kien {
+        headers.push("Số line sảnh".into());
+        widths.push(16.0);
+    }
     headers.push("User nhập".into());
     widths.push(16.0);
     let rows = ngay
         .iter()
         .map(|n| {
-            let mut r = vec![n.ngay.clone()];
-            if f.co_su_kien {
-                r.push(n.su_kien.clone());
-            }
+            let mut r = vec![n.ngay.clone(), n.su_kien.clone()];
             r.extend(f.so.iter().enumerate().map(|(k, c)| so_tho(n.so.get(k).copied().flatten(), c.so)));
+            if !f.co_su_kien {
+                r.push(so_tho(n.line, So::Luong));
+            }
             r.push(n.nguoi_nhap.clone());
             r
         })
@@ -60,7 +62,7 @@ pub fn bang(f: &FileNangLuong, ky: &str, ngay: &[Ngay]) -> Table {
         rows,
         widths,
         centered_from: None,
-        number_cols: (dau..dau + f.so.len()).collect(),
+        number_cols: (dau..dau + f.so.len() + usize::from(!f.co_su_kien)).collect(),
     }
 }
 
@@ -108,11 +110,11 @@ mod tests {
 
     #[test]
     fn bang_dung_cot_va_cot_so() {
-        let n = Ngay { ngay: "14/12/2026".into(), nguoi_nhap: "ktv01".into(), so: vec![Some(155.0), Some(55.25), None, Some(863500.4)], ..Default::default() };
+        let n = Ngay { ngay: "14/12/2026".into(), nguoi_nhap: "ktv01".into(), su_kien: "Event".into(), line: Some(4.0), so: vec![Some(155.0), Some(55.25), None, Some(863500.4)], ..Default::default() };
         let t = bang(&FILES[NUOC_CAP], "Tháng 12/2026", &[n]);
-        assert_eq!(t.headers, ["Ngày", "Chỉ số mới", "Tổng/m3", "Đơn giá", "Thành tiền", "User nhập"]);
-        assert_eq!(t.rows[0], ["14/12/2026", "155", "55,25", "", "863500", "ktv01"]);
-        assert_eq!(t.number_cols, [1, 2, 3, 4]);
+        assert_eq!(t.headers, ["Ngày", "Sự kiện", "Chỉ số mới", "Tổng/m3", "Đơn giá", "Thành tiền", "Số line sảnh", "User nhập"]);
+        assert_eq!(t.rows[0], ["14/12/2026", "Event", "155", "55,25", "", "863500", "4", "ktv01"]);
+        assert_eq!(t.number_cols, [2, 3, 4, 5, 6]);
         let t = bang(&FILES[DIEN], "x", &[]);
         assert_eq!((t.headers.len(), t.widths.len(), t.number_cols[0]), (15, 15, 2));
     }

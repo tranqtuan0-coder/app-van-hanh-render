@@ -113,7 +113,7 @@ async fn request_host() -> Option<String> {
 }
 /// Địa chỉ IP của yêu cầu hiện tại (xem `throttle::client_ip`). Không xác định được thì trả "unknown".
 #[cfg(feature = "ssr")]
-async fn request_ip() -> String {
+pub async fn request_ip() -> String {
     use axum::extract::ConnectInfo;
     use std::net::SocketAddr;
 

@@ -1,14 +1,29 @@
 # Năng Lượng — ghi chú giao diện
 
-Trạng thái: **đã chốt giao diện (người dùng xác nhận 16/12/2026, msg 20945)** — được viết code. Chỉ còn chờ ghi chú G5: cách tính **Điều kiện kiểm tra** và **tên cột Chỉ số điện tòa nhà**; hai phần này chưa viết code.
+Trạng thái: **đã chốt giao diện (người dùng xác nhận 16/12/2026, msg 20945)** — được viết code. Còn chờ **tên cột Chỉ số điện tòa nhà** (G5); phần này chưa viết code.
 
 > 🔒 **CHỐT code Năng Lượng (23/12/2026):** Tổng quan, 4 trang số liệu, thẻ Trang chủ, Xuất Excel / CSV, đồng bộ từ Sheet (một chiều, app chỉ đọc), Nguồn dữ liệu, Cài đặt ứng dụng theo bản vẽ đã chốt 16/12/2026 · `src/nang_luong/` (tên cột khai một chỗ ở `cot.rs`), `src/home/card_nang_luong.rs`, commit f77e290
 
 > 🔒 **CHỐT nút Ẩn ▴ / Hiện ▾ (người dùng nhắc 23/12/2026, theo câu "dạng bảng đều thu gọn hết" 21/12/2026):** 4 biểu đồ ở Tổng quan và bảng số liệu của 4 trang có nút Ẩn / Hiện; mở trang thì thu gọn, không nhớ lần trước; 6 ô số luôn hiện · `src/components/ui/nut_an_hien.rs`, `src/nang_luong/giao_dien/`
 
+> 🔒 **CHỐT số liệu bất thường và loại ngày (người dùng chọn 1a và bổ sung, 24/12/2026):**
+> - 3 loại ngày: **Event** (ngày có phiếu BEO), **Setup** (có báo giờ setup mà hôm đó không có tiệc), **No event**. Line sảnh = cộng line các tiệc trong ngày.
+> - Dữ liệu cũ giữ như đã gõ tay, không làm lại. Dữ liệu mới app tự lấy Sự kiện và Số line sảnh từ Lịch tiệc. Hai cột này có ở cả Điện, Nước thủy cục, Nước thải, W Cafe và Chỉ số điện tòa nhà sau này.
+> - Mỗi ngày so với trung bình các ngày **cùng loại**: trên 150% = cao, dưới 50% = thấp; loại ngày dưới 5 ngày mẫu hoặc trung bình 0 thì không kiểm. Báo khi Sự kiện, Số line sảnh gõ tay lệch Lịch tiệc. Admin bật tắt, sửa mức ở Cài đặt.
+> - `migrations/0058`, `src/nang_luong/kiem.rs` (tính), `src/nang_luong/server/kiem.rs`, `giao_dien/kiem.rs`, `src/event_visual/server/ngay_tiec.rs`.
+
+**Điểm tự chọn của phần này (chờ duyệt, 24/12/2026):**
+> 1. "Dữ liệu mới" tính từ ngày app được cập nhật bản này; Admin đổi được ngày đó trong Điều kiện kiểm tra.
+> 2. App không ghi loại ngày, số line tự lấy lên Sheet; form Thêm ngày / Sửa không hỏi hai ô này với ngày mới.
+> 3. Ngày setup nhận ra khi ô SET UP của BEO có ghi ngày ("21h00 tối Ngày 18/12/2026"). Chỉ ghi giờ thì hiểu là setup trong ngày tiệc.
+> 4. Tiệc chưa biết số line (ô Vị trí không ghi, bảng Sảnh không có) không cộng, cột Sự kiện ghi rõ mấy tiệc chưa có số line.
+> 5. Ngày nằm ngoài khoảng Lịch tiệc có phiếu thì để trống, không kiểm.
+> 6. Đối chiếu chỉ xét có tiệc hay không có tiệc; chữ "Setup" gõ tay không bị coi là lệch với ngày không có tiệc.
+> 7. Ô "Cần xử lý hôm nay" có một dòng "Số liệu bất thường · Tháng …" kèm số dòng bất thường, cột Hạn là ngày mới nhất; bật sẵn.
+> 8. Khung bất thường thu gọn khi mở trang; bấm một dòng mở trang số liệu đúng tháng.
+
 **Để trống, chờ bổ sung (người dùng 23/12/2026: "phần nào chưa có thì để trống. chờ bổ sung"):**
 
-- Điều kiện kiểm tra, bảng số liệu bất thường, thanh tô đỏ, dòng trong ô "Cần xử lý hôm nay": chưa viết code.
 - Chỉ số điện tòa nhà: menu, trang và nhóm nguồn đã có, bên trong ghi "Chờ bổ sung"; không dựng cột tạm.
 
 **Điểm tự chọn (chờ duyệt, 23/12/2026):**
@@ -127,7 +142,7 @@ Khung: `NguonDuLieu_NangLuong.dc.html`.
 
 Mọi mục dưới đây là **tạm**, chỉ để code có giá trị mặc định và không lỗi. Người dùng bổ sung sau.
 
-### Điều kiện kiểm tra (tạm)
+### Điều kiện kiểm tra (đã chốt 24/12/2026, xem khung CHỐT đầu file)
 
 - Điều kiện 1 · Lịch tháng: mặc định bật. Kỳ chọn nằm ngoài khoảng dữ liệu lịch tháng → bỏ qua, không báo lỗi.
 - Điều kiện 2 · Loại ngày (từ cột SỰ KIỆN, sheet ĐIỆN):

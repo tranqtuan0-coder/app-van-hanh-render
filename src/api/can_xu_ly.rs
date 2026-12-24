@@ -39,6 +39,12 @@ pub const TODO_APPS: &[TodoApp] = &[
         feature: "hoso.view",
         kinds: &[("hoso.expired", "Hết hạn", true), ("hoso.soon", "Sắp hết hạn", false)],
     },
+    TodoApp {
+        key: "nangluong",
+        name: "Năng Lượng",
+        feature: "nangluong.overview",
+        kinds: &[("nangluong.abnormal", "Số liệu bất thường", true)],
+    },
 ];
 
 pub const ROW_COUNT_MAX: i32 = 50;
@@ -109,7 +115,7 @@ mod tests {
     #[test]
     fn mac_dinh_chi_viec_gap_va_tat_ung_dung() {
         let mut s = TodoSettings::default();
-        assert_eq!(s.kinds, ["maintenance.late", "maintenance.today", "suachua.overdue", "events.stage", "hoso.expired"]);
+        assert_eq!(s.kinds, ["maintenance.late", "maintenance.today", "suachua.overdue", "events.stage", "hoso.expired", "nangluong.abnormal"]);
         assert_eq!(s.kinds_of(&TODO_APPS[1]), ["suachua.overdue"]);
         s.apps_off.push("suachua".into());
         assert!(s.kinds_of(&TODO_APPS[1]).is_empty());

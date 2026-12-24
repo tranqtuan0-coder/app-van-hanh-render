@@ -6,10 +6,11 @@ use sqlx::postgres::PgPoolOptions;
 use sqlx::types::Uuid;
 use sqlx::PgPool;
 
-use super::{doc, dong_bo::chay_du_lieu, NHOM};
+use super::{doc, dong_bo::chay_du_lieu, kiem, nhap, NHOM};
 use crate::components::ui::day::Day;
 use crate::components::ui::period::{Ky, Period};
-use crate::nang_luong::cot::{FILES, NUOC_CAP};
+use crate::nang_luong::api::{NhapNgay, Nguong};
+use crate::nang_luong::cot::{DIEN, FILES, NUOC_CAP};
 use crate::server::databases::group_migrations::run_bundled_on;
 use crate::server::sheet_sources::SheetSourceRow;
 use crate::server::sheet_sync::db::SyncError;
@@ -22,7 +23,9 @@ pub(super) async fn dung() -> Option<(PgPool, Uuid)> {
     let p = PgPoolOptions::new().max_connections(4).connect(&url).await.expect("kết nối database thử");
     sqlx::raw_sql("DROP SCHEMA public CASCADE; CREATE SCHEMA public;").execute(&p).await.unwrap();
     crate::server::db::run_migrations(&p).await.expect("chạy migration");
-    run_bundled_on(&p, NHOM).await.expect("cập nhật nhóm");
+    for nhom in [NHOM, "tiec", "kho_cc_dc"] {
+        run_bundled_on(&p, nhom).await.expect("cập nhật nhóm");
+    }
     let me = sqlx::query_scalar("INSERT INTO users (username, full_name, password_hash, role) VALUES ('thu', 'Thử', 'x', 'ADMIN') RETURNING id").fetch_one(&p).await.unwrap();
     Some((p, me))
 }
@@ -124,4 +127,80 @@ async fn mat_nhieu_ngay_phai_xac_nhan() {
     let r = chay_du_lieu(&p, me, &a, &it, true, true, false).await.unwrap();
     assert!(r.committed);
     assert_eq!(dem(&p, "SELECT count(*) FROM nang_luong_ngay").await, 5);
+}
+
+/// Ngày cũ giữ chữ gõ tay, ngày mới lấy từ Lịch tiệc và dùng cho cả file nước; báo số cao và chỗ lệch Lịch tiệc.
+#[tokio::test]
+async fn loai_ngay_tu_lich_tiec_va_so_bat_thuong() {
+    let Some((p, me)) = dung().await else { return };
+    let d = |ngay: u32| chrono::NaiveDate::from_ymd_opt(2026, 12, ngay).unwrap();
+    sqlx::query("UPDATE nang_luong_dieu_kien SET tu_ngay = $1").bind(d(10)).execute(&p).await.unwrap();
+    // Tiệc: 02 (2 tiệc, 2 + 4 line), 12 (Grand Felix 9 line), 20; setup ngày 11 cho tiệc 12
+    sqlx::query(
+        "INSERT INTO events (event_key, event_date, slot, event_name, location, setup_time) VALUES \
+         ('T/1', '2026-12-02', 8, 'Tiệc thử một', 'FELIX 1 - 2 LINES', 'N/A'), ('T/2', '2026-12-02', 18, 'Tiệc thử hai', 'FELIX 2 - 4 LINES', '10:00'), \
+         ('T/3', '2026-12-12', 18, 'Tiệc thử ba', 'GRAND FELIX', '21h00 tối Ngày 11/12/2026'), ('T/4', '2026-12-20', 18, 'Tiệc thử bốn', 'NORA 1', '')",
+    )
+    .execute(&p)
+    .await
+    .unwrap();
+    let dien = nguon(&p, "energy_dien", "d").await;
+    let nuoc = nguon(&p, "energy_nuoc_cap", "n").await;
+    for ngay in 1..=13u32 {
+        // Người nhập ghi "Tiệc cưới", 5 line cho ngày 02 (đúng là 6); các ngày khác để trống
+        let (chu, line) = if ngay == 2 { ("Tiệc cưới", Some(5.0)) } else { ("", None) };
+        let kw = if ngay == 13 { 500.0 } else { 100.0 };
+        let mut so: Vec<Option<f64>> = vec![None; 12];
+        (so[FILES[DIEN].tong], so[11]) = (Some(kw), line);
+        for (s, loai, chu, so) in [(&dien, "energy_dien", chu, so), (&nuoc, "energy_nuoc_cap", "", vec![Some(1.0), Some(10.0), None, None])] {
+            sqlx::query("INSERT INTO nang_luong_ngay (source_id, loai, ngay, su_kien, nguoi_nhap, so) VALUES ($1, $2, $3, $4, 'ktv01', $5)")
+                .bind(s.id)
+                .bind(loai)
+                .bind(d(ngay))
+                .bind(chu)
+                .bind(so)
+                .execute(&p)
+                .await
+                .unwrap();
+        }
+    }
+    let ky = Period { ky: Ky::Month(12), year: 2026 };
+    for file in [DIEN, NUOC_CAP] {
+        let ngay = doc::dong_cua(&p, &FILES[file], ky).await.unwrap();
+        let cua = |k: u32| ngay.iter().find(|n| n.ngay == format!("{k:02}/12/2026")).map(|n| (n.su_kien.clone(), n.line)).unwrap();
+        assert_eq!(cua(1), (String::new(), None));
+        assert_eq!(cua(2), ("Tiệc cưới".into(), Some(5.0)), "ngày cũ giữ như đã gõ");
+        assert_eq!(cua(10), ("No event".into(), Some(0.0)));
+        assert_eq!(cua(11), ("Setup".into(), Some(0.0)));
+        assert_eq!(cua(12), ("Event · 1 tiệc".into(), Some(9.0)));
+    }
+    let tq = doc::dung_tong_quan(&p, ky, Day { year: 2026, month: 12, day: 24 }).await.unwrap();
+    // No event: 01, 03–10, 13 = 10 ngày, trung bình (9 × 100 + 500) / 10 = 140
+    assert_eq!(
+        tq.bat_thuong.iter().map(|b| (b.ngay.as_str(), b.loi.as_str())).collect::<Vec<_>>(),
+        [("13/12/2026", "Cao bất thường: 500 Kw (trung bình ngày No event: 140 Kw)"), ("02/12/2026", "Số line sảnh ghi 5, Lịch tiệc: 6")]
+    );
+    use crate::nang_luong::api::Dong;
+    let do_: Vec<_> = tq.bieu_do[0].dong.iter().filter_map(|x| if let Dong::So { nhan, bat_thuong: true, .. } = x { Some(nhan.as_str()) } else { None }).collect();
+    assert_eq!(do_, ["13/12"], "chỉ tô ngày có số bất thường");
+
+    // Cài đặt: lưu, ghi nhật ký, tắt kiểm Điện và cho lệch 1 line thì hết báo
+    let mut moi = kiem::dung_cai_dat(&p, &kiem::cai_dat(&p).await.unwrap()).await.unwrap().luu;
+    moi.nguong[DIEN] = Nguong { bat: false, cao: 200, thap: 10 };
+    moi.lech_line = 1;
+    let mut sai = moi.clone();
+    sai.nguong[1].cao = 90;
+    assert!(!kiem::luu(&p, me, &sai).await.unwrap().ok);
+    assert!(kiem::luu(&p, me, &moi).await.unwrap().ok);
+    let cd = kiem::cai_dat(&p).await.unwrap();
+    assert_eq!((cd.nguong[DIEN].cao, cd.nguong[1], cd.lech_line), (200, Nguong::default(), 1));
+    assert_eq!(dem(&p, "SELECT count(*) FROM maintenance_history WHERE summary = 'Sửa Điều kiện kiểm tra Năng Lượng'").await, 1);
+    assert!(kiem::doc_kiem(&p, &cd).await.unwrap().bat_thuong(ky).is_empty());
+
+    // Sửa ngày mới: chữ, số line gửi lên bị bỏ qua, chỉ chỉ số vào hàng chờ
+    let o = [("so0", "5"), ("so1", "5"), ("so2", "5"), ("su_kien", "gõ tay"), ("so11", "99")].map(|(k, v)| (k.to_string(), v.to_string())).into();
+    let r = nhap::luu(&p, &FILES[DIEN], me, "Thử", &NhapNgay { loai: "dien".into(), ngay: d(12).to_string(), sua: true, o }).await.unwrap();
+    assert!(r.0.ok, "{:?}", r.0);
+    let khoa: Vec<String> = sqlx::query_scalar("SELECT khoa FROM sheet_cho_ghi ORDER BY khoa").fetch_all(&p).await.unwrap();
+    assert_eq!(khoa, ["so0", "so1", "so2"]);
 }

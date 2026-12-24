@@ -6,7 +6,8 @@ use leptos::prelude::*;
 use serde::{Deserialize, Serialize};
 
 #[cfg(feature = "ssr")]
-pub use crate::nang_luong::server::dong_bo::bong_bong;
+pub use crate::nang_luong::server::{dong_bo::bong_bong, kiem::viec_hom_nay};
+pub use crate::nang_luong::kiem::Nguong;
 
 use crate::api::equipment::MutationResult;
 use crate::api::sheet_sync::SyncPreview;
@@ -39,7 +40,8 @@ pub struct OSo {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Dong {
     /// Ngày hoặc tháng có số
-    So { nhan: String, gia_tri: f64, hom_nay: bool },
+    /// `bat_thuong`: ngày bị báo số bất thường (chỉ kỳ tháng)
+    So { nhan: String, gia_tri: f64, hom_nay: bool, bat_thuong: bool },
     /// Một ngày hoặc một đoạn ngày chưa có số liệu
     Trong { nhan: String },
 }
@@ -59,7 +61,56 @@ pub struct TongQuan {
     pub co_nguon: bool,
     pub o_so: Vec<OSo>,
     pub bieu_do: Vec<BieuDo>,
+    /// "Tháng 12/2026"
+    pub ky: String,
+    /// Số liệu bất thường trong kỳ, ngày mới nhất trước
+    pub bat_thuong: Vec<BatThuong>,
 }
+
+/// Một dòng của khung "số liệu bất thường".
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct BatThuong {
+    /// "14/12/2026"
+    pub ngay: String,
+    /// Trang số liệu (`FileNangLuong::slug`), tháng (`t12`) và năm để mở đúng chỗ
+    pub slug: String,
+    pub ky: String,
+    pub nam: i32,
+    /// "Nước thủy cục"
+    pub ten: String,
+    /// "Cao bất thường: 312 m³ (trung bình ngày Event: 150 m³)"
+    pub loi: String,
+    pub nguoi_nhap: String,
+}
+
+/// Điều kiện kiểm tra (Cài đặt › Nguồn dữ liệu › Năng Lượng).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct KiemCaiDat {
+    pub luu: KiemLuu,
+    /// Trung bình từng loại ngày: Event, Setup, No event
+    pub trung_binh: Vec<TrungBinhLoai>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct TrungBinhLoai {
+    pub ten: String,
+    /// (số ngày, trung bình) theo thứ tự `cot::FILES`
+    pub file: Vec<(u32, f64)>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct KiemLuu {
+    /// Từ ngày này (yyyy-mm-dd) Sự kiện và Số line sảnh tự lấy từ Lịch tiệc
+    pub tu_ngay: String,
+    /// Đối chiếu chữ, số line gõ tay với Lịch tiệc
+    pub doi_su_kien: bool,
+    pub doi_line: bool,
+    /// Số line được lệch
+    pub lech_line: i32,
+    /// Theo thứ tự `cot::FILES`
+    pub nguong: Vec<Nguong>,
+}
+
 
 /// Thẻ Năng Lượng ở Trang chủ (tháng này).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -77,6 +128,8 @@ pub struct Ngay {
     pub ngay: String,
     pub su_kien: String,
     pub nguoi_nhap: String,
+    /// Tổng line sảnh của các tiệc trong ngày
+    pub line: Option<f64>,
     pub so: Vec<Option<f64>>,
 }
 
@@ -91,6 +144,8 @@ pub struct SoLieu {
     pub nhap: bool,
     /// Hôm nay theo giờ Việt Nam, yyyy-mm-dd
     pub hom_nay: String,
+    /// Từ ngày này (yyyy-mm-dd) Sự kiện, Số line sảnh tự lấy từ Lịch tiệc, form không hỏi
+    pub tu_lich: String,
     /// Số liệu đã nhập hoặc sửa trong app, chưa lên Sheet
     pub cho: Vec<DongCho>,
 }
@@ -186,4 +241,15 @@ pub async fn nangluong_truoc(loai: String, ngay: String) -> Result<Option<NgayTr
 #[server(prefix = "/api/nangluong")]
 pub async fn nangluong_bo(id: String) -> Result<MutationResult, ServerFnError> {
     crate::nang_luong::server::nhap::bo(id).await
+}
+
+/// Điều kiện kiểm tra và trung bình theo loại ngày (chỉ Admin).
+#[server(prefix = "/api/nangluong")]
+pub async fn nangluong_kiem() -> Result<KiemCaiDat, ServerFnError> {
+    crate::nang_luong::server::kiem::xem_cai_dat().await
+}
+
+#[server(prefix = "/api/nangluong", input = server_fn::codec::Json)]
+pub async fn nangluong_kiem_luu(cai_dat: KiemLuu) -> Result<MutationResult, ServerFnError> {
+    crate::nang_luong::server::kiem::bam_luu(cai_dat).await
 }

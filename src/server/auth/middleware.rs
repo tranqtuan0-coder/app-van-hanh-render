@@ -16,6 +16,11 @@ fn is_public(path: &str) -> bool {
         || path.starts_with("/api/")
 }
 
+/// Chưa đăng nhập vẫn đi tiếp: trang mở ra khi quét mã QR và chỗ nhận ảnh của form.
+fn mo_khi_chua_dang_nhap(path: &str) -> bool {
+    path == "/quet/anh" || path.strip_prefix("/q/").is_some_and(|m| !m.is_empty() && m.bytes().all(|b| b.is_ascii_alphanumeric()))
+}
+
 /// Chặn mọi trang nếu chưa đăng nhập. Tài khoản còn mật khẩu tạm chỉ được vào /change-password.
 pub async fn require_login(mut request: Request, next: Next) -> Response {
     let path = request.uri().path().to_string();
@@ -36,7 +41,9 @@ pub async fn require_login(mut request: Request, next: Next) -> Response {
     };
 
     match user {
-        // Quét mã QR khi chưa đăng nhập: đăng nhập xong vào thẳng danh sách form của mã
+        // Quét mã QR, gửi ảnh của form: form tự tạo có thể không cần đăng nhập. Hàm phía sau tự kiểm, form cần đăng nhập thì
+        // đưa sang trang đăng nhập rồi quay lại đúng mã
+        None if mo_khi_chua_dang_nhap(&path) => next.run(request).await,
         None => match request.uri().path_and_query().and_then(|p| crate::browser::duong_quet(p.as_str())) {
             Some(p) => Redirect::to(&format!("/login?next={}", crate::api::export::urlencode(p))).into_response(),
             None => Redirect::to("/login").into_response(),
@@ -53,7 +60,17 @@ pub async fn require_login(mut request: Request, next: Next) -> Response {
 
 #[cfg(test)]
 mod tests {
-    use super::is_public;
+    use super::{is_public, mo_khi_chua_dang_nhap};
+
+    #[test]
+    fn chi_trang_quet_mo_khi_chua_dang_nhap() {
+        for p in ["/q/K7M2QX", "/quet/anh"] {
+            assert!(mo_khi_chua_dang_nhap(p), "{p}");
+        }
+        for p in ["/", "/q", "/q/", "/q/a/b", "/q/../settings", "/quet", "/quet/anh/1", "/tool/ma-qr", "/tool/ma-qr/anh-form/1"] {
+            assert!(!mo_khi_chua_dang_nhap(p), "{p}");
+        }
+    }
 
     #[test]
     fn only_login_assets_and_server_functions_are_public() {

@@ -4,6 +4,7 @@ use chrono::NaiveDate;
 use sqlx::types::Json;
 use sqlx::{PgPool, Postgres, QueryBuilder};
 
+use crate::tool::kieu_form::{BanForm, CauHinhForm};
 use crate::tool::kieu_qr::*;
 
 /// Một loại lịch sử: phần FROM (bảng chính là `h`, mẫu là `m`).
@@ -12,6 +13,7 @@ enum Bang {
     Ban,
     Quet,
     In,
+    Form,
 }
 
 impl Bang {
@@ -20,6 +22,7 @@ impl Bang {
             Bang::Ban => " FROM qr_ban h JOIN qr_mau m ON m.id = h.mau_id",
             Bang::Quet => " FROM qr_quet h JOIN qr_mau m ON m.id = h.mau_id",
             Bang::In => " FROM qr_in h JOIN qr_mau m ON m.id = h.mau_id",
+            Bang::Form => " FROM qr_form_ban h JOIN qr_mau m ON m.id = h.mau_id",
         }
     }
 }
@@ -58,6 +61,12 @@ type HangBan = (String, String, String, i32, String, String, String, Json<CauHin
 
 pub async fn cac_ban(pool: &PgPool, l: &LocQr) -> Result<TrangLs<BanMau>, sqlx::Error> {
     trang(pool, Bang::Ban, "h.mau_id::text, h.ban, h.ten, h.viec, h.tu_ban, h.cau_hinh", l, |(luc, nguoi, mau, ban, ten, viec, tu_ban, c): HangBan| BanMau { mau, ban, ten, viec, tu_ban, cau_hinh: c.0, nguoi, luc }).await
+}
+
+type HangBanForm = (String, String, String, String, i32, String, String, String, Json<CauHinhForm>);
+
+pub async fn cac_ban_form(pool: &PgPool, l: &LocQr) -> Result<TrangLs<BanForm>, sqlx::Error> {
+    trang(pool, Bang::Form, "h.form_id::text, h.mau_id::text, h.ban, h.ten, h.viec, h.tu_ban, h.cau_hinh", l, |(luc, nguoi, form, mau, ban, ten, viec, tu_ban, c): HangBanForm| BanForm { form, mau, ban, ten, viec, tu_ban, cau_hinh: c.0, nguoi, luc }).await
 }
 
 pub async fn cac_quet(pool: &PgPool, l: &LocQr) -> Result<TrangLs<LanQuet>, sqlx::Error> {

@@ -1,21 +1,43 @@
 //! Trang mở ra khi quét mã QR (`/q/<mẫu>?m=<mã>`): danh sách form người quét được dùng. Không có thanh ứng dụng dưới cùng.
-//! Chưa đăng nhập thì `require_login` đưa sang trang đăng nhập, xong quay lại đúng trang này.
+//! Thêm `&f=<form>`: mở form tự tạo để điền. Chưa đăng nhập mà mẫu không có form nào mở cho người ngoài thì `quet_qr` đưa sang
+//! trang đăng nhập, xong quay lại đúng trang này.
 
 use leptos::prelude::*;
 use leptos_router::hooks::{use_params_map, use_query_map};
 
-use crate::api::quet_qr::quet_qr;
+use crate::api::export::urlencode;
+use crate::api::quet_qr::{dang_nhap, quet_qr};
 use crate::components::auth_shell::AuthShell;
 use crate::components::ui::err_text;
+use crate::tool::ui::DienForm;
 
 const NUT: &str = "nut-chinh flex min-h-12 w-full items-center justify-center rounded-[10px] px-4 text-base font-semibold text-ui-surface no-underline";
+
+const NUT_2: &str = "flex min-h-12 w-full items-center justify-center rounded-[10px] border border-ui-line-strong bg-ui-surface px-4 text-base text-ui-ink no-underline";
 
 #[component]
 pub fn QuetQrPage() -> impl IntoView {
     let (p, q) = (use_params_map(), use_query_map());
-    let khoa = move || (p.with(|p| p.get("mau")).unwrap_or_default(), q.with(|q| q.get("m")).unwrap_or_default());
+    let xem = Memo::new(move |_| (p.with(|p| p.get("mau")).unwrap_or_default(), q.with(|q| q.get("m")).unwrap_or_default(), q.with(|q| q.get("f")).unwrap_or_default()));
+    move || {
+        let (mau, ma, form) = xem.get();
+        if form.is_empty() {
+            return view! { <ChonViec mau=mau ma=ma /> }.into_any();
+        }
+        let ve = duong(&mau, &ma);
+        view! { <AuthShell title="Điền form" subtitle=""><div class="flex flex-col gap-3" data-testid="quet-form"><DienForm mau=mau ma=ma form=form ve=ve /></div></AuthShell> }.into_any()
+    }
+}
+
+fn duong(mau: &str, ma: &str) -> String {
+    format!("/q/{}?m={}", urlencode(mau), urlencode(ma))
+}
+
+#[component]
+fn ChonViec(mau: String, ma: String) -> impl IntoView {
+    let khoa = StoredValue::new((mau, ma));
     // Chỉ gọi một lần: máy chủ dựng trang xong thì trình duyệt dùng lại kết quả
-    let kq = Resource::new_blocking(khoa, |(mau, ma)| quet_qr(mau, ma));
+    let kq = Resource::new_blocking(|| (), move |_| { let (mau, ma) = khoa.get_value(); quet_qr(mau, ma) });
     let bao = |m: String| view! { <p class="m-0 rounded-lg bg-ui-late-bg px-3 py-2.5 text-sm text-ui-late-ink" role="alert" data-testid="loi-quet">{m}</p> };
     view! {
         <AuthShell title="Chọn việc" subtitle="">
@@ -26,7 +48,7 @@ pub fn QuetQrPage() -> impl IntoView {
                             Ok(k) => k,
                             Err(e) => return bao(err_text(&e)).into_any(),
                         };
-                        let trong = k.form.is_empty() && k.loi.is_empty();
+                        let trong = k.form.is_empty() && k.tu_tao.is_empty() && k.loi.is_empty();
                         view! {
                             <div class="rounded-xl border border-ui-line bg-ui-bg px-4 py-3">
                                 <p class="m-0 break-all text-lg font-bold" data-testid="ma-quet">{k.ma}</p>
@@ -36,7 +58,12 @@ pub fn QuetQrPage() -> impl IntoView {
                             {(!k.loi.is_empty()).then(|| bao(k.loi))}
                             {trong.then(|| bao("Tài khoản này chưa có quyền dùng form nào của mã.".into()))}
                             {k.form.into_iter().map(|(ten, href)| view! { <a class=NUT href=href rel="external">{ten}</a> }).collect_view()}
-                            <a class="text-center text-sm text-ui-ink-3" href="/" rel="external">"Về trang chủ"</a>
+                            {k.tu_tao.into_iter().map(|(id, ten, _)| view! { <a class=NUT href=khoa.with_value(|k| format!("{}&f={id}", duong(&k.0, &k.1))) rel="external" data-testid="mo-form">{ten}</a> }).collect_view()}
+                            {(k.can_dang_nhap > 0).then(|| view! {
+                                <p class="m-0 text-center text-sm text-ui-ink-3">{format!("Còn {} form cần đăng nhập", k.can_dang_nhap)}</p>
+                                <a class=NUT_2 href=khoa.with_value(|k| dang_nhap(&k.0, &k.1)) rel="external">"Đăng nhập để thấy thêm"</a>
+                            })}
+                            {k.da_dang_nhap.then(|| view! { <a class="text-center text-sm text-ui-ink-3" href="/" rel="external">"Về trang chủ"</a> })}
                         }.into_any()
                     })}
                 </Suspense>

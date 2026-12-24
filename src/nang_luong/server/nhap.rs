@@ -75,7 +75,9 @@ pub async fn luu(pool: &PgPool, f: &'static FileNangLuong, nguoi: Uuid, ten_nguo
     if ngay > today_vn() {
         return hong("Ngày này chưa tới.".into());
     }
-    let cac_o = f.o_nhap();
+    // Ngày mới: Sự kiện, Số line sảnh tự lấy từ Lịch tiệc, không nhận gõ tay
+    let tu_lich = super::kiem::cai_dat(pool).await?.tu_ngay;
+    let cac_o: Vec<_> = f.o_nhap().into_iter().filter(|o| o.bat_buoc || ngay < tu_lich).collect();
     let mut nhap = Nhap::new();
     for o in &cac_o {
         let go = n.o.get(&o.khoa).map(|v| clean(v)).unwrap_or_default();

@@ -26,7 +26,7 @@ pub fn TheoDoiBongBong() -> impl IntoView {
     Effect::new(move |_| {
         nhip.track();
         let p = path.get();
-        if p == "/login" || p == "/change-password" {
+        if p == "/login" || p == "/change-password" || p.starts_with("/q/") {
             return;
         }
         let app = crate::apps::app_for_path(&p).unwrap_or_default().to_string();

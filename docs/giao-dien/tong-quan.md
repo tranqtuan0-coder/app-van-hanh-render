@@ -111,7 +111,7 @@ Quy tắc chung cho mọi ứng dụng, chuyển hết sang [`tieu-chuan-thiet-k
     2. Hạn của phiếu sửa chữa = lúc báo + thời hạn theo mức độ (Cấp thiết 1 ngày, Kế hoạch tuần 7 ngày, Kế hoạch tháng 30 ngày).
     3. Mỗi phiếu chỉ hiện một dòng: đã quá hạn thì ghi "Quá hạn N ngày" thay cho trạng thái.
     4. Việc bảo trì chỉ lấy của tháng này (đúng các việc của số Trễ hạn ở thẻ Bảo trì). Cột Việc ghi "tên thiết bị · mã".
-    5. Chưa có dòng Năng Lượng trong trang cài đặt vì ứng dụng này chưa có.
+    5. Năng Lượng: "Số liệu bất thường", bật sẵn (có từ 24/12/2026).
     6. Số dòng hiển thị từ 1 đến 50. Nút Lưu chỉ sáng khi có thay đổi. Mỗi lần lưu ghi Nhật ký thay đổi.
 
 > 🔒 **CHỐT ô "Cần xử lý hôm nay" và trang cài đặt (23/12/2026):** bật sẵn việc gấp; tiệc tính hôm nay + ngày mai; hạn đúng hôm nay ghi "Đến hạn hôm nay"; chỉ Admin cài đặt · `src/home/can_xu_ly/`, `src/server/can_xu_ly.rs`, `src/api/can_xu_ly.rs`, `migrations/0038_can_xu_ly_hom_nay.sql`, nhánh `can-xu-ly-hom-nay`

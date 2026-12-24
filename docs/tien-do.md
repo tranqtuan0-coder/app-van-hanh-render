@@ -28,7 +28,7 @@
 
 | Việc | Ở đâu | Trạng thái |
 |---|---|---|
-| (chưa có việc nào đang viết dở) | | |
+| Mã QR: Form tự tạo đợt 2: ghi lên Google Sheet, bảng có sẵn, tần suất, giữ tạm | chưa có nhánh | Làm tiếp ngay |
 
 ## 3. Việc tiếp theo (thứ tự người dùng đồng ý 22/12/2026)
 
@@ -39,7 +39,7 @@ Nhóm **D — code còn khác bản vẽ đã chốt** (đã có quyết định
 3. **MAINTENANCE REQUIRED / Sửa chữa** (`sua-chua.md` mục 4): 7 câu chốt + form một ô xong 22/12/2026 (mục 5). Xuất Excel / CSV xong (mục 5). Quyền tách riêng QT14, E5 xong (mục 5). Mục con menu xong. Còn: các câu hỏi ở cuối `sua-chua.md`.
 4. **Bảo trì** (`bao-tri.md` mục 5): xong bộ lọc có điều kiện, bỏ nhập CSV, ô ngày chung (mục 5). Xóa dòng trên Sheet sau khi Admin duyệt (B6, B7) xong (mục 5).
 
-Nhóm **C — chưa có code, phải hỏi kỹ từng phần trước khi viết**: Bảo trì màn hình Bổ sung thông tin · Quản trị › Dữ liệu chung đợt 2, 3 · Tool hỗ trợ QR: Form tự tạo (đợt 1 đã viết, mục 2).
+Nhóm **C — chưa có code, phải hỏi kỹ từng phần trước khi viết**: Bảo trì màn hình Bổ sung thông tin · Quản trị › Dữ liệu chung đợt 2, 3 · Tool hỗ trợ QR: Form tự tạo (đợt 1 xong, đợt 2 ở mục 2).
 
 ## 4. Chờ người dùng (không nhắc lại trong chat; chỉ ghi ở đây)
 
@@ -50,7 +50,8 @@ Nhóm **C — chưa có code, phải hỏi kỹ từng phần trước khi viế
 - Duyệt 11 điểm tự chọn Năng Lượng (`nang-luong.md`, đầu file).
 - Duyệt 7 điểm tự chọn và bổ sung 5 phần để trống của ghi ngược Sheet (`quan-tri.md` mục 1).
 - Ghi ngược Sheet cần Service Account có quyền **Người chỉnh sửa** ở Sheet Danh sách thiết bị và Lịch sử bảo trì.
-- Năng Lượng G5: cách tính "Điều kiện kiểm tra", tên cột "Chỉ số điện tòa nhà".
+- Duyệt 8 điểm tự chọn số liệu bất thường (`nang-luong.md`, đầu file, 24/12/2026).
+- Năng Lượng G5: tên cột "Chỉ số điện tòa nhà".
 - Bảo vệ khóa JSON trong repo (so nhánh cũ `banquet-source-in-settings`): (6) `classify` coi lỗi HTML 400 là `BadRange` (`src/server/sheets.rs`); (7) `.dockerignore` thêm `secrets`, `google-sa*.json`, `*service-account*.json`; (8) `.gitignore` thêm `*service-account*.json`. Người dùng chưa chọn.
 - So các nhánh cũ chưa merge với `main` (23/12/2026): `check-thiet-bi` đã có đủ trong `main`; `fix-segmented-wrap` bỏ; `fix-plan-filters-clone` không cần nữa; `task-104-sheet-sources-ui` còn đoạn README hướng dẫn khóa JSON và mẫu `.env.example` chưa có trong `main` (lỗi HTML 400 trùng ý (6)); `banquet-source-in-settings` còn 3 ý (6)–(8) ở trên.
 
@@ -115,6 +116,7 @@ Nhóm **C — chưa có code, phải hỏi kỹ từng phần trước khi viế
 | 23/12 | Bong bóng thông báo theo ứng dụng và tài khoản, migration `0048` (đã merge dev `main`): 760 test qua, 0 hỏng, 5 bỏ qua; chạy thử trên app thật bằng dữ liệu giả; RAM bản phát hành chưa đo |
 | 24/12 | Giảm RAM dựng app: tách 3 khối `khoi_nen` → `khoi_the` → ứng dụng, `Dockerfile` dựng lần lượt. Dựng trọn trong giới hạn cứng 4 GB, cao nhất 2.967 MB (trước 5.913 MB), 33 phút; 792 test qua, 0 hỏng, 5 bỏ qua. Chưa dựng trên Render |
 | 24/12 | Tách khối giảm RAM (`tach-khoi`), Đổi ID thiết bị (`doi-ma`, migration 0056), từ khóa BEO theo nhóm (`tu-khoa-beo`, `kho_cc_dc/0004`, 0057). 834 test qua; RAM cao nhất 2.409 MB (chưa gồm từ khóa BEO). Chưa thử với Google Sheet thật, phiếu BEO thật, quét tem bằng điện thoại thật | merge vào main 24/12 |
+| 24/12 | Năng Lượng: số liệu bất thường, tự lấy Sự kiện và Số line sảnh từ Lịch tiệc (migration 0058). Mã QR: Form tự tạo đợt 1 (migration 0059). 848 test qua, 0 hỏng, 5 bỏ qua; bấm thử máy tính + khung iPhone giả lập, dữ liệu giả, không lỗi trình duyệt. Chưa thử Google thật, điện thoại thật, chưa đo RAM bản phát hành | nhánh `nang-luong-kiem`, `qr-form` (merge commit này) |
 
 ## 6. Cách làm việc (tóm tắt; đầy đủ ở `docs/quy-trinh-repo.md`)
 

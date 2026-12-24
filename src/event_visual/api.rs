@@ -546,6 +546,10 @@ pub async fn events_summary() -> Result<Option<EventsSummary>, ServerFnError> {
 #[cfg(feature = "ssr")]
 pub use crate::event_visual::server::tong_quan::{bong_bong, viec_hom_nay};
 
+/// Tiệc theo ngày cho Năng Lượng (chỉ gọi trong server).
+#[cfg(feature = "ssr")]
+pub use crate::event_visual::server::ngay_tiec::{tiec_theo_ngay, TiecTheoNgay};
+
 /// Số ngày giữ file BEO và layout kể từ ngày tiệc (người dùng 23/12/2026: xoá file, giữ thông tin).
 pub const FILE_GIU_NGAY: i64 = 30;
 /// Câu báo khi mở file BEO, layout đã quá thời gian lưu.

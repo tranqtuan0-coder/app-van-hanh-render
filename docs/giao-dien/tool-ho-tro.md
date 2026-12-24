@@ -121,8 +121,7 @@ Hướng làm (đã duyệt 17/12/2026, đã viết code trên nhánh `tool-qr`)
 **Đã có:** danh sách mẫu, tạo / sửa / xóa mẫu (nguồn Database hoặc Google Sheet, 2 form có sẵn), danh sách mã có lọc, in tem, tải PDF, tải ảnh, lịch sử 3 tab (so 2 bản, Tạo bản sao, Khôi phục), quét mã trên điện thoại.
 
 **Chưa làm, còn theo bản vẽ:**
-- Form tự tạo (`ToolHoTro_TaoForm`, `ToolHoTro_TaoForm_Database`, `MQuetQR_Form`, `MQuetQR_DaGui`), kèm nơi lưu, tần suất ghi, giữ tạm, báo lỗi ghi (`ToolHoTro_MauQR_LoiGhi`).
-- Chọn Bắt buộc / Không cần đăng nhập, hộp cảnh báo, nút "Đăng nhập để thấy thêm": chỉ dùng cho form tự tạo. Hiện chỉ có form hệ thống nên quét khi chưa đăng nhập thì vào thẳng trang đăng nhập, xong quay lại đúng mã.
+- Form tự tạo đợt 2: ghi lên Google Sheet, chọn bảng có sẵn làm nơi lưu, tần suất ghi, giữ tạm, báo lỗi ghi (`ToolHoTro_MauQR_LoiGhi`). Đợt 1 ở mục ngay dưới.
 
 **Điểm tự chọn, chờ người dùng duyệt:**
 1. **Thư viện** (Rust, chạy trong app, không gọi dịch vụ ngoài): `qrcode` tạo mã; `rqrr` đọc lại (khác thư viện tạo, để lỗi bên này không che lỗi bên kia); `png`, `zip`, `flate2` tạo file; `ttf-parser` vẽ chữ Việt bằng nét từ font Be Vietnam Pro (giấy phép OFL).
@@ -143,6 +142,26 @@ Hướng làm (đã duyệt 17/12/2026, đã viết code trên nhánh `tool-qr`)
 1. Mã có nhiều tên khác nhau: giữ cách không cho lưu (đề xuất), hay cho lưu và lấy tên ở dòng đầu?
 2. App đã có tên miền dùng lâu dài chưa? Nên có trước khi in tem hàng loạt (điểm 2).
 3. Làm tiếp Form tự tạo ngay, hay dùng thử đợt 1 trước (đề xuất)?
+
+## Form tự tạo cho mã QR: code đợt 1
+
+> 🔒 **CHỐT Form tự tạo đợt 1 và 8 điểm dưới đây (người dùng đồng ý 24/12/2026):** xem ảnh máy tính và điện thoại rồi cho merge. `migrations/0059`, `src/tool/kieu_form.rs`, `src/tool/quet.rs`, `src/server/ma_qr/form*.rs`, `src/tool/giao_dien/ma_qr/`.
+
+- **Tạo form** (`/tool/ma-qr?form=moi&mau=…`): tên, nguồn đọc (nguồn mã của mẫu + nguồn thêm, mỗi nguồn chọn cột khớp với mã vừa quét), các ô (Hiện dữ liệu; Nhập: chữ, số có giới hạn, ngày, chọn danh sách, tick, ảnh; Bảng lịch sử), Kiểm tra, xem trước trên khung điện thoại kèm "Dòng sẽ ghi khi gửi", tick "Tôi đã xem mẫu và đồng ý" rồi mới lưu. Đổi gì cũng phải kiểm tra lại.
+- **Gắn vào mẫu** (Sửa mẫu): mỗi form phải tự chọn đăng nhập. "Không cần" mở hộp cảnh báo, phải tick "Tôi hiểu…". Lưu form mới xong thì sang Sửa mẫu, form đã tick sẵn.
+- **Quét:** chưa đăng nhập chỉ thấy form "Không cần" và dòng "Còn N form cần đăng nhập"; mẫu không có form nào mở thì sang trang đăng nhập như trước. Máy chủ kiểm lại mọi ô; gửi hai lần chỉ ghi một dòng.
+- **Dữ liệu đã gửi:** lọc, xem ảnh, xuất Excel / CSV, quyền `tool.qr`. Xóa form hay bỏ ô thì dữ liệu cũ vẫn còn.
+- **Lịch sử mã đã tạo › Tạo form:** từng bản, so hai bản, Tạo bản sao, Khôi phục.
+
+**Điểm tự chọn, đã duyệt 24/12/2026:**
+1. Đợt 1 chỉ lưu vào bảng riêng của form trong database của app. Ghi vào bảng có sẵn, Google Sheet, tần suất: đợt 2.
+2. Form thuộc về một mẫu. Tạo bản sao mẫu thì không mang form theo.
+3. Khi quét, app đọc nguồn theo quyền của người lưu form lần cuối và giữ tạm tối đa 1 phút. Nguồn không đọc được thì ô báo "Chưa đọc được dữ liệu", form vẫn mở.
+4. Tối đa 40 ô, 4 nguồn thêm, 3 ảnh mỗi ô, 20 dòng lịch sử, 1.000 ký tự mỗi ô chữ.
+5. Gửi không đăng nhập: tối đa 30 lần trong 10 phút mỗi địa chỉ mạng, 500 lần trong 24 giờ mỗi form.
+6. Lịch sử form là thẻ riêng "Tạo form" (bản vẽ gộp trong "Tạo tool").
+7. Mẫu không gắn form nào vẫn lưu được, để tạo form sau (trước đây bắt buộc có form).
+8. Ảnh lưu trong database của app (JPEG nén trên điện thoại, tối đa 2 MB mỗi ảnh).
 
 ## Dữ liệu chung
 

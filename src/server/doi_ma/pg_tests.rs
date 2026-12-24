@@ -91,10 +91,10 @@ async fn doi_id_roi_tra_lai() {
     // Tem in trước khi đổi (ghi A1) và tem mới đều ra thiết bị
     let mau: String = sqlx::query_scalar("SELECT ma_ngan FROM qr_mau").fetch_one(&p).await.unwrap();
     for ma in ["A1", "a1", "B1"] {
-        let q = quet(&p, &me, &mau, ma, &[]).await.unwrap();
+        let q = quet(&p, Some(&me), &mau, ma, &[]).await.unwrap();
         assert_eq!((q.loi.as_str(), q.ma.as_str()), ("", "B1"), "{ma}");
     }
-    assert_ne!(quet(&p, &me, &mau, "A9", &[]).await.unwrap().loi, "");
+    assert_ne!(quet(&p, Some(&me), &mau, "A9", &[]).await.unwrap().loi, "");
 
     // ID cũ không cho thiết bị khác dùng; chính thiết bị đó thì được
     soan::sua(&p, me.id, &ma_id("A3"), "A1", "").await.unwrap();
@@ -111,7 +111,7 @@ async fn doi_id_roi_tra_lai() {
     let k = chay::tra_lai(&p, &me, &lan).await.unwrap();
     assert_eq!((k.ok, k.canh_bao, k.message.as_str()), (true, true, "Đã trả lại 1 thiết bị. Giữ nguyên 1 thiết bị đã đổi tiếp hoặc đã ẩn: B2."));
     assert_eq!(hai(&p, TB).await, cap(&[("A1", "Bơm số 1"), ("C2", "Bơm số 2"), ("A3", "Máy phát điện")]));
-    assert_eq!(quet(&p, &me, &mau, "B1", &[]).await.unwrap().ma, "A1", "tem in lúc còn B1 vẫn quét được");
+    assert_eq!(quet(&p, Some(&me), &mau, "B1", &[]).await.unwrap().ma, "A1", "tem in lúc còn B1 vẫn quét được");
     assert!(!chay::tra_lai(&p, &me, &lan).await.unwrap().ok, "không trả lại hai lần");
     let (tong, v) = chay::cac_lan(&p, 1).await.unwrap();
     assert_eq!((tong, v[0].tra_lai, v[2].da_tra_lai, v[2].so_ma, v[2].so_ten), (3, true, true, 2, 1));

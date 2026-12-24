@@ -321,6 +321,58 @@ pub async fn tool_qr_ls_in(loc: LocQr) -> Result<TrangLs<LanIn>, ServerFnError> 
     qr::lich_su::cac_in(pool(), &loc).await.map_err(loi_db)
 }
 
+// Form tự tạo của mẫu QR
+
+use super::kieu_form::{BanForm, CauHinhForm, FormChiTiet, FormDong, KiemForm, LocGui, TrangGui};
+
+#[server(prefix = "/api/tool")]
+pub async fn tool_qrf_cac(mau: String) -> Result<Vec<FormDong>, ServerFnError> {
+    crate::api::auth::require_user().await?;
+    qr::form::cac_form(pool(), &mau).await.map_err(loi_db)
+}
+
+/// Cài đặt của một form; `ban` = một bản cũ.
+#[server(prefix = "/api/tool")]
+pub async fn tool_qrf_mot(id: String, ban: Option<i32>) -> Result<Option<FormChiTiet>, ServerFnError> {
+    crate::api::auth::require_user().await?;
+    qr::form::mot(pool(), &id, ban).await.map_err(loi_db)
+}
+
+/// Kiểm tra trước khi lưu, kèm form xem trước. Chưa lưu gì.
+#[server(prefix = "/api/tool", input = server_fn::codec::Json)]
+pub async fn tool_qrf_kiem(mau: String, id: String, ten: String, cau_hinh: CauHinhForm) -> Result<KiemForm, ServerFnError> {
+    let me = crate::api::auth::require_editor().await?;
+    let quyen = crate::api::auth::allowed_features(&me).await.map_err(loi_db)?;
+    Ok(qr::form::kiem(pool(), &me, &quyen, &mau, &id, &ten, &cau_hinh).await.map_err(loi_db)?.kq)
+}
+
+#[server(prefix = "/api/tool", input = server_fn::codec::Json)]
+pub async fn tool_qrf_luu(mau: String, id: String, ten: String, cau_hinh: CauHinhForm, tu_ban: String) -> Result<KetQua, ServerFnError> {
+    let me = crate::api::auth::require_editor().await?;
+    let quyen = crate::api::auth::allowed_features(&me).await.map_err(loi_db)?;
+    let k = qr::form::kiem(pool(), &me, &quyen, &mau, &id, &ten, &cau_hinh).await.map_err(loi_db)?;
+    qr::form::luu(pool(), &me, &id, &ten, k, &tu_ban).await.map_err(loi_db)
+}
+
+#[server(prefix = "/api/tool")]
+pub async fn tool_qrf_xoa(id: String) -> Result<KetQua, ServerFnError> {
+    let me = crate::api::auth::require_editor().await?;
+    qr::form::xoa(pool(), &me, &id).await.map_err(loi_db)
+}
+
+#[server(prefix = "/api/tool")]
+pub async fn tool_qrf_ls(loc: LocQr) -> Result<TrangLs<BanForm>, ServerFnError> {
+    crate::api::auth::require_user().await?;
+    qr::lich_su::cac_ban_form(pool(), &loc).await.map_err(loi_db)
+}
+
+/// Dữ liệu người quét đã gửi qua một form.
+#[server(prefix = "/api/tool")]
+pub async fn tool_qrf_da_gui(loc: LocGui) -> Result<Option<TrangGui>, ServerFnError> {
+    crate::api::auth::require_user().await?;
+    qr::form_gui::trang(pool(), &loc).await.map_err(loi_db)
+}
+
 // ---- Đổi ID thiết bị. Quyền: `tool.doi_ma` soạn bảng; đổi, làm tiếp, trả lại chỉ Admin (19/12/2026: mỗi lần đổi mã phải được Admin xác nhận). ----
 
 #[cfg(feature = "ssr")]

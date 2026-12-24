@@ -7,7 +7,7 @@ pub fn NutAnHien(mo: RwSignal<bool>) -> impl IntoView {
     view! {
         <button
             type="button"
-            class="inline-flex min-h-8 cursor-pointer items-center rounded-md border border-ui-line-strong bg-ui-surface px-2 text-xs text-ui-ink-2 hover:bg-ui-chip-soft"
+            class="inline-flex shrink-0 whitespace-nowrap min-h-8 cursor-pointer items-center rounded-md border border-ui-line-strong bg-ui-surface px-2 text-xs text-ui-ink-2 hover:bg-ui-chip-soft"
             aria-expanded=move || mo.get().to_string()
             data-testid="nut-an-hien"
             on:click=move |_| mo.update(|m| *m = !*m)

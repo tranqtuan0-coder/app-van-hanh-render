@@ -4,18 +4,18 @@ use leptos::prelude::*;
 
 use super::SoSanhText;
 use crate::components::ui::{chu_thich_muc, mau_theo_ten, overview_page, use_period_query, BlockGrid, Muc, NutAnHien, SectionCard, APP_FRAME, APP_STRIP};
-use crate::nang_luong::api::{nangluong_overview, BieuDo, Dong, OSo, SoSanh, TongQuan};
+use crate::nang_luong::api::{nangluong_overview, BatThuong, BieuDo, Dong, OSo, SoSanh, TongQuan};
 use crate::nang_luong::cot::So;
 use crate::nang_luong::logic::viet_so;
 
 /// Biểu đồ nào đang mở. Nằm ở thân trang nên đổi kỳ không làm biểu đồ đang mở bị thu lại; mở trang thì thu gọn hết.
 #[derive(Clone, Copy)]
-struct DangMo([RwSignal<bool>; 4]);
+struct DangMo([RwSignal<bool>; 4], RwSignal<bool>);
 
 #[component]
 pub fn TongQuanPage() -> impl IntoView {
     let query = use_period_query();
-    provide_context(DangMo(std::array::from_fn(|_| RwSignal::new(false))));
+    provide_context(DangMo(std::array::from_fn(|_| RwSignal::new(false)), RwSignal::new(false)));
     let data = Resource::new(move || query.get(), |q| nangluong_overview(q.ky.map(|k| k.param()), q.nam));
     overview_page("nangluong", data, body)
 }
@@ -24,9 +24,10 @@ fn body(d: TongQuan) -> AnyView {
     if !d.co_nguon && d.o_so.iter().all(|o| o.gia_tri.is_none()) {
         return view! { <p class="m-0 rounded-xl border border-ui-line bg-ui-surface p-8 text-center text-sm text-ui-muted">"Chưa có số liệu"</p> }.into_any();
     }
-    let mo = expect_context::<DangMo>().0;
+    let DangMo(mo, mo_bat_thuong) = expect_context::<DangMo>();
     view! {
         <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 md:gap-3 lg:grid-cols-[repeat(3,minmax(0,1fr))]">{d.o_so.into_iter().map(o_so).collect_view()}</div>
+        {(!d.bat_thuong.is_empty()).then(|| khung_bat_thuong(d.bat_thuong, &d.ky, mo_bat_thuong))}
         <BlockGrid>{d.bieu_do.into_iter().zip(mo).map(|(b, mo)| bieu_do(b, mo)).collect_view()}</BlockGrid>
     }
     .into_any()
@@ -58,6 +59,39 @@ fn o_so(o: OSo) -> impl IntoView {
     }
 }
 
+/// Chỉ hiện khi có lỗi (bản vẽ `NangLuong_BatThuong`). Bấm một dòng: mở trang số liệu của file, đúng tháng.
+fn khung_bat_thuong(ds: Vec<BatThuong>, ky: &str, mo: RwSignal<bool>) -> impl IntoView {
+    let ten = format!("⚠ {} dòng số liệu bất thường · {ky}", ds.len());
+    let ds = StoredValue::new(ds);
+    let bang = move || {
+        ds.get_value()
+            .into_iter()
+            .map(|b| {
+                let href = format!("/nang-luong/{}?ky={}&nam={}", b.slug, b.ky, b.nam);
+                view! {
+                    <li class="border-t border-ui-line-soft first:border-t-0">
+                        <a href=href class="noi-3d nen -mx-2 grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 gap-y-0.5 px-2 py-2 text-ui-ink no-underline md:grid-cols-[6rem_9rem_minmax(0,1fr)_8rem]">
+                            <span class="tabular-nums">{b.ngay}</span>
+                            <span class="font-semibold">{b.ten}</span>
+                            <span class="col-span-2 text-ui-count-3-ink [overflow-wrap:anywhere] md:col-span-1">{b.loi}</span>
+                            <span class="col-span-2 text-ui-muted empty:hidden md:col-span-1 md:text-right">{b.nguoi_nhap}</span>
+                        </a>
+                    </li>
+                }
+            })
+            .collect_view()
+    };
+    view! {
+        <section class="rounded-xl border border-ui-count-3-ink/40 bg-ui-surface px-4 py-2.5" data-testid="bat-thuong">
+            <div class="flex items-center justify-between gap-2">
+                <h2 class="m-0 text-sm font-semibold text-ui-count-3-ink">{ten}</h2>
+                <NutAnHien mo/>
+            </div>
+            {move || mo.get().then(|| view! { <ul class="m-0 mt-2 list-none p-0 text-[0.8125rem]">{bang()}</ul> })}
+        </section>
+    }
+}
+
 fn bieu_do(b: BieuDo, mo: RwSignal<bool>) -> impl IntoView {
     let (ten, pham_vi) = (b.ten.clone(), b.pham_vi.clone());
     view! {
@@ -84,17 +118,19 @@ fn thanh(b: &BieuDo) -> AnyView {
         .iter()
         .cloned()
         .map(|d| match d {
-            Dong::So { nhan, gia_tri, hom_nay } => {
+            Dong::So { nhan, gia_tri, hom_nay, bat_thuong } => {
                 let chu = format!("{} {don_vi}", viet_so(gia_tri, So::Luong));
                 let rong = if lon_nhat > 0.0 { (gia_tri.max(0.0) * 100.0 / lon_nhat * 10.0).round() / 10.0 } else { 0.0 };
                 let dam = if hom_nay { "font-bold text-ui-ink" } else { "" };
                 let mau = Muc::theo_trung_binh(gia_tri, trung_binh).mau_thanh();
-                let mo_ta = format!("{nhan}: {chu}");
+                let mau = if bat_thuong { Muc::Cao.mau_thanh() } else { mau };
+                let mau_so = if bat_thuong { "font-bold text-ui-count-3-ink" } else { "" };
+                let mo_ta = format!("{nhan}: {chu}{}", if bat_thuong { " (bất thường)" } else { "" });
                 view! {
                     <li class=format!("noi-3d nen -mx-2 grid {luoi} items-center gap-2 px-2 py-0.5 {dam}") title=mo_ta>
                         <span class=if hom_nay { "" } else { "text-ui-muted" }>{nhan}</span>
                         <span class="h-3.5 overflow-hidden rounded-[3px] bg-ui-chip-soft"><span class=format!("thanh-3d block h-full rounded-[3px] {mau}") style=format!("width: {rong}%")></span></span>
-                        <span class="min-w-[4.875rem] text-right tabular-nums">{chu}</span>
+                        <span class=format!("min-w-[4.875rem] text-right tabular-nums {mau_so}")>{bat_thuong.then_some("⚠ ")}{chu}</span>
                     </li>
                 }
                 .into_any()
@@ -102,5 +138,5 @@ fn thanh(b: &BieuDo) -> AnyView {
             Dong::Trong { nhan } => view! { <li class="text-ui-muted">{format!("{nhan}: chưa có số liệu")}</li> }.into_any(),
         })
         .collect_view();
-    if co_so { view! { {chu_thich_muc(["Dưới trung bình", "Trên trung bình", "Cao, từ 1,5 lần trung bình"])}<ul class="m-0 flex list-none flex-col gap-0.5 p-0 text-xs">{dong}</ul> }.into_any() } else { view! { <p class="m-0 text-sm text-ui-muted">"Chưa có số liệu"</p> }.into_any() }
+    if co_so { view! { {chu_thich_muc(["Dưới trung bình", "Trên trung bình", "Cao, từ 1,5 lần trung bình · ⚠ Bất thường"])}<ul class="m-0 flex list-none flex-col gap-0.5 p-0 text-xs">{dong}</ul> }.into_any() } else { view! { <p class="m-0 text-sm text-ui-muted">"Chưa có số liệu"</p> }.into_any() }
 }

@@ -12,7 +12,7 @@ const DOORS: [&str; 6] = ["api", "cot", "pages", "ui", "http", "sync"];
 
 /// Phần còn lại của ứng dụng mà gói Năng Lượng được phép dùng (đường dẫn `crate::<nhóm>::<module>`).
 /// Muốn bám thêm vào module khác phải thêm dòng ở đây, để việc đó là có chủ ý.
-const ALLOWED_OUTWARD: [&str; 25] = [
+const ALLOWED_OUTWARD: [&str; 26] = [
     "api::equipment",      // kết quả một lần lưu (MutationResult)
     "components::modal",   // cửa sổ Thêm ngày / Sửa
     "components::toast",   // báo đã lưu
@@ -38,6 +38,7 @@ const ALLOWED_OUTWARD: [&str; 25] = [
     "server::sync_lock",
     "server::sync_schedule",
     "state::UserContext",
+    "event_visual::api", // số tiệc, line sảnh, giờ setup theo ngày (người dùng chốt 24/12/2026)
 ];
 
 fn root() -> PathBuf {

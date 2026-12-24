@@ -14,20 +14,39 @@ pub struct Quet {
     pub ten: String,
     /// (tên form, đường dẫn), chỉ các form người quét được dùng
     pub form: Vec<(String, String)>,
+    /// (id, tên, không cần đăng nhập) các form tự tạo mở được
+    pub tu_tao: Vec<(String, String, bool)>,
+    pub da_dang_nhap: bool,
+    /// Số form chỉ thấy sau khi đăng nhập
+    pub can_dang_nhap: usize,
 }
 
-/// Người đã đăng nhập vừa quét mã: ghi lịch sử, trả các form được dùng.
+/// Trang đăng nhập, xong quay lại đúng mã.
+pub fn dang_nhap(mau: &str, ma: &str) -> String {
+    use crate::api::export::urlencode;
+    format!("/login?next={}", urlencode(&format!("/q/{}?m={}", urlencode(mau), urlencode(ma))))
+}
+
+/// Người vừa quét mã: ghi lịch sử, trả các form được dùng. Chưa đăng nhập mà mẫu không có form nào mở cho người ngoài thì
+/// sang trang đăng nhập, không trả gì về mã.
 #[server]
 pub async fn quet_qr(mau: String, ma: String) -> Result<Quet, ServerFnError> {
-    let me = crate::api::auth::require_user().await?;
+    let me = crate::api::auth::request_user().await?.filter(|u| !u.must_change_password);
     let mut duoc = Vec::new();
-    for (khoa, _, quyen) in FORM {
-        if crate::api::auth::feature_allowed(&me, quyen).await? {
-            duoc.push(khoa);
+    if let Some(me) = &me {
+        for (khoa, _, quyen) in FORM {
+            if crate::api::auth::feature_allowed(me, quyen).await? {
+                duoc.push(khoa);
+            }
         }
     }
-    crate::server::quet_qr::quet(crate::server::db::pool(), &me, &mau, &ma, &duoc).await.map_err(|e| {
+    let k = crate::server::quet_qr::quet(crate::server::db::pool(), me.as_ref(), &mau, &ma, &duoc).await.map_err(|e| {
         leptos::logging::error!("quét mã QR: {e}");
         ServerFnError::new("Không đọc được dữ liệu. Thử lại sau.")
-    })
+    })?;
+    if me.is_none() && k.tu_tao.is_empty() {
+        leptos_axum::redirect(&dang_nhap(&mau, &ma));
+        return Ok(Quet { loi: "Cần đăng nhập để dùng mã này.".into(), ..Default::default() });
+    }
+    Ok(k)
 }

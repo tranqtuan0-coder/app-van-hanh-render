@@ -8,7 +8,7 @@ use leptos_router::hooks::use_query_map;
 use super::*;
 use crate::components::ui::{DateInput, NutAnHien, PhanTrang};
 
-const TAB: [(&str, &str); 3] = [("", "Tạo tool"), ("quet", "Quét mã"), ("in", "In tem / tải ảnh")];
+const TAB: [(&str, &str); 4] = [("", "Tạo tool"), ("form", "Tạo form"), ("quet", "Quét mã"), ("in", "In tem / tải ảnh")];
 
 /// Dữ liệu của một tab; chỉ tải khi tab đang mở.
 fn tai<T, F>(co: impl Fn() -> bool + Copy + Send + Sync + 'static, loc: RwSignal<LocQr>, ham: fn(LocQr) -> F) -> Resource<Result<TrangLs<T>, ServerFnError>>
@@ -44,6 +44,7 @@ pub fn LichSuMaQrPage() -> impl IntoView {
         nay
     });
     let ban = tai(move || tab.get().is_empty(), loc, tool_qr_ls_ban);
+    let form = tai(move || tab.get() == "form", loc, tool_qrf_ls);
     let quet = tai(move || tab.get() == "quet", loc, tool_qr_ls_quet);
     let lan_in = tai(move || tab.get() == "in", loc, tool_qr_ls_in);
 
@@ -69,8 +70,12 @@ pub fn LichSuMaQrPage() -> impl IntoView {
                             Ok(t) => view! { <Loc loc=loc mau=t.mau nguoi=t.nguoi nhan_nguoi="Mọi người in" tu=tu den=den /> <BangIn dong=t.dong tong=t.tong loc=loc mo=mo /> }.into_any(),
                             Err(e) => loi(&e),
                         },
+                        "form" => match form.await {
+                            Ok(t) => view! { <Loc loc=loc mau=t.mau.clone() nguoi=t.nguoi nhan_nguoi="Mọi người làm" tu=tu den=den /> <BangBan dong=t.dong.into_iter().map(|b| HangBan::form(b, &t.mau)).collect() tong=t.tong loc=loc mo=mo /> }.into_any(),
+                            Err(e) => loi(&e),
+                        },
                         _ => match ban.await {
-                            Ok(t) => view! { <Loc loc=loc mau=t.mau nguoi=t.nguoi nhan_nguoi="Mọi người làm" tu=tu den=den /> <BangBan dong=t.dong tong=t.tong loc=loc mo=mo /> }.into_any(),
+                            Ok(t) => view! { <Loc loc=loc mau=t.mau nguoi=t.nguoi nhan_nguoi="Mọi người làm" tu=tu den=den /> <BangBan dong=t.dong.into_iter().map(HangBan::mau).collect() tong=t.tong loc=loc mo=mo /> }.into_any(),
                             Err(e) => loi(&e),
                         },
                     }
@@ -160,8 +165,59 @@ fn BangIn(dong: Vec<LanIn>, tong: i64, loc: RwSignal<LocQr>, mo: RwSignal<bool>)
     }
 }
 
+/// Một bản của mẫu hoặc của form.
+#[derive(Clone, PartialEq)]
+struct HangBan {
+    khoa: (String, i32),
+    ten: String,
+    /// Mẫu chứa form; rỗng = bản này là của mẫu
+    thuoc: String,
+    viec: String,
+    nguoi: String,
+    luc: String,
+    cai_dat: Vec<(String, String)>,
+    sao: String,
+    phuc: String,
+}
+
+impl HangBan {
+    fn mau(b: BanMau) -> Self {
+        let ban = b.ban.to_string();
+        HangBan {
+            cai_dat: b.cac_dong().into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
+            sao: href(&[("tao", "1"), ("tu", &b.mau), ("ban", &ban)]),
+            phuc: href(&[("sua", &b.mau), ("ban", &ban)]),
+            viec: viec(&b.viec, &b.tu_ban),
+            khoa: (b.mau, b.ban),
+            ten: b.ten,
+            thuoc: String::new(),
+            nguoi: b.nguoi,
+            luc: b.luc,
+        }
+    }
+    fn form(b: BanForm, mau: &[(String, String)]) -> Self {
+        let ban = b.ban.to_string();
+        HangBan {
+            cai_dat: b.cac_dong(),
+            sao: href(&[("form", "moi"), ("mau", &b.mau), ("tu", &b.form), ("ban", &ban)]),
+            phuc: href(&[("form", &b.form), ("mau", &b.mau), ("ban", &ban)]),
+            viec: viec(&b.viec, &b.tu_ban),
+            khoa: (b.form, b.ban),
+            ten: b.ten,
+            thuoc: mau.iter().find(|m| m.0 == b.mau).map(|m| m.1.clone()).unwrap_or_default(),
+            nguoi: b.nguoi,
+            luc: b.luc,
+        }
+    }
+}
+
+fn viec(v: &str, tu_ban: &str) -> String {
+    if tu_ban.is_empty() { ten_viec(v).to_string() } else { format!("{} từ {tu_ban}", ten_viec(v)) }
+}
+
 #[component]
-fn BangBan(dong: Vec<BanMau>, tong: i64, loc: RwSignal<LocQr>, mo: RwSignal<bool>) -> impl IntoView {
+fn BangBan(dong: Vec<HangBan>, tong: i64, loc: RwSignal<LocQr>, mo: RwSignal<bool>) -> impl IntoView {
+    let la_form = dong.first().is_some_and(|d| !d.thuoc.is_empty());
     let dong = StoredValue::new(dong);
     // Các bản đang xem: một bản = xem chi tiết, hai bản = so chỗ khác nhau
     let chon = RwSignal::new(Vec::<(String, i32)>::new());
@@ -169,19 +225,18 @@ fn BangBan(dong: Vec<BanMau>, tong: i64, loc: RwSignal<LocQr>, mo: RwSignal<bool
         {dem(tong, "bản", mo)}
         <Show when=move || mo.get() && (tong > 0)>
             <div class="bang-cuon overflow-x-auto"><table class=BANG data-testid="bang-ban">
-                {cot(&["Xem / so", "Lúc", "Người làm", "Việc", "Mẫu", "Bản", ""])}
+                {if la_form { cot(&["Xem / so", "Lúc", "Người làm", "Việc", "Form", "Mẫu", "Bản", ""]).into_any() } else { cot(&["Xem / so", "Lúc", "Người làm", "Việc", "Mẫu", "Bản", ""]).into_any() }}
                 <tbody>{dong.get_value().into_iter().map(|d| {
-                    let k = StoredValue::new((d.mau.clone(), d.ban));
+                    let k = StoredValue::new(d.khoa.clone());
                     let co = move || chon.with(|c| k.with_value(|k| c.contains(k)));
-                    let ban = d.ban.to_string();
-                    let sao = href(&[("tao", "1"), ("tu", &d.mau), ("ban", &ban)]);
-                    let phuc = StoredValue::new((sao, href(&[("sua", &d.mau), ("ban", &ban)])));
-                    let viec = if d.tu_ban.is_empty() { ten_viec(&d.viec).to_string() } else { format!("{} từ {}", ten_viec(&d.viec), d.tu_ban) };
+                    let phuc = StoredValue::new((d.sao, d.phuc));
                     view! {
                         <tr class=move || if co() { "bg-ui-accent-bg-soft" } else { "" }>
-                            <td class=TD><input type="checkbox" class="size-4 align-middle" aria-label=format!("Xem {} bản {}", d.ten, d.ban) prop:checked=co
+                            <td class=TD><input type="checkbox" class="size-4 align-middle" aria-label=format!("Xem {} bản {}", d.ten, d.khoa.1) prop:checked=co
                                 on:change=move |ev| { let them = event_target_checked(&ev); chon.update(|c| { let k = k.get_value(); c.retain(|x| *x != k); if them { if c.len() == 2 { c.remove(0); } c.push(k); } }) } /></td>
-                            <td class=format!("{TD} whitespace-nowrap")>{d.luc}</td><td class=TD>{d.nguoi}</td><td class=TD>{viec}</td><td class=format!("{TD} font-semibold")>{d.ten}</td><td class=TD>{d.ban}</td>
+                            <td class=format!("{TD} whitespace-nowrap")>{d.luc}</td><td class=TD>{d.nguoi}</td><td class=TD>{d.viec}</td><td class=format!("{TD} font-semibold")>{d.ten}</td>
+                            {la_form.then(|| view! { <td class=TD>{d.thuoc}</td> })}
+                            <td class=TD>{d.khoa.1}</td>
                             <td class=format!("{TD} whitespace-nowrap text-right")>
                                 <TheoQuyen feature=SUA>
                                     <a class=format!("{NUT_PHU} {NUT_LINK} mr-1.5") href=phuc.with_value(|p| p.0.clone())>"Tạo bản sao"</a>
@@ -194,7 +249,7 @@ fn BangBan(dong: Vec<BanMau>, tong: i64, loc: RwSignal<LocQr>, mo: RwSignal<bool
             </table></div>
             {trang(loc, tong)}
             {move || {
-                let ban: Vec<BanMau> = chon.with(|c| dong.with_value(|d| d.iter().filter(|b| c.contains(&(b.mau.clone(), b.ban))).cloned().collect()));
+                let ban: Vec<HangBan> = chon.with(|c| dong.with_value(|d| d.iter().filter(|b| c.contains(&b.khoa)).cloned().collect()));
                 (!ban.is_empty()).then(|| view! { <SoBan ban=ban /> })
             }}
         </Show>
@@ -203,21 +258,28 @@ fn BangBan(dong: Vec<BanMau>, tong: i64, loc: RwSignal<LocQr>, mo: RwSignal<bool
 
 /// Cài đặt của một bản, hoặc hai bản cạnh nhau với chỗ khác nhau tô nổi.
 #[component]
-fn SoBan(mut ban: Vec<BanMau>) -> impl IntoView {
+fn SoBan(mut ban: Vec<HangBan>) -> impl IntoView {
     ban.reverse(); // bản cũ bên trái
-    let ten: Vec<String> = std::iter::once("Cài đặt".to_string()).chain(ban.iter().map(|b| format!("{}, bản {} ({})", b.ten, b.ban, b.luc))).collect();
-    let cot: Vec<_> = ban.iter().map(BanMau::cac_dong).collect();
-    let khac = |i: usize| cot.len() == 2 && cot[0][i].1 != cot[1][i].1;
-    let so_khac = (0..cot[0].len()).filter(|i| khac(*i)).count();
+    let ten: Vec<String> = std::iter::once("Cài đặt".to_string()).chain(ban.iter().map(|b| format!("{}, bản {} ({})", b.ten, b.khoa.1, b.luc))).collect();
+    // Hai bản của form có thể khác số ô: ghép theo tên dòng, thiếu thì để trống
+    let mut nhan: Vec<String> = Vec::new();
+    for (k, _) in ban.iter().flat_map(|b| &b.cai_dat) {
+        if !nhan.contains(k) {
+            nhan.push(k.clone());
+        }
+    }
+    let dong: Vec<(String, Vec<String>)> = nhan.into_iter().map(|k| { let o = ban.iter().map(|b| b.cai_dat.iter().find(|x| x.0 == k).map(|x| x.1.clone()).unwrap_or_default()).collect(); (k, o) }).collect();
+    let khac = |o: &[String]| o.len() == 2 && o[0] != o[1];
+    let so_khac = dong.iter().filter(|d| khac(&d.1)).count();
     view! {
         <div class="flex flex-col gap-1.5 pt-2" data-testid="so-ban">
-            <h2 class=H2>{match (cot.len(), so_khac) { (1, _) => "Cài đặt của bản".to_string(), (_, 0) => "Hai bản giống nhau".to_string(), (_, n) => format!("Hai bản khác nhau {n} chỗ") }}</h2>
+            <h2 class=H2>{match (ban.len(), so_khac) { (1, _) => "Cài đặt của bản".to_string(), (_, 0) => "Hai bản giống nhau".to_string(), (_, n) => format!("Hai bản khác nhau {n} chỗ") }}</h2>
             <div class="overflow-x-auto"><table class=BANG>
                 {dau_bang(ten)}
-                <tbody>{(0..cot[0].len()).map(|i| view! {
-                    <tr class=if khac(i) { "bg-ui-count-2-bg" } else { "" }>
-                        <td class=format!("{TD} font-semibold")>{cot[0][i].0}</td>
-                        {cot.iter().map(|c| view! { <td class=format!("{TD} break-words")>{c[i].1.clone()}</td> }).collect_view()}
+                <tbody>{dong.into_iter().map(|(k, o)| (khac(&o), k, o)).map(|(khac, k, o)| view! {
+                    <tr class=if khac { "bg-ui-count-2-bg" } else { "" }>
+                        <td class=format!("{TD} font-semibold")>{k}</td>
+                        {o.into_iter().map(|v| view! { <td class=format!("{TD} break-words")>{v}</td> }).collect_view()}
                     </tr>
                 }).collect_view()}</tbody>
             </table></div>

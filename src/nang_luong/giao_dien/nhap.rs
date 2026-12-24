@@ -23,6 +23,8 @@ pub struct Mo {
     pub sua: Option<Ngay>,
     /// yyyy-mm-dd, chỉ dùng khi thêm
     pub hom_nay: String,
+    /// Từ ngày này không hỏi Sự kiện, Số line sảnh (tự lấy từ Lịch tiệc)
+    pub tu_lich: String,
 }
 
 /// "24/12/2026" → "2026-12-24"
@@ -36,7 +38,7 @@ fn so_tam(v: &str) -> Option<f64> {
 }
 
 #[component]
-pub fn FormNgay(f: &'static FileNangLuong, sua: Option<Ngay>, hom_nay: String, on_close: Callback<()>, on_saved: Callback<()>) -> impl IntoView {
+pub fn FormNgay(f: &'static FileNangLuong, sua: Option<Ngay>, hom_nay: String, tu_lich: String, on_close: Callback<()>, on_saved: Callback<()>) -> impl IntoView {
     let toasts = expect_context::<Toasts>();
     let la_sua = sua.is_some();
     let ngay = RwSignal::new(sua.as_ref().map_or_else(|| hom_nay.clone(), |n| iso(&n.ngay)));
@@ -72,6 +74,7 @@ pub fn FormNgay(f: &'static FileNangLuong, sua: Option<Ngay>, hom_nay: String, o
         Some(Err(e)) => loi.set(Some(err_text(&e))),
         None => {}
     });
+    let hoi_them = Memo::new(move |_| ngay.with(|n| !n.is_empty() && *n < tu_lich));
     let o_nhap = cac_o
         .into_iter()
         .map(|(o, v)| {
@@ -85,7 +88,7 @@ pub fn FormNgay(f: &'static FileNangLuong, sua: Option<Ngay>, hom_nay: String, o
                 Some(view! { <p class=if nho { "m-0 mt-1 text-xs font-semibold text-ui-count-3-ink" } else { "m-0 mt-1 text-xs text-ui-muted" }>{chu}</p> })
             };
             view! {
-                <div>
+                <div class:hidden=move || !chi_so && !hoi_them.get()>
                     <label for=id.clone() class=NHAN>{o.ten}{chi_so.then_some(" *")}</label>
                     <input id=id type="text" class=O autocomplete="off" inputmode=if k.is_some() { "decimal" } else { "text" } prop:value=move || v.get() on:input=move |ev| v.set(event_target_value(&ev)) />
                     {chi_so.then_some(nhac)}
