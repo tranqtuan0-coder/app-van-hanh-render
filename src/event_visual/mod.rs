@@ -10,7 +10,7 @@
 //! | `pages` | các trang: Lịch tháng, Lịch tuần, chi tiết, xem file BEO/layout, sân khấu | `src/app.rs` (bảng đường dẫn) |
 //! | `ui` | thẻ trang chủ (`UpcomingCard`, `MonthCard`) và panel Cài đặt (`MailScanPanel`, `MatchPanel`) | trang chủ, Cài đặt |
 //! | `http` | đường dẫn thuần HTTP: `GET /events/{id}/pdf` và `GET /events/{id}/layout-pdf` | `src/main.rs` |
-//! | `sync` | đồng bộ lịch Banquet từ Google Sheet | test tích hợp |
+//! | `sync` | đồng bộ lịch Banquet từ Google Sheet, lịch tự quét mail | bộ lập lịch, test tích hợp |
 //! | `khoi_dong` | bước sửa dữ liệu lúc khởi động (L025: mã bộ phận "KT" của kho CC-DC; L030: đọc lại phiếu BEO đã lưu) | `src/main.rs` |
 //!
 //! Việc của gói và các phụ thuộc được phép (danh sách trắng) nằm trong `tests/lich_tiec_isolation.rs`.
@@ -33,7 +33,7 @@ pub mod pages {
 /// Thành phần giao diện đặt vào trang của module khác.
 pub mod ui {
     pub use super::home::{MonthCard, UpcomingCard};
-    pub use super::settings::{MailScanPanel, MatchPanel};
+    pub use super::settings::{LichTiecNguon, MailScanPanel, MatchPanel};
 }
 
 /// Đường dẫn thuần HTTP (ngoài Leptos), chỉ có trên server.
@@ -47,6 +47,7 @@ pub mod http {
 #[cfg(feature = "ssr")]
 pub mod sync {
     pub use super::server::banquet::{run_rows, run_rows_as};
+    pub use super::server::quet_lich::{secs_until_next as cho_quet_mail, tick as tu_quet_mail};
 }
 
 /// Bước chạy lúc khởi động, sau bản cập nhật theo nhóm, chỉ có trên server.

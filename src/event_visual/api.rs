@@ -318,6 +318,45 @@ pub struct ScanReport {
     pub messages: Vec<String>,
 }
 
+/// Lần quét mail gần nhất.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct LanQuetMail {
+    /// dd/mm/yyyy HH:MM
+    pub luc: String,
+    pub tu_dong: bool,
+    pub nguoi: String,
+    /// `None` = lần đó lỗi, xem `loi`.
+    pub ket_qua: Option<ScanReport>,
+    pub loi: String,
+}
+
+/// Dòng Mail ở Cài đặt › Nguồn dữ liệu › Lịch tiệc.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct QuetMailView {
+    /// Chu kỳ tự quét (phút); `None` = chỉ khi bấm.
+    pub phut: Option<i32>,
+    /// Hộp thư đã che bớt; rỗng = chưa cấu hình.
+    pub hop_thu: String,
+    pub tien_to: String,
+    /// Tự quét đang ngừng vì hộp thư từ chối đăng nhập.
+    pub ngung: bool,
+    pub lan: Option<LanQuetMail>,
+}
+
+#[server(prefix = "/api/mail")]
+pub async fn mail_quet_xem() -> Result<QuetMailView, ServerFnError> {
+    crate::event_visual::server::auth::require_admin().await?;
+    crate::event_visual::server::quet_lich::xem(&crate::event_visual::server::main_pool()).await
+}
+
+/// Đặt lịch tự quét. `phut` = 0: chỉ khi bấm.
+#[server(prefix = "/api/mail")]
+pub async fn mail_quet_dat(phut: i32) -> Result<(), ServerFnError> {
+    crate::event_visual::server::auth::require_admin().await?;
+    let admin = crate::api::auth::require_admin().await?;
+    crate::event_visual::server::quet_lich::dat(&crate::event_visual::server::main_pool(), admin.id, (phut != 0).then_some(phut)).await
+}
+
 #[server(prefix = "/api/events")]
 pub async fn load_week(year: Option<i32>, week: Option<u32>) -> Result<WeekView, ServerFnError> {
     crate::event_visual::server::auth::require_user().await?;
@@ -333,15 +372,15 @@ pub async fn get_event(id: i64) -> Result<EventDetail, ServerFnError> {
 /// Quét hộp thư thủ công. `since` (YYYY-MM-DD, có thể để trống) buộc quét lại từ ngày đó.
 #[server(prefix = "/api/mail")]
 pub async fn scan_mail(since: String) -> Result<ScanReport, ServerFnError> {
-    crate::event_visual::server::auth::require_admin().await?;
-    crate::event_visual::server::mail::scan(since, None).await
+    let me = crate::event_visual::server::auth::require_admin().await?;
+    crate::event_visual::server::quet_lich::chay(since, None, Some(me.username)).await
 }
 
 /// Nút làm mới ở trang lịch: chỉ mail mới trong 3 ngày gần đây.
 #[server(prefix = "/api/mail")]
 pub async fn refresh_mail() -> Result<ScanReport, ServerFnError> {
-    crate::event_visual::server::auth::require_admin().await?;
-    crate::event_visual::server::mail::scan(String::new(), Some(3)).await
+    let me = crate::event_visual::server::auth::require_admin().await?;
+    crate::event_visual::server::quet_lich::chay(String::new(), Some(3), Some(me.username)).await
 }
 
 /// Cấu hình hộp thư cho giao diện. Không có trường mật khẩu: chỉ cờ `has_password`.
@@ -406,7 +445,11 @@ pub async fn mail_settings_save(input: MailSettingsInput) -> Result<MailActionRe
     let admin = crate::api::auth::require_root_admin().await?;
     let r = crate::event_visual::server::mail_settings::save(&crate::event_visual::server::main_pool(), Some(admin.id), &input).await;
     Ok(match r {
-        Ok(()) => MailActionResult { ok: true, message: "Đã lưu cấu hình mail".into() },
+        Ok(()) => {
+            // lịch tự quét đang ngừng vì sai mật khẩu thì chạy lại ngay
+            crate::server::sync_schedule::wake();
+            MailActionResult { ok: true, message: "Đã lưu cấu hình mail".into() }
+        }
         Err(message) => MailActionResult { ok: false, message },
     })
 }

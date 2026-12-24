@@ -29,7 +29,7 @@ fn app_of_event_fn(name: &str) -> Option<Option<&'static str>> {
         | "ccdc_xac_nhan_doi_ma" => {
             Some("events")
         }
-        "refresh_mail" | "scan_mail" => Some("mail"),
+        "refresh_mail" | "scan_mail" | "mail_quet_xem" | "mail_quet_dat" => Some("mail"),
         "current_user" => None,
         // TASK-218: cấu hình mail nằm ở tab Cài đặt (phần lõi, chỉ Admin), không thuộc app nào
         "mail_settings_get" | "mail_settings_save" | "mail_settings_check" => None,

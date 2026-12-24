@@ -28,6 +28,7 @@ use crate::api::ghi_sheet::sheet_cho_duyet;
 use crate::api::databases::{list_data_groups, list_databases};
 use crate::api::google_keys::{google_app_keys, list_google_keys};
 use crate::event_visual::api::mail_settings_get;
+use crate::event_visual::ui::LichTiecNguon;
 use crate::api::sheet_sources::{list_sheet_sources, SheetSourceItem};
 use crate::components::equipment_table::{ErrorNotice, TableSkeleton};
 use crate::components::sheet_sync_modal::SheetSyncModal;
@@ -106,6 +107,7 @@ pub fn DataSourcesPanel() -> impl IntoView {
         |(_, on)| async move { if on { mail_settings_get().await } else { Err(ServerFnError::new("Không ở ô Cài đặt")) } },
     );
     provide_context(MailCtx { mail, rev: mail_rev });
+    provide_context(LichTiecNguon::new(Signal::derive(move || current.get() == AppTab::LichTiec)));
     // Ô Dữ liệu chung: danh sách và trang mục đang xem
     let dlc = DlcCtx::new(search, current, refresh);
 

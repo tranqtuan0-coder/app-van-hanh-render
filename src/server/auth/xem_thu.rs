@@ -29,7 +29,7 @@ pub const DOC: &[&str] = &[
     "list_audit_log", "list_export_log", "list_login_log", "list_sheet_sources", "sheet_source_issues", "equipment_maintenance_log",
     "equipment_qr",
     // Lịch tiệc
-    "load_week", "get_event", "mail_settings_get", "get_stage", "load_banquet_month", "load_party_month", "load_beo_week", "match_detail",
+    "load_week", "get_event", "mail_settings_get", "mail_quet_xem", "get_stage", "load_banquet_month", "load_party_month", "load_beo_week", "match_detail",
     "match_overview", "events_summary", "events_overview", "upcoming_banquet", "ccdc_so_luong", "ccdc_cai_dat", "ccdc_nguoi_sua",
     // Hồ sơ
     "hoso_overview", "hoso_summary", "hoso_list", "hoso_item", "hoso_cho_ghi", "hoso_add_options", "hoso_settings_get", "hoso_hd_list",
@@ -65,7 +65,7 @@ pub const GHI: &[&str] = &[
     "add_history_entry", "delete_history_entry", "mua_bat_chung", "mua_luu", "mua_xoa", "mua_tat_rieng", "add_repair_entry", "delete_repair_entry",
     "create_account", "update_account", "set_account_active", "reset_account_password", "delete_account", "unlock_account_login",
     "set_sheet_source_interval", "create_sheet_source", "update_sheet_source", "set_sheet_source_active", "delete_sheet_source", "test_sheet_source",
-    "preview_sheet_sync", "scan_mail", "refresh_mail", "mail_settings_save", "mail_settings_check", "confirm_party_match", "set_party_match",
+    "preview_sheet_sync", "scan_mail", "refresh_mail", "mail_quet_dat", "mail_settings_save", "mail_settings_check", "confirm_party_match", "set_party_match",
     "clear_party_match", "preview_banquet_sync", "commit_banquet_sync", "ccdc_xuat_excel", "ccdc_luu_danh_muc", "ccdc_xoa_thiet_bi",
     "ccdc_luu_tieu_chuan", "ccdc_luu_sanh", "ccdc_luu_loai_su_kien", "ccdc_luu_cach_tinh", "ccdc_luu_he_so", "ccdc_luu_tu_khoa", "ccdc_luu_nhom",
     "ccdc_xac_nhan_doi_ma", "hoso_cho_ghi_xu_ly", "hoso_settings_save", "hoso_check", "preview_energy_sync", "commit_energy_sync", "suachua_report",

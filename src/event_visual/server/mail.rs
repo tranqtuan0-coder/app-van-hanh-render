@@ -1,4 +1,4 @@
-//! Quét hộp thư MDaemon qua POP3 (thủ công, do admin bấm nút).
+//! Quét hộp thư MDaemon qua POP3 (Admin bấm nút, hoặc tự chạy theo lịch: `quet_lich.rs`).
 //!
 //! - Chỉ tải mail có tiêu đề chứa tiền tố đã cấu hình (mặc định `[beo.np.vvk]`, lưu ở tab Cài đặt → E. Cài đặt server).
 //! - Chỉ lấy file PDF đính kèm có tên chứa "WP.VVK" hoặc "W.VVK" (bỏ khoảng trắng, không phân biệt hoa thường).
@@ -526,6 +526,18 @@ async fn attach_layout(
     Ok(())
 }
 
+/// Câu trả về khi đang có lần quét khác.
+pub(super) const CAU_BAN: &str = "Đang có một lần quét khác chạy, vui lòng đợi.";
+/// Hộp thư từ chối tên đăng nhập, mật khẩu (không tính hộp thư đang bị phần mềm khác giữ, mất mạng giữa chừng).
+pub(super) fn la_sai_mat_khau(cau: &str) -> bool {
+    let c = cau.to_lowercase();
+    cau.starts_with("Đăng nhập mail thất bại (server trả lời") && !["in use", "in-use", "maildrop"].iter().any(|x| c.contains(x))
+}
+
+pub(super) fn dang_quet() -> bool {
+    scan_lock().try_lock().is_err()
+}
+
 fn scan_lock() -> &'static tokio::sync::Mutex<()> {
     static L: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
     L.get_or_init(|| tokio::sync::Mutex::new(()))
@@ -535,7 +547,7 @@ fn scan_lock() -> &'static tokio::sync::Mutex<()> {
 /// `recent_days`: thay `since` bằng "N ngày gần đây" và chỉ lấy mail chưa xử lý.
 pub async fn scan(since: String, recent_days: Option<i64>) -> Result<ScanReport, ServerFnError> {
     let Ok(_guard) = scan_lock().try_lock() else {
-        return Err(ServerFnError::new("Đang có một lần quét khác chạy, vui lòng đợi."));
+        return Err(ServerFnError::new(CAU_BAN));
     };
     let cfg = config().await?;
     // kept until the scan ends: a move of the group "tiec" waits for it, and refuses the scan while moving

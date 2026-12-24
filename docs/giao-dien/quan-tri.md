@@ -122,7 +122,14 @@ Quyết định khi viết code (phải hỏi kỹ trước khi làm):
 - **Lịch Banquet (Google Sheet):** **chỉ một nguồn** (QT9, đã chốt: code mỗi lần đồng bộ thay toàn bộ lịch, `src/event_visual/server/banquet.rs`), nhãn "✔ Đọc cột C–G". Đọc theo vị trí cột C ngày · D giờ · E sự kiện · F số khách · G sảnh; quyền **Người xem**; mỗi lần đồng bộ thay toàn bộ lịch. Chi tiết "⚠ N dòng bỏ qua": dòng · ô · nội dung đọc được · lỗi · cách sửa · "Mở ô ↗".
 - **Mail phiếu BEO (MDaemon) (sửa 17/12/2026):** dòng Mail **chỉ còn cập nhật mail mới**: hộp thư (che bớt) · link "Cấu hình mail ở tab Cài đặt → E. Cài đặt server ↗" · nhãn "✔ [beo.np.vvk] · WP.VVK" · ô Tự quét · Lần gần nhất ("Mail tìm thấy · PDF đã đọc · Thêm mới · Ghi đè · Bỏ qua (phiếu cũ hơn)") · nút Quét mail mới. Đã bỏ nút Kiểm tra kết nối và menu "⋯" (Sửa cấu hình, Quét lại từ ngày…, Quét 3 ngày gần đây): cấu hình và kiểm tra kết nối mail nằm ở tab Cài đặt (mục E, cửa sổ `SuaCauHinhMail`). Hướng dẫn cài đặt còn 2 bước: cài đặt máy chủ mail ở tab Cài đặt · Quét mail mới / Tự quét. Chi tiết lỗi "✖ Đăng nhập thất bại" chỉ sang tab Cài đặt để sửa cấu hình, giữ nút Kiểm tra lại; "⚠ N ghi chú" của lần quét (có "Xem PDF").
 - **Ghép Banquet ↔ phiếu BEO:** ngưỡng "trên 80%" · Giờ 20 · Sảnh 30 · Tên 50 · nút "⚠ Tháng M/Y: X / Y tiệc chưa có BEO" mở danh sách, mỗi tiệc có "Ghép tay".
-- **Phần mới so với code:** báo dòng Banquet bị bỏ qua, kiểm tra kết nối mail, tự quét mail theo lịch, lưu ghi chú lần quét, ghép tay ngay trong Nguồn dữ liệu.
+- ~~**Phần mới so với code:** báo dòng Banquet bị bỏ qua, kiểm tra kết nối mail, tự quét mail theo lịch, lưu ghi chú lần quét, ghép tay ngay trong Nguồn dữ liệu.~~ Kiểm tra kết nối có từ TASK-218; bốn việc còn lại có code 24/12/2026 (nhánh `lich-tiec-nguon`, migration 0061: `src/event_visual/server/quet_lich.rs`, `src/event_visual/settings.rs`, `banquet.rs` `dong_bo_qua`). Bộ đọc mail (`mail.rs`) giữ nguyên cách đọc.
+- **Điểm tự chọn (Claude), người dùng duyệt 24/12/2026:**
+  1. Lịch tự quét ban đầu là "Chỉ khi bấm"; Admin đổi sang "Mỗi 15 phút".
+  2. Hộp thư từ chối đăng nhập thì ngừng tự quét tới khi sửa cấu hình mail (hoặc bấm quét tay thành công).
+  3. Giữ "Quét lại từ ngày" (thu gọn ở cuối khung) dù bản vẽ 17/12 bỏ, vì đó là cách duy nhất đọc lại mail đã quét. Bỏ nút "3 ngày gần đây".
+  4. Dòng Banquet bị bỏ qua: chỉ báo dòng có tên tiệc hoặc sảnh mà ô ngày sai, hoặc trống ngày nhưng có giờ.
+  5. Tiệc chưa có phiếu: cửa sổ Ghép tay mở thẳng danh sách phiếu cùng ngày (trước đây chỉ có câu báo và nút Đóng, không chọn được).
+  6. Ghi chú lần quét chưa có nút "Xem PDF": app không giữ file PDF đọc lỗi.
 - **Đã chốt (QT11):** có tự quét mail theo lịch; Admin sửa được cấu hình hộp thư ngay trên giao diện (mật khẩu sẽ phải lưu trong database). Chu kỳ chọn ở ô Tự đồng bộ: "Chỉ khi bấm" / "Mỗi 15 phút". Bản vẽ đã sửa theo QT9, QT11: bỏ nút "+ Thêm nguồn" ở ô Banquet khi đã có nguồn (chỉ hiện khi chưa có nguồn); thêm "Sửa cấu hình" trong menu ⋯ của ô Mail (17/12/2026: đã chuyển sang tab Cài đặt → E. Cài đặt server).
 
 #### Ô Hồ sơ (đã chốt)
@@ -387,7 +394,7 @@ Mỗi khung là trang nền + cửa sổ. Bỏ chữ giải thích dài; chỉ g
 Cập nhật 16/12/2026 (F10):
 - **Đã vẽ đủ** các màn hình Quản trị trên máy tính, gồm ô Năng Lượng của Cài đặt ứng dụng (A8) và Nguồn dữ liệu, Chờ duyệt ghi Sheet, cài đặt ô "Cần xử lý hôm nay" (G1, xem `tong-quan.md`).
 - Bản điện thoại ô Năng Lượng của Cài đặt ứng dụng: đã vẽ và chốt (`MUngDung_NangLuong`, kiểu như `MUngDung`: 7 khối Tổng quan, 5 trang dữ liệu, Xuất file). Nguồn dữ liệu không vẽ bản điện thoại (đã chốt). Hiện không còn màn hình Quản trị nào chưa vẽ.
-- **Chưa làm code:** Dữ liệu chung, ô Nguồn dữ liệu của MAINTENANCE REQUIRED / Lịch tiệc / Hồ sơ / Năng Lượng theo bản vẽ, tab Cài đặt (khóa, nhiều database, server mail). (Cài đặt ô "Cần xử lý hôm nay" đã làm 23/12/2026.)
+- ~~Chưa làm code: Dữ liệu chung, ô Nguồn dữ liệu, tab Cài đặt.~~ Đã có code (đối chiếu 24/12/2026).
 
 ## Bong bóng thông báo (23/12/2026)
 

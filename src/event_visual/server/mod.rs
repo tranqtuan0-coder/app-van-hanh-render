@@ -11,6 +11,7 @@ pub mod banquet;
 pub mod matching;
 pub mod ngay_tiec;
 pub mod parties;
+pub mod quet_lich;
 pub mod stage_info;
 pub mod summary;
 pub mod tong_quan;

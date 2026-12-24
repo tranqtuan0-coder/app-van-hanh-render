@@ -100,7 +100,7 @@ fn input_to_config(i: &MailSettingsInput) -> Result<MailConfig, String> {
     })
 }
 
-async fn audit(
+pub(super) async fn audit(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     actor: Option<Uuid>,
     action: &str,

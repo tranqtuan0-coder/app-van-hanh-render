@@ -2,7 +2,7 @@
 
 Trạng thái: **đã chốt giao diện** (14/12/2026). Đối chiếu code ngày 19/12/2026 (chi tiết: `docs/bao-cao-so-sanh-code.md`):
 - Đã có code: giao diện sáng chung, menu dọc trái, thanh trên/dưới điện thoại (TASK-116); menu và đường dẫn (TASK-117); trang chủ 4 thẻ Bảo trì, MAINTENANCE REQUIRED, Lịch tiệc, Hồ sơ (TASK-118, 119); ô chọn kỳ Tháng/Quý + Năm, ô ngày dd/mm/yyyy (TASK-121); Tổng quan Bảo trì (TASK-122, 162).
-- Chưa có code: thẻ Năng Lượng, Tổng quan của Năng Lượng (Tổng quan của MAINTENANCE REQUIRED, Lịch tiệc, Hồ sơ đã làm 23/12/2026).
+- Thẻ Năng Lượng và Tổng quan của cả 5 ứng dụng: đã có code 23/12/2026.
 
 Bản vẽ (canvas, chỉ chủ sở hữu xem được): https://claude.ai/artifact/3wfoUUui27VDhFaiFF4QTs
 
@@ -216,7 +216,7 @@ Quy tắc chung cho mọi ứng dụng, chuyển hết sang [`tieu-chuan-thiet-k
 Đây là danh sách để đối chiếu, chưa phải kế hoạch chi tiết.
 
 - ~~Trang chủ hiện dùng nền tối, trang `/dashboard` dùng nền sáng~~: đã làm (TASK-116).
-- ~~Trang chủ hiện chưa có thẻ Sửa chữa và Hồ sơ~~: đã làm (TASK-119). Còn thiếu thẻ Năng Lượng.
+- ~~Trang chủ hiện chưa có thẻ Sửa chữa và Hồ sơ~~: đã làm (TASK-119). Thẻ Năng Lượng: xong 23/12/2026.
 - ~~Máy tính: code đang có thanh ngang trên cùng (`src/components/app_header.rs`: tên app, "// BẢO TRÌ & SỰ KIỆN", đồng hồ, tên người dùng, Đăng xuất). Bản vẽ dùng menu dọc bên trái: tên app ở đầu cột, tên người dùng và Đăng xuất ở cuối cột; bỏ thanh ngang và đồng hồ.~~ Đã làm (TASK-116).
 - ~~Đường dẫn `/overview` trùng với trang chủ: bỏ hẳn (T22)~~: đã làm (TASK-117).
 - ~~Thanh trên cùng trên điện thoại xếp một hàng và cắt tên người dùng~~: đã làm (TASK-116).

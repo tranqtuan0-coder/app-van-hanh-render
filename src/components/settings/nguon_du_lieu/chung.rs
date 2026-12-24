@@ -105,6 +105,10 @@ pub(super) fn match_label(item: &SheetSourceItem, key_error: bool) -> Option<(bo
         let text = if key_error { "Khóa của ứng dụng bị lỗi" } else { "Không đọc được sheet" };
         return Some((false, text.to_string()));
     }
+    if item.kind == "banquet" {
+        // đọc theo vị trí cột, không theo tên tiêu đề
+        return (item.last_sync_ok == Some(true)).then(|| (true, "Đọc cột C–G".to_string()));
+    }
     let (expected, matched) = (item.header_expected?, item.header_matched?);
     if item.missing_required.is_empty() {
         Some((

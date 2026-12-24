@@ -1,5 +1,7 @@
 # Báo cáo đối chiếu giao diện (docs) với code
 
+> **Ảnh chụp ngày 19/12/2026, không cập nhật nữa.** Việc còn lại xem `docs/tien-do.md`; đa số dòng "Chưa có code" dưới đây đã làm xong.
+
 Ngày lập: 19/12/2026. Repo `techvvk2025/technical-dev`, nhánh `main`, commit `05e2be2`. Chỉ đọc code, không sửa.
 
 - Bản cũ của file này (lập 15/12/2026, có kế hoạch viết code theo từng phần) đã lỗi thời; xem lại trong lịch sử git: commit `f807903`.

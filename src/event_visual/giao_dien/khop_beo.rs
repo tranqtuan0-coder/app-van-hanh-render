@@ -15,7 +15,7 @@ enum Op {
 }
 
 #[component]
-pub(super) fn MatchSheet(key: String, sheet: RwSignal<Option<String>>, refetch: Callback<()>) -> impl IntoView {
+pub(in crate::event_visual) fn MatchSheet(key: String, sheet: RwSignal<Option<String>>, refetch: Callback<()>) -> impl IntoView {
     let choose = RwSignal::new(false);
     let busy = RwSignal::new(false);
     let error = RwSignal::new(None::<String>);
@@ -73,10 +73,13 @@ fn MatchBody(
     let current = d.current.clone();
     let planned = d.planned_name.clone();
     let candidates = d.candidates.clone();
+    // Chưa ghép phiếu nào: không có điểm khớp để xem, mở thẳng danh sách phiếu cùng ngày
+    let chua_ghep = d.current.is_none();
+    let co_phieu = !d.candidates.is_empty();
 
     let summary = move || {
         let Some(c) = current.clone() else {
-            return view! { <p class="lt-empty">"Tiệc này chưa ghép được phiếu BEO."</p> }.into_any();
+            return view! { <p class="lt-empty">"Chưa có phiếu BEO nào cùng ngày với tiệc này."</p> }.into_any();
         };
         let ok = c.total > 80;
         let rows = c
@@ -184,15 +187,17 @@ fn MatchBody(
             >
                 "Chọn phiếu đã tích · đặt thủ công"
             </button>
-            <button type="button" class="lt-b2" disabled=move || busy.get() on:click=move |_| run.run(Op::Clear)>
-                "Bỏ ghép · về tự động"
-            </button>
-            <button type="button" class="lt-b2" on:click=move |_| choose.set(false)>"‹ Quay lại"</button>
+            {(!chua_ghep).then(|| view! {
+                <button type="button" class="lt-b2" disabled=move || busy.get() on:click=move |_| run.run(Op::Clear)>
+                    "Bỏ ghép · về tự động"
+                </button>
+                <button type="button" class="lt-b2" on:click=move |_| choose.set(false)>"‹ Quay lại"</button>
+            })}
         }
     };
 
     view! {
-        {move || if choose.get() { list().into_any() } else { summary() }}
+        {move || if choose.get() || (chua_ghep && co_phieu) { list().into_any() } else { summary() }}
         <button type="button" class="lt-b2" on:click=move |_| sheet.set(None)>"Đóng"</button>
     }
 }

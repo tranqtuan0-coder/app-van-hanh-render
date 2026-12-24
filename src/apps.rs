@@ -443,6 +443,8 @@ pub const FEATURE_FNS: &[(&str, &str)] = &[
     ("tool_dm_mot_lan", "tool.doi_ma"),
     ("scan_mail", "mail.scan"),
     ("refresh_mail", "mail.refresh"),
+    ("mail_quet_xem", "mail.scan"),
+    ("mail_quet_dat", "mail.scan"),
 ];
 
 /// Luật đường dẫn trang -> tính năng: (mẫu, khớp cả đường dẫn con?, tính năng). `:x` khớp một đoạn bất kỳ.

@@ -1,6 +1,6 @@
 # Năng Lượng — ghi chú giao diện
 
-Trạng thái: **đã chốt giao diện (người dùng xác nhận 16/12/2026, msg 20945)** — được viết code. Còn chờ **tên cột Chỉ số điện tòa nhà** (G5); phần này chưa viết code.
+Trạng thái: **đã chốt giao diện (người dùng xác nhận 16/12/2026, msg 20945)** — được viết code. Còn chờ **tên cột Chỉ số điện tòa nhà** (G5); riêng trang đó chưa viết code, các phần khác đã có.
 
 > 🔒 **CHỐT code Năng Lượng (23/12/2026):** Tổng quan, 4 trang số liệu, thẻ Trang chủ, Xuất Excel / CSV, đồng bộ từ Sheet (một chiều, app chỉ đọc), Nguồn dữ liệu, Cài đặt ứng dụng theo bản vẽ đã chốt 16/12/2026 · `src/nang_luong/` (tên cột khai một chỗ ở `cot.rs`), `src/home/card_nang_luong.rs`, commit f77e290
 

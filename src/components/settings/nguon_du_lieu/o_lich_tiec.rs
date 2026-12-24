@@ -44,8 +44,7 @@ pub(super) fn OLichTiec(
     }
 }
 
-/// Phần Mail của ô Lịch tiệc. Hai panel có Resource riêng nên trang đặt component này thẳng trong closure
-/// (không sau `.await`), tách khỏi `OLichTiec`.
+/// Phần Mail của ô Lịch tiệc; số liệu lấy từ `LichTiecNguon` do trang tạo.
 #[component]
 pub(super) fn KhungMail() -> impl IntoView {
     view! {

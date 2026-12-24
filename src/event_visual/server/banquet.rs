@@ -93,6 +93,29 @@ pub fn parse_rows(rows: &[Vec<String>]) -> Vec<BanquetRow> {
     out
 }
 
+/// Dòng có tiệc nhưng không đọc được ngày nên không vào lịch: (dòng trên Sheet, chữ ở ô ngày). `dong_dau` = dòng của
+/// `values[0]`. Hàng tiêu đề, dòng ghi chú, dòng trống không tính: phải có số ở ô ngày, hoặc có giờ và tên hay sảnh.
+pub fn dong_bo_qua(values: &[Vec<String>], dong_dau: usize) -> Vec<(usize, String)> {
+    let co_so = |s: &str| s.chars().any(|c| c.is_ascii_digit());
+    values
+        .iter()
+        .enumerate()
+        .filter_map(|(i, r)| {
+            let o = |k: usize| r.get(COLS[k]).map(|s| s.trim()).unwrap_or("");
+            let co_tiec = !o(2).is_empty() || !o(3).is_empty();
+            let bo = parse_date(o(0)).is_none() && co_tiec && (co_so(o(0)) || start_minutes(o(1)).is_some());
+            bo.then(|| (dong_dau + i, o(0).to_string()))
+        })
+        .collect()
+}
+
+/// "Lịch!A5:H" → 5; vùng không ghi dòng → 1.
+fn dong_dau_vung(range: &str) -> usize {
+    let o = range.rsplit('!').next().unwrap_or("").split(':').next().unwrap_or("");
+    let so = o.trim_start_matches('$').trim_start_matches(|c: char| c.is_ascii_alphabetic()).trim_start_matches('$');
+    so.parse().ok().filter(|n| *n > 0).unwrap_or(1)
+}
+
 /// So dữ liệu trong sheet với dữ liệu đang có: dòng mới, dòng không đổi, dòng sẽ bị xóa (không còn trong sheet).
 /// So theo tập nhiều phần tử: hai dòng giống hệt nhau vẫn tính là hai dòng.
 #[derive(Debug, PartialEq)]
@@ -180,6 +203,7 @@ async fn run_rows_inner(
     use crate::api::sheet_sync::{SyncLine, SyncPreview, MAX_LIST};
     use crate::server::sheet_sync::db::SyncError;
 
+    let bo_qua = dong_bo_qua(&values, dong_dau_vung(&src.sheet_range));
     let incoming = parse_rows(&pick_columns(values));
     if incoming.is_empty() {
         return Err(SyncError::Blocked(
@@ -282,6 +306,28 @@ async fn run_rows_inner(
         tx.rollback().await?;
     }
 
+    let mut issues: Vec<crate::api::sheet_sync::IssueDto> = Vec::new();
+    if unknown_total > 0 {
+        issues.push(crate::api::sheet_sync::IssueDto {
+            line: 0,
+            severity: "WARNING".into(),
+            message: format!(
+                "Có {unknown_total} dòng lịch cũ chưa rõ thuộc nguồn nào (đồng bộ trước bản cập nhật, hoặc của nguồn đã xóa). \
+                 Đồng bộ nguồn này sẽ thay chúng bằng dữ liệu của sheet này. Nếu còn nguồn Banquet khác, hãy đồng bộ cả nguồn đó."
+            ),
+            ..Default::default()
+        });
+    }
+    issues.extend(bo_qua.iter().take(MAX_LIST).map(|(dong, ngay)| crate::api::sheet_sync::IssueDto {
+        line: *dong,
+        severity: "ERROR".into(),
+        message: if ngay.is_empty() { "Dòng có tiệc nhưng ô ngày để trống" } else { "Không đọc được ngày" }.into(),
+        cell: format!("C{dong}"),
+        content: ngay.clone(),
+        code: "bad_date".into(),
+        hint: "Nhập ngày theo dạng ngày/tháng/năm, ví dụ 05/01/2026, rồi đồng bộ lại.".into(),
+    }));
+
     let message = if commit {
         let mut m = format!(
             "Đã đồng bộ {} dòng Banquet: thêm {}, không đổi {}, xóa {}",
@@ -292,6 +338,9 @@ async fn run_rows_inner(
         );
         if unknown_total > 0 {
             m.push_str(&format!(" (gồm {unknown_total} dòng lịch cũ chưa rõ nguồn được thay)"));
+        }
+        if !bo_qua.is_empty() {
+            m.push_str(&format!(", bỏ qua {} dòng không đọc được ngày", bo_qua.len()));
         }
         m
     } else {
@@ -306,6 +355,8 @@ async fn run_rows_inner(
         total_rows: incoming.len(),
         new_rows: plan.new.len(),
         unchanged_rows: plan.unchanged,
+        error_rows: bo_qua.len(),
+        issues_truncated: bo_qua.len() > MAX_LIST,
         new_items: plan
             .new
             .iter()
@@ -319,19 +370,7 @@ async fn run_rows_inner(
             .map(|r| format!("{} {}", r.date.format("%d/%m/%Y"), r.event_name))
             .collect(),
         not_in_sheet_total: plan.removed.len(),
-        issues: if unknown_total > 0 {
-            vec![crate::api::sheet_sync::IssueDto {
-                line: 0,
-                severity: "WARNING".into(),
-                message: format!(
-                    "Có {unknown_total} dòng lịch cũ chưa rõ thuộc nguồn nào (đồng bộ trước bản cập nhật, hoặc của nguồn đã xóa). \
-                     Đồng bộ nguồn này sẽ thay chúng bằng dữ liệu của sheet này. Nếu còn nguồn Banquet khác, hãy đồng bộ cả nguồn đó."
-                ),
-                ..Default::default()
-            }]
-        } else {
-            Vec::new()
-        },
+        issues,
         ..Default::default()
     })
 }
@@ -560,6 +599,23 @@ mod tests {
             event_name: name.into(),
             hall: String::new(),
             guests: String::new(),
+        }
+    }
+
+    #[test]
+    fn bao_dong_co_tiec_ma_khong_doc_duoc_ngay() {
+        let raw = vec![
+            cells(&["", "", "NGÀY", "GIỜ", "SỰ KIỆN", "KHÁCH", "SẢNH"]),
+            cells(&["", "", "3/1/2026", "11:00", "Tiệc", "80", "Sảnh 1"]),
+            cells(&["", "", "32/1/2026", "11:00", "Ngày sai", "80", "Sảnh 1"]),
+            cells(&["", "", "", "18:00 - 22:00", "Quên ngày", "80", "Sảnh 1"]),
+            cells(&["", "", "THÁNG 2", "", "", "", ""]),
+            cells(&["", "", "", "", "ghi chú chung", "", ""]),
+            cells(&["x"]),
+        ];
+        assert_eq!(dong_bo_qua(&raw, 5), vec![(7, "32/1/2026".to_string()), (8, String::new())]);
+        for (vung, dong) in [("Lịch!A5:H", 5), ("Lịch", 1), ("A:H", 1), ("'T 12'!$A$3:$H$90", 3), ("Lịch 2026!A1:H", 1)] {
+            assert_eq!(dong_dau_vung(vung), dong, "{vung}");
         }
     }
 

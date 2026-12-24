@@ -319,3 +319,56 @@ async fn scan_and_check_use_the_database_config() {
     assert_eq!(v.last_check_ok, Some(false));
     assert!(v.last_check_message.starts_with("Đăng nhập mail thất bại"));
 }
+
+#[tokio::test]
+async fn lich_tu_quet_mail() {
+    use super::super::{mail, quet_lich as q};
+    use crate::event_visual::api::ScanReport;
+    use leptos::prelude::ServerFnError;
+    let Some(pool) = fresh_pool().await else { return };
+    let boss = admin(&pool).await;
+    // mặc định chỉ khi bấm; chưa cấu hình mail thì đặt lịch rồi cũng chưa chạy
+    let v = q::xem(&pool).await.unwrap();
+    assert_eq!((v.phut, v.lan, v.hop_thu.as_str()), (None, None, ""));
+    assert!(q::dat(&pool, boss, Some(7)).await.is_err());
+    q::dat(&pool, boss, Some(q::CHU_KY)).await.unwrap();
+    assert!(!q::giu_luot(&pool).await.unwrap());
+    assert_eq!(q::secs_until_next(&pool).await, None);
+    save(&pool, None, &input(FAKE_PASSWORD)).await.unwrap();
+    // đến hạn: chỉ một lượt nhận được
+    assert_eq!(q::secs_until_next(&pool).await, Some(0.0));
+    assert!(q::giu_luot(&pool).await.unwrap());
+    assert!(!q::giu_luot(&pool).await.unwrap());
+    assert!(q::secs_until_next(&pool).await.unwrap() > 800.0, "đang chạy thì không gọi dồn");
+    // lượt tự động gặp lần quét khác: hoãn, không ghi thành kết quả
+    q::ghi(&pool, &Err(ServerFnError::new(mail::CAU_BAN)), None).await;
+    assert_eq!(q::xem(&pool).await.unwrap().lan, None);
+    // xong: có kết quả, 15 phút sau mới tới lượt; ghi chú dài thì cắt
+    let r = ScanReport { mails_found: 3, inserted: 2, messages: (0..250).map(|i| format!("ghi chú {i}")).collect(), ..Default::default() };
+    q::ghi(&pool, &Ok(r), None).await;
+    let lan = q::xem(&pool).await.unwrap().lan.unwrap();
+    let kq = lan.ket_qua.unwrap();
+    assert!(lan.tu_dong && lan.loi.is_empty());
+    assert_eq!((kq.mails_found, kq.inserted, kq.messages.len(), kq.messages[200].as_str()), (3, 2, 201, "Còn 50 ghi chú nữa."));
+    assert!(!q::giu_luot(&pool).await.unwrap());
+    sqlx::query("UPDATE mail_quet SET luc = now() - interval '16 minutes'").execute(&pool).await.unwrap();
+    assert!(q::giu_luot(&pool).await.unwrap());
+    // sai mật khẩu: ngừng tự quét tới khi lưu cấu hình mới
+    q::ghi(&pool, &Err(ServerFnError::new("Đăng nhập mail thất bại (server trả lời: invalid password).")), None).await;
+    sqlx::query("UPDATE server_settings SET updated_at = now() - interval '2 hours'").execute(&pool).await.unwrap();
+    sqlx::query("UPDATE mail_quet SET luc = now() - interval '1 hour'").execute(&pool).await.unwrap();
+    assert!(!q::giu_luot(&pool).await.unwrap());
+    assert_eq!(q::secs_until_next(&pool).await, None);
+    let v = q::xem(&pool).await.unwrap();
+    assert!(v.ngung && v.lan.unwrap().loi.starts_with("Đăng nhập mail thất bại"));
+    save(&pool, None, &input("")).await.unwrap();
+    assert!(!q::xem(&pool).await.unwrap().ngung);
+    assert!(q::giu_luot(&pool).await.unwrap());
+    // người bấm; rồi tắt lịch
+    q::ghi(&pool, &Ok(ScanReport::default()), Some("boss".into())).await;
+    let lan = q::xem(&pool).await.unwrap().lan.unwrap();
+    assert!(!lan.tu_dong && lan.nguoi == "boss");
+    q::dat(&pool, boss, None).await.unwrap();
+    assert_eq!(q::secs_until_next(&pool).await, None);
+    assert_eq!(count(&pool, "SELECT count(*) FROM maintenance_history WHERE summary LIKE 'Đặt tự quét mail%'").await, 2);
+}

@@ -765,7 +765,7 @@ Cập nhật theo lần chạy gần nhất; xem lịch sử commit để biết
 - Ghép tay lưu ở `banquet_event_links (banquet_key, event_id)`; `banquet_key` là khóa văn bản "ngày|giờ|sảnh|tên" đã bỏ dấu, vì id Banquet không ổn định. Xóa phiếu thì dòng ghép tự xóa (`ON DELETE CASCADE`); đổi tên/giờ/sảnh của tiệc ở Google Sheet thì khóa đổi và ghép tay không còn áp dụng.
 - Truy vấn và dựng dữ liệu ở `src/event_visual/server/parties.rs`; giao diện ở `src/event_visual/giao_dien/` (lich_thang.rs, lich_tuan.rs, khop_beo.rs). Lịch tuần, Tổng quan và thẻ Trang chủ cùng đếm phiếu BEO (`parties::load_beos`). File BEO và layout quá 30 ngày do `don_file.rs` xoá, thông tin giữ nguyên.
 - Trang chi tiết `/events/:id` nhận `?from=month&y&m&d` hoặc `?from=week&y&w` để « QUAY LẠI đúng thẻ; không có thì về Lịch tuần của tuần chứa tiệc.
-- Chưa làm (để task sau): tự quét mail theo giờ đặt (mặc định 00:00); nút QUÉT NGAY vẫn dùng như cũ. Trang `/events/banquet` cũ và app `banquet` đã xóa.
+- **Tự quét mail** (migration 0061, bảng một dòng `mail_quet`): `server/quet_lich.rs` giữ lịch, kết quả lần gần nhất; bộ lập lịch gọi `tick`, quét ở việc nền riêng nên không chặn nguồn khác. Hộp thư từ chối đăng nhập thì ngừng tới khi `server_settings.updated_at` mới hơn lần quét đó. Trang `/events/banquet` cũ và app `banquet` đã xóa.
 
 ## Quy tắc giao diện bắt buộc (người dùng yêu cầu 13/12/2026)
 
@@ -857,6 +857,7 @@ Ghi mọi lỗi từ lúc build đến lúc deploy tính năng. Quy tắc ghi: `
 - **Chưa biết:** lỗi có xảy ra trên bản web thật không (database thử chưa cấu hình mail, chưa có dữ liệu tiệc). Cần người dùng mở ô Lịch tiệc trên bản web, bấm F12 → Console, chụp màn hình gửi lại.
 - **Cách sửa:** chưa làm; chờ người dùng đồng ý.
 - **Kết luận (19/12/2026):** người dùng kiểm trên bản web thật, không thấy lỗi. Không sửa code. Lỗi chỉ thấy khi chạy với database thử còn trống; nếu sau này gặp lại thì mở lại mục này.
+- **Gặp lại 24/12/2026** trên máy thử (nhánh `lich-tiec-nguon`, lỗi ở khung Mail). Cách sửa như L003: hai `Resource` của ô Lịch tiệc tạo ở `DataSourcesPanel` (`LichTiecNguon`), không tạo trong khung con. Kiểm bằng trình duyệt: Console không còn lỗi hydrate.
 
 ### L005. Điện thoại: bấm "MỞ TOÀN MÀN HÌNH ↗" ở chi tiết tiệc (phiếu BEO) không có nút tắt, phải thoát ứng dụng — Đã sửa hẳn (trình xem file riêng của app), chờ người dùng xác nhận
 

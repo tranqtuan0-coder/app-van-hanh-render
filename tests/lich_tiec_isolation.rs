@@ -12,7 +12,7 @@ const DOORS: [&str; 6] = ["api", "pages", "ui", "http", "sync", "khoi_dong"];
 
 /// Phần còn lại của ứng dụng mà gói Lịch tiệc được phép dùng (đường dẫn `crate::<nhóm>::<module>`).
 /// Muốn bám thêm vào module khác phải thêm dòng ở đây, để việc đó là có chủ ý.
-const ALLOWED_OUTWARD: [&str; 19] = [
+const ALLOWED_OUTWARD: [&str; 20] = [
     "server::ma_thiet_bi", // cách viết tắt tên thành ID, đánh số tiếp
     "server::databases", // nhóm dữ liệu nằm ở database nào + quyền ghi (chỉ xem khi đang chuyển dữ liệu, Cài đặt › D)
     "api::auth",         // người dùng của yêu cầu hiện tại
@@ -31,6 +31,7 @@ const ALLOWED_OUTWARD: [&str; 19] = [
     "server::source_issues", // lưu lỗi lượt đồng bộ của nguồn để hiện "Chi tiết lỗi" (TASK-182)
     "server::sync_lock",     // khoá đồng bộ dùng chung (số 5 = Banquet, TASK-148)
     "server::sync_schedule", // ghi nhận lần đồng bộ thủ công để lịch tự động tính tiếp
+    "components::toast",     // thông báo nổi dùng chung: kết quả quét mail, đặt lịch tự quét (Cài đặt)
     "components::trinh_xem", // trình xem file trong app (xem phiếu BEO / layout toàn màn hình)
 ];
 

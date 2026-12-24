@@ -21,8 +21,9 @@
 | Mục | Trạng thái |
 |---|---|
 | Repo dev `techvvk2025/technical-dev`, nhánh `main` | Mới nhất, mọi việc đã xong đều ở đây |
-| Repo deploy `techvvk2025/technical`, nhánh `main` | `c8fc477` (người dùng đẩy 24/12/2026), đủ mọi phần đến từ khóa BEO |
-| Render | Đang chạy `d9cd1dc` (23/12/2026). Bản `c8fc477` **chưa build được: workspace hết phút build của kỳ** (L045). Người dùng: "Cứ viết code rồi tính tiếp" |
+| Repo deploy `tranqtuan0-coder/app-van-hanh-render`, nhánh `main` | `e01de56` (đẩy 24/12/2026 theo yêu cầu của người dùng), đủ đến mã QR đợt 2. Chỉ đẩy khi người dùng yêu cầu |
+| Repo deploy cũ `techvvk2025/technical` | `c8fc477`, không đẩy nữa |
+| Render | Lần cuối người dùng báo: đang chạy `d9cd1dc` (23/12/2026), hết phút build (L045). Bản `e01de56` đã build chưa: chờ người dùng xem trên Render |
 
 ## 2. Đang làm
 
@@ -117,6 +118,7 @@ Nhóm **C — chưa có code, phải hỏi kỹ từng phần trước khi viế
 | 24/12 | Tách khối giảm RAM (`tach-khoi`), Đổi ID thiết bị (`doi-ma`, migration 0056), từ khóa BEO theo nhóm (`tu-khoa-beo`, `kho_cc_dc/0004`, 0057). 834 test qua; RAM cao nhất 2.409 MB (chưa gồm từ khóa BEO). Chưa thử với Google Sheet thật, phiếu BEO thật, quét tem bằng điện thoại thật | merge vào main 24/12 |
 | 24/12 | Năng Lượng: số liệu bất thường, tự lấy Sự kiện và Số line sảnh từ Lịch tiệc (migration 0058). Mã QR: Form tự tạo đợt 1 (migration 0059). 848 test qua, 0 hỏng, 5 bỏ qua; bấm thử máy tính + khung iPhone giả lập, dữ liệu giả, không lỗi trình duyệt. Bản phát hành (`d8a7bed`) dựng trọn trong giới hạn cứng 4 GB, cao nhất 2.461 MB (khoi_the), 46 phút. Chưa thử Google thật, điện thoại thật, chưa dựng trên Render | nhánh `nang-luong-kiem`, `qr-form` (merge commit này) |
 | 24/12 | Mã QR đợt 2 (migration 0060): form ghi ra Google Sheet, bảng có sẵn; mã từ Excel, CSV; tắt / bật mã. Người dùng xem ảnh, duyệt 8 điểm tự chọn. 858 test qua, 0 hỏng, 5 bỏ qua; bấm thử trình duyệt với Google giả. Bản phát hành dựng trọn trong giới hạn cứng 4 GB, cao nhất 2.444 MB (khoi_the), 51 phút. Chưa thử Google thật, điện thoại thật, chưa dựng trên Render | nhánh `qr-form-2` (merge commit này) |
+| 24/12 | Cài đặt › Nguồn dữ liệu › Lịch tiệc (migration 0061): tự quét mail, lần quét gần nhất, ghép tay tại chỗ, báo dòng Banquet bị bỏ qua; sửa L004. Người dùng xem ảnh, duyệt 6 điểm tự chọn. 862 test qua, 0 hỏng, 5 bỏ qua; bấm thử trình duyệt với hộp thư và Google giả. Bản phát hành dựng trong giới hạn cứng 4 GB, cao nhất 2.477 MB (khoi_the), 51 phút. Chưa thử hộp thư thật, Google thật, chưa dựng trên Render | nhánh `lich-tiec-nguon` (merge commit này) |
 
 ## 6. Cách làm việc (tóm tắt; đầy đủ ở `docs/quy-trinh-repo.md`)
 

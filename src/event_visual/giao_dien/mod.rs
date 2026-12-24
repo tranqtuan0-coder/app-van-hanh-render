@@ -21,6 +21,7 @@ mod xem_pdf;
 
 pub use ccdc::ChecksCcdcPage;
 pub use chi_tiet_tiec::EventPage;
+pub(super) use khop_beo::MatchSheet;
 pub use lich_thang::LichThangPage;
 pub use lich_tuan::LichTuanPage;
 pub use mo_phong::StageScreen;
