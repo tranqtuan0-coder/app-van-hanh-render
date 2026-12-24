@@ -1159,3 +1159,9 @@ Ghi mọi lỗi từ lúc build đến lúc deploy tính năng. Quy tắc ghi: `
 - **Ngày ghi:** 23/12/2026, thấy khi chụp ảnh kiểm hiệu ứng nổi; có từ trước, không do hiệu ứng.
 - **Nguyên nhân:** cột nút là ô `sticky`, mỗi ô là một lớp riêng; ô của các dòng dưới vẽ sau nên đè lên menu nằm trong ô phía trên.
 - **Cách sửa:** `hang.rs`: ô đang mở menu có `z-30` (`has-[[role=menu]]:z-30`).
+
+### L045. Render: "Build canceled: your workspace has run out of build pipeline minutes" — Chưa sửa (không phải lỗi code)
+- **Nơi xảy ra:** Render, build `c8fc477`, 24/12/2026. App cũ `d9cd1dc` vẫn chạy.
+- **Nguyên nhân:** hết phút build của kỳ. Tài liệu Render ghi gói Hobby có 500 phút mỗi tháng; app dựng khoảng 23 phút mỗi lần (3:02 – 3:25 ngày 24/12/2026).
+- **Cách xử lý:** (a) dựng image trên GitHub Actions rồi để Render tải về chạy, (b) mua thêm phút, (c) chờ kỳ mới. Người dùng để lại, tính sau.
+- **Lưu ý:** đừng deploy lại nhiều lần cùng một bản; gộp nhiều phần rồi deploy một lần.

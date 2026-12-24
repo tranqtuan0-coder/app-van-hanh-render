@@ -21,22 +21,20 @@
 | Mục | Trạng thái |
 |---|---|
 | Repo dev `techvvk2025/technical-dev`, nhánh `main` | Mới nhất, mọi việc đã xong đều ở đây |
-| Repo deploy `techvvk2025/technical`, nhánh `main` | `ac55a36` — **build Render lỗi hết RAM (L029)**. Bản sửa (`eabe8c4`, cờ `erase_components` trong `Dockerfile`) đã ở dev, **chờ người dùng đẩy sang deploy** (4 lệnh ở `docs/quy-trinh-repo.md` mục 3) |
-| Render | Đang chạy bản cũ `ed2fbc1` cho tới khi build mới thành công |
+| Repo deploy `techvvk2025/technical`, nhánh `main` | `c8fc477` (người dùng đẩy 24/12/2026), đủ mọi phần đến từ khóa BEO |
+| Render | Đang chạy `d9cd1dc` (23/12/2026). Bản `c8fc477` **chưa build được: workspace hết phút build của kỳ** (L045). Người dùng: "Cứ viết code rồi tính tiếp" |
 
 ## 2. Đang làm
 
 | Việc | Ở đâu | Trạng thái |
 |---|---|---|
-| **Tách khối `khoi_ho_tro`** để giảm RAM khi dựng | `tach-khoi` | Xong, đo cao nhất 2.411 MB. Chờ merge |
-| **Đổi ID thiết bị** (chốt 1a 2a 3a, 24/12/2026) | `doi-ma` (gồm cả `tach-khoi`) | Code, test xong; chờ người dùng xem ảnh rồi merge |
-| **Từ khóa BEO theo nhóm, CHECKS-CC-DC** (chốt 4a, 24/12/2026) | làm sau `doi-ma` | Ô O22, O26 không có từ khóa nào của nhóm thì tiệc đó không tính thiết bị của nhóm; nhóm không có từ khóa tính như cũ |
+| (chưa có việc nào đang viết dở) | | |
 
 ## 3. Việc tiếp theo (thứ tự người dùng đồng ý 22/12/2026)
 
 Nhóm **D — code còn khác bản vẽ đã chốt** (đã có quyết định trong docs → làm luôn, không hỏi lại). Danh sách đã kiểm bằng ảnh chụp app bản `bc76473` (21/12/2026):
 
-1. **Lịch tiệc + CHECKS-CC-DC** — giao diện theo bản vẽ xong (mục 5). CHECKS-CC-DC bản điện thoại xong (mục 5). Còn: từ khóa BEO của nhóm, đã chốt 4a (mục 2).
+1. **Lịch tiệc + CHECKS-CC-DC** — giao diện theo bản vẽ xong (mục 5). CHECKS-CC-DC bản điện thoại xong (mục 5). Từ khóa BEO của nhóm (4a) xong 24/12/2026.
 2. **Hồ sơ** — nhóm D, trang Hướng dẫn vận hành và phần giao diện còn lại xong (mục 5).
 3. **MAINTENANCE REQUIRED / Sửa chữa** (`sua-chua.md` mục 4): 7 câu chốt + form một ô xong 22/12/2026 (mục 5). Xuất Excel / CSV xong (mục 5). Quyền tách riêng QT14, E5 xong (mục 5). Mục con menu xong. Còn: các câu hỏi ở cuối `sua-chua.md`.
 4. **Bảo trì** (`bao-tri.md` mục 5): xong bộ lọc có điều kiện, bỏ nhập CSV, ô ngày chung (mục 5). Xóa dòng trên Sheet sau khi Admin duyệt (B6, B7) xong (mục 5).
@@ -45,7 +43,7 @@ Nhóm **C — chưa có code, phải hỏi kỹ từng phần trước khi viế
 
 ## 4. Chờ người dùng (không nhắc lại trong chat; chỉ ghi ở đây)
 
-- Đẩy dev `main` sang repo deploy và kiểm tra Render (mục 1).
+- Build lại Render khi có phút build (mục 1, L045).
 - Đổi quyền email khóa Google thành **Người chỉnh sửa** ở 4 file Năng Lượng và các file Dữ liệu chung đặt Hai chiều, rồi thử một ngày với Sheet thật.
 - Duyệt 8 điểm tự chọn Đổi ID thiết bị (`tool-ho-tro.md` mục 4).
 - Xác nhận các lỗi "Đã sửa, chờ người dùng xác nhận" trong `read.md`: L005, L007–L022, L025–L041. L006 chờ thử chạy local. L023 (Google 403) chờ kiểm chia sẻ Sheet/Drive; L024 (ExclusiveLock) chờ xem `DATABASE_URL` trên Render có `-pooler` không.
