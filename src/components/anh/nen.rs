@@ -3,17 +3,36 @@
 //!
 //! Server nhận thân yêu cầu là ảnh JPEG, trả JSON `{"ok": bool, "message": "..."}` (thêm trường khác tùy thẻ).
 
+use std::rc::Rc;
+
+/// Địa chỉ tạm (`blob:`) để xem trước; trả lại bộ nhớ khi không còn ai giữ ảnh.
+struct DiaChiTam(String);
+
+impl Drop for DiaChiTam {
+    fn drop(&mut self) {
+        #[cfg(feature = "hydrate")]
+        let _ = web_sys::Url::revoke_object_url(&self.0);
+    }
+}
+
 /// Ảnh đã chọn và nén (giữ đối tượng Blob của trình duyệt).
 #[derive(Clone)]
 pub struct Picked {
     pub name: String,
-    /// Địa chỉ tạm để xem trước (`blob:`)
-    pub preview: String,
+    preview: Rc<DiaChiTam>,
     #[cfg(feature = "hydrate")]
     blob: web_sys::Blob,
 }
 
-const MAX_SIDE: f64 = 1600.0;
+impl Picked {
+    /// Địa chỉ xem trước.
+    pub fn xem(&self) -> String {
+        self.preview.0.clone()
+    }
+}
+
+/// Cạnh dài tối đa của ảnh gửi đi (px).
+pub const CANH: f64 = 1600.0;
 
 #[cfg(feature = "hydrate")]
 async fn compress(file: &web_sys::File, canh: f64) -> Result<web_sys::Blob, String> {
@@ -24,7 +43,7 @@ async fn compress(file: &web_sys::File, canh: f64) -> Result<web_sys::Blob, Stri
     let window = web_sys::window().ok_or("Không mở được trình duyệt.")?;
     let bmp: web_sys::ImageBitmap = JsFuture::from(window.create_image_bitmap_with_blob(file).map_err(|_| "Không đọc được ảnh.".to_string())?)
         .await
-        .map_err(|_| "Không đọc được ảnh (định dạng không hỗ trợ).".to_string())?
+        .map_err(|_| "không đọc được ảnh (định dạng không hỗ trợ).".to_string())?
         .dyn_into()
         .map_err(|_| "Không đọc được ảnh.".to_string())?;
     let (w, h) = (bmp.width() as f64, bmp.height() as f64);
@@ -45,6 +64,9 @@ async fn compress(file: &web_sys::File, canh: f64) -> Result<web_sys::Blob, Stri
         .ok_or("Không xử lý được ảnh.")?
         .dyn_into()
         .map_err(|_| "Không xử lý được ảnh.".to_string())?;
+    // JPEG không có nền trong suốt: tô trắng trước, không thì ảnh PNG thành nền đen
+    ctx.set_fill_style_str("#fff");
+    ctx.fill_rect(0.0, 0.0, cw, ch);
     ctx.draw_image_with_image_bitmap_and_dw_and_dh(&bmp, 0.0, 0.0, cw, ch).map_err(|_| "Không vẽ được ảnh.".to_string())?;
     bmp.close();
     let promise = Promise::new(&mut |resolve, _reject| {
@@ -57,48 +79,84 @@ async fn compress(file: &web_sys::File, canh: f64) -> Result<web_sys::Blob, Stri
     blob.dyn_into::<web_sys::Blob>().map_err(|_| "Không nén được ảnh.".to_string())
 }
 
-/// Lấy các ảnh vừa chọn từ ô chọn file (tối đa `room` ảnh), nén từng ảnh.
+/// Ảnh vừa chọn, chưa nén.
 #[cfg(feature = "hydrate")]
-async fn pick(input: web_sys::HtmlInputElement, room: usize, canh: f64) -> Result<Vec<Picked>, String> {
-    let mut files = Vec::new();
-    if let Some(list) = input.files() {
-        for i in 0..list.length() {
-            if let Some(f) = list.get(i) {
-                files.push(f);
-            }
-        }
-    }
-    // Cho phép chọn lại đúng ảnh đó lần sau
-    input.set_value("");
-    if files.len() > room {
-        return Err(format!("Chỉ thêm được {room} ảnh nữa."));
-    }
-    let mut out = Vec::new();
-    for f in files {
-        let blob = compress(&f, canh).await?;
-        let preview = web_sys::Url::create_object_url_with_blob(&blob).unwrap_or_default();
-        out.push(Picked { name: f.name(), preview, blob });
-    }
-    Ok(out)
+pub type Tep = web_sys::File;
+#[cfg(not(feature = "hydrate"))]
+pub type Tep = ();
+
+#[cfg(feature = "hydrate")]
+pub(super) fn tep(ds: Option<web_sys::FileList>) -> Vec<Tep> {
+    ds.map(|l| (0..l.length()).filter_map(|i| l.get(i)).collect()).unwrap_or_default()
 }
 
-/// Dùng trong `on:change` của ô chọn file: lấy và nén tối đa `room` ảnh.
-pub async fn pick_from_event(ev: leptos::ev::Event, room: usize) -> Result<Vec<Picked>, String> {
-    pick_co(ev, room, MAX_SIDE).await
-}
-
-/// Như trên, cạnh dài tối đa `canh` px.
-pub async fn pick_co(ev: leptos::ev::Event, room: usize, canh: f64) -> Result<Vec<Picked>, String> {
+/// Các file vừa chọn ở ô chọn file (dùng trong `on:change`).
+pub fn tep_tu_o(ev: &leptos::ev::Event) -> Vec<Tep> {
     #[cfg(feature = "hydrate")]
     {
-        let input = leptos::prelude::event_target::<web_sys::HtmlInputElement>(&ev);
-        pick(input, room, canh).await
+        let o = leptos::prelude::event_target::<web_sys::HtmlInputElement>(ev);
+        let ds = tep(o.files());
+        // Cho phép chọn lại đúng ảnh đó lần sau
+        o.set_value("");
+        ds
     }
     #[cfg(not(feature = "hydrate"))]
     {
-        let _ = (ev, room, canh);
+        let _ = ev;
+        Vec::new()
+    }
+}
+
+async fn nen(tep: &Tep, canh: f64) -> Result<Picked, String> {
+    #[cfg(feature = "hydrate")]
+    {
+        let name = tep.name();
+        let blob = compress(tep, canh).await.map_err(|m| format!("{name}: {m}"))?;
+        let dia_chi = web_sys::Url::create_object_url_with_blob(&blob).unwrap_or_default();
+        Ok(Picked { name, preview: Rc::new(DiaChiTam(dia_chi)), blob })
+    }
+    #[cfg(not(feature = "hydrate"))]
+    {
+        let _ = (tep, canh);
         Err("Chỉ chọn được ảnh từ trình duyệt.".to_string())
     }
+}
+
+/// Nén lần lượt tối đa `cho` ảnh; mỗi ảnh xong gọi `xong` một lần (`None` = ảnh hỏng, các ảnh khác vẫn được nhận).
+/// Trả về câu báo ảnh hỏng, ảnh quá số (trống = nhận đủ).
+pub async fn nen_loat(tep: Vec<Tep>, cho: usize, canh: f64, mut xong: impl FnMut(Option<Picked>)) -> String {
+    let du = tep.len().saturating_sub(cho);
+    let mut bao = Vec::new();
+    for t in tep.iter().take(cho) {
+        let kq = nen(t, canh).await;
+        if let Err(m) = &kq {
+            bao.push(m.clone());
+        }
+        xong(kq.ok());
+    }
+    bao.extend(bao_du(cho, du));
+    bao.join(" ")
+}
+
+fn bao_du(cho: usize, du: usize) -> Option<String> {
+    match (cho, du) {
+        (_, 0) => None,
+        (0, _) => Some("Đã đủ ảnh.".into()),
+        _ => Some(format!("Chỉ thêm được {cho} ảnh nữa, còn {du} ảnh chưa lấy.")),
+    }
+}
+
+/// Chờ `ms` mili giây.
+pub async fn cho(ms: i32) {
+    #[cfg(feature = "hydrate")]
+    {
+        let p = web_sys::js_sys::Promise::new(&mut |xong, _| {
+            let _ = leptos::prelude::window().set_timeout_with_callback_and_timeout_and_arguments_0(&xong, ms);
+        });
+        let _ = wasm_bindgen_futures::JsFuture::from(p).await;
+    }
+    #[cfg(not(feature = "hydrate"))]
+    let _ = ms;
 }
 
 /// Mã hóa một giá trị để ghép vào địa chỉ (`?ma=...`): giữ chữ, số và `-_.~`, còn lại thành `%XX`.
@@ -146,22 +204,16 @@ pub async fn gui(_url: &str, _p: &Picked) -> Result<String, String> {
     Err("Chỉ gửi được từ trình duyệt.".to_string())
 }
 
-/// Gửi lần lượt các ảnh tới `url`. Trả về số ảnh gửi thất bại và lời nhắn của ảnh lỗi đầu tiên.
-pub async fn gui_het(url: &str, picks: &[Picked]) -> (usize, Option<String>) {
-    let mut failed = 0;
-    let mut first = None;
-    for p in picks {
-        if let Err(m) = gui(url, p).await {
-            failed += 1;
-            first.get_or_insert(m);
-        }
-    }
-    (failed, first)
-}
-
 #[cfg(test)]
 mod tests {
-    use super::tham_so;
+    use super::{bao_du, tham_so};
+
+    #[test]
+    fn chon_qua_so_nhan_du_cho_con_lai() {
+        assert_eq!(bao_du(4, 0), None);
+        assert_eq!(bao_du(3, 2).unwrap(), "Chỉ thêm được 3 ảnh nữa, còn 2 ảnh chưa lấy.");
+        assert_eq!(bao_du(0, 1).unwrap(), "Đã đủ ảnh.");
+    }
 
     #[test]
     fn tham_so_ma_hoa_ky_tu_dac_biet() {

@@ -68,8 +68,10 @@ pub fn SuaChuaPage() -> impl IntoView {
             ..Default::default()
         })
     });
+    // Ảnh gửi phía sau xong thì đọc lại để số ảnh trên thẻ phiếu đúng
+    let hang = expect_context::<crate::components::anh::HangGuiAnh>();
     let rows = Resource::new(
-        move || (tab.get(), category.get(), history_of.get(), applied.get(), page.get(), refresh.get(), period.get()),
+        move || (tab.get(), category.get(), history_of.get(), applied.get(), page.get(), (refresh.get(), hang.theo_doi()), period.get()),
         |(tab, category_id, equipment_id, search, page, _, q)| {
             suachua_list(RepairFilter { tab, category_id, equipment_id, search, page, page_size: logic::DEFAULT_PAGE_SIZE, ky: q.ky.map(|k| k.param()), nam: q.nam })
         },
@@ -204,7 +206,7 @@ pub fn SuaChuaPage() -> impl IntoView {
         <div class="mt-3 flex justify-end md:hidden"><ExportButtons query=export feature="suachua.export" path="/sua-chua/xuat" /></div>
 
         {move || detail.get().map(|(id, title)| view! {
-            <DetailModal id=id title=title on_close=Callback::new(move |_| detail.set(None)) on_changed=changed />
+            <DetailModal id=id title=title on_close=Callback::new(move |_| detail.set(None)) />
         })}
         {move || action.get().map(|(act, id)| view! {
             <CardActionHost id=id action=act options=options.get_untracked().and_then(|r| r.ok())

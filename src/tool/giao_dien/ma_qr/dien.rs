@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use leptos::prelude::*;
 
 use crate::api::quet_qr::dang_nhap;
-use crate::components::anh::{nen, AnhChon, Picked};
+use crate::components::anh::{gui_ben, AnhChon, AnhForm, HangGuiAnh};
 use crate::components::ui::{err_text, DateInput};
 use crate::tool::kieu_form::*;
 use crate::tool::quet::{quet_gui_form, quet_mo_form};
@@ -16,20 +16,18 @@ const NUT: &str = "nut-chinh flex min-h-12 w-full cursor-pointer items-center ju
 const NUT_2: &str = "flex min-h-11 w-full cursor-pointer items-center justify-center rounded-[10px] border border-ui-line-strong bg-ui-surface px-4 text-base text-ui-ink no-underline";
 const LOI: &str = "m-0 rounded-lg bg-ui-late-bg px-3 py-2.5 text-sm text-ui-late-ink";
 
-type AnhO = RwSignal<Vec<Picked>, LocalStorage>;
-
 /// Giá trị đang điền của form.
 #[derive(Clone, Copy)]
 pub(super) struct Dien {
     pub gt: RwSignal<BTreeMap<String, String>>,
-    pub anh: StoredValue<Vec<(String, AnhO)>, LocalStorage>,
+    pub anh: StoredValue<Vec<(String, AnhForm)>>,
     pub loi: RwSignal<BTreeMap<String, String>>,
 }
 
 impl Dien {
     pub fn moi(o: &[OMo]) -> Self {
-        let anh = o.iter().filter(|x| x.o.loai == LoaiO::Anh).map(|x| (x.o.ma.clone(), RwSignal::new_local(Vec::new()))).collect();
-        Dien { gt: RwSignal::default(), anh: StoredValue::new_local(anh), loi: RwSignal::default() }
+        let anh = o.iter().filter(|x| x.o.loai == LoaiO::Anh).map(|x| (x.o.ma.clone(), AnhForm::new())).collect();
+        Dien { gt: RwSignal::default(), anh: StoredValue::new(anh), loi: RwSignal::default() }
     }
     fn dat(self, ma: &str, v: String) {
         self.gt.update(|g| { g.insert(ma.to_string(), v); });
@@ -40,7 +38,7 @@ impl Dien {
     /// Giá trị gửi đi: ô ảnh là số ảnh đã chọn.
     fn gom(self) -> BTreeMap<String, String> {
         let mut g = self.gt.get_untracked();
-        self.anh.with_value(|a| for (ma, p) in a { g.insert(ma.clone(), p.with_untracked(|p| p.len().to_string())); });
+        self.anh.with_value(|a| for (ma, p) in a { g.insert(ma.clone(), untrack(|| p.so()).to_string()); });
         g
     }
 }
@@ -90,7 +88,7 @@ fn mot_o(x: OMo, d: Dien) -> AnyView {
             let picks = d.anh.with_value(|a| a.iter().find(|(m, _)| *m == o.ma).map(|a| a.1));
             if let Some(p) = picks {
                 Effect::new(move |truoc: Option<()>| {
-                    p.track();
+                    p.so();
                     if truoc.is_some() && ma.with_value(|m| d.loi.with_untracked(|l| l.contains_key(m))) {
                         ma.with_value(|m| d.loi.update(|l| { l.remove(m); }));
                     }
@@ -158,6 +156,7 @@ pub fn DienForm(mau: String, ma: String, form: String, ve: String) -> impl IntoV
 #[component]
 fn Khung(m: MoForm, khoa: StoredValue<(String, String, String)>, ve: StoredValue<String>) -> impl IntoView {
     let d = Dien::moi(&m.o);
+    let hang = expect_context::<HangGuiAnh>();
     let (bao, dang, xong) = (RwSignal::new(String::new()), RwSignal::new(String::new()), RwSignal::new(None::<(String, usize)>));
     let ds = StoredValue::new(m.o.iter().map(|x| x.o.clone()).collect::<Vec<_>>());
     let lan = StoredValue::new(m.lan);
@@ -169,13 +168,22 @@ fn Khung(m: MoForm, khoa: StoredValue<(String, String, String)>, ve: StoredValue
             return;
         }
         bao.set(String::new());
-        let gt = d.gom();
-        if let Err(l) = ds.with_value(|o| kiem_gui(o, &gt)) {
-            d.loi.set(l);
-            return;
-        }
         dang.set("Đang gửi…".into());
         leptos::task::spawn_local(async move {
+            let mut anh = Vec::new();
+            for (o, p) in d.anh.get_value() {
+                let Some(ds) = p.lay().await else {
+                    dang.set(String::new());
+                    return;
+                };
+                anh.extend(ds.into_iter().enumerate().map(|(i, p)| (o.clone(), i, p)));
+            }
+            let gt = d.gom();
+            if let Err(l) = ds.with_value(|o| kiem_gui(o, &gt)) {
+                d.loi.set(l);
+                dang.set(String::new());
+                return;
+            }
             let (a, b, c) = khoa.get_value();
             let k = match quet_gui_form(a, b, c, lan.get_value(), gt).await {
                 Ok(k) => k,
@@ -187,16 +195,16 @@ fn Khung(m: MoForm, khoa: StoredValue<(String, String, String)>, ve: StoredValue
                 dang.set(String::new());
                 return;
             }
-            let anh: Vec<(String, usize, Picked)> = d.anh.with_value(|a| a.iter().flat_map(|(o, p)| p.get_untracked().into_iter().enumerate().map(|(i, p)| (o.clone(), i, p))).collect());
             let (tong, mut hong) = (anh.len(), 0);
+            hang.danh_dau(true);
             for (i, (o, stt, p)) in anh.iter().enumerate() {
                 dang.set(format!("Đang gửi ảnh {}/{tong}…", i + 1));
                 let url = format!("/quet/anh?gui={}&o={o}&stt={stt}", lan.get_value());
-                // Mạng điện thoại chập chờn: thử thêm một lần
-                if nen::gui(&url, p).await.is_err() && nen::gui(&url, p).await.is_err() {
+                if gui_ben(&url, p).await.is_err() {
                     hong += 1;
                 }
             }
+            hang.danh_dau(false);
             dang.set(String::new());
             xong.set(Some((k.luc, hong)));
         });

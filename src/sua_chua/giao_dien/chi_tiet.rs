@@ -6,24 +6,20 @@ use crate::sua_chua::logic;
 use crate::components::equipment_table::ErrorNotice;
 use crate::components::modal::Modal;
 use super::chung::{FOOTER, GHOST_BTN, PhanHoi, dash, priority_pill, status_pill};
-use super::anh::{PhotoAdd, PhotoStrip};
+use super::anh::{PhotoBlock, PhotoStrip};
 
 /// Chi tiết một phiếu. Tên cửa sổ = tên hạng mục (`title`, trống thì dùng chữ chung); cuối cửa sổ chỉ có nút Đóng,
-/// mọi thao tác nằm ở nút chính trên thẻ phiếu (sua-chua.md mục 2). Còn nút thêm ảnh tình trạng / ảnh kết quả.
+/// mọi thao tác nằm ở nút chính trên thẻ phiếu (sua-chua.md mục 2). Còn ô thêm ảnh tình trạng / ảnh kết quả.
 #[component]
-pub(super) fn DetailModal(id: String, title: String, on_close: Callback<()>, on_changed: Callback<()>) -> impl IntoView {
-    let refresh = RwSignal::new(0u32);
+pub(super) fn DetailModal(id: String, title: String, on_close: Callback<()>) -> impl IntoView {
     let hang = expect_context::<crate::components::anh::HangGuiAnh>();
-    let data = Resource::new({ let id = id.clone(); move || (id.clone(), refresh.get(), hang.theo_doi()) }, |(id, _, _)| suachua_detail(id));
-    let after = Callback::new(move |_: ()| {
-        refresh.update(|n| *n += 1);
-        on_changed.run(());
-    });
+    let data = Resource::new({ let id = id.clone(); move || (id.clone(), hang.theo_doi()) }, |(id, _)| suachua_detail(id));
     let title = if title.trim().is_empty() { "Chi tiết yêu cầu sửa chữa".to_string() } else { title };
 
     view! {
         <Modal title=title on_close=on_close wide=true>
-            <Suspense fallback=|| view! { <p class="text-sm text-slate-400">"Đang tải…"</p> }>
+            // Transition: thêm ảnh xong đọc lại phiếu mà cửa sổ không nhảy về đầu
+            <Transition fallback=|| view! { <p class="text-sm text-slate-400">"Đang tải…"</p> }>
                 {move || data.get().map(|r| match r {
                     Err(e) => view! { <ErrorNotice message=crate::components::ui::err_text(&e) /> }.into_any(),
                     Ok(None) => view! { <p class="text-sm text-slate-300">"Không tìm thấy yêu cầu (có thể bạn không có quyền xem)."</p> }.into_any(),
@@ -31,8 +27,6 @@ pub(super) fn DetailModal(id: String, title: String, on_close: Callback<()>, on_
                         let a = d.allowed;
                         let req_photos: Vec<PhotoItem> = d.photos.iter().filter(|p| p.stage == "REQUEST").cloned().collect();
                         let res_photos: Vec<PhotoItem> = d.photos.iter().filter(|p| p.stage == "RESULT").cloned().collect();
-                        let n_req = req_photos.len();
-                        let n_res = res_photos.len();
                         let it = d.item.clone();
                         view! {
                             <div class="space-y-4">
@@ -67,8 +61,7 @@ pub(super) fn DetailModal(id: String, title: String, on_close: Callback<()>, on_
                                     <p class="text-xs text-slate-500">"Mô tả tình trạng"</p>
                                     <p class="whitespace-pre-wrap text-sm text-slate-200">{it.description.clone()}</p>
                                 </div>
-                                {(!req_photos.is_empty()).then(|| view! { <div><p class="mb-1 text-xs text-slate-500">"Hình ảnh tình trạng"</p><PhotoStrip photos=req_photos /></div> })}
-                                {a.attach_request.then(|| view! { <PhotoAdd repair_id=it.id.clone() stage="REQUEST" label="+ Thêm ảnh tình trạng" room=logic::MAX_PHOTOS_PER_STAGE.saturating_sub(n_req) on_done=after /> })}
+                                <PhotoBlock item=it.clone() photos=req_photos stage="REQUEST" title="Hình ảnh tình trạng" them=a.attach_request />
                                 {d.confirm_note.clone().map(|n| {
                                     // Phiếu đang chờ bổ sung: "Cần bổ sung thông tin"; phiếu cũ còn ghi chú lúc xác nhận
                                     let need = it.status == "OPEN" && it.confirm_status.as_deref() == Some("NEED_INFO");
@@ -94,8 +87,7 @@ pub(super) fn DetailModal(id: String, title: String, on_close: Callback<()>, on_
                                     </div>
                                 })}
 
-                                {(!res_photos.is_empty()).then(|| view! { <div><p class="mb-1 text-xs text-slate-500">"Hình ảnh kết quả"</p><PhotoStrip photos=res_photos /></div> })}
-                                {a.attach_result.then(|| view! { <PhotoAdd repair_id=it.id.clone() stage="RESULT" label="+ Thêm ảnh kết quả" room=logic::MAX_PHOTOS_PER_STAGE.saturating_sub(n_res) on_done=after /> })}
+                                <PhotoBlock item=it.clone() photos=res_photos stage="RESULT" title="Hình ảnh kết quả" them=a.attach_result />
 
                                 <div>
                                     <p class="mb-1 text-xs text-slate-500">"Dòng thời gian"</p>
@@ -117,7 +109,7 @@ pub(super) fn DetailModal(id: String, title: String, on_close: Callback<()>, on_
                         }.into_any()
                     }
                 })}
-            </Suspense>
+            </Transition>
         </Modal>
     }
 }

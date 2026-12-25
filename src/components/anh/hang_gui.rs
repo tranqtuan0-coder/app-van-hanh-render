@@ -4,11 +4,24 @@
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
-use super::nen::{gui, tham_so, Picked, MAT_MANG};
+use super::nen::{cho, gui, tham_so, Picked, MAT_MANG};
 use crate::components::toast::Toasts;
 
 /// Số lần gửi mỗi ảnh khi mất mạng, và số giây chờ trước lần sau.
-const CHO: [u64; 4] = [2, 5, 10, 20];
+const CHO: [i32; 4] = [2, 5, 10, 20];
+
+/// Gửi một ảnh, mất mạng thì chờ rồi gửi lại. `url` phải giúp máy chủ nhận ra lần gửi lại (không lưu ảnh 2 lần).
+pub async fn gui_ben(url: &str, p: &Picked) -> Result<String, String> {
+    let mut kq = gui(url, p).await;
+    for giay in CHO {
+        if !matches!(&kq, Err(m) if m == MAT_MANG) {
+            break;
+        }
+        cho(giay * 1000).await;
+        kq = gui(url, p).await;
+    }
+    kq
+}
 
 #[derive(Clone, Copy)]
 pub struct HangGuiAnh {
@@ -29,7 +42,8 @@ impl HangGuiAnh {
         self.xong.get()
     }
 
-    fn danh_dau(&self, them: bool) {
+    /// Đang gửi ảnh (trình duyệt hỏi trước khi đóng trang); mỗi lần `true` phải có một lần `false`.
+    pub fn danh_dau(&self, them: bool) {
         self.dang.update(|n| *n = if them { *n + 1 } else { n.saturating_sub(1) });
         #[cfg(feature = "hydrate")]
         if let Some(goc) = document().document_element() {
@@ -37,8 +51,9 @@ impl HangGuiAnh {
         }
     }
 
-    /// Gửi `picks` tới `url` (đã có `?`). `ten`: tên phiếu/mục để báo khi có ảnh không gửi được.
-    pub fn gui(&self, url: String, picks: Vec<Picked>, ten: String, toasts: Toasts) {
+    /// Gửi `picks` tới `url` (đã có `?`). `ten`: tên phiếu/mục để báo khi có ảnh không gửi được;
+    /// `goi_y`: cách gửi lại (trống = không có chỗ gửi lại).
+    pub fn gui(&self, url: String, picks: Vec<Picked>, ten: String, goi_y: &'static str, toasts: Toasts) {
         if picks.is_empty() {
             return;
         }
@@ -50,15 +65,7 @@ impl HangGuiAnh {
             for (i, p) in picks.iter().enumerate() {
                 let dong = toasts.giu(format!("Đang gửi ảnh {}/{tong}…", i + 1));
                 // Cùng một mã cho mọi lần gửi lại: máy chủ nhận rồi mà trả lời bị mất thì không lưu ảnh 2 lần
-                let dia_chi = format!("{url}&lan={}", tham_so(&ma_lan()));
-                let mut kq = gui(&dia_chi, p).await;
-                for giay in CHO {
-                    if !matches!(&kq, Err(m) if m == MAT_MANG) {
-                        break;
-                    }
-                    cho(giay).await;
-                    kq = gui(&dia_chi, p).await;
-                }
+                let kq = gui_ben(&format!("{url}&lan={}", tham_so(&ma_lan())), p).await;
                 toasts.bo(dong);
                 if let Err(m) = kq {
                     hong += 1;
@@ -68,7 +75,9 @@ impl HangGuiAnh {
             hang.danh_dau(false);
             hang.xong.update(|n| *n += 1);
             if hong > 0 {
-                toasts.push(false, format!("{ten}: {hong} ảnh chưa gửi được ({}). Mở phiếu và bấm “Thêm ảnh”.", loi.unwrap_or_default().trim_end_matches('.')));
+                toasts.push(false, format!("{}: {hong} ảnh chưa gửi được ({}). {goi_y}", ten.trim_end_matches('.'), loi.unwrap_or_default().trim_end_matches('.')));
+            } else {
+                toasts.push(true, format!("Đã gửi {tong} ảnh."));
             }
         });
     }
@@ -82,17 +91,4 @@ fn ma_lan() -> String {
     }
     #[cfg(not(feature = "hydrate"))]
     String::new()
-}
-
-async fn cho(giay: u64) {
-    #[cfg(feature = "hydrate")]
-    {
-        use web_sys::js_sys::Promise;
-        let p = Promise::new(&mut |xong, _| {
-            let _ = window().set_timeout_with_callback_and_timeout_and_arguments_0(&xong, (giay * 1000) as i32);
-        });
-        let _ = wasm_bindgen_futures::JsFuture::from(p).await;
-    }
-    #[cfg(not(feature = "hydrate"))]
-    let _ = giay;
 }

@@ -7,7 +7,7 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use crate::sua_chua::api::*;
 use crate::sua_chua::logic;
-use crate::components::anh::{AnhChon, HangGuiAnh, Picked};
+use crate::components::anh::{AnhChon, AnhForm, HangGuiAnh};
 use crate::components::modal::Modal;
 use crate::components::toast::Toasts;
 use crate::components::ui::date_input::DateInput;
@@ -16,14 +16,17 @@ use super::chung::{ERROR_CLASS, FIELD, FOOTER_WIDE, GHOST_BTN, LABEL, PRIMARY_BT
 use super::vat_tu::{tu_phieu, PartsRows};
 
 /// Gửi cập nhật rồi gửi ảnh kèm lần cập nhật đó (`UPDATE`).
-fn gui<F>(id: String, fut: F, picks: RwSignal<Vec<Picked>, LocalStorage>, busy: RwSignal<bool>, error: RwSignal<String>, toasts: (Toasts, HangGuiAnh), on_done: Callback<()>)
+fn gui<F>(id: String, fut: F, picks: AnhForm, busy: RwSignal<bool>, error: RwSignal<String>, toasts: (Toasts, HangGuiAnh), on_done: Callback<()>)
 where
     F: Future<Output = Result<Outcome, ServerFnError>> + 'static,
 {
     let (toasts, hang) = toasts;
     busy.set(true);
     spawn_local(async move {
-        let photos = picks.get_untracked();
+        let Some(photos) = picks.lay().await else {
+            let _ = busy.try_set(false);
+            return;
+        };
         match fut.await {
             Ok(o) if o.ok => {
                 gui_anh_ngam(hang, toasts, &id, "UPDATE", photos, &o.message);
@@ -45,7 +48,7 @@ pub(super) fn PartsModal(detail: RepairDetail, on_close: Callback<()>, on_done: 
     let eta = RwSignal::new(detail.parts_eta.as_deref().and_then(crate::components::ui::day::parse_dmy).map(|d| d.iso()).unwrap_or_default());
     let eta_bad = RwSignal::new(false);
     let note = RwSignal::new(String::new());
-    let picks: RwSignal<Vec<Picked>, LocalStorage> = RwSignal::new_local(Vec::new());
+    let picks = AnhForm::new();
     let (error, busy) = (RwSignal::new(String::new()), RwSignal::new(false));
     let id = StoredValue::new(detail.item.id.clone());
     let submit = move |_| {
@@ -90,7 +93,7 @@ pub(super) fn VendorModal(detail: RepairDetail, on_close: Callback<()>, on_done:
     let reply = RwSignal::new(String::new());
     let date = RwSignal::new(String::new());
     let date_bad = RwSignal::new(false);
-    let picks: RwSignal<Vec<Picked>, LocalStorage> = RwSignal::new_local(Vec::new());
+    let picks = AnhForm::new();
     let (error, busy) = (RwSignal::new(String::new()), RwSignal::new(false));
     let id = StoredValue::new(detail.item.id.clone());
     let submit = move |_| {

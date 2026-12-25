@@ -5,7 +5,7 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use crate::sua_chua::api::*;
 use crate::sua_chua::logic;
-use crate::components::anh::{AnhChon, HangGuiAnh, Picked};
+use crate::components::anh::{AnhChon, AnhForm, HangGuiAnh};
 use crate::components::modal::Modal;
 use crate::components::toast::Toasts;
 use crate::components::ui::date_input::DateInput;
@@ -25,7 +25,7 @@ pub(super) fn ResultModal(detail: RepairDetail, on_close: Callback<()>, on_done:
     let follow = RwSignal::new(today.map(|t| logic::add_days(t, logic::FOLLOW_DEFAULT).iso()).unwrap_or_default());
     let follow_bad = RwSignal::new(false);
     let parts = RwSignal::new(tu_phieu(&detail.parts));
-    let picks: RwSignal<Vec<Picked>, LocalStorage> = RwSignal::new_local(Vec::new());
+    let picks = AnhForm::new();
     let error = RwSignal::new(String::new());
     let busy = RwSignal::new(false);
     let hang = expect_context::<HangGuiAnh>();
@@ -64,7 +64,10 @@ pub(super) fn ResultModal(detail: RepairDetail, on_close: Callback<()>, on_done:
         let rid = repair_id.clone();
         busy.set(true);
         spawn_local(async move {
-            let photos = picks.get_untracked();
+            let Some(photos) = picks.lay().await else {
+                let _ = busy.try_set(false);
+                return;
+            };
             match suachua_result(rid.clone(), input).await {
                 Ok(o) if o.ok => {
                     // Người vừa ghi kết quả còn được gửi ảnh trong 30 phút dù phiếu đã rời tay (`repo::photo_target`)

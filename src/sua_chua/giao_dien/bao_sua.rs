@@ -4,7 +4,7 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use crate::sua_chua::api::*;
 use crate::sua_chua::logic;
-use crate::components::anh::{AnhChon, HangGuiAnh, Picked};
+use crate::components::anh::{AnhChon, AnhForm, HangGuiAnh};
 use crate::components::modal::Modal;
 use crate::components::toast::Toasts;
 use super::chung::{ERROR_CLASS, FIELD, FOOTER_WIDE, GHOST_BTN, LABEL, PRIMARY_BTN, READONLY, PhanHoi, fail_text};
@@ -56,7 +56,7 @@ pub(super) fn ReportModal(
     // Đầu form Bổ sung: "Kỹ thuật · tên · giờ" + "Cần bổ sung: …" (khung `BaoSua_BoSung`)
     let need = old.as_ref().and_then(|d| d.item.reply.clone());
     let title = old.as_ref().map(|d| format!("Bổ sung thông tin {}", d.item.code)).unwrap_or_else(|| "Báo sửa chữa".to_string());
-    let picks: RwSignal<Vec<Picked>, LocalStorage> = RwSignal::new_local(Vec::new());
+    let picks = AnhForm::new();
     let error = RwSignal::new(String::new());
     let busy = RwSignal::new(false);
     let hang = expect_context::<HangGuiAnh>();
@@ -125,13 +125,16 @@ pub(super) fn ReportModal(
         busy.set(true);
         let sid = supplement_id.clone();
         spawn_local(async move {
+            let Some(list) = picks.lay().await else {
+                let _ = busy.try_set(false);
+                return;
+            };
             let sent = match sid {
                 Some(id) => suachua_supplement(id, input).await,
                 None => suachua_report(input).await,
             };
             match sent {
                 Ok(o) if o.ok => {
-                    let list = picks.get_untracked();
                     if o.code.is_empty() {
                         // Lỗi mới của thiết bị đang có phiếu thuộc bộ phận khác: đã ghi nội dung, không gửi ảnh vào phiếu đó được
                         let photos = if list.is_empty() { "" } else { ". Ảnh không gửi được vì yêu cầu cũ thuộc bộ phận khác" };

@@ -1,55 +1,164 @@
-//! Ô chọn ảnh: xem trước, bỏ ảnh, giới hạn số ảnh (không ghi sẵn chữ "Tối đa N ảnh"; chỉ báo khi chọn quá, D6). Ảnh được nén ngay khi chọn; thẻ tự gửi bằng `nen::gui_het`.
+//! Ô chọn ảnh dùng chung: ô thêm, ô đang xử lý, ảnh xem trước. Không ghi sẵn chữ "Tối đa N ảnh", chỉ báo khi chọn quá (D6).
+//! Máy tính: kéo thả và dán (Ctrl+V) được vào form có ô ảnh.
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use super::{nen, AnhMuc, AnhNho, AnhPhongTo, Picked, PhongTo};
+use super::{nen, AnhMuc, AnhNho, AnhPhongTo, Picked, PhongTo, Tep, CO_ANH};
+
+/// Ảnh của một form: ảnh đã nén, số ảnh đang nén, câu báo. Tạo ở form (không ở `AnhChon`) để đổi ô vẫn giữ ảnh.
+#[derive(Clone, Copy)]
+pub struct AnhForm {
+    ds: RwSignal<Vec<Picked>, LocalStorage>,
+    dang: RwSignal<usize>,
+    bao: RwSignal<String>,
+}
+
+impl AnhForm {
+    #[allow(clippy::new_without_default)]
+    pub fn new() -> Self {
+        Self { ds: RwSignal::new_local(Vec::new()), dang: RwSignal::new(0), bao: RwSignal::new(String::new()) }
+    }
+
+    /// Số ảnh đã nén xong.
+    pub fn so(self) -> usize {
+        self.ds.with(Vec::len)
+    }
+
+    fn them(self, tep: Vec<Tep>, max: usize) {
+        if tep.is_empty() {
+            return;
+        }
+        let cho = max.saturating_sub(self.ds.with_untracked(Vec::len) + self.dang.get_untracked());
+        self.bao.set(String::new());
+        self.dang.update(|n| *n += tep.len().min(cho));
+        spawn_local(async move {
+            let m = nen::nen_loat(tep, cho, nen::CANH, move |p| {
+                if let Some(p) = p {
+                    let _ = self.ds.try_update(|v| v.push(p));
+                }
+                let _ = self.dang.try_update(|n| *n -= 1);
+            })
+            .await;
+            if !m.is_empty() {
+                let _ = self.bao.try_set(m);
+            }
+        });
+    }
+
+    /// Ảnh để gửi, chờ nén xong nếu đang nén. `None` = chưa gửi được: form đã đóng, hoặc có ảnh vừa hỏng (câu báo hiện ở ô ảnh).
+    pub async fn lay(self) -> Option<Vec<Picked>> {
+        let phai_cho = self.dang.try_get_untracked()? > 0;
+        while self.dang.try_get_untracked()? > 0 {
+            nen::cho(60).await;
+        }
+        if phai_cho && self.bao.try_with_untracked(|b| !b.is_empty())? {
+            return None;
+        }
+        self.ds.try_get_untracked()
+    }
+}
+
+/// Ô nét đứt "Thêm ảnh", một kiểu cho mọi nơi. `nhan`: tên đầy đủ cho máy đọc màn hình.
+#[component]
+pub fn OThemAnh(
+    on_tep: Callback<Vec<Tep>>,
+    #[prop(default = "Thêm ảnh")] nhan: &'static str,
+    #[prop(optional)] nhieu: bool,
+    #[prop(default = CO_ANH)] co: &'static str,
+) -> impl IntoView {
+    view! {
+        <label class=format!("{co} relative flex shrink-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed border-ui-faint bg-ui-surface text-xs font-semibold text-ui-accent hover:bg-ui-accent-bg active:bg-ui-accent-bg has-focus-visible:ring-2 has-focus-visible:ring-ui-accent-2")>
+            <span class="text-xl leading-none" aria-hidden="true">"📷"</span>
+            "Thêm ảnh"
+            // `sr-only` chứ không `hidden`: phím Tab tới được
+            <input type="file" accept="image/*" multiple=nhieu class="sr-only" aria-label=nhan on:change=move |ev| on_tep.run(nen::tep_tu_o(&ev)) />
+        </label>
+    }
+}
+
+/// Ô giữ chỗ cho ảnh đang nén hoặc đang gửi.
+#[component]
+pub fn ODangXuLy(#[prop(default = CO_ANH)] co: &'static str) -> impl IntoView {
+    view! {
+        <div class=format!("{co} flex shrink-0 items-center justify-center rounded-lg border border-ui-line bg-ui-chip-soft") role="status" aria-label="Đang xử lý ảnh">
+            <span class="size-6 animate-spin rounded-full border-[0.1875rem] border-ui-line-strong border-t-ui-accent-2"></span>
+        </div>
+    }
+}
 
 /// `lop_nhan`: lớp chữ của nhãn (để khớp form của thẻ).
 #[component]
-pub fn AnhChon(
-    picks: RwSignal<Vec<Picked>, LocalStorage>,
-    max: usize,
-    #[prop(into)] label: String,
-    #[prop(default = "mb-1 block text-xs font-medium text-slate-400")] lop_nhan: &'static str,
-) -> impl IntoView {
-    let note = RwSignal::new(String::new());
+pub fn AnhChon(picks: AnhForm, max: usize, #[prop(into)] label: String, lop_nhan: &'static str) -> impl IntoView {
     let pt = PhongTo::new();
-    let ds = Signal::derive(move || picks.with(|v| v.iter().map(|p| AnhMuc { url: p.preview.clone(), ten: p.name.clone(), nhan: None }).collect::<Vec<_>>()));
+    let ds = Signal::derive(move || picks.ds.with(|v| v.iter().map(|p| AnhMuc { url: p.xem(), ten: p.name.clone(), nhan: None }).collect::<Vec<_>>()));
+    let con_cho = Memo::new(move |_| picks.so() + picks.dang.get() < max);
+    let khung = NodeRef::new();
+    #[cfg(feature = "hydrate")]
+    Effect::new(move |_| nghe_dan_tha(khung, move |t| picks.them(t, max)));
     view! {
-        <div>
+        <div node_ref=khung data-anh-chon="">
             <span class=lop_nhan>{label}</span>
-            <div class="flex flex-wrap items-center gap-2">
-                {move || picks.get().into_iter().enumerate().map(|(i, p)| view! {
-                    <div class="relative">
-                        <AnhNho pt i src=p.preview ten=p.name co="size-16" />
-                        <button type="button" aria-label="Bỏ ảnh" class="absolute -right-1.5 -top-1.5 size-5 rounded-full bg-slate-700 text-xs text-white hover:bg-rose-500" on:click=move |_| picks.update(|v| { if i < v.len() { v.remove(i); } })>"×"</button>
-                    </div>
-                }).collect_view()}
-                {move || (picks.get().len() < max).then(|| view! {
-                    <label class="flex size-16 cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed border-white/20 text-xs text-slate-400 transition hover:border-cyan-400 hover:text-cyan-300">
-                        <span class="text-lg">"📷"</span>
-                        <span>"Thêm"</span>
-                        <input
-                            type="file"
-                            accept="image/*"
-                            multiple
-                            class="hidden"
-                            on:change=move |ev| {
-                                let room = max.saturating_sub(picks.get_untracked().len());
-                                note.set(String::new());
-                                spawn_local(async move {
-                                    match nen::pick_from_event(ev, room).await {
-                                        Ok(list) => { let _ = picks.try_update(|v| v.extend(list)); }
-                                        Err(m) => { let _ = note.try_set(m); }
-                                    }
-                                });
-                            }
-                        />
-                    </label>
-                })}
+            // Câu báo ở trên ảnh: ở dưới thì bị hàng nút dính đáy cửa sổ che
+            {move || { let n = picks.bao.get(); (!n.is_empty()).then(|| view! { <p class="m-0 mb-2 rounded-lg bg-ui-late-bg px-2.5 py-1.5 text-xs text-ui-late-ink" role="alert">{n}</p> }) }}
+            <div class="flex flex-wrap gap-2.5">
+                <For each=move || ds.get() key=|a| a.url.clone() let:a>
+                    {
+                        let (i, bo) = (a.url.clone(), a.url.clone());
+                        let i = Signal::derive(move || ds.with(|v| v.iter().position(|x| x.url == i).unwrap_or(0)));
+                        view! {
+                            <div class="relative">
+                                <AnhNho pt i src=a.url ten=a.ten />
+                                <button type="button" aria-label="Bỏ ảnh" class="group absolute -right-2 -top-2 flex size-9 items-center justify-center rounded-full"
+                                    on:click=move |_| picks.ds.update(|v| v.retain(|p| p.xem() != bo))>
+                                    <span class="flex size-6 items-center justify-center rounded-full bg-ui-ink text-base leading-none text-ui-surface group-hover:bg-ui-bar-late" aria-hidden="true">"×"</span>
+                                </button>
+                            </div>
+                        }
+                    }
+                </For>
+                {move || (0..picks.dang.get()).map(|_| view! { <ODangXuLy /> }).collect_view()}
+                {move || con_cho.get().then(|| view! { <OThemAnh nhieu=true on_tep=Callback::new(move |t| picks.them(t, max)) /> })}
             </div>
             <AnhPhongTo pt anh=ds />
-            {move || { let n = note.get(); (!n.is_empty()).then(|| view! { <p class="mt-1 text-xs text-rose-300">{n}</p> }) }}
         </div>
     }
+}
+
+/// Dán, thả ảnh ở bất cứ đâu trong trang khi chỉ có một ô chọn ảnh; có nhiều ô (form QR) thì phải thả đúng ô.
+#[cfg(feature = "hydrate")]
+fn nghe_dan_tha(khung: NodeRef<leptos::html::Div>, nhan: impl Fn(Vec<Tep>) + Copy + 'static) {
+    use leptos::ev;
+    use wasm_bindgen::JsCast;
+    let cua_toi = move |e: &web_sys::Event| {
+        let dich = e.target().and_then(|t| t.dyn_into::<web_sys::Node>().ok());
+        khung.get_untracked().is_some_and(|k| k.contains(dich.as_ref()))
+            || document().query_selector_all("[data-anh-chon]").is_ok_and(|l| l.length() == 1)
+    };
+    let nghe = [
+        window_event_listener(ev::paste, move |e| {
+            let Some(d) = e.clipboard_data() else { return };
+            // Chép chữ từ Word, Excel có kèm ảnh: để ô nhập nhận chữ như thường
+            let tep = nen::tep(d.files());
+            if !tep.is_empty() && d.get_data("text/plain").unwrap_or_default().is_empty() && cua_toi(&e) {
+                e.prevent_default();
+                nhan(tep);
+            }
+        }),
+        // Không chặn thì thả trượt ra ngoài là trình duyệt mở ảnh, mất form đang điền
+        window_event_listener(ev::dragover, |e| {
+            if e.data_transfer().is_some_and(|d| d.types().includes(&"Files".into(), 0)) {
+                e.prevent_default();
+            }
+        }),
+        window_event_listener(ev::drop, move |e| {
+            let tep = nen::tep(e.data_transfer().and_then(|d| d.files()));
+            if !tep.is_empty() {
+                e.prevent_default();
+                if cua_toi(&e) {
+                    nhan(tep);
+                }
+            }
+        }),
+    ];
+    on_cleanup(move || nghe.into_iter().for_each(|h| h.remove()));
 }
