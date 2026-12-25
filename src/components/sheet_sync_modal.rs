@@ -41,7 +41,7 @@ pub fn SheetSyncModal(
 ) -> impl IntoView {
     let toasts = expect_context::<Toasts>();
     let ghi_chu = match kind.as_str() {
-        "equipment" | "maintenance_log" => "Lấy dữ liệu từ Sheet về ứng dụng. Dòng thêm trong ứng dụng mà chưa ghi được thì ghi tiếp vào cuối Sheet; sửa và xóa phải chờ Admin duyệt.",
+        k if k == "equipment" || k == "maintenance_log" || k == DU_LIEU_CHUNG || la_nang_luong(k) => "Lấy dữ liệu từ Sheet về ứng dụng. Dòng thêm trong ứng dụng mà chưa ghi được thì ghi tiếp vào cuối Sheet; sửa và xóa phải chờ Admin duyệt.",
         "repair_log" => "Lấy dữ liệu từ Sheet về ứng dụng. ID, tên thiết bị đổi trong ứng dụng thì chờ Admin duyệt mới ghi lên Sheet.",
         _ => "Bước này chỉ đọc từ Sheet, không ghi gì lên Sheet.",
     };

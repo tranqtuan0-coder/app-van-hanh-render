@@ -62,7 +62,7 @@ pub const APPS: &[AppDef] = &[
     AppDef {
         key: "nangluong",
         name: "Năng Lượng",
-        description: "Số điện, nước theo ngày từ Google Sheet: tổng quan, so với kỳ trước, bảng số liệu, xuất file. Ứng dụng chỉ đọc Sheet.",
+        description: "Số điện, nước theo ngày từ Google Sheet: tổng quan, so với kỳ trước, bảng số liệu, xuất file. Số liệu nhập trong ứng dụng được ghi lên Sheet.",
         icon: "⚡",
         href: "/nang-luong/tong-quan",
         default_roles: &["ADMIN", "EDITOR", "VIEWER"],
