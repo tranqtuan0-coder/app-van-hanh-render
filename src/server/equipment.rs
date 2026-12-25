@@ -308,7 +308,9 @@ pub async fn create(main: &PgPool, actor: Uuid, input: &EquipmentInput) -> Resul
         frequency_label: n.frequency_label.clone(),
     };
     tx.commit().await?;
-    log_history(
+    // Hàng chờ ghi Sheet trước nhật ký: thiếu hàng chờ thì lượt đồng bộ sau trả lại giá trị cũ của Sheet
+    let cho = hang_cho::them_moi(main, actor, ghi_sheet::THIET_BI, &n.code, "").await;
+    let nk = log_history(
         main,
         actor,
         id,
@@ -317,9 +319,12 @@ pub async fn create(main: &PgPool, actor: Uuid, input: &EquipmentInput) -> Resul
         None,
         Some(after.json(&n.code)),
     )
-    .await?;
+    .await;
+    if let Err(e) = nk {
+        tracing::error!("thiết bị: ghi nhật ký: {e}");
+    }
     lookup::after_equipment_write(main).await;
-    hang_cho::them_moi(main, actor, ghi_sheet::THIET_BI, &n.code, "").await?;
+    cho?;
     Ok(n.code)
 }
 
@@ -369,7 +374,9 @@ pub async fn update(
     .await?;
 
     tx.commit().await?;
-    log_history(
+    // Hàng chờ ghi Sheet trước nhật ký: thiếu hàng chờ thì lượt đồng bộ sau trả lại giá trị cũ của Sheet
+    let cho = hang_cho::sua_thiet_bi(main, actor, &code, &sheet_fields(&before, &after)).await;
+    let nk = log_history(
         main,
         actor,
         id,
@@ -378,9 +385,12 @@ pub async fn update(
         Some(before.json(&code)),
         Some(after.json(&code)),
     )
-    .await?;
+    .await;
+    if let Err(e) = nk {
+        tracing::error!("thiết bị: ghi nhật ký: {e}");
+    }
     lookup::after_equipment_write(main).await;
-    hang_cho::sua_thiet_bi(main, actor, &code, &sheet_fields(&before, &after)).await?;
+    cho?;
     Ok(code)
 }
 

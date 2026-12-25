@@ -5,7 +5,7 @@
 
 use axum::routing::{get, post};
 use axum::{middleware, Router};
-use maintenance_dashboard::apps::{find_feature, FEATURES};
+use maintenance_dashboard::apps::{find_feature, FEATURES, FEATURE_FNS};
 use maintenance_dashboard::server::apps::{self, allowed_feature_keys, evaluate, guard, Who};
 use maintenance_dashboard::server::auth::http::COOKIE_NAME;
 use maintenance_dashboard::server::auth::session;
@@ -227,6 +227,18 @@ async fn fresh_database_gets_defaults_and_each_gate_is_independent() {
     tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
     let c = Client { http: reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build().unwrap(), base: format!("http://{addr}") };
     let post_ = |name: &'static str| format!("/api/maintenance/{name}123");
+
+    // Cài đặt mặc định: mọi hàm của tính năng "từ Người chỉnh sửa" phải bị chặn ngay ở lớp chung khi người theo dõi gọi thẳng (L054)
+    let mut da_thu = 0;
+    for (ham, khoa) in FEATURE_FNS {
+        let def = find_feature(khoa).unwrap();
+        if def.min_role != "VIEWER" {
+            let duong = format!("/api/{}/{ham}123", def.app());
+            assert_eq!(c.status("POST", &duong, &viewer_tok).await, 403, "{duong}");
+            da_thu += 1;
+        }
+    }
+    assert!(da_thu > 70, "chỉ thử được {da_thu} hàm");
 
     // TC-04: switching off Hide for EDITOR blocks hide_equipment only; Update and Add still pass the guard.
     apps::set_feature_roles(&pool, admin, "maintenance.equipment_hide", &["ADMIN".to_string()]).await.unwrap();

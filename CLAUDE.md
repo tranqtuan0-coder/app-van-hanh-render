@@ -15,6 +15,9 @@ Dự án: app nội bộ quản lý kỹ thuật (Rust, Leptos 0.8, axum, sqlx 0
 - **Deploy khi người dùng yêu cầu** (người dùng 24/12/2026: "e tự deploy qua git này cho anh khi a yêu cầu"): đẩy `main` đã duyệt sang `tranqtuan0-coder/app-van-hanh-render` bằng `git push render main`. Mỗi lần đẩy cần một lần người dùng yêu cầu; không tự đẩy. Các bước: `docs/quy-trinh-repo.md` mục 3.1.
 - Repo public: không đưa ID thật, khóa, mật khẩu, email thật, tên khách thật, PDF BEO thật vào repo/docs.
 - **Không tự tạo thông tin, không báo cáo sai sự thật:** chỉ báo "đã xong" khi đã kiểm thật và ghi rõ kiểm bằng gì; đọc docs đúng chữ, chữ chưa rõ thì hỏi.
+- **Đơn giản trước** (người dùng đồng ý 25/12/2026, 3 dòng này): viết ít code nhất đủ giải quyết; không thêm tính năng, tùy chọn, lớp trừu tượng không ai yêu cầu.
+- **Sửa đúng chỗ:** chỉ đụng dòng liên quan đến yêu cầu, theo cách viết sẵn có; thấy chuyện khác thì ghi ra, không tiện tay sửa. Chỉ dọn phần thừa do chính mình tạo ra.
+- **Làm theo mục tiêu kiểm được:** sửa lỗi thì viết test dựng lại lỗi trước, rồi sửa cho đạt; việc nhiều bước thì ghi mỗi bước kiểm bằng gì.
 - Lỗi ghi vào `read.md` Nhật ký lỗi; "Đã xong" chỉ khi người dùng xác nhận.
 - **Thẻ ở Trang chủ và ô, khối ở mọi trang Tổng quan đều phải tô màu và thống nhất một kiểu, kể cả app mới, làm ngay từ đầu** (người dùng chốt 23/12/2026): **màu theo nội dung của từng ô, không tô cả trang một màu** (trễ hạn đỏ, đã hoàn thành xanh lá…), tên mục ở trên, số ở dưới. Cách làm: `docs/giao-dien/tieu-chuan-thiet-ke.md` mục 1.
 - **Hiệu ứng nổi khối thống nhất toàn app** (người dùng chốt 23/12/2026): thẻ nhỏ thêm lớp `the-noi`, dòng/ô/cột biểu đồ dùng `noi-3d` + `thanh-3d`; nút, dòng bảng, khung lớn có sẵn. Quy tắc: `docs/giao-dien/tieu-chuan-thiet-ke.md` mục 2.

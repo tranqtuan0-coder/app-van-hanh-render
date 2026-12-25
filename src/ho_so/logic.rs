@@ -733,14 +733,30 @@ pub fn money_vn(v: f64) -> String {
     }
 }
 
-/// Đọc số tiền người dùng gõ: "3.200.000", "3,200,000", "3200000 đ". Trống thì `Ok(None)`.
+/// Đọc số tiền người dùng gõ: "3.200.000", "3,200,000", "3200000 đ", "3.200.000,00". Trống thì `Ok(None)`.
+/// Phần lẻ khác 0 hoặc nhóm nghìn không đủ 3 số thì báo lỗi, không đoán.
 pub fn parse_money(s: &str) -> Result<Option<f64>, String> {
-    let digits: String = s.chars().filter(|c| c.is_ascii_digit()).collect();
     if s.trim().is_empty() {
         return Ok(None);
     }
-    if digits.is_empty() || digits.len() > 13 || s.contains('-') {
-        return Err("Đơn giá không hợp lệ.".into());
+    let sai = || "Đơn giá không hợp lệ. Nhập số đồng chẵn, ví dụ 3.200.000.".to_string();
+    if s.contains('-') {
+        return Err(sai());
+    }
+    let so: String = s.chars().filter(|c| c.is_ascii_digit() || matches!(c, '.' | ',')).collect();
+    let mut nhom: Vec<&str> = so.trim_end_matches(['.', ',']).split(['.', ',']).collect();
+    if nhom.len() > 1 && nhom.last().is_some_and(|c| c.len() < 3) {
+        let le = nhom.pop().unwrap_or_default();
+        if le.is_empty() || le.bytes().any(|b| b != b'0') {
+            return Err(sai());
+        }
+    }
+    if nhom[0].is_empty() || (nhom.len() > 1 && nhom[0].len() > 3) || nhom[1..].iter().any(|n| n.len() != 3) {
+        return Err(sai());
+    }
+    let digits = nhom.concat();
+    if digits.len() > 13 {
+        return Err(sai());
     }
     Ok(digits.parse::<f64>().ok())
 }
@@ -1031,6 +1047,12 @@ mod tests {
         assert_eq!(parse_money("3.200.000 đ").unwrap(), Some(3_200_000.0));
         assert_eq!(parse_money("3,200,000").unwrap(), Some(3_200_000.0));
         assert_eq!(parse_money("  ").unwrap(), None);
+        for (s, n) in [("1.500.000,00", 1_500_000.0), ("1,500,000.0", 1_500_000.0), ("1500000,00", 1_500_000.0), ("3 200 000 đ.", 3_200_000.0), ("500", 500.0)] {
+            assert_eq!(parse_money(s), Ok(Some(n)), "{s}");
+        }
+        for s in ["1500000.5", "1.5", "1.50.000", "1500.000", ".", ",00"] {
+            assert!(parse_money(s).is_err(), "{s}");
+        }
         assert!(parse_money("abc").is_err());
         assert!(parse_money("-5").is_err());
     }

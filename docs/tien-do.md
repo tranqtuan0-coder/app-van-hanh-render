@@ -45,6 +45,7 @@ Nhóm **C — chưa có code, phải hỏi kỹ từng phần trước khi viế
 ## 4. Chờ người dùng (không nhắc lại trong chat; chỉ ghi ở đây)
 
 - Build lại Render khi có phút build (mục 1, L045).
+- **Hồ sơ, ảnh sửa chữa lên Google Drive (25/12/2026, L051):** đề xuất A: nút "Kết nối Google Drive", Admin đăng nhập một lần, file tính vào dung lượng tài khoản đó; B: Shared drive (cần Google Workspace).
 - **Ảnh (25/12/2026):** (1) màn nào chưa ưng; (2) nơi lưu ảnh, đề xuất: Google Drive, ghi link vào cột HÌNH ẢNH có sẵn, không thêm cột.
 - **Ghi Sheet sau khi đã duyệt trên app (25/12/2026):** có bỏ bước duyệt lần hai ở Chờ duyệt ghi Sheet không. Bản hiện tại vẫn duyệt từng dòng (`tool-ho-tro.md` mục 4).
 - Đổi quyền email khóa Google thành **Người chỉnh sửa** ở 4 file Năng Lượng và các file Dữ liệu chung đặt Hai chiều, rồi thử một ngày với Sheet thật.

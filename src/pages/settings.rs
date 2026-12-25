@@ -22,7 +22,8 @@ pub fn SettingsPage() -> impl IntoView {
         // Không có tiêu đề trang: tên trang đã nằm ở menu (CÀI ĐẶT / tab đang chọn)
         // UserContext là Resource: phải đọc trong Suspense để server và client hydrate khớp nhau
         // Direct `Suspend` (not `move ||`): the server builds the page once, not once per resolve pass
-        <Suspense fallback=|| view! { <TableSkeleton /> }>
+        // `Transition`: đọc lại tài khoản (lưu thứ tự thẻ, công tắc mùa) không đưa cả trang về khung xương
+        <Transition fallback=|| view! { <TableSkeleton /> }>
             {Suspend::new(async move {
                 match user.0.await {
                     Ok(Some(u)) => {
@@ -42,7 +43,7 @@ pub fn SettingsPage() -> impl IntoView {
                     .into_any(),
                 }
             })}
-        </Suspense>
+        </Transition>
     }
 }
 

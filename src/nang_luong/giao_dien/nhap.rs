@@ -149,7 +149,7 @@ pub fn DangCho(cho: Vec<DongCho>, nhap: bool, tai_lai: Callback<()>) -> impl Int
                     <span class=format!("rounded-md px-2 py-0.5 text-xs font-semibold {mau}")>{chu}</span>
                     <b>{c.ngay}</b>
                     <span class="min-w-0 [overflow-wrap:anywhere]">{c.noi_dung}</span>
-                    {(nhap && c.moi && !c.xung_dot && !c.loi.is_empty()).then(|| view! { <button type="button" class="ml-auto h-7 rounded-lg border border-ui-line-strong bg-ui-surface px-2.5 text-xs text-ui-ink hover:bg-ui-chip-soft" on:click=move |_| { bo.dispatch(id.clone()); }>"Bỏ"</button> })}
+                    {(nhap && c.moi && (c.xung_dot || !c.loi.is_empty())).then(|| view! { <button type="button" class="ml-auto h-7 rounded-lg border border-ui-line-strong bg-ui-surface px-2.5 text-xs text-ui-ink hover:bg-ui-chip-soft" on:click=move |_| { bo.dispatch(id.clone()); }>"Bỏ"</button> })}
                     {(!c.loi.is_empty()).then(|| view! { <span class="basis-full text-xs text-ui-count-3-ink">{c.loi}</span> })}
                 </li>
             }

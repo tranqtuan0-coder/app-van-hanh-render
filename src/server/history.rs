@@ -306,8 +306,12 @@ pub async fn add_entry(main: &PgPool, actor: Uuid, e: NewEntry, today: NaiveDate
     };
     let summary = format!("Thêm lịch sử bảo trì {device_code} ({device_name}) ngày {}", dmy(date));
     tx.commit().await?;
-    audit(main, actor, id, "CREATE", &summary).await?;
-    hang_cho::them_moi(main, actor, ghi_sheet::BAO_TRI, &device_code, &fp).await?;
+    // Hàng chờ ghi Sheet trước nhật ký: thiếu hàng chờ thì lượt đồng bộ sau trả lại giá trị cũ của Sheet
+    let cho = hang_cho::them_moi(main, actor, ghi_sheet::BAO_TRI, &device_code, &fp).await;
+    if let Err(e) = audit(main, actor, id, "CREATE", &summary).await {
+        tracing::error!("lịch sử bảo trì: ghi nhật ký: {e:?}");
+    }
+    cho?;
     Ok(format!("Đã thêm lần bảo trì {device_code} ngày {}.", dmy(date)))
 }
 
@@ -331,14 +335,17 @@ pub async fn delete_entry(main: &PgPool, actor: Uuid, id: &str) -> Result<String
     };
     sqlx::query("DELETE FROM maintenance_log_entries WHERE id = $1").bind(uuid).execute(&mut *tx).await?;
     tx.commit().await?;
-    audit(main, actor, uuid, "DELETE", &format!("Xóa lịch sử bảo trì {code} ngày {}", dmy(date))).await?;
     let ngay = dmy(date);
     let mo_ta = match content.or(form) {
         Some(t) => format!("{ngay} ({t})"),
         None => ngay.clone(),
     };
     let xoa = LanBaoTriDaXoa { ma: code.clone(), van_tay, mo_ta, source_id, tu_sheet: origin == ORIGIN_SHEET, du_lieu };
-    let cho_duyet = hang_cho::xoa_bao_tri(main, actor, xoa).await?;
+    let cho_duyet = hang_cho::xoa_bao_tri(main, actor, xoa).await;
+    if let Err(e) = audit(main, actor, uuid, "DELETE", &format!("Xóa lịch sử bảo trì {code} ngày {ngay}")).await {
+        tracing::error!("lịch sử bảo trì: ghi nhật ký: {e:?}");
+    }
+    let cho_duyet = cho_duyet?;
     let them = if cho_duyet { " Dòng trên Google Sheet chờ Admin duyệt xóa." } else { "" };
     Ok(format!("Đã xóa lần bảo trì {code} ngày {ngay}.{them}"))
 }

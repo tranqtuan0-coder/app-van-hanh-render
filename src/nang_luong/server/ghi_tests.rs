@@ -150,6 +150,7 @@ async fn them_ngay_roi_sua() {
         (truoc(1), false, "abc", "phải là số"),
         (truoc(1), false, "-3", "phải là số"),
         (truoc(1), false, "", "Nhập Chỉ số mới"),
+        (truoc(1), false, "99999999999999999999", "quá lớn"),
         (truoc(1), true, "300", "không còn số liệu"),
     ] {
         let r = t.luu(ngay, sua, v).await;
@@ -160,6 +161,10 @@ async fn them_ngay_roi_sua() {
     assert!(t.luu(truoc(1), false, "1.260,5").await.ok);
     assert_eq!(t.cho().await, [("Chỉ số mới: 1.260,5".to_string(), false, String::new())]);
     assert_eq!(t.app(truoc(1)).await, None);
+    // Nhập lại khi lần đầu chưa ghi xong: không đè
+    let r = t.luu(truoc(1), false, "999").await;
+    assert!(!r.ok && r.message.contains("đang chờ ghi") && r.message.contains("1.260,5"), "{r:?}");
+    assert_eq!(t.cho().await[0].0, "Chỉ số mới: 1.260,5");
     assert_eq!(t.tu_chay(&g).await.da_ghi, 1);
     assert_eq!(g.cuoi(), [json!(ser(truoc(1))), json!(210.0), json!(1260.5), json!("=TONG"), json!(100.0), json!("=TIEN"), json!("Người Thử")]);
     assert_eq!(t.app(truoc(1)).await, so(1260.5, 1050.5, 105050.0));

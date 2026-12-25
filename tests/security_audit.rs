@@ -388,9 +388,12 @@ fn every_server_function_is_classified_and_guarded() {
     assert!(body_of("am_root_admin").contains("request_user()"), "am_root_admin phải kiểm tra phiên (qua request_user)");
     let mw = std::fs::read_to_string("src/server/auth/middleware.rs").expect("đọc middleware.rs");
     assert!(
-        mw.contains("RequestUser(u)") && mw.contains("session::lookup"),
+        mw.contains("RequestUser(u)") && mw.contains("session::tra("),
         "require_login phải tự tra phiên rồi mới đặt RequestUser (client không thể tự đặt extension)"
     );
+    let ss = std::fs::read_to_string("src/server/auth/session.rs").expect("đọc session.rs");
+    let tra = ss.split("pub async fn tra(").nth(1).expect("phải có session::tra").split("\n}").next().unwrap();
+    assert!(tra.contains("lookup(pool, token)"), "session::tra phải tra phiên trong database");
 
     println!("Đã kiểm tra {} hàm server", found.len());
 }

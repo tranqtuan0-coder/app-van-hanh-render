@@ -169,9 +169,10 @@ fn log(buf: &mut Vec<Audit>, actor: Uuid, repair: Uuid, action: &'static str, su
 }
 
 /// Phần 2 (E2 a): nhật ký thay đổi (database chính) ghi ngay sau khi lưu ở database của nhóm.
-async fn flush(main: &PgPool, buf: Vec<Audit>) -> Result<(), sqlx::Error> {
+/// Gọi sau khi đã lưu phiếu: nhật ký lỗi thì chỉ ghi log, vì báo lỗi sẽ làm người dùng gửi lại lần nữa (L053).
+async fn flush(main: &PgPool, buf: Vec<Audit>) {
     for a in buf {
-        sqlx::query(
+        let r = sqlx::query(
             "INSERT INTO maintenance_history (user_id, entity_type, entity_id, action, summary, before_data, after_data) \
              VALUES ($1, 'facility_repair', $2, $3, $4, $5, $6)",
         )
@@ -182,9 +183,11 @@ async fn flush(main: &PgPool, buf: Vec<Audit>) -> Result<(), sqlx::Error> {
         .bind(Some(a.before))
         .bind(Some(a.after))
         .execute(main)
-        .await?;
+        .await;
+        if let Err(e) = r {
+            tracing::error!("sua_chua: ghi nhật ký: {e}");
+        }
     }
-    Ok(())
 }
 
 /// Ghi chú dài nhất của một dòng thời gian (ràng buộc `facility_repair_events_note_check`).
@@ -1010,7 +1013,7 @@ async fn reopen_monitoring(main: &PgPool, w: &routing::Writer, a: &Actor, p: &Pr
     let mut audits = Vec::new();
     log(&mut audits, a.id, rid, "UPDATE", format!("Lỗi mới khi đang theo dõi {code}"), json!({ "status": "MONITORING" }), json!({ "status": "IN_PROGRESS" }));
     tx.commit().await?;
-    flush(main, audits).await?;
+    flush(main, audits).await;
     crate::server::sync_schedule::wake();
     let eq = p.eq_code.clone().unwrap_or_default();
     Ok(Some(if a.sees(reported_by, claimed_by, dept) {
@@ -1073,7 +1076,7 @@ pub async fn report_or_reopen(main: &PgPool, a: &Actor, i: &ReportInput) -> Resu
     event(&mut tx, rid, a.id, "REPORT", Some(&p.description)).await?;
     log(&mut audits, a.id, rid, "CREATE", format!("Báo sửa {code} ({}): {}", p.cat_name, p.target), json!({}), json!({ "code": code, "priority": i.priority, "category": p.cat_name }));
     tx.commit().await?;
-    flush(main, audits).await?;
+    flush(main, audits).await;
     crate::server::sync_schedule::wake();
     Ok(((format!("Đã gửi yêu cầu {code}"), rid.to_string()), false))
 }
@@ -1118,7 +1121,7 @@ pub async fn supplement(main: &PgPool, a: &Actor, id: &str, i: &ReportInput) -> 
     event(&mut tx, rid, a.id, "SUPPLEMENT", Some(&p.description)).await?;
     log(&mut audits, a.id, rid, "UPDATE", format!("Bổ sung thông tin {}", l.code), json!({ "confirm": "NEED_INFO" }), json!({ "confirm": null }));
     tx.commit().await?;
-    flush(main, audits).await?;
+    flush(main, audits).await;
     crate::server::sync_schedule::wake();
     Ok((format!("Đã gửi bổ sung cho {}", l.code), rid.to_string()))
 }
@@ -1262,7 +1265,7 @@ async fn take(main: &PgPool, a: &Actor, id: &str, to: Option<(Uuid, String)>) ->
     let owner = to.as_ref().map_or(a.id, |t| t.0);
     log(&mut audits, a.id, rid, "UPDATE", what, json!({ "status": "OPEN" }), json!({ "status": "IN_PROGRESS", "claimed_by": owner.to_string() }));
     tx.commit().await?;
-    flush(main, audits).await?;
+    flush(main, audits).await;
     crate::server::sync_schedule::wake();
     Ok((done, rid.to_string()))
 }
@@ -1285,7 +1288,7 @@ pub async fn release(main: &PgPool, a: &Actor, id: &str, note: &str) -> Result<(
     event(&mut tx, rid, a.id, "RELEASE", note.as_deref()).await?;
     log(&mut audits, a.id, rid, "UPDATE", format!("Trả lại hàng đợi {}", l.code), json!({ "status": l.status }), json!({ "status": "OPEN" }));
     tx.commit().await?;
-    flush(main, audits).await?;
+    flush(main, audits).await;
     crate::server::sync_schedule::wake();
     Ok((format!("Đã trả {} về hàng đợi", l.code), rid.to_string()))
 }
@@ -1436,7 +1439,7 @@ pub async fn record_result(main: &PgPool, a: &Actor, id: &str, i: &ResultInput) 
         event(&mut tx, rid, a.id, "PENDING", Some(&result_text(&input))).await?;
         log(&mut audits, a.id, rid, "UPDATE", format!("{label} {} (chờ duyệt)", l.code), json!({ "status": l.status }), json!({ "status": "PENDING_APPROVAL", "outcome": input.outcome }));
         tx.commit().await?;
-        flush(main, audits).await?;
+        flush(main, audits).await;
         crate::server::sync_schedule::wake();
         return Ok((format!("Đã gửi kết quả {}, chờ duyệt", l.code), rid.to_string()));
     }
@@ -1459,7 +1462,7 @@ pub async fn record_result(main: &PgPool, a: &Actor, id: &str, i: &ResultInput) 
     event(&mut tx, rid, a.id, kind, note_text.as_deref()).await?;
     log(&mut audits, a.id, rid, "UPDATE", format!("{label} {}", l.code), json!({ "status": l.status }), json!({ "status": new_status, "reason": reason }));
     tx.commit().await?;
-    flush(main, audits).await?;
+    flush(main, audits).await;
     crate::server::sync_schedule::wake();
     let msg = match input.outcome.as_str() {
         "DONE" => format!("Đã ghi {} hoạt động bình thường", l.code),
@@ -1498,7 +1501,7 @@ pub async fn decide_result(main: &PgPool, a: &Actor, id: &str, approve: bool, no
     };
     log(&mut audits, a.id, rid, "UPDATE", summary, json!({ "status": l.status, "outcome": input.outcome }), json!({ "status": status, "reason": note }));
     tx.commit().await?;
-    flush(main, audits).await?;
+    flush(main, audits).await;
     crate::server::sync_schedule::wake();
     Ok((msg, rid.to_string()))
 }
@@ -1560,7 +1563,7 @@ async fn finish_update(main: &PgPool, mut tx: sqlx::Transaction<'_, Postgres>, a
     let mut audits = Vec::new();
     log(&mut audits, a.id, rid, "UPDATE", format!("{} {}", event_label(kind), l.code), json!({ "status": l.status }), json!({ "status": "IN_PROGRESS" }));
     tx.commit().await?;
-    flush(main, audits).await?;
+    flush(main, audits).await;
     crate::server::sync_schedule::wake();
     Ok((format!("{}: đã chuyển sang Đang sửa", l.code), rid.to_string()))
 }
@@ -1663,6 +1666,8 @@ pub async fn decide_scrap(main: &PgPool, a: &Actor, id: &str, approve: bool, not
         .bind(&note)
         .execute(&mut *tx)
         .await?;
+        event(&mut tx, rid, a.id, "SCRAP_APPROVE", note.as_deref()).await?;
+        // Thiết bị ghi sau cùng, ngay trước khi lưu phiếu: các bước trước lỗi thì thiết bị chưa bị đụng tới
         if let Some(eid) = l.equipment_id {
             let why: Option<String> = sqlx::query_scalar("SELECT reason FROM facility_repairs WHERE id = $1").bind(rid).fetch_one(&mut *tx).await?;
             // Phần 2 (E1 a): thiết bị thuộc nhóm Danh sách thiết bị (có thể ở database khác). Ghi lần lượt: thiết bị
@@ -1676,7 +1681,6 @@ pub async fn decide_scrap(main: &PgPool, a: &Actor, id: &str, approve: bool, not
                 .rows_affected();
             scrapped = Some((eid, changed > 0, ew));
         }
-        event(&mut tx, rid, a.id, "SCRAP_APPROVE", note.as_deref()).await?;
     } else {
         sqlx::query("UPDATE facility_repairs SET status = 'IN_PROGRESS', scrap_decided_by = $2, scrap_decided_at = now(), sheet_dirty = true WHERE id = $1")
             .bind(rid)
@@ -1689,7 +1693,10 @@ pub async fn decide_scrap(main: &PgPool, a: &Actor, id: &str, approve: bool, not
     if let Err(e) = tx.commit().await {
         // E1 (a): lưu phiếu lỗi thì trả thiết bị về như trước (chỉ khi lần này đã đổi)
         if let Some((eid, true, ew)) = &scrapped {
-            let _ = sqlx::query("UPDATE equipment SET out_of_service_at = NULL, out_of_service_reason = NULL WHERE id = $1").bind(eid).execute(&ew.pool).await;
+            let r = sqlx::query("UPDATE equipment SET out_of_service_at = NULL, out_of_service_reason = NULL WHERE id = $1").bind(eid).execute(&ew.pool).await;
+            if let Err(e) = r {
+                tracing::error!("sua_chua: không trả được thiết bị {eid} về đang dùng sau khi duyệt hủy lỗi: {e}");
+            }
         }
         return Err(e.into());
     }
@@ -1699,7 +1706,7 @@ pub async fn decide_scrap(main: &PgPool, a: &Actor, id: &str, approve: bool, not
             lookup::after_equipment_write(main).await;
         }
     }
-    flush(main, audits).await?;
+    flush(main, audits).await;
     crate::server::sync_schedule::wake();
     Ok((if approve { format!("Đã duyệt hủy: {} chuyển sang Ngưng sử dụng", l.code) } else { format!("Đã từ chối hủy; {} quay lại đang sửa", l.code) }, rid.to_string()))
 }
