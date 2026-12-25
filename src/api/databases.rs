@@ -59,7 +59,7 @@ pub const GROUPS: &[GroupDef] = &[
             "users", "sessions", "login_attempts", "departments", "feature_settings", "feature_user_overrides", "app_settings",
             "google_keys", "app_google_keys", "server_settings", "mail_quet", "data_databases", "data_groups", "data_group_locations",
             "data_transfers", "_nhom_migrations", "maintenance_history", "ccdc_nguoi_sua", "home_todo_settings", "nang_luong_dieu_kien", "mua_trang_tri", "bong_bong_nhan",
-            "import_logs", "export_logs", "sheet_sources", "sheet_source_issues", "sheet_cho_ghi", "facility_repair_settings", "ho_so_settings", "ho_so_cho_ghi", "dlc_danh_sach", "dlc_nguon",
+            "import_logs", "export_logs", "sheet_sources", "sheet_source_issues", "sheet_cho_ghi", "sheet_doi_dau", "facility_repair_settings", "ho_so_settings", "ho_so_cho_ghi", "dlc_danh_sach", "dlc_nguon",
             "cd_phien", "cd_nguon", "cd_bang", "cd_bang_dong", "cd_mau", "cd_lan", "cd_doi",
             "anh_thiet_bi", "bong_bong_tin",
             "qr_mau", "qr_ban", "qr_ma", "qr_quet", "qr_in", "qr_form", "qr_form_ban", "qr_form_gui", "qr_form_anh", "qr_tat", "qr_tat_ls", "qr_form_ghi",

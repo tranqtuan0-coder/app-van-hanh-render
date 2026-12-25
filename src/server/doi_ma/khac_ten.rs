@@ -16,6 +16,7 @@ use crate::server::auth::users::AuthUser;
 use crate::server::databases::lookup::{SUA_CHUA, THIET_BI};
 use crate::server::databases::routing;
 use crate::server::du_lieu_chung::{sua as dlc, NHOM};
+use crate::server::ghi_sheet::{self, dong_sua::DongSua};
 use crate::server::ma_thiet_bi::{self, BangMa, DANG_DOI};
 use crate::tool::kieu::KetQua;
 use crate::tool::kieu_doi_ma::{DongKhac, KhoaKhac, LanKhac, TrangKhac, MOI_TRANG};
@@ -158,8 +159,8 @@ pub async fn trang(main: &PgPool, da_nhan: bool, trang: usize) -> Result<TrangKh
 }
 
 /// Ghi `ma_moi`, `ten_moi` vào từng chỗ, chỉ khi chỗ đó còn đúng chữ cũ. `lan`: lần đổi cần trả lại; `None` = lần đổi mới.
-/// Trả về (số chỗ đã ghi, các câu báo chỗ không ghi được).
-async fn ghi(main: &PgPool, me: &AuthUser, ds: Vec<DaDoi>, lan: Option<Uuid>) -> Result<Result<(usize, Vec<String>), String>, sqlx::Error> {
+/// Trả về (số chỗ đã ghi, số dòng chờ duyệt ghi Sheet, các câu báo chỗ không ghi được).
+async fn ghi(main: &PgPool, me: &AuthUser, ds: Vec<DaDoi>, lan: Option<Uuid>) -> Result<Result<(usize, usize, Vec<String>), String>, sqlx::Error> {
     if ma_thiet_bi::dang_do(main).await? {
         return Ok(Err(DANG_DOI.into()));
     }
@@ -202,6 +203,8 @@ async fn ghi(main: &PgPool, me: &AuthUser, ds: Vec<DaDoi>, lan: Option<Uuid>) ->
         }
     }
 
+    // Dòng Sheet nhận ra bằng dấu vân tay: không xen với một lượt đồng bộ hoặc ghi Sheet
+    let _khoa = ghi_sheet::khoa().await;
     let mut tx = main.begin().await?;
     let mut sc = kho.pool.begin().await?;
     for d in cho {
@@ -213,6 +216,12 @@ async fn ghi(main: &PgPool, me: &AuthUser, ds: Vec<DaDoi>, lan: Option<Uuid>) ->
             xong.push(d);
         }
     }
+    let sua: Vec<DongSua> = xong
+        .iter()
+        .filter(|d| d.noi == Noi::SuaChua)
+        .map(|d| DongSua { id: d.id, ma_cu: d.ma_cu.clone(), ma_moi: d.ma_moi.clone(), ten_cu: d.ten_cu.clone(), ten_moi: d.ten_moi.clone() })
+        .collect();
+    let cho_sheet = ghi_sheet::dong_sua::cho_duyet(main, &mut tx, me.id, &sua).await? + xong.iter().filter(|d| d.noi == Noi::DuLieuChung).count();
     let so = xong.len();
     if so > 0 {
         match lan {
@@ -231,7 +240,7 @@ async fn ghi(main: &PgPool, me: &AuthUser, ds: Vec<DaDoi>, lan: Option<Uuid>) ->
     sc.commit().await?;
     bao.sort();
     bao.dedup();
-    Ok(Ok((so, bao)))
+    Ok(Ok((so, cho_sheet, bao)))
 }
 
 fn ke_dong(d: &DaDoi) -> String {
@@ -241,6 +250,10 @@ fn ke_dong(d: &DaDoi) -> String {
     } else {
         format!("{ma}: {} → {}", d.ten_cu, d.ten_moi)
     }
+}
+
+fn cau_cho(n: usize) -> String {
+    if n == 0 { String::new() } else { format!(" {n} dòng chờ duyệt ghi lên Google Sheet.") }
 }
 
 fn cau(dau: String, bao: &[String]) -> String {
@@ -264,8 +277,8 @@ pub async fn doi(main: &PgPool, me: &AuthUser, khoa: &[KhoaKhac]) -> Result<KetQ
     }
     Ok(match ghi(main, me, ds, None).await? {
         Err(m) => KetQua::loi(m),
-        Ok((0, bao)) => KetQua::loi(cau("Chưa đổi được chỗ nào.".into(), &bao)),
-        Ok((so, bao)) => KetQua { ok: true, canh_bao: !bao.is_empty(), message: cau(format!("Đã đổi {so} chỗ."), &bao), ..Default::default() },
+        Ok((0, _, bao)) => KetQua::loi(cau("Chưa đổi được chỗ nào.".into(), &bao)),
+        Ok((so, cho, bao)) => KetQua { ok: true, canh_bao: !bao.is_empty(), message: cau(format!("Đã đổi {so} chỗ.{}", cau_cho(cho)), &bao), ..Default::default() },
     })
 }
 
@@ -318,10 +331,10 @@ pub async fn tra_lai(main: &PgPool, me: &AuthUser, id: &str) -> Result<KetQua, s
     let nguoc = dong.into_iter().map(|d| DaDoi { ma_cu: d.ma_moi, ma_moi: d.ma_cu, ten_cu: d.ten_moi, ten_moi: d.ten_cu, ..d }).collect();
     Ok(match ghi(main, me, nguoc, Some(id)).await? {
         Err(m) => KetQua::loi(m),
-        Ok((0, bao)) => KetQua::loi(cau("Các chỗ này đã sửa tiếp, không còn gì để trả lại.".into(), &bao)),
-        Ok((so, bao)) => {
+        Ok((0, _, bao)) => KetQua::loi(cau("Các chỗ này đã sửa tiếp, không còn gì để trả lại.".into(), &bao)),
+        Ok((so, cho, bao)) => {
             let giu = if so < tong { format!(" Giữ nguyên {} chỗ đã sửa tiếp hoặc chưa sửa được.", tong - so) } else { String::new() };
-            KetQua { ok: true, canh_bao: so < tong, message: cau(format!("Đã trả lại {so} chỗ.{giu}"), &bao), ..Default::default() }
+            KetQua { ok: true, canh_bao: so < tong, message: cau(format!("Đã trả lại {so} chỗ.{giu}{}", cau_cho(cho)), &bao), ..Default::default() }
         }
     })
 }

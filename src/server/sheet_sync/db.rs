@@ -852,6 +852,14 @@ async fn sync_repairs(
         return Ok(nothing_to_sync(base, "sửa chữa"));
     }
 
+    // Lần ghi Sheet trước bị ngắt trước khi đổi dấu trong app: đổi nốt, nếu không sẽ thêm dòng lặp
+    if commit {
+        let dau = parsed.rows.iter().map(|r| r.fingerprint.as_str()).collect();
+        ghi_sheet::dong_sua::khop_dau(pool, src.id, &dau).await.map_err(|e| match e {
+            ghi_sheet::ghi::LoiGhi::Dung(m) => SyncError::Blocked(m),
+            ghi_sheet::ghi::LoiGhi::Db(e) => e.into(),
+        })?;
+    }
     let writer = if commit { Some(routing::writer_with(SUA_CHUA, pool).map_err(SyncError::Blocked)?) } else { None };
     let data_pool = routing::pool_or(SUA_CHUA, pool);
     let mut tx = data_pool.begin().await?;

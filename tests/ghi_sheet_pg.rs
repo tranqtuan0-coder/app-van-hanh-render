@@ -424,3 +424,91 @@ async fn doi_id_roi_ghi_len_sheet() {
     assert_eq!(dong_bo(&ls, so.bang()).await.new_rows, 1);
     assert_eq!(dem().await, co(&[("A2", 1), (moi, 3)]));
 }
+
+/// Đổi ID, tên ở Lịch sử sửa chữa: duyệt thì Sheet đổi theo app, bỏ thì app quay về như Sheet, không lần nào lặp dòng.
+#[tokio::test]
+async fn ten_khac_o_lich_su_sua_chua_ghi_len_sheet() {
+    use maintenance_dashboard::server::auth::users::{AuthUser, Role};
+    use maintenance_dashboard::server::databases::group_migrations;
+    use maintenance_dashboard::server::doi_ma::khac_ten;
+    let Ok(url) = std::env::var("TEST_DATABASE_URL") else {
+        eprintln!("Bỏ qua: chưa đặt TEST_DATABASE_URL");
+        return;
+    };
+    let pool = PgPoolOptions::new().max_connections(4).connect(&url).await.expect("kết nối database thử");
+    sqlx::raw_sql("DROP SCHEMA public CASCADE; CREATE SCHEMA public;").execute(&pool).await.unwrap();
+    maintenance_dashboard::server::db::run_migrations(&pool).await.expect("chạy migration");
+    assert_eq!(group_migrations::run_all(&pool).await, 0, "cập nhật cấu trúc theo nhóm");
+    let ad: Uuid = sqlx::query_scalar("INSERT INTO users (username, full_name, password_hash, role) VALUES ('quan_tri', 'Quản trị thử', 'x', 'ADMIN') RETURNING id").fetch_one(&pool).await.unwrap();
+    let me = AuthUser { id: ad, username: "quan_tri".into(), full_name: "Quản trị thử".into(), role: Role::Admin, must_change_password: false, department_id: None, xem_thu: false };
+    sqlx::raw_sql(
+        "INSERT INTO equipment_groups (name) VALUES ('Điện');
+         INSERT INTO equipment (code, name, group_id, type_label, frequency_label) SELECT m, t, id, 'X', 'Chưa đặt' FROM equipment_groups, (VALUES ('A1', 'Bơm số 1'), ('A2', 'Quạt')) v(m, t);",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let src = nguon(&pool, "repair_log").await;
+    let so = Gia::moi(&[
+        &["NGÀY GHI NHẬN", "ID THIẾT BỊ", "TÊN THIẾT BỊ", "VỊ TRÍ", "TÌNH TRẠNG / MÃ LỖI"],
+        &["01/12/2026", "A1", "Bơm cũ", "dòng 1", "Hỏng"],
+        // Đổi tên dòng 1 xong thì hai dòng này giống hệt nhau: dấu của dòng 2 lùi một số
+        &["01/12/2026", "A1", "Bơm số 1", "dòng 2", "Hỏng"],
+        &["02/12/2026", "X9", "Quạt", "dòng 3", "Kêu"],
+        &["03/12/2026", "", "Vỡ kính", "dòng 4", "Vỡ"],
+    ]);
+    let goc = so.bang();
+    let dong_bo = || async { let p = sync::run_rows(&pool, ad, &src, &so.bang(), true).await.unwrap(); (p.new_rows, p.unchanged_rows) };
+    let app = || async { sqlx::query_as::<_, (String, String, String)>("SELECT location, COALESCE(equipment_code, ''), title FROM repair_log_entries ORDER BY location").fetch_all(&pool).await.unwrap() };
+    let tren = |b: Vec<Vec<String>>| b[1..].iter().map(|r| (r[3].clone(), r[1].clone(), r[2].clone())).collect::<Vec<_>>();
+    assert_eq!(dong_bo().await, (4, 0));
+
+    let khoa: Vec<_> = khac_ten::trang(&pool, false, 1).await.unwrap().dong.into_iter().map(|d| d.khoa).collect();
+    assert_eq!(khoa.len(), 2);
+    let k = khac_ten::doi(&pool, &me, &khoa).await.unwrap();
+    assert_eq!(k.message, "Đã đổi 2 chỗ. 2 dòng chờ duyệt ghi lên Google Sheet.");
+    let moi = app().await;
+    let mut mong = goc.clone();
+    mong[1][2] = "Bơm số 1".into();
+    mong[3][1] = "A2".into();
+    assert_eq!(moi, tren(mong.clone()));
+    let mut x: Vec<_> = duyet::danh_sach(&pool).await.unwrap().items.into_iter().map(|i| (i.truong, i.cu, i.moi)).collect();
+    x.sort();
+    let t = |a: &str, b: &str| ("Thiết bị".to_string(), a.to_string(), b.to_string());
+    assert_eq!(x, [t("Bơm cũ", "Bơm số 1"), t("X9 · Quạt", "A2 · Quạt")]);
+
+    // Chưa duyệt: Sheet giữ nguyên, đồng bộ không lặp dòng, không đè chữ mới
+    ghi::tu_chay(&pool, &src, &so).await.unwrap();
+    assert_eq!((so.so_lenh(), dong_bo().await), (0, (0, 4)));
+    assert_eq!(app().await, moi);
+
+    // Duyệt mà mất câu trả lời của Google: lượt đồng bộ sau vẫn không lặp, duyệt lại thì nhận ra đã ghi
+    *so.mat_tra_loi.lock().unwrap() = true;
+    assert!(ghi::duyet(&pool, &src, &so, chon(&pool).await, ad).await.is_err());
+    assert_eq!(so.bang(), mong, "chỉ hai ô đổi");
+    assert_eq!(dong_bo().await, (0, 4));
+    let k = ghi::duyet(&pool, &src, &so, chon(&pool).await, ad).await.unwrap();
+    assert_eq!((k.da_ghi, k.xung_dot, k.loi.len(), so.so_lenh()), (2, 0, 0, 2), "{k:?}");
+    assert_eq!((dong_bo().await, app().await), ((0, 4), moi.clone()));
+
+    // Trả lại như cũ: cũng phải duyệt. Duyệt dòng 1, bỏ dòng 3: hai bên vẫn giống nhau
+    let lan = khac_ten::cac_lan(&pool).await.unwrap().remove(0);
+    let k = khac_ten::tra_lai(&pool, &me, &lan.id).await.unwrap();
+    assert_eq!(k.message, "Đã trả lại 2 chỗ. 2 dòng chờ duyệt ghi lên Google Sheet.");
+    assert_eq!(app().await, tren(goc));
+    let (duyet_, bo): (Vec<_>, Vec<_>) = chon(&pool).await.into_iter().partition(|v| v.moi == "Bơm cũ");
+    assert_eq!((duyet_.len(), bo.len()), (1, 1));
+    let k = ghi::duyet(&pool, &src, &so, duyet_, ad).await.unwrap();
+    assert_eq!((k.da_ghi, k.loi.len()), (1, 0), "{k:?}");
+    ghi::bo(&pool, &bo[0], ad).await.unwrap();
+    mong[1][2] = "Bơm cũ".into();
+    assert_eq!(so.bang(), mong);
+    assert_eq!((app().await, dong_bo().await), (tren(mong), (0, 4)));
+
+    // Đổi rồi trả lại khi chưa duyệt: không còn gì phải ghi
+    khac_ten::doi(&pool, &me, &khoa).await.unwrap();
+    assert_eq!(chon(&pool).await.len(), 1);
+    let lan = khac_ten::cac_lan(&pool).await.unwrap().remove(0);
+    khac_ten::tra_lai(&pool, &me, &lan.id).await.unwrap();
+    assert!(chon(&pool).await.is_empty());
+}

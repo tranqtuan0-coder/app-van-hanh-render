@@ -1,4 +1,4 @@
-//! Ghi ngược từ ứng dụng lên Google Sheet: Bảo trì (Danh sách thiết bị, Lịch sử bảo trì) và Dữ liệu chung (nguồn Hai chiều;
+//! Ghi ngược từ ứng dụng lên Google Sheet: Bảo trì (Danh sách thiết bị, Lịch sử bảo trì, ID và tên ở Lịch sử sửa chữa) và Dữ liệu chung (nguồn Hai chiều;
 //! phần đối chiếu của Dữ liệu chung ở `du_lieu_chung::ghi`), Năng Lượng (`nang_luong::server::ghi`, khối thẻ, nối qua `noi_nang_luong`).
 //!
 //! Luật (docs/giao-dien/quan-tri.md mục 1): đối tượng MỚI tự thêm một dòng cuối Sheet; sửa / xóa chờ Admin duyệt từng dòng;
@@ -10,6 +10,7 @@ pub mod ghi;
 pub mod google;
 pub mod hang_cho;
 pub mod logic;
+pub mod dong_sua;
 
 use std::future::Future;
 use std::pin::Pin;
@@ -25,11 +26,12 @@ use crate::server::sheet_sources::SheetSourceRow;
 
 pub const THIET_BI: &str = "equipment";
 pub const BAO_TRI: &str = "maintenance_log";
+pub const SUA_CHUA: &str = "repair_log";
 pub const DU_LIEU_CHUNG: &str = crate::api::du_lieu_chung::KIND;
 
 /// Các loại nguồn có ghi ngược.
 pub fn co_ghi(kind: &str) -> bool {
-    matches!(kind, THIET_BI | BAO_TRI | DU_LIEU_CHUNG) || la_nang_luong(kind)
+    matches!(kind, THIET_BI | BAO_TRI | SUA_CHUA | DU_LIEU_CHUNG) || la_nang_luong(kind)
 }
 
 /// Việc ghi Sheet của Năng Lượng nằm ở khối thẻ, khối nền không gọi lên được: `main.rs` nối vào lúc khởi động.

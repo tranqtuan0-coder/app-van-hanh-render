@@ -9,7 +9,7 @@ use super::ghi::{self, KetQua, LoiGhi};
 use super::google::{self, SheetThat};
 use super::hang_cho::{self, Viec};
 use super::logic::ten_truong;
-use super::{BAO_TRI, DU_LIEU_CHUNG, THIET_BI};
+use super::{BAO_TRI, DU_LIEU_CHUNG, SUA_CHUA, THIET_BI};
 use crate::api::equipment::MutationResult;
 use crate::api::du_lieu_chung::Kieu;
 use crate::api::ghi_sheet::{ChoDuyetData, ChoDuyetItem, ChoGhi, LoaiViec};
@@ -195,6 +195,7 @@ pub async fn bo(pool: &'static PgPool, admin: Uuid, ids: Vec<Uuid>) -> Result<Mu
 pub async fn ghi_lai(pool: &'static PgPool) -> Result<MutationResult, sqlx::Error> {
     super::ghi_dang_cho(pool, THIET_BI).await;
     super::ghi_dang_cho(pool, BAO_TRI).await;
+    super::ghi_dang_cho(pool, SUA_CHUA).await;
     super::ghi_dang_cho(pool, DU_LIEU_CHUNG).await;
     for kind in KINDS {
         super::ghi_dang_cho(pool, kind).await;

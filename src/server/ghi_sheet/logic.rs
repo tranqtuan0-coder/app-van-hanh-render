@@ -19,6 +19,9 @@ pub const TRUONG_THIET_BI: [(&str, &str); 6] = [
 /// Khóa của việc đổi ID thiết bị: `code|<nguồn>` (mỗi nguồn một việc, vì một ID có thể nằm ở nhiều Sheet).
 pub const MA: &str = "code|";
 
+/// Khóa của việc đổi ID, tên ở một dòng lịch sử sửa chữa: `dong|<dấu vân tay>`.
+pub const DONG: &str = "dong|";
+
 pub fn la_ma(khoa: &str) -> bool {
     khoa.starts_with(MA)
 }
@@ -26,6 +29,9 @@ pub fn la_ma(khoa: &str) -> bool {
 pub fn ten_truong(khoa: &str) -> &'static str {
     if la_ma(khoa) {
         return "ID thiết bị";
+    }
+    if khoa.starts_with(DONG) {
+        return "Thiết bị";
     }
     TRUONG_THIET_BI.iter().find(|t| t.0 == khoa).map_or("Nội dung", |t| t.1)
 }

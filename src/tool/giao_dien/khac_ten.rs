@@ -104,7 +104,7 @@ pub(super) fn KhacTen(moi: RwSignal<u32>, admin: Signal<bool>, xong: Callback<Re
             </Show>
             {move || hoi.get().then(|| view! {
                 <Hoi tieu_de="Đổi theo Danh sách thiết bị?" nut="Đổi" on_close=Callback::new(move |_| hoi.set(false)) on_ok=Callback::new(move |_| { hoi.set(false); doi.dispatch(chon.get_untracked()); })>
-                    <p class="m-0 text-sm">{format!("{} dòng đã chọn lấy đúng ID, tên trong Danh sách thiết bị ở mọi nơi đang ghi khác. Trả lại được ở phần Các lần đổi.", chon.with_untracked(|c| c.len()))}</p>
+                    <p class="m-0 text-sm">{format!("{} dòng đã chọn lấy đúng ID, tên trong Danh sách thiết bị ở mọi nơi đang ghi khác. Google Sheet đổi theo sau khi duyệt ở Chờ duyệt ghi Sheet. Trả lại được ở phần Các lần đổi.", chon.with_untracked(|c| c.len()))}</p>
                 </Hoi>
             })}
         </section>

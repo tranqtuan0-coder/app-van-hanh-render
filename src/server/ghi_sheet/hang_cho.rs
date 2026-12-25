@@ -208,6 +208,11 @@ pub async fn theo_id(pool: &PgPool, ids: &[Uuid]) -> Result<Vec<Viec>, sqlx::Err
         .await
 }
 
+/// Đọc lại đúng các việc này, còn chờ ở bất kỳ trạng thái nào.
+pub async fn doc_lai(pool: &PgPool, ids: &[Uuid]) -> Result<Vec<Viec>, sqlx::Error> {
+    sqlx::query_as(&format!("SELECT {COT} FROM sheet_cho_ghi WHERE id = ANY($1) AND trang_thai IN ('CHO_GHI', 'CHO_DUYET', 'XUNG_DOT') ORDER BY luc, id")).bind(ids).fetch_all(pool).await
+}
+
 /// Kết thúc một việc: `DA_GHI` hoặc `BO`. Trong lúc đang ghi mà có người sửa tiếp (giá trị mới khác) thì việc vẫn chờ.
 pub async fn xong(pool: &PgPool, v: &Viec, trang_thai: &str, nguoi: Uuid) -> Result<(), sqlx::Error> {
     dat_xong(pool, v, trang_thai, Some(nguoi)).await

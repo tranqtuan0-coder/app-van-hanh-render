@@ -64,7 +64,7 @@ fn chan(b: &Bo) -> String {
 
 /// Nguồn Google Sheet sẽ có dòng chờ duyệt: (kind, id, tên).
 async fn nguon(main: &PgPool) -> Result<Vec<(String, Uuid, String)>, sqlx::Error> {
-    sqlx::query_as("SELECT kind, id, label FROM sheet_sources WHERE is_active AND kind = ANY($1) ORDER BY kind, label").bind(vec![ghi_sheet::THIET_BI, ghi_sheet::BAO_TRI]).fetch_all(main).await
+    sqlx::query_as("SELECT kind, id, label FROM sheet_sources WHERE is_active AND kind = ANY($1) ORDER BY kind, label").bind(vec![ghi_sheet::THIET_BI, ghi_sheet::BAO_TRI, ghi_sheet::SUA_CHUA]).fetch_all(main).await
 }
 
 pub async fn xem(main: &PgPool, nguoi: Uuid) -> Result<XemDoi, sqlx::Error> {
@@ -177,7 +177,7 @@ async fn hoan_tat(main: &PgPool, kho: &[Writer; 3], lan: Uuid, nguoi: Uuid, ds: 
     lo.chay(
         &mut tx,
         "UPDATE sheet_cho_ghi c SET ma = t.ma_moi, du_lieu = CASE WHEN c.du_lieu ? 'equipment_code' THEN jsonb_set(c.du_lieu, '{equipment_code}', to_jsonb(t.ma_moi)) ELSE c.du_lieu END \
-         FROM {t} WHERE t.ma_cu <> t.ma_moi AND c.kind IN ('equipment', 'maintenance_log') AND upper(c.ma) = upper(t.ma_cu) AND c.trang_thai IN ('CHO_GHI', 'CHO_DUYET', 'XUNG_DOT')",
+         FROM {t} WHERE t.ma_cu <> t.ma_moi AND c.kind IN ('equipment', 'maintenance_log', 'repair_log') AND upper(c.ma) = upper(t.ma_cu) AND c.trang_thai IN ('CHO_GHI', 'CHO_DUYET', 'XUNG_DOT')",
     )
     .await?;
     for (kind, id, _) in &nguon {

@@ -100,7 +100,7 @@ Tổng quan · Danh sách thiết bị · Kế hoạch năm · Lịch bảo trì
 
 > 🔒 **CHỐT "Thêm lần sửa chữa" (người dùng chọn 1b 2a 3a 4a):**
 > - **1b:** dòng mới "Sửa chữa thiết bị" (`maintenance.repair_add`) dưới Lịch sử sửa chữa ở Cài đặt ứng dụng, vai trò thấp nhất Người theo dõi (VIEWER); ai được bật ở Cài đặt ứng dụng thì dùng được, không cần ngoại lệ trên vai trò. Hàm máy chủ kiểm quyền theo dòng này.
-> - **2a:** dòng thêm tay chỉ lưu trong app (bảng `repair_log_entries`, nhóm `lich_su_sua_chua`), không ghi lên Google Sheet. Ghi nhật ký thao tác ở DB chính ngay sau khi lưu. Đồng bộ Sheet không xóa, không ghi đè dòng thêm tay.
+> - **2a:** dòng thêm tay chỉ lưu trong app (bảng `repair_log_entries`, nhóm `lich_su_sua_chua`), không ghi lên Google Sheet. Ghi nhật ký thao tác ở DB chính ngay sau khi lưu. Đồng bộ Sheet không xóa, không ghi đè dòng thêm tay. (Từ 25/12/2026, dòng lấy từ Sheet mà đổi ID, tên trong app thì Sheet đổi theo sau khi duyệt: `tool-ho-tro.md` mục 4.)
 > - **3a:** dòng mới "Xóa lần sửa chữa" (`maintenance.repair_delete`), vai trò thấp nhất Người quản trị (EDITOR), ngoại lệ không mở được. Chỉ xóa dòng thêm tay; dòng từ Sheet và dòng phiếu MAINTENANCE REQUIRED không xóa được.
 > - **4a:** chọn thiết bị theo ID trong danh sách thiết bị (bảng tra `equipment_lookup`); Tên thiết bị và Vị trí tự điền, chỉ xem.
 >
