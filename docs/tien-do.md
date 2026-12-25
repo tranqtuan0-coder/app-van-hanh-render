@@ -45,6 +45,7 @@ Nhóm **C — chưa có code, phải hỏi kỹ từng phần trước khi viế
 ## 4. Chờ người dùng (không nhắc lại trong chat; chỉ ghi ở đây)
 
 - Build lại Render khi có phút build (mục 1, L045).
+- **Hồ sơ, ảnh sửa chữa lên Google Drive (25/12/2026, L051):** đề xuất A: nút "Kết nối Google Drive", Admin đăng nhập một lần, file tính vào dung lượng tài khoản đó; B: Shared drive (cần Google Workspace).
 - **Ảnh (25/12/2026):** (1) màn nào chưa ưng; (2) nơi lưu ảnh, đề xuất: Google Drive, ghi link vào cột HÌNH ẢNH có sẵn, không thêm cột.
 - **Ghi Sheet sau khi đã duyệt trên app (25/12/2026):** có bỏ bước duyệt lần hai ở Chờ duyệt ghi Sheet không. Bản hiện tại vẫn duyệt từng dòng (`tool-ho-tro.md` mục 4).
 - Đổi quyền email khóa Google thành **Người chỉnh sửa** ở 4 file Năng Lượng và các file Dữ liệu chung đặt Hai chiều, rồi thử một ngày với Sheet thật.
@@ -78,6 +79,7 @@ Nhóm **C — chưa có code, phải hỏi kỹ từng phần trước khi viế
 
 | Ngày | Việc | Commit (dev `main`) |
 |---|---|---|
+| 25/12 | Rà soát toàn app (L053, L054): quyền ghi Năng Lượng, ghi nhầm dòng Hồ sơ, hàng chờ Sheet, 503 khi database chập chờn, giật trang; MAINTENANCE REQUIRED chỉ ghi ô có thay đổi, giữ ô công thức (L047); CLAUDE.md thêm 3 quy tắc; 873 test qua, 0 hỏng, 5 bỏ qua; chưa thử với Google thật | nhánh `sua-ra-soat` |
 | 25/12/2026 | **Đổi tên thiết bị: cột tên ở Sheet Lịch sử bảo trì đổi theo**, qua Chờ duyệt. Sheet MAINTENANCE REQUIRED không làm. 865 test đạt, 0 hỏng, 5 bỏ qua. **Chưa thử với Google Sheet thật** | `dc1031c` |
 | 25/12/2026 | **Lịch sử sửa chữa ghi ngược Sheet** khi đổi ID, tên thiết bị trong app, qua Chờ duyệt. Migration 0063. **Chưa thử với Google Sheet thật** | `ad4eb59` |
 | 25/12/2026 | **Tên, ID khác nhau** ở Đổi ID thiết bị: báo, đổi đồng loạt theo Danh sách, chấp nhận, trả lại (B1, B2). Migration 0062 | `bd77d96` |

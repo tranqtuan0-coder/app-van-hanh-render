@@ -375,7 +375,10 @@ pub async fn add_entry(main: &PgPool, actor: Uuid, entered_by: &str, e: NewRepai
     .await?;
     tx.commit().await?;
     let summary = format!("Thêm lịch sử sửa chữa {device_code} ({device_name}) ngày {}", dmy1(recorded));
-    audit(main, actor, id, "CREATE", &summary).await?;
+    // Đã lưu rồi: nhật ký lỗi mà báo lỗi thì người dùng thêm lại lần nữa
+    if let Err(e) = audit(main, actor, id, "CREATE", &summary).await {
+        tracing::error!("lịch sử sửa chữa: ghi nhật ký: {e:?}");
+    }
     Ok(format!("Đã thêm lần sửa chữa {device_code} ngày {}.", dmy1(recorded)))
 }
 
@@ -405,7 +408,9 @@ pub async fn delete_entry(main: &PgPool, actor: Uuid, id: &str) -> Result<String
     sqlx::query("DELETE FROM repair_log_entries WHERE id = $1").bind(uuid).execute(&mut *tx).await?;
     tx.commit().await?;
     let code = code.unwrap_or_default();
-    audit(main, actor, uuid, "DELETE", &format!("Xóa lịch sử sửa chữa {code} ngày {}", dmy1(date))).await?;
+    if let Err(e) = audit(main, actor, uuid, "DELETE", &format!("Xóa lịch sử sửa chữa {code} ngày {}", dmy1(date))).await {
+        tracing::error!("lịch sử sửa chữa: ghi nhật ký: {e:?}");
+    }
     Ok(format!("Đã xóa lần sửa chữa {code} ngày {}.", dmy1(date)))
 }
 

@@ -94,6 +94,14 @@ pub async fn lookup(pool: &PgPool, token: &str) -> Result<Option<AuthUser>, sqlx
     Ok(user)
 }
 
+/// Như `lookup`, lỗi thì thử lại một lần (kết nối database vừa đứt).
+pub async fn tra(pool: &PgPool, token: &str) -> Result<Option<AuthUser>, sqlx::Error> {
+    match lookup(pool, token).await {
+        Err(_) => lookup(pool, token).await,
+        r => r,
+    }
+}
+
 /// Đăng xuất: xóa phiên.
 pub async fn delete(pool: &PgPool, token: &str) -> Result<(), sqlx::Error> {
     sqlx::query("DELETE FROM sessions WHERE token_hash = encode(sha256(convert_to($1, 'UTF8')), 'hex')")

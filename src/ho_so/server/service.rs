@@ -573,7 +573,15 @@ pub fn check_request(s: &Settings, req: &AddRequest, size: usize) -> Result<(Str
 }
 
 /// Đưa file lên Drive rồi ghi Sheet. `da_tai`: file đã nằm trên Drive từ lần thử trước (không tải lên nữa); tải xong thì ghi vào đây.
+#[cfg(test)]
 pub async fn add_file(g: &Google, s: &Settings, req: &AddRequest, data: &[u8], da_tai: &mut Option<TrenDrive>) -> Result<Added, String> {
+    add_file_2(g, s, req, data, da_tai, false, None).await
+}
+
+/// `chi_tai`: chỉ đưa file lên Drive, không ghi Sheet (đã có lần gia hạn mới hơn của hạng mục này).
+/// `vua_tai`: (Loại của dòng đã thấy, tên thư mục Loại, tên thư mục hạng mục) ngay trước khi tải file lên; hàm tự truyền khi gọi lại
+/// chính nó, nơi khác để `None`.
+pub async fn add_file_2(g: &Google, s: &Settings, req: &AddRequest, data: &[u8], da_tai: &mut Option<TrenDrive>, chi_tai: bool, vua_tai: Option<(String, String, String)>) -> Result<Added, String> {
     let email = sa_email();
     let err = |e: GErr| e.message(email.as_deref());
     // Đã lên Drive thì database không còn giữ nội dung file
@@ -588,11 +596,18 @@ pub async fn add_file(g: &Google, s: &Settings, req: &AddRequest, data: &[u8], d
     // 1) xác định hạng mục
     let (kind, item, target_row0, stt_key, new_item) = if renew {
         let keys = row_keys(&t.rows);
-        let idx = keys.iter().position(|k| *k == req.key).ok_or("Không thấy hạng mục này trong Sheet. Tải lại trang rồi thử lại.")?;
+        let cung_ten = |i: &usize| fold(&t.rows[*i].name) == fold(&req.name);
+        // Dòng dời chỗ trong lúc file đang tải lên: lấy dòng duy nhất cùng tên, cùng Loại với dòng vừa thấy. Yêu cầu cũ từ
+        // trước (`vua_tai` = None) mà lệch dòng thì báo lỗi, không đoán: có thể đè lên lần gia hạn mới hơn
+        let theo_ten = || {
+            let mut ds = (0..t.rows.len()).filter(|i| cung_ten(i) && vua_tai.as_ref().is_some_and(|(l, ..)| fold(l) == fold(&t.rows[*i].kind)));
+            ds.next().filter(|_| ds.next().is_none())
+        };
+        let idx = keys.iter().position(|k| *k == req.key).filter(cung_ten).or_else(theo_ten);
+        let Some(idx) = idx else {
+            return Err("Dòng này trong Sheet vừa bị đổi (tên hạng mục khác với lúc bạn mở). Tải lại trang rồi thử lại, Sheet chưa đổi.".into());
+        };
         let r = &t.rows[idx];
-        if fold(&r.name) != fold(&req.name) {
-            return Err("Dòng này trong Sheet vừa bị đổi (tên hạng mục khác với lúc bạn mở). Tải lại trang rồi thử lại, chưa có gì bị ghi.".into());
-        }
         (r.kind.clone(), r.name.clone(), r.row - 1, keys[idx].clone(), None)
     } else {
         let item = clean_folder_name(&req.name)?;
@@ -627,16 +642,34 @@ pub async fn add_file(g: &Google, s: &Settings, req: &AddRequest, data: &[u8], d
     };
 
     // 2) thư mục (tạo nếu thiếu) rồi tải file lên, tránh trùng tên
-    let (folder_id, kind_name, item_name) = ensure_folder(g, &s.folder_id, &kind, &item).await?;
+    let (folder_id, kind_name, item_name) = match (vua_tai, da_tai.is_some()) {
+        (Some((_, loai, muc)), _) => (String::new(), loai, muc),
+        (None, true) => (String::new(), kind.clone(), item.clone()),
+        (None, false) => ensure_folder(g, &s.folder_id, &kind, &item).await?,
+    };
     let TrenDrive { id: file_id, ten: final_name } = match da_tai.clone() {
         Some(d) => d,
         None => {
             let existing: Vec<String> = g.children(&folder_id, false).await.map_err(err)?.into_iter().map(|i| i.name).collect();
             let ten = unique_name(&existing, &file_name);
             let id = g.upload(&folder_id, &ten, mime_for_ext(&ten), data).await.map_err(err)?;
-            da_tai.insert(TrenDrive { id, ten }).clone()
+            *da_tai = Some(TrenDrive { id, ten });
+            // Tải lên có thể mất cả phút, Sheet có thể đã bị chèn hoặc xóa dòng: làm lại từ bước đọc Sheet với file đã tải
+            return Box::pin(add_file_2(g, s, req, data, da_tai, chi_tai, Some((kind, kind_name, item_name)))).await;
         }
     };
+    if chi_tai {
+        return Ok(Added {
+            message: format!("Đã lưu \"{final_name}\" vào {kind_name} / {item_name}. Sheet giữ nguyên vì đã có lần gia hạn mới hơn."),
+            key: stt_key,
+            action: "renew",
+            kind: kind_name,
+            item: item_name,
+            file_name: final_name,
+            drive_file_id: file_id,
+            sheet_row: target_row0 + 1,
+        });
+    }
     let uri = drive_view_link(&file_id);
 
     // 3) ghi Sheet (chỉ các ô cần thiết, không đụng cột Tình trạng)
@@ -1377,6 +1410,23 @@ pub(in crate::ho_so) mod tests {
         let st = f.lock().unwrap();
         assert_eq!(st.files.len(), before, "không được tải file lên");
         assert!(st.batches.is_empty(), "không được ghi Sheet");
+    }
+
+    #[tokio::test]
+    async fn dong_bi_chen_trong_luc_tai_len_thi_van_ghi_dung_hang_muc() {
+        let (g, f) = setup("ROOT_CHEN0001").await;
+        let s = settings("ROOT_CHEN0001");
+        let dong = |stt: &str, ten: &str| row(stt, ten, "Kiểm định", "1 năm", "", d(2026, 1, 1), d(2027, 1, 1), 1.0, None);
+        f.lock().unwrap().chen_khi_tai = Some(dong("50", "Hạng mục vừa chèn"));
+        let a = add_file(&g, &s, &renew_req("Hệ thống gaz", "a.pdf"), b"x", &mut None).await.unwrap();
+        assert_eq!(a.sheet_row, 3, "Hệ thống gaz lùi từ dòng 2 xuống dòng 3");
+        f.lock().unwrap().chen_khi_tai = Some(dong("51", "Hạng mục chèn nữa"));
+        let a = add_file(&g, &s, &new_req("Hạng mục mới", "Kiểm định"), b"x", &mut None).await.unwrap();
+        assert_eq!((a.sheet_row, a.key.as_str()), (7, "52"), "ngay dưới dòng cuối mới, STT lớn nhất mới + 1");
+        let st = f.lock().unwrap();
+        let dong_ghi = |b: &Value| b["requests"][0]["updateCells"]["start"]["rowIndex"].as_i64().unwrap();
+        assert_eq!(st.batches.iter().map(dong_ghi).collect::<Vec<_>>(), [2, 6]);
+        assert_eq!(st.files.iter().filter(|x| x.name == "a.pdf").count(), 1, "không tải lên hai lần");
     }
 
     #[tokio::test]

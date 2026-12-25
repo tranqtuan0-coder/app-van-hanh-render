@@ -114,7 +114,7 @@ pub async fn tick(pool: &PgPool) {
     chay(pool, &g).await;
 }
 
-type Dong = (Uuid, Json<ViecCho>, Option<Vec<u8>>, Option<String>, Option<String>, Option<Uuid>, String);
+type Dong = (Uuid, Json<ViecCho>, Option<Vec<u8>>, Option<String>, Option<String>, Option<Uuid>, String, bool);
 
 pub(in crate::ho_so) async fn chay(pool: &PgPool, g: &Result<Google, String>) {
     loop {
@@ -122,11 +122,14 @@ pub(in crate::ho_so) async fn chay(pool: &PgPool, g: &Result<Google, String>) {
         let row: Result<Option<Dong>, _> = sqlx::query_as(
             "UPDATE ho_so_cho_ghi SET lan_sau = now() + interval '5 minutes' WHERE id = \
              (SELECT id FROM ho_so_cho_ghi WHERE trang_thai = 'CHO' AND lan_sau <= now() ORDER BY luc, id LIMIT 1 FOR UPDATE SKIP LOCKED) \
-             RETURNING id, yeu_cau, tep, drive_id, drive_ten, nguoi, ten_dang_nhap",
+             RETURNING id, yeu_cau, tep, drive_id, drive_ten, nguoi, ten_dang_nhap, \
+             EXISTS (SELECT 1 FROM ho_so_cho_ghi m WHERE m.trang_thai = 'XONG' AND m.luc > ho_so_cho_ghi.luc AND m.phan = ho_so_cho_ghi.phan AND m.ten = ho_so_cho_ghi.ten \
+                     AND coalesce(ho_so_cho_ghi.yeu_cau->>'mode', ho_so_cho_ghi.yeu_cau->'yeu_cau'->>'mode') <> 'new' \
+                     AND coalesce(m.yeu_cau->>'key', m.yeu_cau->'yeu_cau'->>'key') = coalesce(ho_so_cho_ghi.yeu_cau->>'key', ho_so_cho_ghi.yeu_cau->'yeu_cau'->>'key'))",
         )
         .fetch_optional(pool)
         .await;
-        let (id, viec, tep, drive_id, drive_ten, nguoi, ten_dn) = match row {
+        let (id, viec, tep, drive_id, drive_ten, nguoi, ten_dn, co_moi_hon) = match row {
             Ok(Some(r)) => r,
             Ok(None) => return,
             Err(e) => {
@@ -138,7 +141,7 @@ pub(in crate::ho_so) async fn chay(pool: &PgPool, g: &Result<Google, String>) {
         let truoc = da_tai.clone();
         let tep = tep.unwrap_or_default();
         let kq = match g {
-            Ok(g) => match tokio::time::timeout(TOI_DA, lam(pool, g, &viec.0, &tep, &mut da_tai, nguoi, &ten_dn)).await {
+            Ok(g) => match tokio::time::timeout(TOI_DA, lam(pool, g, &viec.0, &tep, &mut da_tai, nguoi, &ten_dn, co_moi_hon)).await {
                 Ok(r) => r,
                 Err(_) => Err("Google trả lời quá lâu.".to_string()),
             },
@@ -173,7 +176,9 @@ pub(in crate::ho_so) async fn chay(pool: &PgPool, g: &Result<Google, String>) {
     }
 }
 
-async fn lam(pool: &PgPool, g: &Google, viec: &ViecCho, tep: &[u8], da_tai: &mut Option<TrenDrive>, nguoi: Option<Uuid>, ten_dn: &str) -> Result<(), String> {
+/// `co_moi_hon`: một lần lưu mới hơn của cùng dòng đã xong, nên lần này chỉ đưa file lên Drive, không ghi đè Sheet.
+#[allow(clippy::too_many_arguments)]
+async fn lam(pool: &PgPool, g: &Google, viec: &ViecCho, tep: &[u8], da_tai: &mut Option<TrenDrive>, nguoi: Option<Uuid>, ten_dn: &str, co_moi_hon: bool) -> Result<(), String> {
     let s = store::load(pool).await.map_err(|e| {
         tracing::error!("ho_so: đọc cài đặt: {e}");
         "Lỗi hệ thống khi đọc cài đặt.".to_string()
@@ -182,7 +187,7 @@ async fn lam(pool: &PgPool, g: &Google, viec: &ViecCho, tep: &[u8], da_tai: &mut
         ViecCho::HoSo(req) => {
             // Nhóm dữ liệu "ho_so" (nhật ký) đang chuyển sang database khác: để lượt sau
             let w = crate::server::databases::routing::writer_with("ho_so", pool)?;
-            let a = service::add_file(g, &s, req, tep, da_tai).await?;
+            let a = service::add_file_2(g, &s, req, tep, da_tai, co_moi_hon, None).await?;
             if let Some(user_id) = nguoi {
                 let e = store::LogEntry {
                     user_id,
@@ -201,7 +206,7 @@ async fn lam(pool: &PgPool, g: &Google, viec: &ViecCho, tep: &[u8], da_tai: &mut
             tracing::info!("ho_so: {}", a.message);
         }
         ViecCho::HuongDan { yeu_cau, nhom, thiet_bi } => {
-            let (m, _) = huong_dan::add(g, &s, yeu_cau, nhom, thiet_bi, tep, today_vn(), da_tai).await?;
+            let (m, _) = huong_dan::add(g, &s, yeu_cau, nhom, thiet_bi, tep, today_vn(), da_tai, co_moi_hon, None).await?;
             tracing::info!("ho_so/huong_dan: {m}");
         }
     }
@@ -255,6 +260,30 @@ mod tests {
         assert_eq!(f.lock().unwrap().files.iter().filter(|x| x.name.starts_with("gia han")).count(), 1);
         let n: i64 = sqlx::query_scalar("SELECT count(*) FROM ho_so_log").fetch_one(&pool).await.unwrap();
         assert_eq!(n, 1);
+
+        // Lần gia hạn cũ thử lại sau khi lần mới đã xong: file vẫn lên Drive, Sheet không bị ghi đè
+        let cu = them(&pool, u, "a", &ViecCho::HoSo(renew_req("Hệ thống gaz", "lan cu.pdf")), b"%PDF-1").await.unwrap();
+        chay(&pool, &Err("Không kết nối được Google.".into())).await;
+        let moi = them(&pool, u, "a", &ViecCho::HoSo(renew_req("Hệ thống gaz", "lan moi.pdf")), b"%PDF-1").await.unwrap();
+        chay(&pool, &g).await;
+        assert_eq!((dem(&pool, cu).await.0, dem(&pool, moi).await.0), ("CHO".into(), "XONG".into()));
+        let truoc = f.lock().unwrap().batches.len();
+        den_han(&pool).await;
+        chay(&pool, &g).await;
+        assert_eq!(dem(&pool, cu).await.0, "XONG");
+        let m = f.lock().unwrap();
+        assert_eq!(m.batches.len(), truoc, "không ghi Sheet");
+        assert!(m.files.iter().any(|x| x.name == "lan cu.pdf"));
+        drop(m);
+
+        // Lần cũ mà dòng đã đổi khóa: báo lỗi, không tìm theo tên rồi đè
+        let mut r = renew_req("Hệ thống gaz", "lech.pdf");
+        r.key = "r99".into();
+        let lech = them(&pool, u, "a", &ViecCho::HoSo(r), b"%PDF-1").await.unwrap();
+        chay(&pool, &g).await;
+        assert!(dem(&pool, lech).await.3.contains("vừa bị đổi"));
+        assert_eq!(f.lock().unwrap().batches.len(), truoc);
+        sqlx::query("DELETE FROM ho_so_cho_ghi WHERE id = $1").bind(lech).execute(&pool).await.unwrap();
 
         // Lỗi không tự hết (hạng mục đã có): hết số lần thì dừng, bấm Bỏ thì xóa nội dung file
         let id = them(&pool, u, "a", &ViecCho::HoSo(new_req("HỆ THỐNG GAZ", "Kiểm định")), b"x").await.unwrap();

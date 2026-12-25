@@ -9,7 +9,8 @@ use sqlx::PgPool;
 use super::doc_sheet::{doc_so, O};
 use super::ghi::{hien, mo_ta, Nhap};
 use super::{loi_he_thong, NHOM};
-use crate::api::auth::{feature_allowed, require_user};
+use crate::api::auth::{feature_allowed, require_editor};
+use crate::server::auth::users::AuthUser;
 use crate::api::equipment::MutationResult;
 use crate::nang_luong::api::{DongCho, NgayTruoc, NhapNgay};
 use crate::nang_luong::cot::{FileNangLuong, FILES};
@@ -19,6 +20,15 @@ use crate::server::ghi_sheet::ghi::{ngay_hien, nhat_ky};
 use crate::server::ghi_sheet::hang_cho::{self, Viec, ViecMoi};
 use crate::server::ghi_sheet::ghi_nen;
 use crate::server::import::text::clean;
+
+/// Tính năng "Nhập, sửa số liệu": quyền xem trang thôi thì chưa được nhập.
+const NHAP: &str = "nangluong.nhap";
+/// Số lớn hơn mức này chắc chắn gõ nhầm (và vượt cỡ số hiển thị được).
+const SO_TOI_DA: f64 = 1e12;
+
+async fn duoc_nhap(toi: &AuthUser, f: &FileNangLuong) -> Result<bool, ServerFnError> {
+    Ok(feature_allowed(toi, NHAP).await? && feature_allowed(toi, f.feature).await?)
+}
 
 fn file(slug: &str) -> Result<&'static FileNangLuong, ServerFnError> {
     FILES.iter().find(|f| f.slug == slug).ok_or_else(|| ServerFnError::new("Trang không hợp lệ."))
@@ -83,6 +93,9 @@ pub async fn luu(pool: &PgPool, f: &'static FileNangLuong, nguoi: Uuid, ten_nguo
         let go = n.o.get(&o.khoa).map(|v| clean(v)).unwrap_or_default();
         let v = if o.so.is_some() { so_go(&go) } else { Some(go) };
         let Some(v) = v else { return hong(format!("{} phải là số, không âm.", o.ten)) };
+        if o.so.is_some() && v.parse::<f64>().is_ok_and(|x| x > SO_TOI_DA) {
+            return hong(format!("{} quá lớn, kiểm tra lại số vừa nhập.", o.ten));
+        }
         if v.chars().count() > 500 {
             return hong(format!("{} dài quá 500 ký tự.", o.ten));
         }
@@ -151,6 +164,23 @@ pub async fn luu(pool: &PgPool, f: &'static FileNangLuong, nguoi: Uuid, ten_nguo
             return Ok((MutationResult { ok: true, message: m.into(), code: String::new() }, false));
         }
     }
+    // Hai người lưu cùng lúc: người sau phải thấy dòng của người trước
+    static LUOT: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let _luot = LUOT.lock().await;
+    if !n.sua {
+        // Thêm lại ngày đang chờ ghi sẽ đè số người trước vừa nhập
+        let cho: Option<(String, String)> = sqlx::query_as(
+            "SELECT c.moi, coalesce(u.full_name, '') FROM sheet_cho_ghi c LEFT JOIN users u ON u.id = c.nguoi \
+             WHERE c.kind = $1 AND c.ma = $2 AND c.viec = 'THEM' AND c.trang_thai IN ('CHO_GHI', 'CHO_DUYET', 'XUNG_DOT')",
+        )
+        .bind(f.kind)
+        .bind(&ma)
+        .fetch_optional(pool)
+        .await?;
+        if let Some((moi, ai)) = cho {
+            return hong(format!("Ngày {hien_ngay} đã có số đang chờ ghi lên Sheet ({ai} nhập: {moi}). Đợi ghi xong rồi bấm Sửa; dòng báo lỗi hoặc xung đột thì bấm Bỏ rồi nhập lại."));
+        }
+    }
     for v in &ds {
         let moi = ViecMoi {
             source_id: v.source_id,
@@ -166,16 +196,18 @@ pub async fn luu(pool: &PgPool, f: &'static FileNangLuong, nguoi: Uuid, ten_nguo
         };
         hang_cho::them(pool, moi).await?;
     }
-    nhat_ky(pool, nguoi, if n.sua { "Sửa số liệu Năng Lượng, chờ duyệt" } else { "Nhập số liệu Năng Lượng" }, &ds).await?;
+    if let Err(e) = nhat_ky(pool, nguoi, if n.sua { "Sửa số liệu Năng Lượng, chờ duyệt" } else { "Nhập số liệu Năng Lượng" }, &ds).await {
+        tracing::error!("nang_luong: ghi nhật ký: {e}");
+    }
     let message = if n.sua { format!("Đã gửi phần sửa ngày {hien_ngay}, chờ duyệt.") } else { format!("Đã lưu {hien_ngay} · {}. Đang ghi lên Sheet.", ds[0].moi) };
     Ok((MutationResult { ok: true, message, code: String::new() }, !n.sua))
 }
 
 pub async fn bam_luu(n: NhapNgay) -> Result<MutationResult, ServerFnError> {
     let f = file(&n.loai)?;
-    let toi = require_user().await?;
-    if !feature_allowed(&toi, f.feature).await? {
-        return Ok(MutationResult::failure("Bạn không có quyền xem trang này."));
+    let toi = require_editor().await?;
+    if !duoc_nhap(&toi, f).await? {
+        return Ok(MutationResult::failure("Bạn không có quyền nhập số liệu trang này."));
     }
     let pool = crate::server::db::pool();
     let (r, ghi) = luu(pool, f, toi.id, &toi.full_name, &n).await.map_err(loi_he_thong)?;
@@ -189,7 +221,7 @@ pub async fn bam_luu(n: NhapNgay) -> Result<MutationResult, ServerFnError> {
 pub async fn ngay_truoc(loai: String, ngay: String) -> Result<Option<NgayTruoc>, ServerFnError> {
     let f = file(&loai)?;
     let Ok(ngay) = ngay.parse::<NaiveDate>() else { return Ok(None) };
-    if !feature_allowed(&require_user().await?, f.feature).await? {
+    if !duoc_nhap(&require_editor().await?, f).await? {
         return Ok(None);
     }
     let pool = crate::server::db::pool();
@@ -206,17 +238,17 @@ pub async fn ngay_truoc(loai: String, ngay: String) -> Result<Option<NgayTruoc>,
 }
 
 pub async fn bo(id: String) -> Result<MutationResult, ServerFnError> {
-    let toi = require_user().await?;
+    let toi = require_editor().await?;
     let Ok(id) = id.parse::<Uuid>() else { return Ok(MutationResult::failure("Dòng không hợp lệ.")) };
     let mut duoc = Vec::new();
     for f in &FILES {
-        if feature_allowed(&toi, f.feature).await? {
+        if duoc_nhap(&toi, f).await? {
             duoc.push(f.kind.to_string());
         }
     }
     // Không xen với lượt đang ghi dòng này
     let _khoa = crate::server::ghi_sheet::khoa().await;
-    let n = sqlx::query("UPDATE sheet_cho_ghi SET trang_thai = 'BO', nguoi_duyet = $3, xong_luc = now() WHERE id = $1 AND kind = ANY($2) AND viec = 'THEM' AND trang_thai = 'CHO_GHI'")
+    let n = sqlx::query("UPDATE sheet_cho_ghi SET trang_thai = 'BO', nguoi_duyet = $3, xong_luc = now() WHERE id = $1 AND kind = ANY($2) AND viec = 'THEM' AND trang_thai IN ('CHO_GHI', 'XUNG_DOT')")
         .bind(id)
         .bind(duoc)
         .bind(toi.id)

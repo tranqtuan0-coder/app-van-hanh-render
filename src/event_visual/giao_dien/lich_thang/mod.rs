@@ -30,13 +30,15 @@ pub fn LichThangPage() -> impl IntoView {
     );
     let user = expect_context::<UserContext>();
     let refetch = Callback::new(move |_: ()| data.refetch());
+    // (năm, tháng, ngày) đang chọn: đọc lại lịch (khớp phiếu BEO) thì vẫn ở ngày đó
+    let dang_chon = StoredValue::new(None::<(i32, u32, u32)>);
     view! {
         <Protected>
             <div class="flex flex-col gap-2.5 text-ui-ink">
                 <Transition fallback=|| ()>
                     {move || Suspend::new(async move {
                         match data.await {
-                            Ok(pm) => view! { <MonthBody pm refetch/> }.into_any(),
+                            Ok(pm) => view! { <MonthBody pm refetch dang_chon/> }.into_any(),
                             Err(e) => {
                                 // Only an Admin sees the error (I4/J4); everyone else gets an empty area.
                                 let show = errors_visible(user).await;
@@ -52,7 +54,7 @@ pub fn LichThangPage() -> impl IntoView {
 }
 
 #[component]
-fn MonthBody(pm: PartyMonth, refetch: Callback<()>) -> impl IntoView {
+fn MonthBody(pm: PartyMonth, refetch: Callback<()>, dang_chon: StoredValue<Option<(i32, u32, u32)>>) -> impl IntoView {
     let query = use_query_map();
     let is_admin = use_context::<UserInfo>().map(|u| u.is_admin).unwrap_or(false);
     let m = pm.month;
@@ -65,7 +67,11 @@ fn MonthBody(pm: PartyMonth, refetch: Callback<()>) -> impl IntoView {
         .strip_prefix(&format!("{year:04}-{month:02}-"))
         .and_then(|d| d.parse::<u32>().ok());
     let party_days: Vec<u32> = m.days.iter().map(|d| d.day).collect();
-    let sel = RwSignal::new(initial_day(today_day, want, &party_days));
+    let giu = dang_chon.try_get_value().flatten().filter(|(y, m, _)| (*y, *m) == (year, month)).map(|(_, _, d)| d);
+    let sel = RwSignal::new(giu.unwrap_or_else(|| initial_day(today_day, want, &party_days)));
+    Effect::new(move |_| {
+        let _ = dang_chon.try_set_value(Some((year, month, sel.get())));
+    });
     let sheet = RwSignal::new(None::<String>);
 
     view! {

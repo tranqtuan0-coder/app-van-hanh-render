@@ -1226,7 +1226,25 @@ Ghi mọi lỗi từ lúc build đến lúc deploy tính năng. Quy tắc ghi: `
 - **Nguyên nhân:** `guard` (`src/server/apps.rs`) coi lỗi tra phiên như chưa biết người dùng nên cho qua. Hàm máy chủ vẫn tự kiểm quyền tối thiểu.
 - **Cách sửa:** tra lại một lần, vẫn lỗi thì trả 503. Sau khi sửa 48 trên 48 lượt đạt. Lỗi khi đọc cài đặt ứng dụng (`snapshot`) vẫn cho qua như cũ.
 
-### L047. MAINTENANCE REQUIRED ghi lại cả dòng Sheet: có thể làm trống link ảnh cũ, thay ô công thức bằng chữ — Đang sửa (nhánh `anh-mot-kieu`)
+### L054. Người theo dõi gửi thẳng yêu cầu thì ghi được số liệu Năng Lượng — Đã sửa
+
+- **Hiện tượng (25/12/2026, chạy thử nội bộ):** nút "+ Thêm ngày" đã ẩn với Người theo dõi, nhưng gửi thẳng `nangluong_luu` bằng phiên của họ thì máy chủ vẫn nhận và đưa lên Google Sheet.
+- **Nguyên nhân:** lớp chặn chung (`server/apps.rs` `guard`) không tra vai trò khi tính năng mở đủ từ mức `min_role` trở lên, vì tin hàm phía sau tự chặn; ba hàm nhập Năng Lượng chỉ kiểm quyền xem trang.
+- **Cách sửa:** lớp chặn chỉ bỏ qua khi mọi vai trò đều được dùng; ba hàm nhập kiểm thêm Editor và quyền `nangluong.nhap`. Test `feature_split_pg` gọi mọi hàm của tính năng từ Editor trở lên bằng tài khoản Người theo dõi, phải nhận 403.
+- **Bài học:** ẩn nút không phải là chặn quyền; hàm ghi mới phải có test gọi thẳng bằng vai trò thấp hơn.
+
+### L053. Các lỗi tìm ra khi rà soát toàn app 25/12/2026 — Đã sửa, còn một giới hạn
+
+- Hồ sơ, Hướng dẫn: ghi Sheet theo số dòng đọc trước khi tải file lên; có người chèn dòng trong lúc đó thì ghi nhầm hạng mục. Sửa: tải xong đọc lại Sheet, tìm lại dòng rồi mới ghi.
+- Hồ sơ: lần gia hạn cũ thử lại sau lần mới thì đè ngày mới. Sửa: lần cũ chỉ đưa file lên Drive, không ghi Sheet.
+- Thiết bị, lịch sử bảo trì, sửa chữa: ghi nhật ký lỗi thì báo lỗi dù dữ liệu đã lưu, hoặc bỏ sót hàng chờ ghi Sheet. Sửa: hàng chờ trước nhật ký; nhật ký lỗi chỉ ghi log. **Còn giới hạn:** hàng chờ vẫn ghi sau khi lưu dữ liệu; database đứt đúng giữa hai bước thì vẫn mất hàng chờ.
+- Duyệt hủy: thiết bị bị ngưng dùng trước khi phiếu lưu xong. Sửa: thiết bị ghi sau cùng, không trả lại được thì ghi log.
+- Tra phiên lỗi vì database chập chờn thì bị đẩy ra trang đăng nhập. Sửa: thử lại một lần, vẫn lỗi thì trả 503 kèm trang tự mở lại sau 5 giây.
+- Đơn giá "1.500.000,00" đọc thành 150 triệu. Sửa: hiểu phần lẻ 0; phần lẻ khác 0 hoặc nhóm nghìn sai thì báo lỗi.
+- Năng Lượng: nhận số quá lớn, và thêm lại ngày đang chờ ghi thì đè số người trước. Sửa: số trên 1.000 tỷ (điểm tự chọn) và ngày đang chờ ghi đều bị từ chối kèm lý do.
+- Cài đặt, menu, Lịch tháng: lưu xong thì cả khối dựng lại (menu biến mất một nhịp). Sửa như L050.
+
+### L047. MAINTENANCE REQUIRED ghi lại cả dòng Sheet: có thể làm trống link ảnh cũ, thay ô công thức bằng chữ — Đã sửa, chờ người dùng xác nhận
 
 - **Ngày ghi:** 25/12/2026, thấy khi đọc code. Đã xảy ra trên Sheet thật chưa: [Chưa xác minh].
 - **Nơi có lỗi:** đồng bộ của MAINTENANCE REQUIRED, khi phiếu đã có dòng trên Sheet được đổi trong app. Bản `dc1031c` đã đẩy sang `app-van-hanh-render` còn lỗi này.

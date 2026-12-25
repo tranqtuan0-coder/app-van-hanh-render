@@ -32,6 +32,21 @@ use self::nut_loc::NutLocTrangThai;
 use self::the_dien_thoai::TheTaiKhoan;
 use crate::components::ui::text_fold::fold;
 
+/// The department of the filter lost its last account (deleted or moved): back to "all departments" (RV-1-01 TASK-139).
+/// Nằm TRONG `Transition` của trang: `Effect` đọc `Resource` ở ngoài sẽ kéo cả trang Cài đặt về khung xương mỗi lần tải lại (L050).
+#[component]
+fn GiuBoPhan(accounts: Resource<Result<Vec<AccountItem>, ServerFnError>>, dept: RwSignal<bo_loc::DeptFilter>) -> impl IntoView {
+    Effect::new(move |_| {
+        if let Some(Ok(list)) = accounts.get() {
+            let current = dept.get_untracked();
+            let settled = settle_dept(&list, &current);
+            if settled != current {
+                dept.set(settled);
+            }
+        }
+    });
+}
+
 #[component]
 pub fn AccountsPanel() -> impl IntoView {
     let refresh = RwSignal::new(0u32);
@@ -82,17 +97,6 @@ pub fn AccountsPanel() -> impl IntoView {
         });
     });
 
-    // The department of the filter lost its last account (deleted or moved): back to "all departments" (RV-1-01 TASK-139)
-    Effect::new(move |_| {
-        if let Some(Ok(list)) = accounts.get() {
-            let current = dept.get_untracked();
-            let settled = settle_dept(&list, &current);
-            if settled != current {
-                dept.set(settled);
-            }
-        }
-    });
-
     let create_open = RwSignal::new(false);
     let editing = RwSignal::new(None::<AccountItem>);
     let resetting = RwSignal::new(None::<AccountItem>);
@@ -127,6 +131,7 @@ pub fn AccountsPanel() -> impl IntoView {
         <DauTrangNguoiDung accounts=accounts text=text role=role dept=dept chip=chip on_create=Callback::new(move |_| create_open.set(true)) />
 
         <Transition fallback=|| view! { <div class="mb-2 h-10"></div> }>
+            <GiuBoPhan accounts=accounts dept=dept />
             {move || {
                 accounts.get().and_then(|r| r.ok()).map(|list| {
                     let t = fold(text.get().trim());

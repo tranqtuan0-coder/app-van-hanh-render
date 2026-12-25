@@ -215,15 +215,16 @@ pub fn check_request(s: &Settings, req: &AddRequest, size: usize) -> Result<(Str
 }
 
 /// Thêm hướng dẫn / file. `group`, `device` đã được kiểm với Danh sách thiết bị (tên nhóm, mã thiết bị đúng chữ).
-/// `da_tai`: như `service::add_file`.
+/// `da_tai`, `chi_tai`, `nhom_cu` (Nhóm của dòng đã thấy ngay trước khi tải file lên): như `service::add_file_2`.
 #[allow(clippy::too_many_arguments)]
-pub async fn add(g: &Google, s: &Settings, req: &AddRequest, group: &str, device: &str, data: &[u8], today: Ymd, da_tai: &mut Option<TrenDrive>) -> Result<(String, String), String> {
+pub async fn add(g: &Google, s: &Settings, req: &AddRequest, group: &str, device: &str, data: &[u8], today: Ymd, da_tai: &mut Option<TrenDrive>, chi_tai: bool, nhom_cu: Option<String>) -> Result<(String, String), String> {
     let email = sa_email();
     let err = |e: GErr| e.message(email.as_deref());
     let size = if da_tai.is_some() { 1 } else { data.len() };
     let (file_name, version) = check_request(s, req, size)?;
     // Đọc lại Sheet ngay lúc ghi để không ghi nhầm dòng nếu có người vừa chèn/xóa dòng.
     let (guides, gid) = load(g, s).await?;
+    let mut nhom_thay = None;
     let (row0, writes_for, name) = match req.mode.as_str() {
         "new" => {
             let name = logic::clean_text("Tên hướng dẫn", &req.name, 150)?;
@@ -241,25 +242,35 @@ pub async fn add(g: &Google, s: &Settings, req: &AddRequest, group: &str, device
             let r = guides
                 .rows
                 .iter()
-                .find(|r| logic::key_of(r.row) == req.key)
-                .ok_or("Không thấy hướng dẫn này trong Sheet. Tải lại trang rồi thử lại.")?;
-            if fold(&r.name) != fold(&req.name) {
-                return Err("Dòng này trong Sheet vừa bị đổi (tên khác với lúc bạn mở). Tải lại trang rồi thử lại, chưa có gì bị ghi.".into());
-            }
+                .find(|r| logic::key_of(r.row) == req.key && fold(&r.name) == fold(&req.name))
+                // Dòng dời chỗ trong lúc file đang tải lên: lấy dòng duy nhất cùng tên, cùng nhóm với dòng vừa thấy
+                .or_else(|| {
+                    let mut theo_ten = guides.rows.iter().filter(|r| fold(&r.name) == fold(&req.name) && nhom_cu.as_deref().is_some_and(|n| fold(n) == fold(&r.group)));
+                    theo_ten.next().filter(|_| theo_ten.next().is_none())
+                });
+            let Some(r) = r else {
+                return Err("Dòng này trong Sheet vừa bị đổi (tên khác với lúc bạn mở). Tải lại trang rồi thử lại, Sheet chưa đổi.".into());
+            };
+            nhom_thay = Some(r.group.clone());
             (r.row - 1, None, r.name.clone())
         }
         _ => return Err("Yêu cầu không hợp lệ.".into()),
     };
-    let folder = ensure_folder(g, &s.folder_id).await?;
+    let folder = if da_tai.is_some() { String::new() } else { ensure_folder(g, &s.folder_id).await? };
     let TrenDrive { id: file_id, ten: final_name } = match da_tai.clone() {
         Some(d) => d,
         None => {
             let existing: Vec<String> = g.children(&folder, false).await.map_err(err)?.into_iter().map(|i| i.name).collect();
             let ten = unique_name(&existing, &file_name);
             let id = g.upload(&folder, &ten, mime_for_ext(&ten), data).await.map_err(err)?;
-            da_tai.insert(TrenDrive { id, ten }).clone()
+            *da_tai = Some(TrenDrive { id, ten });
+            // Đọc lại Sheet rồi mới ghi: trong lúc tải lên có thể đã có người chèn hoặc xóa dòng
+            return Box::pin(add(g, s, req, group, device, data, today, da_tai, chi_tai, nhom_thay)).await;
         }
     };
+    if chi_tai {
+        return Ok((format!("Đã lưu file \"{final_name}\". Sheet giữ nguyên vì đã có file mới hơn."), file_id));
+    }
     let uri = drive_view_link(&file_id);
     let writes = match &writes_for {
         Some((note, name)) => logic::new_row_cells(&guides.cols, name, group, device, &version, today, note, &uri),
@@ -435,7 +446,7 @@ mod tests {
         let mut r = req("new");
         r.name = "Vận hành chiller".into();
         r.version = "v1".into();
-        let (msg, id) = add(&g, &settings("ROOT_HD_0003"), &r, "Điều hòa", "TB-DH-01", b"%PDF-1", day(), &mut None).await.unwrap();
+        let (msg, id) = add(&g, &settings("ROOT_HD_0003"), &r, "Điều hòa", "TB-DH-01", b"%PDF-1", day(), &mut None, false, None).await.unwrap();
         assert!(msg.contains("dòng 5"), "{msg}");
         let f = f.lock().unwrap();
         let folder = f.files.iter().find(|x| x.name == FOLDER).expect("tạo thư mục Huong dan van hanh");
@@ -459,7 +470,7 @@ mod tests {
         r.key = "r2".into();
         r.name = "VẬN HÀNH MÁY PHÁT DỰ PHÒNG".into();
         r.version = "v4".into();
-        add(&g, &settings("ROOT_HD_0004"), &r, "", "", b"%PDF-2", day(), &mut None).await.unwrap();
+        add(&g, &settings("ROOT_HD_0004"), &r, "", "", b"%PDF-2", day(), &mut None, false, None).await.unwrap();
         let f = f.lock().unwrap();
         assert_eq!(f.files.iter().filter(|x| x.mime == fake::FOLDER && fold(&x.name) == "huong dan van hanh").count(), 1, "không tạo thư mục mới");
         assert!(f.files.iter().any(|x| x.name == "HD may phat (2).pdf"), "trùng tên thì thêm (2)");
@@ -475,17 +486,17 @@ mod tests {
         let mut r = req("file");
         r.key = "r2".into();
         r.name = "Tên khác".into();
-        assert!(add(&g, &s, &r, "", "", b"x", day(), &mut None).await.unwrap_err().contains("vừa bị đổi"));
+        assert!(add(&g, &s, &r, "", "", b"x", day(), &mut None, false, None).await.unwrap_err().contains("vừa bị đổi"));
         let mut r = req("new");
         r.name = "chuyen nguon ats".into();
-        assert!(add(&g, &s, &r, "Điện", "", b"x", day(), &mut None).await.unwrap_err().contains("đã có"));
+        assert!(add(&g, &s, &r, "Điện", "", b"x", day(), &mut None, false, None).await.unwrap_err().contains("đã có"));
         let mut r = req("new");
         r.name = "Mới".into();
         r.file_name = "a.exe".into();
-        assert!(add(&g, &s, &r, "Điện", "", b"x", day(), &mut None).await.is_err());
-        assert!(add(&g, &s, &req("new"), "Điện", "", b"x", day(), &mut None).await.unwrap_err().contains("tên hướng dẫn"));
+        assert!(add(&g, &s, &r, "Điện", "", b"x", day(), &mut None, false, None).await.is_err());
+        assert!(add(&g, &s, &req("new"), "Điện", "", b"x", day(), &mut None, false, None).await.unwrap_err().contains("tên hướng dẫn"));
         let big = vec![0u8; MAX_UPLOAD_BYTES + 1];
-        assert!(add(&g, &s, &req("new"), "Điện", "", &big, day(), &mut None).await.unwrap_err().contains("giới hạn tối đa 20 MB"));
+        assert!(add(&g, &s, &req("new"), "Điện", "", &big, day(), &mut None, false, None).await.unwrap_err().contains("giới hạn tối đa 20 MB"));
         let f = f.lock().unwrap();
         assert!(f.writes_by_gid.is_empty() && !f.files.iter().any(|x| x.mime != fake::FOLDER), "chưa tải gì lên, chưa ghi gì");
     }

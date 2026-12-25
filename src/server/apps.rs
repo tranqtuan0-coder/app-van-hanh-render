@@ -40,14 +40,9 @@ impl Setting {
     }
 
     /// Mọi vai trò đều được dùng (khi đó khỏi cần tra phiên đăng nhập để biết vai trò).
+    /// Tính năng chỉ mở từ Người chỉnh sửa trở lên thì vẫn phải tra: không trông vào việc hàm phía sau tự chặn (L054).
     fn open_to_all(&self) -> bool {
-        self.open_from("VIEWER")
-    }
-
-    /// Mọi vai trò từ `min` trở lên đều được dùng. Với tính năng, vai trò thấp hơn `min` đã bị chính hàm server
-    /// chặn nên không cần tra phiên đăng nhập chỉ để chặn thêm lần nữa.
-    fn open_from(&self, min: &str) -> bool {
-        apps::roles_at_least(min).iter().all(|r| self.allowed_roles.iter().any(|a| a == r))
+        apps::ROLES.iter().all(|r| self.allowed_roles.iter().any(|a| a.as_str() == *r))
     }
 }
 
@@ -536,14 +531,6 @@ fn blocked(path: &str, key: &str, feature: Option<&FeatureDef>, why: Access) -> 
     Redirect::to(&to).into_response()
 }
 
-/// Tra phiên; lỗi thì thử lại một lần (kết nối database vừa đứt).
-async fn tra_phien(pool: &PgPool, token: &str) -> Result<Option<crate::server::auth::users::AuthUser>, sqlx::Error> {
-    match session::lookup(pool, token).await {
-        Err(_) => session::lookup(pool, token).await,
-        r => r,
-    }
-}
-
 /// Chặn trang và hàm server của app (hoặc tính năng) đang tắt hoặc vai trò không được dùng.
 /// Đặt bên trong lớp đăng nhập. Xét app trước, rồi mới xét tính năng.
 pub async fn guard(mut request: Request, next: Next) -> Response {
@@ -573,14 +560,14 @@ pub async fn guard(mut request: Request, next: Next) -> Response {
     let needs_user = scoped
         || !app_setting.enabled
         || !app_setting.open_to_all()
-        || feature.zip(feature_setting).is_some_and(|(f, s)| !s.enabled || !s.open_from(f.min_role));
+        || feature_setting.is_some_and(|s| !s.enabled || !s.open_to_all());
     let user = if needs_user {
         if let Some(session::RequestUser(u)) = request.extensions().get::<session::RequestUser>() {
             // Lớp đăng nhập đã tra phiên cho yêu cầu này rồi: dùng lại, khỏi tra thêm một vòng database
             Some(u.clone())
         } else {
             match http::session_token(request.headers()) {
-                Some(token) => match tra_phien(pool, &token).await {
+                Some(token) => match session::tra(pool, &token).await {
                     Ok(user) => {
                         if let Some(u) = &user {
                             request.extensions_mut().insert(session::RequestUser(u.clone()));
@@ -797,11 +784,10 @@ mod tests {
     }
 
     #[test]
-    fn open_from_ignores_roles_below_the_minimum() {
-        let s = setting(true, &["ADMIN", "EDITOR"]);
-        assert!(s.open_from("EDITOR"));
-        assert!(!s.open_from("VIEWER"));
-        assert!(setting(true, &["ADMIN"]).open_from("ADMIN"));
+    fn chi_bo_qua_tra_phien_khi_moi_vai_tro_deu_duoc_dung() {
+        assert!(setting(true, &["VIEWER", "EDITOR", "ADMIN"]).open_to_all());
+        assert!(!setting(true, &["ADMIN", "EDITOR"]).open_to_all());
+        assert!(!setting(true, &["ADMIN"]).open_to_all());
     }
 
     #[test]

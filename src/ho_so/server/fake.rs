@@ -36,6 +36,8 @@ pub struct Fake {
     /// true: tab không có trong `tabs` (và khác tên tab của `sheet`) trả lỗi 400 như Google khi sai tên tab.
     pub strict_tabs: bool,
     /// Các lệnh ghi theo thứ tự, kèm tên tab của sheetId (để test biết ghi vào tab nào).
+    /// Dòng bị người khác chèn vào ngay dưới hàng tiêu đề trong lúc file đang tải lên (dùng một lần).
+    pub chen_khi_tai: Option<Value>,
     pub writes_by_gid: Vec<(i64, Value)>,
 }
 
@@ -143,6 +145,9 @@ async fn drive_upload(State(s): State<Shared>, headers: HeaderMap, body: Bytes) 
     f.next += 1;
     let id = format!("FILEID{:04}", f.next);
     let parent = meta["parents"][0].as_str().unwrap_or("").to_string();
+    if let Some(d) = f.chen_khi_tai.take() {
+        f.sheet["sheets"][0]["data"][0]["rowData"].as_array_mut().unwrap().insert(1, d);
+    }
     f.add_file(&id, meta["name"].as_str().unwrap_or(""), &parent, "2026-12-13T01:00:00Z", &data);
     Json(json!({ "id": id, "name": meta["name"] })).into_response()
 }

@@ -67,7 +67,7 @@ fn MobileTopBar(logout_action: Action<(), Result<(), ServerFnError>>) -> impl In
                 <div class="flex items-center justify-between gap-2 text-xs tracking-[0.04em]">
                     <span class="flex min-w-0 flex-1 items-center gap-1.5">
                         <span class="size-2 shrink-0 rounded-full bg-ui-ok"></span>
-                        <Suspense fallback=|| ()>
+                        <Transition fallback=|| ()>
                             {move || {
                                 user.0.get().and_then(|r| r.ok()).flatten().map(|u| {
                                     view! {
@@ -77,7 +77,7 @@ fn MobileTopBar(logout_action: Action<(), Result<(), ServerFnError>>) -> impl In
                                     }
                                 })
                             }}
-                        </Suspense>
+                        </Transition>
                     </span>
                     <button
                         type="button"
@@ -175,7 +175,7 @@ fn SideNav(logout_action: Action<(), Result<(), ServerFnError>>) -> impl IntoVie
                 <span class="whitespace-nowrap text-[0.8125rem] font-bold tracking-[0.1em] text-ui-accent">{APP_NAME}</span>
             </div>
             <nav aria-label="Menu chính" class="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">
-                <Suspense fallback=|| ()>
+                <Transition fallback=|| ()>
                     {move || {
                         let p = path.get();
                         let admin = is_admin_user(user);
@@ -235,11 +235,11 @@ fn SideNav(logout_action: Action<(), Result<(), ServerFnError>>) -> impl IntoVie
                             })
                             .collect_view()
                     }}
-                </Suspense>
+                </Transition>
             </nav>
             <div class="mt-3 shrink-0 border-t border-ui-line-soft px-1.5 pb-1 pt-3">
                 <div class="flex min-w-0 flex-col items-start gap-2">
-                    <Suspense fallback=|| view! { <span class="block h-4 w-28 rounded bg-ui-chip"></span> }>
+                    <Transition fallback=|| view! { <span class="block h-4 w-28 rounded bg-ui-chip"></span> }>
                         {move || {
                             user.0.get().and_then(|r| r.ok()).flatten().map(|u| {
                                 view! {
@@ -253,7 +253,7 @@ fn SideNav(logout_action: Action<(), Result<(), ServerFnError>>) -> impl IntoVie
                                 }
                             })
                         }}
-                    </Suspense>
+                    </Transition>
                     <button
                         type="button"
                         class="min-h-8 whitespace-nowrap rounded-full bg-ui-chip px-3 text-xs text-ui-ink hover:bg-ui-line focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ui-accent-2"
@@ -297,7 +297,7 @@ fn BottomNav() -> impl IntoView {
             // Lớp trong suốt phủ màn hình: bấm ra ngoài danh sách thì đóng
             {move || open.get().then(|| view! { <div class="fixed inset-0" on:click=move |_| open.set(false)></div> })}
             <div class="relative">
-                <Suspense fallback=|| ()>
+                <Transition fallback=|| ()>
                     {move || {
                         let p = path.get();
                         let admin = is_admin_user(user);
@@ -394,7 +394,7 @@ fn BottomNav() -> impl IntoView {
                             </div>
                         }
                     }}
-                </Suspense>
+                </Transition>
             </div>
         </nav>
     }

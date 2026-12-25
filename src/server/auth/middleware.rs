@@ -1,9 +1,15 @@
 use axum::extract::Request;
 use axum::middleware::Next;
-use axum::response::{IntoResponse, Redirect, Response};
+use axum::http::StatusCode;
+use axum::response::{Html, IntoResponse, Redirect, Response};
 
 use super::{http, session};
 use crate::server::db;
+
+/// Trang báo khi chưa hỏi được database; tự mở lại sau 5 giây.
+const TAM_NGHI: &str = "<!DOCTYPE html><html lang=\"vi\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\">\
+<meta http-equiv=\"refresh\" content=\"5\"><title>Đang kết nối lại</title></head>\
+<body style=\"font-family:sans-serif;padding:3rem 1.5rem;text-align:center\"><p>Chưa kết nối được database. Trang tự mở lại sau 5 giây.</p></body></html>";
 
 fn is_public(path: &str) -> bool {
     path == "/login"
@@ -30,11 +36,16 @@ pub async fn require_login(mut request: Request, next: Next) -> Response {
 
     let token = http::session_token(request.headers());
     let user = match token {
-        Some(token) => match session::lookup(db::pool(), &token).await {
+        Some(token) => match session::tra(db::pool(), &token).await {
             Ok(user) => user,
             Err(e) => {
+                // Không đẩy ra trang đăng nhập: phiên vẫn còn, chỉ là chưa hỏi được database
                 eprintln!("Lỗi kiểm tra phiên đăng nhập: {e}");
-                None
+                return if path.starts_with("/api/") {
+                    (StatusCode::SERVICE_UNAVAILABLE, "Không kiểm tra được phiên đăng nhập. Thử lại sau.").into_response()
+                } else {
+                    (StatusCode::SERVICE_UNAVAILABLE, Html(TAM_NGHI)).into_response()
+                };
             }
         },
         None => None,
