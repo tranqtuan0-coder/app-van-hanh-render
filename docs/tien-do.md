@@ -79,6 +79,7 @@ Nhóm **C — chưa có code, phải hỏi kỹ từng phần trước khi viế
 
 | Ngày | Việc | Commit (dev `main`) |
 |---|---|---|
+| 25/12 | Rà soát toàn app (L053, L054): quyền ghi Năng Lượng, ghi nhầm dòng Hồ sơ, hàng chờ Sheet, 503 khi database chập chờn, giật trang; MAINTENANCE REQUIRED chỉ ghi ô có thay đổi, giữ ô công thức (L047); CLAUDE.md thêm 3 quy tắc; 873 test qua, 0 hỏng, 5 bỏ qua; chưa thử với Google thật | nhánh `sua-ra-soat` |
 | 25/12/2026 | **Đổi tên thiết bị: cột tên ở Sheet Lịch sử bảo trì đổi theo**, qua Chờ duyệt. Sheet MAINTENANCE REQUIRED không làm. 865 test đạt, 0 hỏng, 5 bỏ qua. **Chưa thử với Google Sheet thật** | `dc1031c` |
 | 25/12/2026 | **Lịch sử sửa chữa ghi ngược Sheet** khi đổi ID, tên thiết bị trong app, qua Chờ duyệt. Migration 0063. **Chưa thử với Google Sheet thật** | `ad4eb59` |
 | 25/12/2026 | **Tên, ID khác nhau** ở Đổi ID thiết bị: báo, đổi đồng loạt theo Danh sách, chấp nhận, trả lại (B1, B2). Migration 0062 | `bd77d96` |

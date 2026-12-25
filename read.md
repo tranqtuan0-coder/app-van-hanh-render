@@ -1244,7 +1244,7 @@ Ghi mọi lỗi từ lúc build đến lúc deploy tính năng. Quy tắc ghi: `
 - Năng Lượng: nhận số quá lớn, và thêm lại ngày đang chờ ghi thì đè số người trước. Sửa: số trên 1.000 tỷ (điểm tự chọn) và ngày đang chờ ghi đều bị từ chối kèm lý do.
 - Cài đặt, menu, Lịch tháng: lưu xong thì cả khối dựng lại (menu biến mất một nhịp). Sửa như L050.
 
-### L047. MAINTENANCE REQUIRED ghi lại cả dòng Sheet: có thể làm trống link ảnh cũ, thay ô công thức bằng chữ — Đang sửa (nhánh `anh-mot-kieu`)
+### L047. MAINTENANCE REQUIRED ghi lại cả dòng Sheet: có thể làm trống link ảnh cũ, thay ô công thức bằng chữ — Đã sửa, chờ người dùng xác nhận
 
 - **Ngày ghi:** 25/12/2026, thấy khi đọc code. Đã xảy ra trên Sheet thật chưa: [Chưa xác minh].
 - **Nơi có lỗi:** đồng bộ của MAINTENANCE REQUIRED, khi phiếu đã có dòng trên Sheet được đổi trong app. Bản `dc1031c` đã đẩy sang `app-van-hanh-render` còn lỗi này.
