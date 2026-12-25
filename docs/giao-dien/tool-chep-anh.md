@@ -28,6 +28,16 @@ Trang tài liệu của Google không mở được từ máy viết code (mạn
 
 Lưu file `.xlsx` thành Google Sheet và dùng thêm Apps Script để đặt ảnh vào ô. Không đề xuất lại.
 
+## Thử lần 2 (người dùng, 25/12/2026: "nghiên cứu tiếp. tìm cách")
+
+Đã gửi file `thu-anh-2.xlsx`, chờ kết quả khi mở bằng Google Sheet:
+
+| Ô | Cách gắn ảnh | Nếu hiện ảnh |
+|---|---|---|
+| C2, C3 | Ảnh khóa vào ô (`twoCellAnchor`, `editAs="twoCell"`). Đây là ảnh nằm gọn trong khung ô, **không phải** giá trị của ô | Chỉ dùng khi người dùng chấp nhận kiểu này |
+| C4 | Ảnh trong ô kiểu WPS (`DISPIMG`, `xl/cellimages.xml`) | App ghi được ảnh trong ô thật |
+| C5 | Ô trống, người dùng bấm Chèn > Hình ảnh > Chèn hình ảnh vào ô | File tải về cho biết Google tự lưu ảnh trong ô ra sao; app ghi theo đúng dạng đó, hoặc tiện ích trên Chrome bấm menu này thay người dùng |
+
 ## Chưa xác minh
 
 - Menu Chèn > Hình ảnh > Chèn hình ảnh vào ô của Google Sheet có dùng được với file còn nhãn `.xlsx` hay không.
