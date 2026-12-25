@@ -290,6 +290,20 @@ pub fn overlay_row(existing: &[String], r: &SheetRow, cols: &Columns) -> Vec<Str
     v
 }
 
+/// Ô công thức sắp bị đổi thì trả lại như cũ (ghi `RAW` sẽ mất công thức). `formulas`: dòng đó đọc dạng công thức; chữ gõ tay
+/// bắt đầu bằng `=` thì hai lần đọc giống nhau, không phải công thức. Trả về số ô giữ lại.
+pub fn keep_formulas(existing: &[String], new: &mut [String], formulas: &[String]) -> usize {
+    let mut kept = 0;
+    for (i, n) in new.iter_mut().enumerate() {
+        let (cur, formula) = (existing.get(i).map_or("", String::as_str), formulas.get(i).map_or("", String::as_str));
+        if n != cur && formula.starts_with('=') && formula != cur {
+            *n = cur.to_string();
+            kept += 1;
+        }
+    }
+    kept
+}
+
 /// Ô cần gửi để `existing` thành `new`; ô không đổi là `None` (gửi `null`, Google bỏ qua). Không ô nào đổi thì `None`.
 pub fn changed_cells(existing: &[String], new: &[String]) -> Option<Vec<Option<String>>> {
     let cells: Vec<_> = new.iter().enumerate().map(|(i, n)| (existing.get(i).map_or("", String::as_str) != n).then(|| n.clone())).collect();
@@ -652,6 +666,15 @@ mod tests {
         (r.end_date, r.start_date) = (String::new(), "11/12/2026 08:00".into());
         let sent = changed_cells(&cur, &overlay_row(&cur, &r, &cols)).unwrap();
         assert_eq!(sent.iter().flatten().collect::<Vec<_>>(), ["11/12/2026 08:00", ""]);
+    }
+
+    #[test]
+    fn formula_cells_are_kept() {
+        let cur = h(&["", "Ảnh 1", "=chữ gõ tay", "cũ", "7"]);
+        let mut new = h(&["link", "Ảnh 1\nlink", "mới", "mới", "7"]);
+        let n = keep_formulas(&cur, &mut new, &h(&["=IMAGE(\"u\")", "=HYPERLINK(\"u\",\"Ảnh 1\")", "=chữ gõ tay", "cũ", "=3+4"]));
+        assert_eq!((n, new), (2, h(&["", "Ảnh 1", "mới", "mới", "7"])));
+        assert_eq!(keep_formulas(&cur, &mut h(&["a"]), &[]), 0);
     }
 
     #[test]

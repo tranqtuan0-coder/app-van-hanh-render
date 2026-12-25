@@ -36,6 +36,9 @@ pub struct Fake {
     pub writes: usize,
     /// Ô thực sự bị ghi của các lệnh cập nhật (dòng 1-based, cột 0-based)
     pub sent: Vec<(usize, usize)>,
+    /// Công thức của ô (dòng 1-based, cột 0-based); `rows` giữ chữ hiển thị
+    pub formulas: HashMap<(usize, usize), String>,
+    pub formula_reads: usize,
     pub appends: usize,
     /// Số cột của lưới (0 = không giới hạn). Ghi vào ô ngoài lưới bị từ chối như Google thật.
     pub cols: usize,
@@ -89,8 +92,8 @@ async fn sheet_meta(State(s): State<Shared>, Path(_id): Path<String>) -> Respons
     Json(json!({ "sheets": [{ "properties": { "sheetId": 7, "title": f.tab, "gridProperties": { "rowCount": 1000, "columnCount": cols } } }] })).into_response()
 }
 
-async fn values_get(State(s): State<Shared>, Path((_id, range)): Path<(String, String)>) -> Response {
-    let f = s.lock().unwrap();
+async fn values_get(State(s): State<Shared>, Path((_id, range)): Path<(String, String)>, Query(q): Query<HashMap<String, String>>) -> Response {
+    let mut f = s.lock().unwrap();
     if f.fail_sheet {
         return (StatusCode::FORBIDDEN, "PERMISSION_DENIED").into_response();
     }
@@ -98,8 +101,13 @@ async fn values_get(State(s): State<Shared>, Path((_id, range)): Path<(String, S
         return (StatusCode::BAD_REQUEST, "Unable to parse range").into_response();
     }
     // Google bỏ các ô trống ở cuối dòng và bỏ dòng trống ở cuối bảng
-    let mut rows: Vec<Vec<String>> = f.rows.iter().map(|r| {
+    let formula = q.get("valueRenderOption").is_some_and(|v| v == "FORMULA");
+    f.formula_reads += formula as usize;
+    let mut rows: Vec<Vec<String>> = f.rows.iter().enumerate().map(|(i, r)| {
         let mut r = r.clone();
+        if formula {
+            r.iter_mut().enumerate().for_each(|(j, c)| if let Some(x) = f.formulas.get(&(i + 1, j)) { *c = x.clone() });
+        }
         while r.last().is_some_and(|c| c.is_empty()) {
             r.pop();
         }
@@ -142,6 +150,7 @@ async fn values_batch(State(s): State<Shared>, Path(_id): Path<String>, Json(bod
                     continue;
                 }
                 f.sent.push((r + 1, c));
+                f.formulas.remove(&(r + 1, c));
                 f.rows[r][c] = v.as_str().unwrap_or("").to_string();
             }
         }

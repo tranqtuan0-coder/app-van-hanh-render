@@ -987,6 +987,27 @@ async fn ghi_sheet_chi_doi_o_co_thay_doi() {
     assert_eq!(sent(), [(2, 12)]);
     let o = fk.lock().unwrap().cell(2, 12);
     assert!(o.starts_with("https://vi-du/xong\nhttps://drive.google.com/file/d/"), "{o}");
+    // Ô ảnh là công thức (=IMAGE đọc ra trống): không ghi đè, có báo số ô; ô khác của dòng vẫn ghi
+    {
+        let mut f = fk.lock().unwrap();
+        f.formulas.extend([((3, 12), "=IMAGE(\"https://vi-du/a.jpg\")".into()), ((3, 15), "=1+1".into())]);
+        f.formula_reads = 0;
+    }
+    let t = repo::photo_target(p, &w.tech_a, &ids[1], "RESULT").await.unwrap();
+    repo::photo_insert(p, &w.tech_a, &t, "RESULT", "kq2.jpg", "image/jpeg", &[0xFF, 0xD8, 0xFF, 8]).await.unwrap();
+    repo::record_result(p, &w.tech_a, &ids[1], &result("WAITING_VENDOR", "Đã gọi")).await.unwrap();
+    let r = run().await;
+    assert_eq!((r.updated, r.kept), (1, 1));
+    assert!(r.summary().ends_with("1 ô công thức trên Sheet giữ nguyên, không ghi"), "{}", r.summary());
+    let cells = sent();
+    assert!(cells.contains(&(3, 11)) && !cells.contains(&(3, 12)), "{cells:?}");
+    {
+        let f = fk.lock().unwrap();
+        assert_eq!((f.formulas.len(), f.formula_reads), (2, 1), "công thức còn nguyên, chỉ đọc dạng công thức một lần");
+        assert_eq!(f.cell(3, 12), "");
+    }
+    assert_eq!(run().await, sync::Report::default());
+    assert_eq!(fk.lock().unwrap().formula_reads, 1, "không có gì ghi thì không đọc công thức");
     let writes = fk.lock().unwrap().writes;
     sqlx::query("UPDATE facility_repairs SET sheet_dirty = true").execute(p).await.unwrap();
     for _ in 0..2 {

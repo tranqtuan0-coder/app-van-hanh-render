@@ -211,11 +211,20 @@ impl Google {
 
     /// Toàn bộ chữ hiển thị của tab (hàng đầu là hàng tiêu đề; các dòng có thể ngắn hơn số cột).
     pub async fn read(&self, sheet_id: &str, tab: &str) -> Result<Vec<Vec<String>>, GErr> {
+        self.values(sheet_id, tab, "FORMATTED_VALUE").await
+    }
+
+    /// Như `read`, nhưng ô công thức trả về công thức (`=IMAGE(...)`, `=HYPERLINK(...)`) thay cho kết quả.
+    pub async fn read_formulas(&self, sheet_id: &str, tab: &str) -> Result<Vec<Vec<String>>, GErr> {
+        self.values(sheet_id, tab, "FORMULA").await
+    }
+
+    async fn values(&self, sheet_id: &str, tab: &str, render: &str) -> Result<Vec<Vec<String>>, GErr> {
         // Chỉ tên tab: lấy toàn bộ vùng có dữ liệu, không phụ thuộc số cột của lưới
         let range = crate::sua_chua::sheet_map::quote_tab(tab);
         let url = format!("{}/v4/spreadsheets/{}/values/{}", self.sheets, enc(sheet_id), enc(&range));
         let v = self
-            .json(Api::Sheets, self.client.get(url).query(&[("valueRenderOption", "FORMATTED_VALUE"), ("majorDimension", "ROWS")]))
+            .json(Api::Sheets, self.client.get(url).query(&[("valueRenderOption", render), ("majorDimension", "ROWS")]))
             .await?;
         Ok(v["values"]
             .as_array()
