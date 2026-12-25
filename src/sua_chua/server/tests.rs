@@ -926,7 +926,7 @@ async fn sheet_khong_co_cot_ma_nhan_dong_theo_noi_dung() {
     {
         let f = fk.lock().unwrap();
         assert!(f.cell(2, 3).starts_with("Cửa") && f.cell(3, 3).starts_with("Bàn inox"));
-        assert_eq!((f.cell(3, 15), f.cell(3, 0)), ("ghi chú của tôi".to_string(), "10/12/2026 09:00:05".to_string()));
+        assert_eq!((f.cell(3, 15), f.cell(3, 0)), ("ghi chú của tôi".to_string(), "10/12/2026 9:00:05".to_string()));
         assert!((2..=3).all(|r| !f.cell(r, 9).is_empty()), "ngày bắt đầu ở cả hai dòng");
     }
     assert_eq!(counts(&run().await), (0, 0, 0));
@@ -936,13 +936,66 @@ async fn sheet_khong_co_cot_ma_nhan_dong_theo_noi_dung() {
     repo::record_result(p, &w.tech_a, &imported, &result("WAITING_VENDOR", "Đã gọi")).await.unwrap();
     assert_eq!(counts(&run().await), (0, 0, 1));
     check(3);
-    // Google ghi xong nhưng app chưa kịp đánh dấu đã ghi: lần sau ghi lại đúng dòng, không thêm dòng
+    // Google ghi xong nhưng app chưa kịp đánh dấu đã ghi: lần sau nhận ra dòng đó, không thêm dòng
     let (_, c) = repo::report(p, &w.bar, &input(w.cat_building, None, "Đèn", "kho", "WEEKLY")).await.unwrap();
     assert_eq!(counts(&run().await), (0, 1, 0));
     sqlx::query("UPDATE facility_repairs SET sheet_dirty = true WHERE id = $1").bind(Uuid::parse_str(&c).unwrap()).execute(p).await.unwrap();
-    assert_eq!(counts(&run().await), (0, 0, 1));
+    assert_eq!(counts(&run().await), (0, 0, 0), "dòng đã đúng: không ghi lại");
     check(4);
     assert_eq!(sqlx::query_scalar::<_, i64>("SELECT count(*) FROM facility_repairs").fetch_one(p).await.unwrap(), 3);
+}
+
+/// Phiếu nhập từ Sheet rồi đổi trong app: link ảnh cũ còn nguyên, chỉ ô đổi được gửi, lượt sau không ghi gì.
+#[tokio::test]
+async fn ghi_sheet_chi_doi_o_co_thay_doi() {
+    let Some(w) = world().await else { return };
+    let p = &w.pool;
+    let (base, fk) = fake::start("Phiếu SC").await;
+    let g = Google::with_bases(&base, &base);
+    let mut form = vec![String::new(); 16];
+    (form[0], form[1], form[2], form[3], form[4]) = ("10/12/2026 9:00:05".into(), "Bếp".into(), "Lan".into(), "Bàn inox - Bếp nóng".into(), "Gãy chân bàn".into());
+    (form[5], form[6], form[7], form[12], form[15]) = ("1 cái".into(), "Kế hoạch tuần".into(), "https://vi-du/cu-1\nhttps://vi-du/cu-2".into(), "https://vi-du/xong".into(), "cột riêng".into());
+    let mut form2 = form.clone();
+    (form2[0], form2[4], form2[7], form2[12]) = ("10/12/2026 10:00:05".into(), "Gỉ".into(), "#REF!".into(), String::new());
+    {
+        let mut f = fk.lock().unwrap();
+        f.rows.extend([user_header(), form.clone(), form2.clone()]);
+        f.add_folder("ROOTFOLDER01", "Ảnh sửa chữa", None);
+    }
+    store::save(p, w.boss.id, "1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789", "Phiếu SC", "ROOTFOLDER01", Some(15)).await.unwrap();
+    let run = || async { sync::run_with(p, &g).await.unwrap_or_else(|e| panic!("{}", e.message())) };
+    let sent = || std::mem::take(&mut fk.lock().unwrap().sent);
+    assert_eq!(run().await.imported, 2);
+    let ids: Vec<String> = sqlx::query_scalar("SELECT id::text FROM facility_repairs ORDER BY reported_at").fetch_all(p).await.unwrap();
+    for id in &ids {
+        repo::claim(p, &w.tech_a, id).await.unwrap();
+    }
+    assert_eq!(run().await.updated, 2);
+    let cells = sent();
+    for (row, old) in [(2, &form), (3, &form2)] {
+        let f = fk.lock().unwrap();
+        assert!(cells.contains(&(row, 9)), "ngày bắt đầu được ghi: {cells:?}");
+        for c in [0, 1, 2, 3, 4, 5, 6, 7, 12, 15] {
+            assert!(!cells.contains(&(row, c)) && f.cell(row, c) == old[c], "dòng {row} cột {c} bị đụng: {cells:?}");
+        }
+    }
+    assert!(!cells.contains(&(3, 12)), "ô ảnh đọc ra trống không bị gửi chuỗi rỗng");
+    // Thêm ảnh kết quả: link mới nối sau link cũ, lượt sau không ghi gì
+    let t = repo::photo_target(p, &w.tech_a, &ids[0], "RESULT").await.unwrap();
+    repo::photo_insert(p, &w.tech_a, &t, "RESULT", "kq.jpg", "image/jpeg", &[0xFF, 0xD8, 0xFF, 7]).await.unwrap();
+    run().await;
+    assert_eq!(sent(), [(2, 12)]);
+    let o = fk.lock().unwrap().cell(2, 12);
+    assert!(o.starts_with("https://vi-du/xong\nhttps://drive.google.com/file/d/"), "{o}");
+    let writes = fk.lock().unwrap().writes;
+    sqlx::query("UPDATE facility_repairs SET sheet_dirty = true").execute(p).await.unwrap();
+    for _ in 0..2 {
+        let r = run().await;
+        assert_eq!((r.imported, r.appended, r.updated), (0, 0, 0));
+    }
+    assert_eq!(sent(), []);
+    assert_eq!(fk.lock().unwrap().writes, writes);
+    assert_eq!(sqlx::query_scalar::<_, i64>("SELECT count(*) FROM facility_repairs WHERE sheet_dirty").fetch_one(p).await.unwrap(), 0);
 }
 
 /// Tab thật "MAINTENANCE REQUIRED - VVK" nhưng Cài đặt gõ khác hoa/thường.

@@ -220,8 +220,8 @@ impl Google {
             .collect())
     }
 
-    /// Ghi nhiều vùng một lệnh. `RAW`: chữ bắt đầu bằng `=` giữ nguyên là chữ, không thành công thức.
-    pub async fn write(&self, sheet_id: &str, data: &[(String, Vec<Vec<String>>)]) -> Result<(), GErr> {
+    /// Ghi nhiều vùng một lệnh. Ô `None` gửi `null`: Google bỏ qua, ô giữ nguyên. `RAW`: chữ bắt đầu bằng `=` giữ nguyên là chữ, không thành công thức.
+    pub async fn write(&self, sheet_id: &str, data: &[(String, Vec<Vec<Option<String>>>)]) -> Result<(), GErr> {
         if data.is_empty() {
             return Ok(());
         }

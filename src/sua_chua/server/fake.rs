@@ -34,6 +34,8 @@ pub struct Fake {
     /// valueInputOption của từng lệnh ghi (phải luôn là RAW)
     pub input_options: Vec<String>,
     pub writes: usize,
+    /// Ô thực sự bị ghi của các lệnh cập nhật (dòng 1-based, cột 0-based)
+    pub sent: Vec<(usize, usize)>,
     pub appends: usize,
     /// Số cột của lưới (0 = không giới hạn). Ghi vào ô ngoài lưới bị từ chối như Google thật.
     pub cols: usize,
@@ -135,6 +137,11 @@ async fn values_batch(State(s): State<Shared>, Path(_id): Path<String>, Json(bod
                 while f.rows[r].len() <= c {
                     f.rows[r].push(String::new());
                 }
+                // `null`: Google bỏ qua ô
+                if v.is_null() {
+                    continue;
+                }
+                f.sent.push((r + 1, c));
                 f.rows[r][c] = v.as_str().unwrap_or("").to_string();
             }
         }
