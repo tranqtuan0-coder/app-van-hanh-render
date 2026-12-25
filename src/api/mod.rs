@@ -15,6 +15,7 @@ pub mod maintenance_overview;
 pub mod maintenance_summary;
 pub mod monthly;
 pub mod mua;
+pub mod nhat_ky;
 pub mod period;
 pub mod plan;
 pub mod quet_qr;

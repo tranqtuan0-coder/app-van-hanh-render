@@ -5,6 +5,7 @@ use leptos::prelude::*;
 
 use crate::components::equipment_table::TableSkeleton;
 use crate::components::modal::Modal;
+use crate::components::settings::tai_khoan::khung::{nut_truong, TieuDe};
 use crate::components::toast::Toasts;
 use crate::components::ui::{sees_errors, LoadError};
 use crate::state::UserContext;
@@ -150,18 +151,20 @@ pub fn MyDepartmentPage() -> impl IntoView {
     let refresh = RwSignal::new(0u32);
     let mine = Resource::new(move || refresh.get(), |_| my_department());
     view! {
+        <TieuDe />
         <Suspense fallback=|| view! { <TableSkeleton /> }>
             {move || mine.get().map(|r| match r {
                 Ok(Some(d)) => {
                     let head = d.is_head;
                     let dot = format!("background-color:{}", d.color);
                     view! {
+                        {head.then(|| nut_truong(true))}
                         <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
-                            <h1 class="text-lg font-semibold text-white">
+                            <h2 class="text-lg font-semibold text-white">
                                 <span class="mr-2 inline-block size-3 rounded-full align-middle" style=dot></span>
                                 {d.name.clone()}
                                 {(!d.is_active).then(|| view! { <span class="ml-2 text-sm font-normal text-amber-300">"(bộ phận đang ngừng)"</span> })}
-                            </h1>
+                            </h2>
                             <span class="text-sm text-slate-400">{if head { "Bạn là trưởng bộ phận ★" } else { "Bạn là thành viên của bộ phận này" }}</span>
                         </div>
                         {if head {

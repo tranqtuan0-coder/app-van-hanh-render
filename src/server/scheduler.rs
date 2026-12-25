@@ -52,6 +52,7 @@ pub async fn tick(pool: &PgPool) -> Duration {
     crate::ho_so::sync::tick(pool).await;
     crate::server::ma_qr::form_ghi::tick(pool).await;
     crate::event_visual::sync::tu_quet_mail(pool).await;
+    crate::server::nhat_ky::tick(pool).await;
     let wait = next_wait(pool).await;
 
     let _ = sqlx::query("SELECT pg_advisory_unlock($1)").bind(LOCK_KEY).execute(&mut *conn).await;

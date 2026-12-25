@@ -104,15 +104,10 @@ async fn main() {
         std::process::exit(1);
     }
 
-    // Dọn các phiên đăng nhập hết hạn và nhật ký đăng nhập quá cũ
+    // Dọn các phiên đăng nhập hết hạn
     if let Ok(n) = session::purge_expired(&pool).await {
         if n > 0 {
             log!("Đã dọn {n} phiên đăng nhập hết hạn");
-        }
-    }
-    if let Ok(n) = throttle::purge_old(&pool).await {
-        if n > 0 {
-            log!("Đã dọn {n} bản ghi đăng nhập quá cũ");
         }
     }
     log!("Cấu hình bảo mật: {:?}", security::config());
@@ -156,6 +151,8 @@ async fn main() {
         )
         .route("/healthz", get(healthz))
         // Tải dữ liệu ra CSV/Excel (nằm trong vùng yêu cầu đăng nhập vì ở trước lớp middleware bên dưới)
+        // Nhật ký hoạt động (Cài đặt, chỉ Admin)
+        .route("/nhat-ky/tai", get(maintenance_dashboard::server::nhat_ky::tai))
         .route("/export/equipment", get(export::equipment))
         .route("/export/annual", get(export::annual))
         .route("/export/monthly", get(export::monthly))

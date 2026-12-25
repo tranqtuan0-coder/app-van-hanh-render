@@ -1,6 +1,7 @@
 //! Thẻ "Tài khoản của tôi" (mọi vai trò): thông tin tài khoản + đổi mật khẩu ngay trong thẻ + thứ tự thẻ.
 
 pub mod doi_mat_khau;
+pub mod khung;
 mod theo_mua;
 mod thu_tu_the;
 
@@ -17,6 +18,7 @@ pub fn TaiKhoanCuaToi(user: CurrentUser) -> impl IntoView {
     let role_text = role_label(&user.role);
     let mine = Resource::new(|| (), |_| my_department());
     let me = user.clone();
+    let admin = user.is_admin();
     let editing = RwSignal::new(false);
     let toasts = expect_context::<Toasts>();
     let on_done = Callback::new(move |_| {
@@ -25,7 +27,6 @@ pub fn TaiKhoanCuaToi(user: CurrentUser) -> impl IntoView {
     });
     let on_cancel = Callback::new(move |_| editing.set(false));
     view! {
-        <h1 class="m-0 mb-4 text-xl font-bold md:text-[1.75rem]">"Tài khoản của tôi"</h1>
         <div class="flex max-w-[35rem] flex-col rounded-[14px] border border-ui-line bg-ui-surface px-4 py-4 md:px-[1.125rem]">
             <div class="flex items-center gap-3 pb-3">
                 <div class="flex size-[3.25rem] shrink-0 items-center justify-center rounded-full bg-ui-accent-2 text-lg font-bold text-ui-surface">
@@ -55,7 +56,9 @@ pub fn TaiKhoanCuaToi(user: CurrentUser) -> impl IntoView {
                                         "★ "<span class="hidden md:inline">"Trưởng bộ phận"</span><span class="md:hidden">"Trưởng"</span>
                                     </span>
                                 })}
-                                <a href="/my-department" class="font-semibold text-ui-accent no-underline">"Bộ phận của tôi ▸"</a>
+                                {(!d.is_head || admin).then(|| view! {
+                                    <a href="/my-department" class="font-semibold text-ui-accent no-underline">"Bộ phận của tôi ▸"</a>
+                                })}
                             }
                             .into_any(),
                             Some(None) => view! { <span class="text-ui-ink-3">"Chưa phân bộ phận"</span> }.into_any(),

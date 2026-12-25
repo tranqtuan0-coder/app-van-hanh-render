@@ -123,6 +123,7 @@ pub const TOOL_SUB: [SubItem; 4] = [
     SubItem { label: "Lịch sử mã đã tạo", href: "/tool/lich-su-ma-qr" },
 ];
 
+pub const MY_DEPARTMENT_HREF: &str = "/my-department";
 /// Trang Hướng dẫn vận hành nằm dưới `/ho-so`: mục "Danh sách hồ sơ" không sáng khi đang ở trang này.
 pub const HOSO_GUIDE_HREF: &str = "/ho-so/huong-dan";
 /// Trang Tổng quan Hồ sơ, cũng nằm dưới `/ho-so`.
@@ -134,11 +135,9 @@ const EXACT_SUB_HREFS: [&str; 2] = ["/events", "/sua-chua"];
 
 /// Hàng menu con của CÀI ĐẶT cho ADMIN = các tab của trang Cài đặt. Tab được chọn theo `?tab=<khóa>` trên URL
 /// nên đường dẫn mở thẳng được một tab, và menu trên máy tính lẫn thanh dưới điện thoại dùng chung danh sách này.
-pub const SETTINGS_TABS: [SubItem; 6] = [
+pub const SETTINGS_TABS: [SubItem; 4] = [
     SubItem { label: "Tài khoản của tôi", href: "/settings?tab=account" },
-    SubItem { label: "Người dùng", href: "/settings?tab=users" },
-    SubItem { label: "Bộ phận", href: "/settings?tab=departments" },
-    SubItem { label: "Nhật ký thay đổi", href: "/settings?tab=audit" },
+    SubItem { label: "Nhật ký hoạt động", href: "/settings?tab=audit" },
     SubItem { label: "Nguồn dữ liệu", href: "/settings?tab=sources" },
     SubItem { label: "Cài đặt ứng dụng", href: "/settings?tab=apps" },
 ];
@@ -157,13 +156,17 @@ pub fn effective_tab(tab: Option<String>, admin: bool) -> Option<String> {
 }
 
 /// Tab mặc định khi URL không có `?tab=` hoặc khóa không hợp lệ.
-pub const DEFAULT_SETTINGS_TAB: &str = "users";
+pub const DEFAULT_SETTINGS_TAB: &str = "account";
 
-/// Khóa tab hợp lệ (một trong `SETTINGS_TABS`), hoặc tab mặc định.
+/// Hai phần nằm trong trang "Tài khoản của tôi" của ADMIN: có đường dẫn riêng, không có mục riêng ở menu.
+pub const ACCOUNT_PARTS: [&str; 2] = ["users", "departments"];
+
+/// Khóa tab hợp lệ (một trong `SETTINGS_TABS`, `ACCOUNT_PARTS`), hoặc tab mặc định.
 pub fn settings_tab_key(tab: Option<&str>) -> &'static str {
     SETTINGS_TABS
         .iter()
         .filter_map(|t| t.href.split_once("?tab=").map(|(_, k)| k))
+        .chain(ACCOUNT_PARTS)
         .find(|k| Some(*k) == tab)
         .unwrap_or(DEFAULT_SETTINGS_TAB)
 }
@@ -176,7 +179,12 @@ pub fn sub_item_exact(it: &SubItem) -> bool {
 /// Mục con có đang được chọn không. Mục dạng `/settings?tab=...` so cả khóa tab; mục thường chỉ so đường dẫn.
 pub fn sub_item_active(path: &str, tab: Option<&str>, it: &SubItem) -> bool {
     match it.href.split_once("?tab=") {
-        Some((base, key)) => path.trim_end_matches('/') == base && settings_tab_key(tab) == key,
+        // Trang "Bộ phận của tôi" (trưởng bộ phận) cũng là một phần của "Tài khoản của tôi"
+        Some((_, "account")) if is_active(path, MY_DEPARTMENT_HREF) => true,
+        Some((base, key)) => {
+            let tab = settings_tab_key(tab);
+            path.trim_end_matches('/') == base && (tab == key || (key == "account" && ACCOUNT_PARTS.contains(&tab)))
+        }
         None if EXACT_SUB_HREFS.contains(&it.href) => path.trim_end_matches('/') == it.href,
         None if it.href == "/ho-so" => is_active(path, it.href) && !is_active(path, HOSO_GUIDE_HREF) && !is_active(path, HOSO_OVERVIEW_HREF),
         None => is_active(path, it.href),
@@ -190,7 +198,7 @@ pub fn active_section(path: &str) -> Option<usize> {
     if p == "/" {
         return Some(0);
     }
-    if is_active(p, "/events/admin") || is_active(p, "/settings") {
+    if is_active(p, "/events/admin") || is_active(p, "/settings") || is_active(p, MY_DEPARTMENT_HREF) {
         return Some(SETTINGS_SECTION);
     }
     if is_active(p, "/ho-so") {
@@ -287,15 +295,21 @@ mod tests {
 
     #[test]
     fn settings_tab_selection() {
-        assert_eq!(settings_tab_key(None), "users");
+        assert_eq!(settings_tab_key(None), "account");
+        assert_eq!(settings_tab_key(Some("users")), "users");
         assert_eq!(settings_tab_key(Some("sources")), "sources");
-        assert_eq!(settings_tab_key(Some("khong-co")), "users");
-        assert_eq!(settings_tab_key(Some("exports")), "users");
-        assert_eq!(settings_tab_key(Some("logins")), "users");
+        assert_eq!(settings_tab_key(Some("khong-co")), "account");
+        assert_eq!(settings_tab_key(Some("exports")), "account");
+        assert_eq!(settings_tab_key(Some("logins")), "account");
         let sources = SETTINGS_TABS.iter().find(|t| t.href.ends_with("tab=sources")).unwrap();
         assert!(sub_item_active("/settings", Some("sources"), sources));
         assert!(!sub_item_active("/settings", None, sources));
-        assert!(sub_item_active("/settings", None, &SETTINGS_TABS[1]));
+        for tab in [None, Some("users"), Some("departments")] {
+            assert!(sub_item_active("/settings", tab, &SETTINGS_TABS[0]), "{tab:?}");
+            assert!(!sub_item_active("/settings", tab, &SETTINGS_TABS[1]), "{tab:?}");
+        }
+        assert!(sub_item_active("/my-department", None, &SETTINGS_TABS[0]));
+        assert_eq!(active_section("/my-department"), Some(SETTINGS_SECTION));
         assert!(!sub_item_active("/bao-tri/tong-quan", Some("sources"), sources));
         assert!(SETTINGS_TABS.iter().all(|t| !sub_item_active("/settings/can-xu-ly", None, t)), "trang cài đặt ô Cần xử lý không tô mục con nào");
         assert_eq!(active_section("/settings/can-xu-ly"), Some(SETTINGS_SECTION));
@@ -323,13 +337,11 @@ mod tests {
         assert_eq!(SECTIONS[SETTINGS_SECTION].href, "/settings");
         let admin_tabs = [
             ("Tài khoản của tôi", "/settings?tab=account"),
-            ("Người dùng", "/settings?tab=users"),
-            ("Bộ phận", "/settings?tab=departments"),
-            ("Nhật ký thay đổi", "/settings?tab=audit"),
+            ("Nhật ký hoạt động", "/settings?tab=audit"),
             ("Nguồn dữ liệu", "/settings?tab=sources"),
             ("Cài đặt ứng dụng", "/settings?tab=apps"),
         ];
-        assert_eq!(sub_items(Some(SETTINGS_SECTION)).len(), 6);
+        assert_eq!(sub_items(Some(SETTINGS_SECTION)).len(), 4);
         for (s, (label, href)) in SETTINGS_TABS.iter().zip(admin_tabs) {
             assert_eq!((s.label, s.href), (label, href));
         }
@@ -401,7 +413,7 @@ mod tests {
         let m = sub_items_for(Some(SETTINGS_SECTION), false);
         assert_eq!(m.len(), 1);
         assert_eq!((m[0].label, m[0].href), ("Tài khoản của tôi", "/settings?tab=account"));
-        assert_eq!(sub_items_for(Some(SETTINGS_SECTION), true).len(), 6);
+        assert_eq!(sub_items_for(Some(SETTINGS_SECTION), true).len(), 4);
         assert_eq!(sub_items_for(Some(1), false).len(), 6);
         assert_eq!(settings_href(false), "/settings?tab=account");
         assert_eq!(settings_href(true), "/settings");

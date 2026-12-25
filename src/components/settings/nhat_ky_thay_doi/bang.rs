@@ -1,4 +1,4 @@
-//! Bảng nhật ký thay đổi (máy tính) + danh sách thẻ (điện thoại) + chân phân trang.
+//! Bảng nhật ký hoạt động (máy tính) + danh sách thẻ (điện thoại) + chân phân trang.
 
 use leptos::prelude::*;
 use crate::api::settings::{AuditFilter, AuditPage};
@@ -27,9 +27,9 @@ pub(super) fn AuditTable(data: AuditPage, filter: RwSignal<AuditFilter>) -> impl
                 <thead>
                     <tr>
                         <th class=TH>"Thời gian"</th>
-                        <th class=TH>"Người thực hiện"</th>
-                        <th class=TH>"Đối tượng"</th>
-                        <th class=TH>"Hành động"</th>
+                        <th class=TH>"Người"</th>
+                        <th class=TH>"Việc"</th>
+                        <th class=TH>"Ở đâu"</th>
                         <th class=TH>"Nội dung"</th>
                     </tr>
                 </thead>

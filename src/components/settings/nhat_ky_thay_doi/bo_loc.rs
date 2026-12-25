@@ -1,7 +1,8 @@
-//! Đầu trang + bộ lọc của tab Nhật ký thay đổi.
+//! Đầu trang + bộ lọc của tab Nhật ký hoạt động.
 
 use leptos::html;
 use leptos::prelude::*;
+use crate::api::nhat_ky::LOAI;
 use crate::api::settings::{action_label, AuditFilter, AuditPage, AUDIT_ENTITY_FILTERS};
 use crate::components::ui::date_input::DateInput;
 
@@ -13,6 +14,7 @@ const CLEAR_CLASS: &str = "h-10 whitespace-nowrap bg-transparent px-3 text-sm te
 pub(super) fn BoLocNhatKy(
     filter: RwSignal<AuditFilter>,
     page: Resource<Result<AuditPage, ServerFnError>>,
+    mo_xoa: RwSignal<bool>,
 ) -> impl IntoView {
     let draft = RwSignal::new(String::new());
     let from = RwSignal::new(String::new());
@@ -71,7 +73,7 @@ pub(super) fn BoLocNhatKy(
 
     view! {
         <div class="dau-co-dinh flex flex-wrap items-center justify-between gap-2.5">
-            <h1 class="w-full text-xl font-bold text-ui-ink md:w-auto md:text-[1.75rem]">"Nhật ký thay đổi"</h1>
+            <h1 class="w-full text-xl font-bold text-ui-ink md:w-auto md:text-[1.75rem]">"Nhật ký hoạt động"</h1>
             <div class="flex w-full flex-1 items-center justify-end gap-2 md:max-w-[32.5rem]">
                 <form class="flex-1" on:submit=on_search>
                     <input
@@ -87,7 +89,37 @@ pub(super) fn BoLocNhatKy(
                 <button type="button" class=format!("hidden md:block {CLEAR_CLASS}") on:click=clear>
                     "Xóa bộ lọc"
                 </button>
+                <button
+                    type="button"
+                    data-testid="mo-xoa-nhat-ky"
+                    class="h-10 shrink-0 whitespace-nowrap rounded-[10px] border border-[#e9b9a5] bg-ui-surface px-3 text-sm font-semibold text-ui-danger"
+                    on:click=move |_| mo_xoa.set(true)
+                >
+                    "Xóa nhật ký cũ"
+                </button>
             </div>
+        </div>
+        <div class="flex flex-wrap gap-1.5" role="group" aria-label="Loại nhật ký">
+            {std::iter::once(("", "Tất cả")).chain(LOAI).map(|(khoa, ten)| {
+                let dang = move || filter.with(|f| f.loai == khoa);
+                view! {
+                    <button
+                        type="button"
+                        aria-pressed=move || dang().to_string()
+                        class="h-9 whitespace-nowrap rounded-full px-3.5 text-[0.8125rem] font-semibold"
+                        class=("bg-ui-accent-2", dang) class=("text-ui-surface", dang)
+                        class=("bg-ui-chip", move || !dang()) class=("text-ui-ink", move || !dang())
+                        on:click=move |_| filter.update(|f| {
+                            f.loai = khoa.to_string();
+                            f.entity.clear();
+                            f.action.clear();
+                            f.page = 1;
+                        })
+                    >
+                        {ten}
+                    </button>
+                }
+            }).collect_view()}
         </div>
         <div class="grid grid-cols-2 gap-1.5 md:flex md:flex-wrap md:items-center md:gap-2">
             // The three boxes list only values that still have rows under the other filters (`facets` come with the

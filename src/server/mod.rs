@@ -20,6 +20,7 @@ pub mod maintenance_overview;
 pub mod maintenance_summary;
 pub mod mua;
 pub mod nguoi_ho_tro;
+pub mod nhat_ky;
 pub mod plan_page;
 pub mod quet_qr;
 pub mod repair_history;

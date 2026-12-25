@@ -501,7 +501,7 @@ Công tắc chỉ **thu hẹp** quyền, không cấp quá mức tối thiểu c
 - **Thanh trên** (mọi trang sau đăng nhập): logo tròn, tên app, phụ đề, giờ (chỉ màn rộng), tên người dùng (bấm để mở Cài đặt), **Đăng xuất**. Trang **Đăng nhập** và **Đổi mật khẩu** không có thanh này.
 - **Menu chính (6 mục):** TRANG CHỦ · BẢO TRÌ · SỬA CHỮA · LỊCH TIỆC · HỒ SƠ · QUẢN TRỊ. Mục của ứng dụng bị tắt hoặc người dùng không có quyền thì **ẩn**. QUẢN TRỊ chỉ hiện với Admin.
 - **Menu con của BẢO TRÌ (7 mục):** Tổng quan, Thiết bị, Kế hoạch năm, Lịch tháng, Lịch sử, Sửa chữa, Nhập / Xuất.
-- **Menu con của QUẢN TRỊ (8 tab):** Tài khoản của tôi, Người dùng, Bộ phận, Nhật ký thay đổi, Nhật ký tải dữ liệu, Nhật ký đăng nhập, Nguồn dữ liệu, Ứng dụng ([D8](#d8-quản-trị-cài-đặt-từng-tab)).
+- **Menu con của CÀI ĐẶT:** Tài khoản của tôi (gồm Người dùng, Bộ phận), Nhật ký hoạt động, Nguồn dữ liệu, Cài đặt ứng dụng.
 - **Đổi ứng dụng:**
   1. **Máy tính:** bấm mục ở menu chính.
   2. **Điện thoại** (màn hình hẹp hơn 768 px): hai hàng menu ẩn đi, thay bằng một **thanh nằm ngang ở dòng cuối màn hình**. Nút bên trái ghi tên ứng dụng đang mở (kèm mũi tên): bấm để mở danh sách ứng dụng, chọn một ứng dụng để chuyển; bấm ra ngoài hoặc chọn xong thì đóng. Cuối danh sách có **"Tất cả ứng dụng"** (đi tới `/apps`).
@@ -603,9 +603,7 @@ Chọn tab bằng `?tab=` trên đường dẫn (vd `/settings?tab=sources`). Ng
 | Tài khoản của tôi | `account` | Đổi mật khẩu của chính mình | `users` |
 | Người dùng (mặc định) | `users` | Thêm tài khoản; sửa họ tên/vai trò/bộ phận/trưởng bộ phận; khoá/mở khoá; đặt lại mật khẩu; xoá (chỉ tài khoản chưa có lịch sử thao tác) | `users` |
 | Bộ phận | `departments` | Thêm/sửa/ngừng/xoá bộ phận; xem trưởng và thành viên | `departments` |
-| Nhật ký thay đổi | `audit` | Ai đổi gì, lúc nào (cả thay đổi cài đặt ứng dụng, nguồn Google Sheet, đồng bộ tự động) | `maintenance_history` |
-| Nhật ký tải dữ liệu | `exports` | Các lần tải CSV/Excel | `export_logs` |
-| Nhật ký đăng nhập | `logins` | Các lần đăng nhập (đúng/sai, IP), giữ 60 ngày | `login_attempts` |
+| Nhật ký hoạt động | `audit` | Ai đăng nhập, đăng xuất, sai mật khẩu; ai đổi gì, lúc nào; ai tải file. Xóa theo khoảng ngày, tự xóa sau 12 tháng (chỉnh được) | `maintenance_history`, `login_attempts`, `dang_xuat`, `export_logs` |
 | Nguồn dữ liệu | `sources` | Khai báo Google Sheet, Hồ sơ, Sửa chữa, Mail; đồng bộ ([D9](#d9-nguồn-dữ-liệu-và-đồng-bộ-google-sheet)) | `sheet_sources` và các bảng cài đặt riêng |
 | Ứng dụng | `apps` | Bật/tắt ứng dụng, tính năng; vai trò, bộ phận, ngoại lệ ([D10](#d10-bậttắt-ứng-dụng-và-tính-năng-phân-quyền-theo-bộ-phận)) | `app_settings`, `feature_settings`, `feature_user_overrides` |
 

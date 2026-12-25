@@ -15,7 +15,6 @@ pub const MAX_USERNAME_BYTES: usize = 128;
 pub const MAX_PASSWORD_BYTES: usize = 512;
 
 const STORED_USERNAME_CHARS: usize = 64;
-const RETENTION_DAYS: i32 = 60;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Decision {
@@ -142,10 +141,16 @@ pub async fn check(pool: &PgPool, username: &str, ip: &str) -> Result<Decision, 
 
 /// Ghi một lần thử đã được đánh giá (không ghi các lần bị từ chối vì đang khóa).
 pub async fn record(pool: &PgPool, username: &str, ip: &str, success: bool) -> Result<(), sqlx::Error> {
-    sqlx::query("INSERT INTO login_attempts (username, ip, success) VALUES ($1, $2, $3)")
+    record_may(pool, username, ip, success, "").await
+}
+
+/// Như `record`, kèm loại máy (`nhat_ky::loai_may`).
+pub async fn record_may(pool: &PgPool, username: &str, ip: &str, success: bool, may: &str) -> Result<(), sqlx::Error> {
+    sqlx::query("INSERT INTO login_attempts (username, ip, success, thiet_bi) VALUES ($1, $2, $3, $4)")
         .bind(username)
         .bind(ip)
         .bind(success)
+        .bind(may)
         .execute(pool)
         .await?;
     Ok(())
@@ -180,17 +185,6 @@ pub async fn clear_failures(pool: &PgPool, username: &str) -> Result<u64, sqlx::
     .execute(pool)
     .await?
     .rows_affected())
-}
-
-/// Dọn các bản ghi quá cũ (giữ 60 ngày).
-pub async fn purge_old(pool: &PgPool) -> Result<u64, sqlx::Error> {
-    Ok(
-        sqlx::query("DELETE FROM login_attempts WHERE created_at < now() - make_interval(days => $1)")
-            .bind(RETENTION_DAYS)
-            .execute(pool)
-            .await?
-            .rows_affected(),
-    )
 }
 
 #[cfg(test)]

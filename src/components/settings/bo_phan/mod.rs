@@ -19,6 +19,7 @@ use crate::api::departments::{list_departments, DepartmentItem};
 use crate::api::settings::list_accounts;
 use crate::components::equipment_table::{ErrorNotice, TableSkeleton};
 use crate::components::ui::text_fold::fold;
+use super::tai_khoan::khung::tai_lai;
 use bang::BangBoPhan;
 use bo_loc::{counts, unassigned, visible, DeptFilter};
 use chung::Confirm;
@@ -31,7 +32,7 @@ use xoa::CuaSoXoaBoPhan;
 
 #[component]
 pub fn DepartmentsPanel() -> impl IntoView {
-    let refresh = RwSignal::new(0u32);
+    let refresh = tai_lai();
     let departments = Resource::new(move || refresh.get(), |_| list_departments());
     // Only used to count the people without a department
     let accounts = Resource::new(move || refresh.get(), |_| list_accounts());

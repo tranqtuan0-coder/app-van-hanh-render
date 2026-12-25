@@ -1,4 +1,4 @@
-//! Một dòng nhật ký thay đổi (bảng máy tính).
+//! Một dòng nhật ký hoạt động (bảng máy tính).
 
 use leptos::prelude::*;
 use crate::api::settings::{action_badge_class, action_label, entity_label, AuditItem};
@@ -42,8 +42,8 @@ pub(super) fn AuditRow(item: AuditItem) -> impl IntoView {
         <tr class="border-t border-ui-line align-top">
             <td class="whitespace-nowrap px-2 py-2 text-xs text-ui-muted">{time}</td>
             <td class="whitespace-nowrap px-2 py-2 text-xs text-ui-ink-3">{who}</td>
-            <td class="whitespace-nowrap px-2 py-2 text-xs text-ui-ink-3">{entity_text}</td>
             <td class="px-2 py-2"><span class=badge_class>{badge_text}</span></td>
+            <td class="whitespace-nowrap px-2 py-2 text-xs text-ui-ink-3">{entity_text}</td>
             <td class="px-2 py-2">
                 <p class="text-sm text-ui-ink">{summary}</p>
                 {detail_view(before, after)}

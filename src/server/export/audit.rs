@@ -86,6 +86,9 @@ pub fn dataset_label(code: &str) -> String {
     if code == DATASET_TOOL {
         return "Chuyển đổi dữ liệu".to_string();
     }
+    if code == "nhatky" {
+        return "Nhật ký hoạt động".to_string();
+    }
     if code == DATASET_COMMON {
         return "Dữ liệu chung".to_string();
     }

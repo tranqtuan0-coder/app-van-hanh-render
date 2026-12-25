@@ -410,3 +410,14 @@ Cập nhật 16/12/2026 (F10):
   - Người mới được chọn đếm từ lúc được chọn.
   - Số cập nhật khi chuyển trang hoặc quay lại tab, không tự nhảy khi để yên.
 - **Chưa có:** dòng lịch tiệc đổi trong Google Sheet (mỗi lần đồng bộ ghi lại cả bảng nên không biết dòng nào mới), hồ sơ sắp hết hạn (đã có ở "Cần xử lý hôm nay").
+
+## Cài đặt mới (25/12/2026)
+
+> 🔒 **CHỐT (người dùng đồng ý 25/12/2026):** Cài đặt còn 4 mục.
+
+1. **Tài khoản của tôi**: gộp Người dùng, Bộ phận; ai thuộc loại tài khoản nào thì hiện phần đó.
+2. **Nhật ký hoạt động**: đăng nhập, đăng xuất, sai mật khẩu, thao tác, tải file; xóa theo khoảng ngày; tự xóa sau 12 tháng (chỉnh được); luôn giữ dòng ghi ai đã xóa.
+3. **Cài đặt dữ liệu** (tên cũ Nguồn dữ liệu): nút "+ Thêm thẻ" ở đầu trang, danh sách các thẻ cũ và mới như nhau. Thẻ tự tạo ngang hàng Bảo trì, Năng Lượng: có ở Trang chủ, menu chính, có trang con, phân quyền, đổi tên, đổi màu. Chỉ Admin thêm, sửa thẻ. Ảnh, file: chọn nơi lưu theo từng thẻ. Xóa thẻ = ẩn, giữ dữ liệu, khôi phục được. Tab "Cài đặt" bên trong đổi tên "Kết nối".
+4. **Cài đặt giao diện** (tên cũ Cài đặt ứng dụng): tên app, logo, màu chung, màu và tên từng thẻ, bật/tắt theo từng người. Đổi tên thẻ thì các chỗ liên quan đổi theo; tab Google Sheet và thư mục Drive giữ tên.
+
+**Yêu cầu cho Thêm thẻ:** "việc hướng dẫn và gợi ý phải ghi rõ": gợi ý sẵn bảng dữ liệu; gợi ý nơi lưu (Google Sheet, Excel, database) và cách lưu; gợi ý phép tính; lấy số liệu từ nhiều trang. Bản vẽ 4 bước có gợi ý (theo dõi gì, các ô, nơi lưu, tính toán): **người dùng duyệt 25/12/2026**. Gợi ý lấy từ mẫu và quy tắc viết sẵn.
