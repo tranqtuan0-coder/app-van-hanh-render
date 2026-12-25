@@ -18,6 +18,7 @@ pub mod history;
 pub mod import;
 pub mod maintenance_overview;
 pub mod maintenance_summary;
+pub mod giao_dien;
 pub mod mua;
 pub mod nguoi_ho_tro;
 pub mod nhat_ky;

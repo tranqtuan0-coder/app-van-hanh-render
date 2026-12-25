@@ -15,6 +15,7 @@ fn is_public(path: &str) -> bool {
     path == "/login"
         || path == "/healthz"
         || path == "/favicon.ico"
+        || path == "/logo"
         || path == "/event-visual.css"
         || path == "/ho-so.css"
         || path.starts_with("/pkg/")
@@ -88,6 +89,7 @@ mod tests {
         for path in [
             "/login",
             "/favicon.ico",
+            "/logo",
             "/event-visual.css",
             "/ho-so.css",
             "/pkg/maintenance_dashboard.css",

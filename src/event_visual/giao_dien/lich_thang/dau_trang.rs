@@ -35,7 +35,7 @@ pub(super) fn DauTrang(month: MonthView, sel: RwSignal<u32>, today_day: Option<u
     };
     view! {
         <header class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-            <h1 class="m-0 whitespace-nowrap text-[1.75rem] font-bold max-md:order-1 max-md:text-xl">"Lịch tiệc tháng"</h1>
+            <h1 class="m-0 whitespace-nowrap text-[1.75rem] font-bold max-md:order-1 max-md:text-xl">{crate::giao_dien::ten_muc("/events", "Lịch tiệc tháng")}</h1>
             <div class="contents md:flex md:flex-wrap md:items-center md:gap-2">
                 <span class="flex items-center gap-1.5 whitespace-nowrap text-sm max-md:order-2 max-md:ml-auto max-md:text-xs md:order-2">
                     <b>{format!("{} tiệc", thousands(month.total_events))}</b>

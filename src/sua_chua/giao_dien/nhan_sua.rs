@@ -45,7 +45,7 @@ pub(super) fn ClaimModal(detail: RepairDetail, on_close: Callback<()>, on_done: 
                     <Suspense fallback=|| view! { <p class="text-sm text-slate-400">"Đang tải…"</p> }>
                         {move || people.get().map(|r| match r {
                             Err(e) => view! { <p class=ERROR_CLASS role="alert">{fail_text(&e)}</p> }.into_any(),
-                            Ok(a) if !a.configured => view! { <p class="text-sm text-amber-200">"Chưa chọn bộ phận kỹ thuật ở Cài đặt ứng dụng."</p> }.into_any(),
+                            Ok(a) if !a.configured => view! { <p class="text-sm text-amber-200">"Chưa chọn bộ phận kỹ thuật ở Cài đặt giao diện."</p> }.into_any(),
                             Ok(a) if a.people.is_empty() => view! { <p class="text-sm text-amber-200">"Bộ phận kỹ thuật chưa có người theo dõi."</p> }.into_any(),
                             Ok(a) => view! {
                                 <select class=FIELD aria-label="Người theo dõi" on:change=move |ev| person.set(event_target_value(&ev))>

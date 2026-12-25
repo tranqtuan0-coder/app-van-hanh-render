@@ -17,9 +17,12 @@ pub fn AuthShell(
             <div class="the-dang-nhap w-full max-w-md animate-fade-up overflow-hidden rounded-2xl bg-ui-surface">
                 <div class="dai-dang-nhap flex items-center gap-3 px-6 py-4 text-ui-surface">
                     <div class="flex size-11 shrink-0 items-center justify-center rounded-xl bg-ui-surface text-ui-accent shadow-md">
-                        <Icon kind=IconKind::Equipment />
+                        {match crate::giao_dien::dang().logo {
+                            0 => view! { <Icon kind=IconKind::Equipment /> }.into_any(),
+                            v => view! { <img src=format!("/logo?v={v}") alt="" class="size-9 object-contain" /> }.into_any(),
+                        }}
                     </div>
-                    <p class="m-0 text-lg font-bold">{crate::home::config::APP_NAME}</p>
+                    <p class="m-0 text-lg font-bold">{crate::giao_dien::ten_app()}</p>
                 </div>
                 <div class="px-6 pb-7 pt-5">
                     <h1 class="m-0 text-2xl font-bold">{title}</h1>

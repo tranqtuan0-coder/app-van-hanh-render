@@ -34,8 +34,13 @@ pub const CHI_MAY_TINH: &str = "tool";
 /// Khóa các ứng dụng có thẻ, theo thứ tự mặc định. Mỗi người đổi được thứ tự của mình (Tài khoản của tôi › Thứ tự thẻ).
 pub const CARD_KEYS: [&str; 5] = ["maintenance", "suachua", "events", "hoso", "nangluong"];
 
-/// Tên thẻ như trên Trang chủ và menu (tên trong `apps.rs` dài hơn: "Bảo trì thiết bị", "Hồ sơ kỹ thuật").
+/// Tên thẻ như trên Trang chủ và menu, theo tên Admin đã đặt ở Cài đặt giao diện.
 pub fn card_name(key: &'static str) -> &'static str {
+    crate::giao_dien::ten_rieng(key).unwrap_or_else(|| card_name_goc(key))
+}
+
+/// Tên thẻ mặc định (tên trong `apps.rs` dài hơn: "Bảo trì thiết bị", "Hồ sơ kỹ thuật").
+pub fn card_name_goc(key: &'static str) -> &'static str {
     match key {
         "maintenance" => "Bảo trì",
         "hoso" => "Hồ sơ",
@@ -45,6 +50,9 @@ pub fn card_name(key: &'static str) -> &'static str {
 
 /// Thứ tự thẻ của một người: các khóa đã lưu còn dùng, rồi đến các khóa chưa có trong bản lưu (ứng dụng mới thêm).
 pub fn card_order(saved: &[String]) -> Vec<&'static str> {
+    // Người chưa xếp thứ tự riêng thì theo thứ tự chung Admin đặt
+    let chung = crate::giao_dien::dang();
+    let saved = if saved.is_empty() { &chung.thu_tu } else { saved };
     let mut out: Vec<&'static str> = Vec::with_capacity(CARD_KEYS.len());
     for s in saved {
         if let Some(k) = CARD_KEYS.iter().find(|k| *k == s).filter(|k| !out.contains(k)) {
@@ -64,6 +72,39 @@ pub fn order_sections(mut sections: Vec<usize>, saved: &[String]) -> Vec<usize> 
         None => 0,
     });
     sections
+}
+
+impl Section {
+    /// Chữ trên menu.
+    pub fn ten(&self) -> &'static str {
+        self.app.and_then(crate::giao_dien::ten_rieng).map_or(self.label, crate::giao_dien::hoa)
+    }
+}
+
+/// Mục con của một thẻ (khóa trong `apps::APPS`).
+pub fn muc_cua(app: &str) -> &'static [SubItem] {
+    sub_items(SECTIONS.iter().position(|s| s.app == Some(app)))
+}
+
+/// Tên mặc định của một mục đổi tên được: mục con của các thẻ (không gồm Cài đặt).
+pub fn muc_goc(href: &str) -> Option<&'static str> {
+    CARD_KEYS.iter().flat_map(|k| muc_cua(k)).find(|m| m.href == href).map(|m| m.label)
+}
+
+/// Tiêu đề trang = tên mục trên menu, theo tên Admin đã đặt.
+pub fn ten_trang(href: &str) -> &'static str {
+    CARD_KEYS.iter().flat_map(|k| muc_cua(k)).find(|m| m.href == href).map(|m| m.ten()).unwrap_or_default()
+}
+
+impl SubItem {
+    pub fn ten(&self) -> &'static str {
+        crate::giao_dien::ten_muc(self.href, self.ten_chua_doi())
+    }
+
+    /// Tên khi mục chưa có tên riêng. Mục mang đúng tên thẻ thì đổi theo tên thẻ.
+    pub fn ten_chua_doi(&self) -> &'static str {
+        if self.href == "/sua-chua" { card_name("suachua") } else { self.label }
+    }
 }
 
 pub struct SubItem {
@@ -139,7 +180,7 @@ pub const SETTINGS_TABS: [SubItem; 4] = [
     SubItem { label: "Tài khoản của tôi", href: "/settings?tab=account" },
     SubItem { label: "Nhật ký hoạt động", href: "/settings?tab=audit" },
     SubItem { label: "Nguồn dữ liệu", href: "/settings?tab=sources" },
-    SubItem { label: "Cài đặt ứng dụng", href: "/settings?tab=apps" },
+    SubItem { label: "Cài đặt giao diện", href: "/settings?tab=apps" },
 ];
 
 /// Menu con của CÀI ĐẶT cho người không phải ADMIN: chỉ "Tài khoản của tôi".
@@ -339,7 +380,7 @@ mod tests {
             ("Tài khoản của tôi", "/settings?tab=account"),
             ("Nhật ký hoạt động", "/settings?tab=audit"),
             ("Nguồn dữ liệu", "/settings?tab=sources"),
-            ("Cài đặt ứng dụng", "/settings?tab=apps"),
+            ("Cài đặt giao diện", "/settings?tab=apps"),
         ];
         assert_eq!(sub_items(Some(SETTINGS_SECTION)).len(), 4);
         for (s, (label, href)) in SETTINGS_TABS.iter().zip(admin_tabs) {

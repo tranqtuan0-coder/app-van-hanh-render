@@ -1,0 +1,283 @@
+//! Tên app, logo, màu chung; tên, màu, thứ tự, tên mục của từng thẻ. Sửa xong bấm Lưu một lần, trang tải lại để mọi chỗ
+//! nhận tên và màu mới. Công tắc Bật của từng thẻ thì lưu ngay như ở phần quyền.
+
+use leptos::prelude::*;
+
+use super::chung::{Actions, ScopeData, Switch};
+use super::thu_tu::dept_summary;
+use crate::api::apps::{set_app_enabled, AppAdminItem};
+use crate::api::giao_dien::{giao_dien_logo, giao_dien_luu};
+use crate::browser::hard_navigate;
+use crate::components::anh::nen::chon_png;
+use crate::components::app_header::Logo;
+use crate::components::nav::{card_name_goc, card_order, muc_cua, CARD_KEYS};
+use crate::components::toast::Toasts;
+use crate::components::ui::{err_text, Dialog, DialogActions};
+use crate::giao_dien::{dang, mau_goc, GiaoDien, MAU_GOC, TEN_DAI};
+use crate::home::config::APP_NAME;
+
+const O: &str = "h-10 min-w-0 rounded-lg border border-ui-line-strong bg-ui-surface px-2.5 text-sm text-ui-ink";
+const O_MAU: &str = "h-9 w-11 shrink-0 cursor-pointer rounded-lg border border-ui-line-strong bg-ui-surface p-1";
+const NUT: &str = "inline-flex h-10 cursor-pointer items-center whitespace-nowrap rounded-[10px] border border-ui-line-strong bg-ui-surface px-3 text-sm font-semibold text-ui-ink disabled:cursor-not-allowed disabled:text-ui-faint";
+const NUT_CHINH: &str = "h-10 cursor-pointer whitespace-nowrap rounded-[10px] border-0 bg-ui-accent-2 px-4 text-sm font-semibold text-ui-surface disabled:cursor-not-allowed disabled:bg-ui-chip disabled:text-ui-faint";
+const MUI_TEN: &str = "size-9 shrink-0 cursor-pointer rounded-lg border border-ui-line-strong bg-ui-surface text-sm text-ui-ink disabled:cursor-not-allowed disabled:text-ui-faint";
+const TRANG: &str = "/settings?tab=apps";
+const LOGO_CANH: f64 = 256.0;
+
+/// Đặt hoặc bỏ một giá trị (rỗng = bỏ, về mặc định).
+fn dat(m: &mut std::collections::BTreeMap<String, String>, khoa: &str, v: String) {
+    if v.trim().is_empty() {
+        m.remove(khoa);
+    } else {
+        m.insert(khoa.to_string(), v);
+    }
+}
+
+/// Các tên thẻ sẽ đổi khi lưu: (tên đang dùng, tên mới).
+fn doi_ten(cu: &GiaoDien, moi: &GiaoDien) -> Vec<(String, String)> {
+    let ten = |g: &GiaoDien, k: &'static str| g.ten.get(k).cloned().unwrap_or_else(|| card_name_goc(k).to_string());
+    CARD_KEYS.into_iter().map(|k| (ten(cu, k), ten(moi, k))).filter(|(a, b)| a != b).collect()
+}
+
+#[component]
+pub(super) fn GiaoDienChung(
+    list: Resource<Result<Vec<AppAdminItem>, ServerFnError>>,
+    scope: Resource<ScopeData>,
+    actions: Actions,
+) -> impl IntoView {
+    let toasts = expect_context::<Toasts>();
+    let goc = StoredValue::new(GiaoDien { logo: 0, ..(*dang()).clone() });
+    let nhap = RwSignal::new(goc.get_value());
+    let ban = RwSignal::new(false);
+    let hoi = RwSignal::new(None::<Vec<(String, String)>>);
+    let sach = move || nhap.get().sach();
+    let doi = Memo::new(move |_| sach().map_or(true, |s| goc.with_value(|g| *g != s)));
+    let xong = move |r: Result<(), ServerFnError>| match r {
+        Ok(()) => hard_navigate(TRANG),
+        Err(e) => {
+            toasts.push(false, err_text(&e));
+            let _ = ban.try_set(false);
+        }
+    };
+    let luu = move || {
+        ban.set(true);
+        let moi = nhap.get_untracked();
+        leptos::task::spawn_local(async move { xong(giao_dien_luu(moi).await) });
+    };
+    let bam_luu = move |_| match untrack(sach) {
+        Err(m) => toasts.push(false, m),
+        Ok(moi) => {
+            let ds = goc.with_value(|g| doi_ten(g, &moi));
+            if ds.is_empty() {
+                luu();
+            } else {
+                hoi.set(Some(ds));
+            }
+        }
+    };
+    let gui_logo = move |anh: String| {
+        ban.set(true);
+        leptos::task::spawn_local(async move { xong(giao_dien_logo(anh).await) });
+    };
+    let chon_logo = move |ev: leptos::ev::Event| {
+        leptos::task::spawn_local(async move {
+            match chon_png(ev, LOGO_CANH).await {
+                Ok(Some(a)) => gui_logo(a),
+                Ok(None) => {}
+                Err(m) => toasts.push(false, m),
+            }
+        });
+    };
+    let co_logo = dang().logo != 0;
+    let thu_tu = Memo::new(move |_| card_order(&nhap.with(|g| if g.thu_tu.is_empty() { CARD_KEYS.map(String::from).to_vec() } else { g.thu_tu.clone() })));
+
+    view! {
+        <section class="flex flex-wrap items-end gap-x-5 gap-y-3 rounded-xl border border-ui-line bg-ui-surface px-4 py-3">
+            <label class="flex min-w-0 flex-1 basis-56 flex-col gap-1 text-xs text-ui-ink-3">
+                "Tên app"
+                <input
+                    class=O
+                    maxlength=TEN_DAI
+                    data-testid="ten-app"
+                    placeholder=APP_NAME
+                    prop:value=move || nhap.with(|g| g.ten_app.clone())
+                    on:input=move |ev| nhap.update(|g| g.ten_app = event_target_value(&ev))
+                />
+            </label>
+            <label class="flex flex-col gap-1 text-xs text-ui-ink-3">
+                "Màu chính"
+                <input
+                    type="color"
+                    class=O_MAU
+                    data-testid="mau-chinh"
+                    prop:value=move || nhap.with(|g| if g.mau.is_empty() { MAU_GOC.to_string() } else { g.mau.clone() })
+                    on:input=move |ev| nhap.update(|g| {
+                        let v = event_target_value(&ev);
+                        g.mau = if v == MAU_GOC { String::new() } else { v };
+                    })
+                />
+            </label>
+            <div class="flex flex-col gap-1 text-xs text-ui-ink-3">
+                "Logo"
+                <div class="flex items-center gap-2">
+                    <Logo class="size-9 shrink-0" />
+                    <label class=NUT>
+                        "Đổi logo"
+                        <input type="file" accept="image/png,image/jpeg,image/webp" class="hidden" data-testid="chon-logo" on:change=chon_logo />
+                    </label>
+                    {co_logo.then(|| view! {
+                        <button type="button" class=NUT disabled=move || ban.get() on:click=move |_| gui_logo(String::new())>"Bỏ logo"</button>
+                    })}
+                </div>
+            </div>
+        </section>
+
+        <section class="rounded-xl border border-ui-line bg-ui-surface px-4 py-3" data-testid="cac-the">
+            <h2 class="m-0 mb-1 text-base font-bold">"Các thẻ"</h2>
+            {move || {
+                let ds = thu_tu.get();
+                let cuoi = ds.len() - 1;
+                ds.into_iter().enumerate().map(|(i, k)| view! { <DongThe khoa=k i=i cuoi=cuoi nhap=nhap list=list scope=scope actions=actions /> }).collect_view()
+            }}
+        </section>
+
+        <div class="flex flex-wrap items-center gap-2">
+            <button type="button" class=NUT_CHINH data-testid="luu-giao-dien" disabled=move || ban.get() || !doi.get() on:click=bam_luu>"Lưu"</button>
+            <button type="button" class=NUT disabled=move || ban.get() || !doi.get() on:click=move |_| nhap.set(goc.get_value())>"Hủy thay đổi"</button>
+            <button
+                type="button"
+                class=format!("{NUT} md:ml-auto")
+                disabled=move || ban.get() || nhap.with(|g| *g == GiaoDien::default())
+                on:click=move |_| nhap.set(GiaoDien::default())
+            >
+                "Về mặc định"
+            </button>
+        </div>
+
+        {move || hoi.get().map(|ds| view! {
+            <Dialog title="Đổi tên thẻ" on_close=Callback::new(move |_| hoi.set(None))>
+                <div class="flex flex-col gap-3 px-4 pb-4 pt-3.5 text-sm">
+                    {ds.into_iter().map(|(a, b)| view! { <p class="m-0">{a}" → "<b>{b}</b></p> }).collect_view()}
+                    <p class="m-0 text-ui-ink-3">"Tên mới hiện ở menu, Trang chủ, tiêu đề trang, Nguồn dữ liệu, Nhật ký. Tên tab Google Sheet và thư mục Drive giữ nguyên."</p>
+                    <DialogActions>
+                        <button type="button" class=NUT on:click=move |_| hoi.set(None)>"Hủy"</button>
+                        <button type="button" data-main="" class=NUT_CHINH disabled=move || ban.get() on:click=move |_| luu()>"Đổi tên"</button>
+                    </DialogActions>
+                </div>
+            </Dialog>
+        })}
+    }
+}
+
+/// Một thẻ. Dòng "Tên mục" mở ra các ô đổi tên từng mục.
+#[component]
+fn DongThe(
+    khoa: &'static str,
+    i: usize,
+    cuoi: usize,
+    nhap: RwSignal<GiaoDien>,
+    list: Resource<Result<Vec<AppAdminItem>, ServerFnError>>,
+    scope: Resource<ScopeData>,
+    actions: Actions,
+) -> impl IntoView {
+    let mo = RwSignal::new(false);
+    let ban = RwSignal::new(false);
+    let goc = card_name_goc(khoa);
+    let muc = muc_cua(khoa);
+    let ten_muc = move || {
+        let ten = nhap.with(|g| muc.iter().take(2).map(|m| g.ten.get(m.href).cloned().unwrap_or_else(|| m.ten_chua_doi().to_string())).collect::<Vec<_>>().join(" · "));
+        if muc.len() > 2 { format!("{ten} · +{}", muc.len() - 2) } else { ten }
+    };
+    let chuyen = move |len: bool| {
+        nhap.update(|g| {
+            let mut ds: Vec<String> = card_order(&if g.thu_tu.is_empty() { CARD_KEYS.map(String::from).to_vec() } else { g.thu_tu.clone() }).into_iter().map(String::from).collect();
+            ds.swap(i, if len { i - 1 } else { i + 1 });
+            // Đúng thứ tự gốc thì không lưu gì
+            g.thu_tu = if ds == CARD_KEYS { Vec::new() } else { ds };
+        });
+    };
+    view! {
+        <div class="border-t border-ui-line-soft py-2.5 first-of-type:border-t-0" data-testid=format!("the-{khoa}")>
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <div class="flex shrink-0 gap-1">
+                    <button type="button" class=MUI_TEN aria-label=format!("Đưa {goc} lên") disabled={i == 0} on:click=move |_| chuyen(true)>"▲"</button>
+                    <button type="button" class=MUI_TEN aria-label=format!("Đưa {goc} xuống") disabled={i == cuoi} on:click=move |_| chuyen(false)>"▼"</button>
+                </div>
+                <input
+                    class=format!("{O} flex-1 basis-40 font-semibold md:max-w-72")
+                    aria-label=format!("Tên thẻ {goc}")
+                    maxlength=TEN_DAI
+                    placeholder=goc
+                    prop:value=move || nhap.with(|g| g.ten.get(khoa).cloned().unwrap_or_else(|| goc.to_string()))
+                    on:change=move |ev| nhap.update(|g| dat(&mut g.ten, khoa, event_target_value(&ev)))
+                />
+                <input
+                    type="color"
+                    class=O_MAU
+                    aria-label=format!("Màu thẻ {goc}")
+                    prop:value=move || nhap.with(|g| g.mau_the.get(khoa).cloned().unwrap_or_else(|| mau_goc(khoa).to_string()))
+                    on:input=move |ev| nhap.update(|g| {
+                        let v = event_target_value(&ev);
+                        dat(&mut g.mau_the, khoa, if v == mau_goc(khoa) { String::new() } else { v });
+                    })
+                />
+                <div class="flex min-w-0 flex-1 basis-64 items-center gap-2 text-[0.8125rem] text-ui-ink-3">
+                    <span class="min-w-0 truncate">{ten_muc}</span>
+                    <button type="button" class="min-h-9 shrink-0 cursor-pointer whitespace-nowrap rounded-lg border border-ui-line-strong bg-ui-surface px-2.5 text-xs text-ui-ink" aria-expanded=move || mo.get().to_string() on:click=move |_| mo.update(|m| *m = !*m)>
+                        {move || if mo.get() { "Ẩn ▴" } else { "Đổi tên ▾" }}
+                    </button>
+                </div>
+                <Transition fallback=|| view! { <span class="h-6 w-32"></span> }>
+                    {move || {
+                        let a = list.get().and_then(|r| r.ok()).and_then(|l| l.into_iter().find(|a| a.key == khoa))?;
+                        let s = scope.get()?;
+                        let bo_phan: Vec<_> = a.features.iter().filter(|f| f.min_role != "ADMIN").map(|f| f.departments.clone()).collect();
+                        let dung = match dept_summary(&bo_phan, &s.departments) {
+                            t if t == "Tất cả" => "Mọi bộ phận".to_string(),
+                            t => t,
+                        };
+                        let bat = a.enabled;
+                        let bam = Callback::new(move |_| actions.run(ban, async move { set_app_enabled(khoa.to_string(), !bat).await }));
+                        Some(view! {
+                            <span class="w-28 truncate text-[0.8125rem] text-ui-ink-3">{dung}</span>
+                            <Switch on=bat busy=ban on_click=bam label=format!("Bật/tắt {goc}") />
+                        })
+                    }}
+                </Transition>
+            </div>
+            {move || mo.get().then(|| view! {
+                <div class="mt-2.5 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                    {muc.iter().map(|m| view! {
+                        <label class="flex min-w-0 flex-col gap-1 text-xs text-ui-ink-3">
+                            {m.ten_chua_doi()}
+                            <input
+                                class=O
+                                maxlength=TEN_DAI
+                                placeholder=m.ten_chua_doi()
+                                prop:value=move || nhap.with(|g| g.ten.get(m.href).cloned().unwrap_or_default())
+                                on:change=move |ev| nhap.update(|g| dat(&mut g.ten, m.href, event_target_value(&ev)))
+                            />
+                        </label>
+                    }).collect_view()}
+                </div>
+            })}
+        </div>
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn chi_hoi_khi_doi_ten_the() {
+        let cu = GiaoDien::default();
+        let mut moi = GiaoDien { mau: "#112233".into(), ..Default::default() };
+        dat(&mut moi.ten, "/equipment", "Máy móc".into());
+        assert!(doi_ten(&cu, &moi).is_empty());
+        dat(&mut moi.ten, "hoso", "Tài liệu".into());
+        assert_eq!(doi_ten(&cu, &moi), [("Hồ sơ".to_string(), "Tài liệu".to_string())]);
+        dat(&mut moi.ten, "hoso", " ".into());
+        assert!(doi_ten(&cu, &moi).is_empty());
+    }
+}

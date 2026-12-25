@@ -16,10 +16,9 @@ pub struct Picked {
 const MAX_SIDE: f64 = 1600.0;
 
 #[cfg(feature = "hydrate")]
-async fn compress(file: &web_sys::File, canh: f64) -> Result<web_sys::Blob, String> {
-    use wasm_bindgen::{closure::Closure, JsCast, JsValue};
+async fn ve(file: &web_sys::File, canh: f64) -> Result<web_sys::HtmlCanvasElement, String> {
+    use wasm_bindgen::JsCast;
     use wasm_bindgen_futures::JsFuture;
-    use web_sys::js_sys::Promise;
 
     let window = web_sys::window().ok_or("Không mở được trình duyệt.")?;
     let bmp: web_sys::ImageBitmap = JsFuture::from(window.create_image_bitmap_with_blob(file).map_err(|_| "Không đọc được ảnh.".to_string())?)
@@ -47,6 +46,34 @@ async fn compress(file: &web_sys::File, canh: f64) -> Result<web_sys::Blob, Stri
         .map_err(|_| "Không xử lý được ảnh.".to_string())?;
     ctx.draw_image_with_image_bitmap_and_dw_and_dh(&bmp, 0.0, 0.0, cw, ch).map_err(|_| "Không vẽ được ảnh.".to_string())?;
     bmp.close();
+    Ok(canvas)
+}
+
+/// Ảnh vừa chọn, thu nhỏ còn cạnh dài `canh` px, dạng PNG viết bằng base64. `None` = chưa chọn ảnh.
+pub async fn chon_png(ev: leptos::ev::Event, canh: f64) -> Result<Option<String>, String> {
+    #[cfg(feature = "hydrate")]
+    {
+        let input = leptos::prelude::event_target::<web_sys::HtmlInputElement>(&ev);
+        let file = input.files().and_then(|l| l.get(0));
+        input.set_value("");
+        let Some(file) = file else { return Ok(None) };
+        let url = ve(&file, canh).await?.to_data_url().map_err(|_| "Không đọc được ảnh.".to_string())?;
+        Ok(url.split_once(',').map(|(_, d)| d.to_string()))
+    }
+    #[cfg(not(feature = "hydrate"))]
+    {
+        let _ = (ev, canh);
+        Err("Chỉ chọn được ảnh từ trình duyệt.".to_string())
+    }
+}
+
+#[cfg(feature = "hydrate")]
+async fn compress(file: &web_sys::File, canh: f64) -> Result<web_sys::Blob, String> {
+    use wasm_bindgen::{closure::Closure, JsCast, JsValue};
+    use wasm_bindgen_futures::JsFuture;
+    use web_sys::js_sys::Promise;
+
+    let canvas = ve(file, canh).await?;
     let promise = Promise::new(&mut |resolve, _reject| {
         let cb = Closure::once_into_js(move |b: JsValue| {
             let _ = resolve.call1(&JsValue::NULL, &b);

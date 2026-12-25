@@ -41,7 +41,7 @@ pub fn audit_entity_types(key: &str) -> &'static [&'static str] {
         "event" => &["event"],
         "hoso" => &["hoso"],
         "energy" => &["energy"],
-        "settings" => &["google_key", "app_google_key", "database", "data_group", "mail_server", "nhat_ky"],
+        "settings" => &["google_key", "app_google_key", "database", "data_group", "mail_server", "nhat_ky", "giao_dien"],
         _ => &[],
     }
 }
@@ -76,12 +76,12 @@ pub fn entity_label(entity: &str) -> &'static str {
         "app" => "Ứng dụng",
         "maintenance_log" => "Lịch sử bảo trì",
         "department" => "Bộ phận",
-        "facility_repair" | "facility_repair_settings" | "repair_log" => "Sửa chữa",
+        "facility_repair" | "facility_repair_settings" | "repair_log" => crate::giao_dien::ten_muc("suachua", "Sửa chữa"),
         "common_data" => "Dữ liệu chung",
-        "event" => "Lịch tiệc",
-        "hoso" => "Hồ sơ",
-        "energy" => "Năng Lượng",
-        "google_key" | "app_google_key" | "database" | "data_group" | "mail_server" | "nhat_ky" => "Cài đặt",
+        "event" => crate::components::nav::card_name("events"),
+        "hoso" => crate::components::nav::card_name("hoso"),
+        "energy" => crate::components::nav::card_name("nangluong"),
+        "google_key" | "app_google_key" | "database" | "data_group" | "mail_server" | "nhat_ky" | "giao_dien" => "Cài đặt",
         "dang_nhap" | "tai" => "—",
         _ => "Khác",
     }

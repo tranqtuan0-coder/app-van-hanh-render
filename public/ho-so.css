@@ -183,19 +183,19 @@
 .ho-so .hd-in { min-height: 40px; padding: 0 12px; border: 1px solid #d5d3cc; border-radius: 8px; background: #fff; color: #16202a; font: inherit; font-size: 14px; }
 .ho-so .hd-q { width: 220px; }
 .ho-so .hd-dev { max-width: 220px; }
-.ho-so .hd-add { display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px; border: 0; border-radius: 10px; background: #0f5f63; color: #fff; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; white-space: nowrap; }
-.ho-so .hd-add:hover { background: #0b4f52; }
+.ho-so .hd-add { display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px; border: 0; border-radius: 10px; background: var(--color-ui-accent-2); color: #fff; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.ho-so .hd-add:hover { background: var(--color-ui-accent); }
 .ho-so .hd-narrow { display: none; }
 .ho-so .hd-groups { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
 .ho-so .hd-g { display: flex; align-items: baseline; gap: 6px; min-height: 40px; padding: 0 14px; border-radius: 10px; border: 1px solid #d5d3cc; font: inherit; cursor: pointer; }
 .ho-so .hd-g span { font-size: 13px; }
 .ho-so .hd-g b { font-size: 18px; }
-.ho-so .hd-g.on { border: 2px solid #0f5f63; padding: 0 13px; }
+.ho-so .hd-g.on { border: 2px solid var(--color-ui-accent-2); padding: 0 13px; }
 .ho-so .hd-g.t0 { background: #fff1d6; color: #8a4b00; }
 .ho-so .hd-g.t1 { background: #e6eef7; color: #1e4f86; }
 .ho-so .hd-g.t2 { background: #fde2da; color: #9a3412; }
 .ho-so .hd-g.t3 { background: #ece9f7; color: #4b3f8f; }
-.ho-so .hd-g.t4 { background: #e3efee; color: #0b4f52; }
+.ho-so .hd-g.t4 { background: var(--color-ui-accent-bg); color: var(--color-ui-accent); }
 .ho-so .hd-g.t5 { background: #f3ece3; color: #7a4a1d; }
 .ho-so .hd-g.tx { background: #eef0f2; color: #4a535d; }
 .ho-so .hd-g.all { background: #fff; color: #16202a; }
@@ -207,13 +207,13 @@
 .ho-so .hd-stt { color: #5d6670; }
 .ho-so .hd-nm b { display: block; font-weight: 700; }
 .ho-so .hd-nm small { display: block; color: #5d6670; font-size: 12px; margin-top: 2px; }
-.ho-so .hd-pill { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 999px; background: #e3efee; color: #0b4f52; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.ho-so .hd-pill { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 999px; background: var(--color-ui-accent-bg); color: var(--color-ui-accent); font-size: 12px; font-weight: 600; white-space: nowrap; }
 .ho-so .hd-meta { display: none; }
 .ho-so .hd-act { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
 .ho-so .hd-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 32px; padding: 0 12px; border: 1px solid #d5d3cc; border-radius: 8px; background: #fff; color: #16202a; font: inherit; font-size: 13px; font-weight: 600; text-decoration: none; cursor: pointer; white-space: nowrap; }
 .ho-so .hd-btn:hover { background: #f4f3ef; }
-.ho-so .hd-btn.fill { background: #0f5f63; border-color: #0f5f63; color: #fff; }
-.ho-so .hd-btn.fill:hover { background: #0b4f52; color: #fff; }
+.ho-so .hd-btn.fill { background: var(--color-ui-accent-2); border-color: var(--color-ui-accent-2); color: #fff; }
+.ho-so .hd-btn.fill:hover { background: var(--color-ui-accent); color: #fff; }
 .ho-so .hd-btn:disabled { opacity: .5; cursor: not-allowed; }
 /* cửa sổ thêm hướng dẫn */
 .ho-so .hd-dlg h2 { font-size: 18px; letter-spacing: 0; margin: 0 0 12px; }

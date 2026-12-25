@@ -50,7 +50,7 @@ fn loi(s: String) -> ServerFnError {
 async fn quyen_cua(user: &AuthUser) -> Result<(Quyen, Vec<BoPhan>), ServerFnError> {
     let main = main_pool();
     let mut q = quyen::doc(&main, user).await.map_err(loi)?;
-    // "Nhập thông số tiêu chuẩn" (Cài đặt ứng dụng): không có quyền này thì chỉ xem, dù là trưởng bộ phận hay người được sửa.
+    // "Nhập thông số tiêu chuẩn" (Cài đặt giao diện): không có quyền này thì chỉ xem, dù là trưởng bộ phận hay người được sửa.
     if (q.truong || q.duoc_sua) && !crate::api::auth::feature_allowed(user, "events.ccdc_edit").await? {
         q.chi_xem();
     }

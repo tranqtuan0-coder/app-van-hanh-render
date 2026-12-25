@@ -58,7 +58,7 @@ pub const GROUPS: &[GroupDef] = &[
         tables: &[
             "users", "sessions", "login_attempts", "dang_xuat", "departments", "feature_settings", "feature_user_overrides", "app_settings",
             "google_keys", "app_google_keys", "server_settings", "mail_quet", "data_databases", "data_groups", "data_group_locations",
-            "data_transfers", "_nhom_migrations", "maintenance_history", "ccdc_nguoi_sua", "home_todo_settings", "nang_luong_dieu_kien", "mua_trang_tri", "bong_bong_nhan",
+            "data_transfers", "_nhom_migrations", "maintenance_history", "ccdc_nguoi_sua", "home_todo_settings", "nang_luong_dieu_kien", "mua_trang_tri", "giao_dien", "bong_bong_nhan",
             "import_logs", "export_logs", "sheet_sources", "sheet_source_issues", "sheet_cho_ghi", "sheet_doi_dau", "facility_repair_settings", "ho_so_settings", "ho_so_cho_ghi", "dlc_danh_sach", "dlc_nguon",
             "cd_phien", "cd_nguon", "cd_bang", "cd_bang_dong", "cd_mau", "cd_lan", "cd_doi",
             "anh_thiet_bi", "bong_bong_tin",
@@ -537,7 +537,11 @@ pub async fn list_data_groups() -> Result<Vec<DataGroupItem>, ServerFnError> {
             let size = sum(loc.database_id, g);
             DataGroupItem {
                 code: g.code.to_string(),
-                app: g.app.to_string(),
+                app: crate::components::nav::CARD_KEYS
+                    .into_iter()
+                    .find(|k| crate::components::nav::card_name_goc(k) == g.app)
+                    .map_or(g.app, crate::components::nav::card_name)
+                    .to_string(),
                 name: groups::shown_name(g.code, &names),
                 default_name: g.default_name.to_string(),
                 tables: g.tables.iter().map(|t| t.to_string()).collect(),

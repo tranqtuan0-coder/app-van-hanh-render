@@ -7,7 +7,6 @@ use crate::api::maintenance_summary::{maintenance_summary, MaintenanceSummary};
 use crate::state::{FeaturesContext, UserContext};
 use crate::components::ui::{errors_visible, CardLoadError, CardFrame, CardLoading, CardProgress, CardStat, CardStats};
 
-const TITLE: &str = "Bảo trì";
 
 pub type Data = Resource<Result<Option<MaintenanceSummary>, ServerFnError>>;
 
@@ -37,14 +36,14 @@ pub fn MaintenanceCard(data: Data) -> impl IntoView {
     let user = expect_context::<UserContext>();
     let href = crate::apps::find("maintenance").map(|a| a.href).unwrap_or("/");
     view! {
-        <Suspense fallback=move || view! { <CardFrame title=TITLE scope="\u{a0}" href=href app="maintenance"><CardLoading /></CardFrame> }>
+        <Suspense fallback=move || view! { <CardFrame title=crate::components::nav::card_name("maintenance") scope="\u{a0}" href=href app="maintenance"><CardLoading /></CardFrame> }>
             // Direct `Suspend` (not `move || Suspend`): the closure form re-ran the children 3 times in SSR.
             {Suspend::new(async move {
                 match data.await {
                     Ok(Some(s)) => {
                         let plan = s.plan();
                         view! {
-                            <CardFrame title=TITLE scope=s.label href=href app="maintenance">
+                            <CardFrame title=crate::components::nav::card_name("maintenance") scope=s.label href=href app="maintenance">
                                 <CardStats stats=vec![
                                     CardStat { label: "Đã hoàn thành".into(), value: s.done, warn: false },
                                     CardStat { label: "Sắp đến hạn".into(), value: s.upcoming, warn: false },
@@ -59,7 +58,7 @@ pub fn MaintenanceCard(data: Data) -> impl IntoView {
                     Ok(None) => ().into_any(),
                     Err(_) => {
                         let show = errors_visible(user).await;
-                        view! { <CardFrame title=TITLE scope="\u{a0}" href=href app="maintenance"><CardLoadError show=show /></CardFrame> }.into_any()
+                        view! { <CardFrame title=crate::components::nav::card_name("maintenance") scope="\u{a0}" href=href app="maintenance"><CardLoadError show=show /></CardFrame> }.into_any()
                     }
                 }
             })}

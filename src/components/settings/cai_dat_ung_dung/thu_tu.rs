@@ -1,4 +1,4 @@
-//! Display table of the "Cài đặt ứng dụng" tab: order, shown names and level (page / sub-form) of every feature key,
+//! Display table of the "Cài đặt giao diện" tab: order, shown names and level (page / sub-form) of every feature key,
 //! hidden rows, and the five app tabs. Pure data and functions (no Leptos) so they are unit tested.
 //! A feature key that exists in the data but not in `ORDER` is appended at the end of its app (page level, server
 //! name), so keys added later by other tasks are never lost; add them here to place them.
@@ -159,14 +159,7 @@ impl AppTab {
     }
     /// Name shown on the tab and in the app row (the server name of an app differs, e.g. "Bảo trì thiết bị").
     pub fn label(self) -> &'static str {
-        match self {
-            AppTab::BaoTri => "Bảo trì",
-            AppTab::Mr => "MAINTENANCE REQUIRED",
-            AppTab::LichTiec => "Lịch tiệc",
-            AppTab::HoSo => "Hồ sơ",
-            AppTab::NangLuong => "Năng Lượng",
-            AppTab::Tool => "Tool hỗ trợ",
-        }
+        crate::components::nav::card_name(self.app_key())
     }
     pub fn href(self) -> String {
         format!("/settings?tab=apps&o={}", self.slug())

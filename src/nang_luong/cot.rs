@@ -57,7 +57,7 @@ pub struct FileNangLuong {
     pub don_vi: &'static str,
 }
 
-/// Thứ tự người dùng chốt 16/12/2026: menu, Nguồn dữ liệu, Cài đặt ứng dụng, Xuất.
+/// Thứ tự người dùng chốt 16/12/2026: menu, Nguồn dữ liệu, Cài đặt giao diện, Xuất.
 pub const FILES: [FileNangLuong; 4] = [
     FileNangLuong {
         kind: "energy_dien",

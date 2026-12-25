@@ -7,7 +7,6 @@ use crate::nang_luong::api::{nangluong_home, OSo, SoSanh, TheTrangChu};
 use crate::nang_luong::ui::{so_luong, SoSanhText};
 use crate::state::{FeaturesContext, UserContext};
 
-const TITLE: &str = "Năng Lượng";
 const SCOPE: &str = "Tháng này";
 
 pub type Data = Resource<Result<Option<TheTrangChu>, ServerFnError>>;
@@ -56,15 +55,15 @@ pub fn EnergyCard(data: Data) -> impl IntoView {
     let user = expect_context::<UserContext>();
     let href = crate::apps::find("nangluong").map(|a| a.href).unwrap_or("/");
     view! {
-        <Suspense fallback=move || view! { <CardFrame title=TITLE scope=SCOPE href=href app="nangluong"><CardLoading /></CardFrame> }>
+        <Suspense fallback=move || view! { <CardFrame title=crate::components::nav::card_name("nangluong") scope=SCOPE href=href app="nangluong"><CardLoading /></CardFrame> }>
             {Suspend::new(async move {
                 match data.await {
                     Ok(Some(t)) if t.so.iter().all(|o| o.gia_tri.is_none()) => {
                         let chu = if t.co_nguon { "Tháng này chưa có số liệu" } else { "Chưa có số liệu" };
-                        view! { <CardFrame title=TITLE scope=t.nhan href=href app="nangluong"><CardNote>{chu}</CardNote></CardFrame> }.into_any()
+                        view! { <CardFrame title=crate::components::nav::card_name("nangluong") scope=t.nhan href=href app="nangluong"><CardNote>{chu}</CardNote></CardFrame> }.into_any()
                     }
                     Ok(Some(t)) => view! {
-                        <CardFrame title=TITLE scope=t.nhan.clone() href=href app="nangluong">
+                        <CardFrame title=crate::components::nav::card_name("nangluong") scope=t.nhan.clone() href=href app="nangluong">
                             <div class="grid flex-1 grid-cols-[repeat(3,minmax(0,1fr))] gap-2 md:gap-2.5">{t.so.iter().map(so_to).collect_view()}</div>
                             <div class="flex flex-col gap-1 rounded-lg bg-ui-chip-soft px-2.5 py-2 text-sm text-ui-ink-2">
                                 {dong_so_sanh(&t.so, |o| &o.ky_truoc)}
@@ -76,7 +75,7 @@ pub fn EnergyCard(data: Data) -> impl IntoView {
                     Ok(None) => ().into_any(),
                     Err(_) => {
                         let show = errors_visible(user).await;
-                        view! { <CardFrame title=TITLE scope=SCOPE href=href app="nangluong"><CardLoadError show=show /></CardFrame> }.into_any()
+                        view! { <CardFrame title=crate::components::nav::card_name("nangluong") scope=SCOPE href=href app="nangluong"><CardLoadError show=show /></CardFrame> }.into_any()
                     }
                 }
             })}

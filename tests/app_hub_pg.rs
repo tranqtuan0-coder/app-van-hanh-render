@@ -237,7 +237,7 @@ async fn app_hub_toggles_apps_independently() {
     apps::set_enabled(&pool, admin_id, "maintenance", true).await.unwrap();
     assert_eq!(c.status("GET", "/dashboard", &viewer_tok).await.0, 200);
 
-    // 4. App "Quét mail" không còn ô nào trong Cài đặt ứng dụng (TASK-150/151): giá trị lưu trong database bị bỏ qua, luôn
+    // 4. App "Quét mail" không còn ô nào trong Cài đặt giao diện (TASK-150/151): giá trị lưu trong database bị bỏ qua, luôn
     //    theo mặc định của code (chỉ ADMIN) để không ai bị khoá bởi giá trị không chỉnh được. Dòng vẫn được ghi (nhật ký).
     apps::set_roles(&pool, admin_id, "mail", &["EDITOR".to_string()]).await.unwrap();
     assert_eq!(c.status("GET", "/events/admin", &viewer_tok).await.0, 303);

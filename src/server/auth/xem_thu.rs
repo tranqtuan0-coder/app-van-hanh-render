@@ -62,7 +62,7 @@ pub const GHI: &[&str] = &[
     "dlc_luu_danh_sach", "dlc_doc_thu", "dlc_xem_truoc", "dlc_luu_nguon", "preview_common_sync", "commit_common_sync", "create_equipment",
     "update_equipment", "hide_equipment", "remove_equipment_photo", "sheet_duyet_ghi", "sheet_bo_thay_doi", "sheet_ghi_lai", "preview_google_key", "add_google_key",
     "replace_google_key", "rename_google_key", "set_default_google_key", "delete_google_key", "check_google_key", "set_app_google_key",
-    "add_history_entry", "delete_history_entry", "mua_bat_chung", "mua_luu", "mua_xoa", "mua_tat_rieng", "add_repair_entry", "delete_repair_entry",
+    "add_history_entry", "delete_history_entry", "mua_bat_chung", "mua_luu", "giao_dien_luu", "giao_dien_logo", "mua_xoa", "mua_tat_rieng", "add_repair_entry", "delete_repair_entry",
     "create_account", "update_account", "set_account_active", "reset_account_password", "delete_account", "unlock_account_login",
     "set_sheet_source_interval", "create_sheet_source", "update_sheet_source", "set_sheet_source_active", "delete_sheet_source", "test_sheet_source",
     "preview_sheet_sync", "scan_mail", "refresh_mail", "mail_quet_dat", "mail_settings_save", "mail_settings_check", "confirm_party_match", "set_party_match",

@@ -17,7 +17,7 @@ use crate::pages::{
 };
 use crate::state::{AppState, AppsContext, FeaturesContext, UserContext};
 use crate::components::toast::Toasts;
-use crate::home::config::APP_NAME;
+use crate::giao_dien::ten_app;
 
 pub fn shell(options: LeptosOptions) -> impl IntoView {
     view! {
@@ -27,8 +27,8 @@ pub fn shell(options: LeptosOptions) -> impl IntoView {
                 <meta charset="utf-8"/>
                 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
                 // Tên biểu tượng khi thêm app vào màn hình chính (iPhone, Android)
-                <meta name="apple-mobile-web-app-title" content=APP_NAME/>
-                <meta name="application-name" content=APP_NAME/>
+                <meta name="apple-mobile-web-app-title" content=ten_app()/>
+                <meta name="application-name" content=ten_app()/>
                 // Đứng trước wasm: bọc fetch để báo mất kết nối
                 <script src="/xem/ket-noi.js"></script>
                 <script src="/xem/tai-file.js" defer=""></script>
@@ -43,6 +43,9 @@ pub fn shell(options: LeptosOptions) -> impl IntoView {
                 <link rel="stylesheet" href="/ho-so.css"/>
                 // Trình xem file trong app (PDF, ảnh, Word, bảng tính); thư viện nạp khi cần
                 <link rel="stylesheet" href="/xem/xem.css"/>
+                // Tên, logo, màu Admin đặt ở Cài đặt giao diện: trình duyệt đọc trước khi dựng trang (`giao_dien::nap_tu_trang`)
+                <style inner_html=crate::giao_dien::dang().css()></style>
+                <script type="application/json" id="giao-dien" inner_html=crate::giao_dien::dang().nhung()></script>
                 <script src="/xem/xem.js" defer=""></script>
             </head>
             <body>
@@ -77,7 +80,7 @@ pub fn App() -> impl IntoView {
     let (is_routing, set_is_routing) = signal(false);
 
     view! {
-        <Title text=APP_NAME/>
+        <Title text=ten_app()/>
 
         <Router set_is_routing>
             // Thanh tiến trình mảnh ở mép trên + vòng tròn xoay ở góc phải dưới khi chờ lâu

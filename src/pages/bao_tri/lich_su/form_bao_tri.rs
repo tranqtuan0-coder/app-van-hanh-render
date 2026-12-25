@@ -208,7 +208,7 @@ pub fn FormBaoTri(
     }
 }
 
-/// "Người hỗ trợ": chosen from the people of the department set in Cài đặt ứng dụng › Bảo trì; several people allowed.
+/// "Người hỗ trợ": chosen from the people of the department set in Cài đặt giao diện › Bảo trì; several people allowed.
 #[component]
 fn NguoiHoTro(names: Option<Vec<String>>, by: RwSignal<String>, chosen: RwSignal<Vec<String>>) -> impl IntoView {
     let ready = names.is_some();
@@ -255,7 +255,7 @@ fn NguoiHoTro(names: Option<Vec<String>>, by: RwSignal<String>, chosen: RwSignal
                     }
                 }).collect_view()}
             </div>
-            {(!ready).then(|| view! { <span class="text-xs text-ui-ink-3">"Admin chọn ở Cài đặt ứng dụng › Bảo trì."</span> })}
+            {(!ready).then(|| view! { <span class="text-xs text-ui-ink-3">"Admin chọn ở Cài đặt giao diện › Bảo trì."</span> })}
         </div>
     }
 }

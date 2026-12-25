@@ -39,7 +39,7 @@ pub fn RepairsCard(data: Data) -> impl IntoView {
     // Taken here (sync, in the component body), awaited only in an error arm: only an Admin sees card errors.
     let user = expect_context::<UserContext>();
     let href = crate::apps::find("suachua").map(|a| a.href).unwrap_or("/");
-    let title = crate::apps::SUACHUA_NAME;
+    let title = crate::components::nav::card_name("suachua");
     view! {
         <Suspense fallback=move || view! { <CardFrame title=title scope=SCOPE href=href app="suachua"><CardLoading /></CardFrame> }>
             // Direct `Suspend` (not `move || Suspend`): see home/mod.rs.

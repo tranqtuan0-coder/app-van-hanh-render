@@ -31,10 +31,10 @@ fn Inner() -> impl IntoView {
     view! {
         <div class="hd">
             <DaiChoGhi huong_dan=true moi=da_luu on_xong=Callback::new(move |_| version.update(|n| *n += 1)) />
-            <Transition fallback=|| view! { <h1 class="hd-h1">"Hướng dẫn vận hành"</h1><p class="hs-loading">"Đang tải…"</p> }>
+            <Transition fallback=|| view! { <h1 class="hd-h1">{crate::giao_dien::ten_muc("/ho-so/huong-dan", "Hướng dẫn vận hành")}</h1><p class="hs-loading">"Đang tải…"</p> }>
                 {move || list.get().map(|r| match r {
                     Ok(v) => view! { <Body v=v open=open loc=loc /> }.into_any(),
-                    Err(e) => view! { <h1 class="hd-h1">"Hướng dẫn vận hành"</h1><p class="hs-note err" role="alert">{err_text(&e)}</p> }.into_any(),
+                    Err(e) => view! { <h1 class="hd-h1">{crate::giao_dien::ten_muc("/ho-so/huong-dan", "Hướng dẫn vận hành")}</h1><p class="hs-note err" role="alert">{err_text(&e)}</p> }.into_any(),
                 })}
             </Transition>
             {move || open.get().map(|m| view! {
@@ -66,7 +66,7 @@ fn Body(v: HdView, open: RwSignal<Option<Mo>>, loc: Loc) -> impl IntoView {
 
     let head = view! {
         <div class="hd-head">
-            <h1 class="hd-h1">"Hướng dẫn vận hành"</h1>
+            <h1 class="hd-h1">{crate::giao_dien::ten_muc("/ho-so/huong-dan", "Hướng dẫn vận hành")}</h1>
             <input
                 class="hd-in hd-q"
                 type="search"

@@ -1,4 +1,4 @@
-//! Khung "Giao diện theo mùa" ở Cài đặt ứng dụng (chỉ Admin): công tắc cho cả app, từng ngày lễ, thêm ngày lễ mới.
+//! Khung "Giao diện theo mùa" ở Cài đặt giao diện (chỉ Admin): công tắc cho cả app, từng ngày lễ, thêm ngày lễ mới.
 //! Mở trang thì thu gọn. Công tắc lưu ngay; sửa một dòng thì bấm Lưu của dòng đó (chỉ sáng khi có thay đổi).
 
 use leptos::prelude::*;

@@ -3,7 +3,7 @@
 use leptos::html;
 use leptos::prelude::*;
 use crate::api::nhat_ky::LOAI;
-use crate::api::settings::{action_label, AuditFilter, AuditPage, AUDIT_ENTITY_FILTERS};
+use crate::api::settings::{action_label, audit_entity_types, entity_label, AuditFilter, AuditPage};
 use crate::components::ui::date_input::DateInput;
 
 const SELECT_CLASS: &str = "min-h-10 w-full min-w-0 rounded-lg border border-ui-line-strong bg-ui-surface px-2.5 text-sm text-ui-ink md:w-auto";
@@ -156,7 +156,7 @@ pub(super) fn BoLocNhatKy(
                         .entities
                         .into_iter()
                         .filter_map(|key| {
-                            let label = AUDIT_ENTITY_FILTERS.iter().find(|(k, _)| *k == key)?.1;
+                            let label = entity_label(audit_entity_types(&key).first()?);
                             Some(view! { <option value=key.clone() selected=move || filter.with(|f| f.entity == key)>{label}</option> })
                         })
                         .collect_view();

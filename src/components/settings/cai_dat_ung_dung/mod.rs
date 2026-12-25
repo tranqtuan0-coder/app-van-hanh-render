@@ -1,5 +1,5 @@
-//! Tab "Cài đặt ứng dụng" (Quản trị): four app tabs chosen by `?o=`, an app row, the feature table, exceptions and
-//! "Xem thử như…". One file per card/dialog. No server function or rule changed; this is display only.
+//! Trang "Cài đặt giao diện" (Admin): tên app, logo, màu, tên thẻ (`the.rs`), theo mùa, quyền dùng từng thẻ, từng người
+//! (app tabs chosen by `?o=`, an app row, the feature table, exceptions, "Xem thử như…"). One file per card/dialog.
 //!
 //! Hydration: every Resource is created here in the body (never after an `.await`); the pieces built after `.await`
 //! are pure components that receive loaded values and `Copy` handles.
@@ -13,6 +13,7 @@ mod khoi_dien_thoai;
 mod ngoai_le;
 mod nguoi_nhan;
 mod o_ung_dung;
+mod the;
 mod theo_mua;
 mod thu_tu;
 mod xem_thu;
@@ -33,6 +34,7 @@ use crate::api::departments::list_departments;
 use crate::api::settings::list_accounts;
 use crate::components::equipment_table::{ErrorNotice, TableSkeleton};
 use crate::components::toast::Toasts;
+use crate::components::ui::NutAnHien;
 use crate::state::AppsContext;
 
 #[component]
@@ -74,48 +76,60 @@ pub fn AppsPanel() -> impl IntoView {
     });
     let actions = Actions { toasts, on_changed };
 
+    // Mở thẳng một thẻ (`?o=`) thì phần quyền mở sẵn
+    let mo_quyen = RwSignal::new(search.get_untracked().contains("o="));
     view! {
-        <div class="flex flex-col gap-2.5">
-            <Transition fallback=move || view! { <DauTrang accounts=Vec::new() person=person /> }>
-                {move || Suspend::new(async move {
-                    let data = scope.await;
-                    view! { <DauTrang accounts=data.accounts person=person /> }
-                })}
-            </Transition>
+        <div class="flex flex-col gap-3">
+            <h1 class="m-0 text-xl font-bold md:text-[1.75rem]">"Cài đặt giao diện"</h1>
+            <the::GiaoDienChung list=list scope=scope actions=actions />
             <theo_mua::TheoMua />
-            <Transition fallback=|| ()>
-                {move || Suspend::new(async move {
-                    let keys = preview.await;
-                    match keys {
-                        Ok(Some(keys)) => {
-                            let items = list.await;
+            <section class="flex flex-col gap-2.5 rounded-xl border border-ui-line bg-ui-surface px-4 py-3" data-testid="phan-quyen">
+                <div class="flex items-center gap-3">
+                    <h2 class="m-0 mr-auto text-base font-bold">"Quyền dùng từng thẻ, từng người"</h2>
+                    <NutAnHien mo=mo_quyen />
+                </div>
+                <div class="flex flex-col gap-2.5" class:hidden=move || !mo_quyen.get()>
+                    <Transition fallback=move || view! { <DauTrang accounts=Vec::new() person=person /> }>
+                        {move || Suspend::new(async move {
                             let data = scope.await;
-                            match items {
-                                Ok(items) => view! { <XemThu apps=items scope=data person=person keys=keys /> }.into_any(),
-                                Err(_) => ().into_any(),
+                            view! { <DauTrang accounts=data.accounts person=person /> }
+                        })}
+                    </Transition>
+                    <Transition fallback=|| ()>
+                        {move || Suspend::new(async move {
+                            let keys = preview.await;
+                            match keys {
+                                Ok(Some(keys)) => {
+                                    let items = list.await;
+                                    let data = scope.await;
+                                    match items {
+                                        Ok(items) => view! { <XemThu apps=items scope=data person=person keys=keys /> }.into_any(),
+                                        Err(_) => ().into_any(),
+                                    }
+                                }
+                                Ok(None) => ().into_any(),
+                                Err(e) => view! { <ErrorNotice title="Không xem thử được." message=crate::components::ui::err_text(&e) /> }.into_any(),
                             }
-                        }
-                        Ok(None) => ().into_any(),
-                        Err(e) => view! { <ErrorNotice title="Không xem thử được." message=crate::components::ui::err_text(&e) /> }.into_any(),
-                    }
-                })}
-            </Transition>
-            <Transition fallback=|| view! { <TableSkeleton /> }>
-                {move || {
-                    let tab = o_from_search(&search.get());
-                    Suspend::new(async move {
-                        let items = list.await;
-                        let data = scope.await;
-                        match items {
-                            Ok(items) => view! { <NoiDung tab=tab items=items scope=data actions=actions /> }.into_any(),
-                            Err(e) => view! { <ErrorNotice title="Không tải được danh sách ứng dụng." message=crate::components::ui::err_text(&e) /> }.into_any(),
-                        }
-                    })
-                }}
-            </Transition>
-            // MAINTENANCE REQUIRED: ô chọn bộ phận kỹ thuật (ngoài khối `.await` ở trên vì có Resource riêng)
-            {move || (o_from_search(&search.get()) == AppTab::Mr).then(|| view! { <crate::sua_chua::ui::TechDepartmentBox /> })}
-            {move || (o_from_search(&search.get()) == AppTab::BaoTri).then(|| view! { <crate::sua_chua::ui::SupportDepartmentBox /> })}
+                        })}
+                    </Transition>
+                    <Transition fallback=|| view! { <TableSkeleton /> }>
+                        {move || {
+                            let tab = o_from_search(&search.get());
+                            Suspend::new(async move {
+                                let items = list.await;
+                                let data = scope.await;
+                                match items {
+                                    Ok(items) => view! { <NoiDung tab=tab items=items scope=data actions=actions /> }.into_any(),
+                                    Err(e) => view! { <ErrorNotice title="Không tải được danh sách ứng dụng." message=crate::components::ui::err_text(&e) /> }.into_any(),
+                                }
+                            })
+                        }}
+                    </Transition>
+                    // MAINTENANCE REQUIRED: ô chọn bộ phận kỹ thuật (ngoài khối `.await` ở trên vì có Resource riêng)
+                    {move || (o_from_search(&search.get()) == AppTab::Mr).then(|| view! { <crate::sua_chua::ui::TechDepartmentBox /> })}
+                    {move || (o_from_search(&search.get()) == AppTab::BaoTri).then(|| view! { <crate::sua_chua::ui::SupportDepartmentBox /> })}
+                </div>
+            </section>
         </div>
     }
 }

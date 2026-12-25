@@ -194,11 +194,11 @@ impl AppTab {
 
     pub(super) fn label(self) -> &'static str {
         match self {
-            AppTab::BaoTri => "Bảo trì",
-            AppTab::Mr => "MAINTENANCE REQUIRED",
-            AppTab::LichTiec => "Lịch tiệc",
-            AppTab::HoSo => "Hồ sơ",
-            AppTab::NangLuong => "Năng Lượng",
+            AppTab::BaoTri => crate::components::nav::card_name("maintenance"),
+            AppTab::Mr => crate::components::nav::card_name("suachua"),
+            AppTab::LichTiec => crate::components::nav::card_name("events"),
+            AppTab::HoSo => crate::components::nav::card_name("hoso"),
+            AppTab::NangLuong => crate::components::nav::card_name("nangluong"),
             AppTab::DuLieuChung => "Dữ liệu chung",
             AppTab::CaiDat => "Cài đặt",
         }

@@ -58,7 +58,7 @@ pub async fn load(user: &AuthUser) -> Result<Option<TodoBox>, ServerFnError> {
             Ok(items) => groups.push((app, items)),
             Err(e) => {
                 tracing::warn!("can_xu_ly: {}: {e}", app.key);
-                failed.push(app.name.to_string());
+                failed.push(app.ten().to_string());
             }
         }
     }
@@ -69,7 +69,7 @@ pub async fn load(user: &AuthUser) -> Result<Option<TodoBox>, ServerFnError> {
 /// Theo hạn: hạn sớm nhất (trễ lâu nhất) lên đầu. Theo ứng dụng: giữ thứ tự ứng dụng, trong mỗi ứng dụng theo hạn.
 fn arrange(groups: Vec<(&TodoApp, Vec<TodoItem>)>, by_app: bool) -> (i64, Vec<OverviewRow>) {
     let mut all: Vec<(usize, &str, TodoItem)> =
-        groups.into_iter().enumerate().flat_map(|(i, (app, items))| items.into_iter().map(move |t| (i, app.name, t))).collect();
+        groups.into_iter().enumerate().flat_map(|(i, (app, items))| items.into_iter().map(move |t| (i, app.ten(), t))).collect();
     all.sort_by(|a, b| (if by_app { a.0.cmp(&b.0) } else { std::cmp::Ordering::Equal }).then_with(|| a.2.at.cmp(&b.2.at)).then(a.0.cmp(&b.0)));
     let total = all.len() as i64;
     let rows = all

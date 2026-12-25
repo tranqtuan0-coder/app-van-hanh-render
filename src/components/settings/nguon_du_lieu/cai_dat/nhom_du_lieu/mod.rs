@@ -88,7 +88,7 @@ fn move_cell(g: &DataGroupItem, card: bool, on_move: Callback<MoveDialog>) -> An
     }
     if g.old.is_some() {
         return view! {
-            <button type="button" class=format!("{class} border-[#0f5f63] font-semibold text-ui-accent") data-testid="nut-xoa-ban-cu"
+            <button type="button" class=format!("{class} border-ui-accent-2 font-semibold text-ui-accent") data-testid="nut-xoa-ban-cu"
                 on:click=move |_| on_move.run(MoveDialog::DeleteOld(item.clone()))>"Đã kiểm tra, xóa bản cũ"</button>
         }
         .into_any();

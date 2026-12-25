@@ -8,7 +8,7 @@ use super::icons::{Icon, IconKind};
 use super::nav::{active_section, CHI_MAY_TINH, order_sections, effective_tab, settings_href, sub_item_active, sub_item_exact, sub_items, sub_items_for, SECTIONS, SETTINGS_SECTION};
 use crate::api::auth::logout;
 use crate::browser::hard_navigate;
-use crate::home::config::APP_NAME;
+use crate::giao_dien::ten_app;
 use crate::state::{app_disabled, app_has_feature, app_visible, nav_item_visible, AppsContext, FeaturesContext, UserContext};
 
 /// Shared page frame after login: sidebar (desktop) or top bar + bottom bar (phone), then the page content.
@@ -41,12 +41,16 @@ pub fn AppHeader() -> impl IntoView {
 
 /// App logo (ring with a dot); `class` sets the size.
 #[component]
-fn Logo(class: &'static str) -> impl IntoView {
-    view! {
-        <svg viewBox="0 0 32 32" class=class aria-hidden="true">
-            <circle cx="16" cy="16" r="13" fill="none" stroke-width="2" class="stroke-ui-accent-2" />
-            <circle cx="16" cy="16" r="4" class="fill-ui-accent-2" />
-        </svg>
+pub fn Logo(class: &'static str) -> impl IntoView {
+    match crate::giao_dien::dang().logo {
+        0 => view! {
+            <svg viewBox="0 0 32 32" class=class aria-hidden="true">
+                <circle cx="16" cy="16" r="13" fill="none" stroke-width="2" class="stroke-ui-accent-2" />
+                <circle cx="16" cy="16" r="4" class="fill-ui-accent-2" />
+            </svg>
+        }
+        .into_any(),
+        v => view! { <img src=format!("/logo?v={v}") alt="" class=format!("{class} object-contain") /> }.into_any(),
     }
 }
 
@@ -57,13 +61,10 @@ fn MobileTopBar(logout_action: Action<(), Result<(), ServerFnError>>) -> impl In
     view! {
         <header class="mobile-top-bar grid grid-cols-[minmax(0,1fr)_minmax(0,3fr)] items-center gap-x-2 border-b border-ui-line bg-ui-surface px-3 py-2.5 lg:hidden">
             <div class="flex items-center justify-center">
-                <svg viewBox="0 0 32 32" class="size-14" role="img" aria-label="Ảnh đại diện ứng dụng">
-                    <circle cx="16" cy="16" r="13" fill="none" stroke-width="2" class="stroke-ui-accent-2" />
-                    <circle cx="16" cy="16" r="4" class="fill-ui-accent-2" />
-                </svg>
+                <Logo class="size-14" />
             </div>
             <div class="flex min-w-0 flex-col gap-1.5">
-                <span class="text-xs font-bold tracking-[0.18em] text-ui-accent">{APP_NAME}</span>
+                <span class="text-xs font-bold tracking-[0.18em] text-ui-accent">{ten_app()}</span>
                 <div class="flex items-center justify-between gap-2 text-xs tracking-[0.04em]">
                     <span class="flex min-w-0 flex-1 items-center gap-1.5">
                         <span class="size-2 shrink-0 rounded-full bg-ui-ok"></span>
@@ -172,7 +173,7 @@ fn SideNav(logout_action: Action<(), Result<(), ServerFnError>>) -> impl IntoVie
         >
             <div class="mb-2 flex items-center gap-2.5 border-b border-ui-line-soft px-1.5 pb-3.5 pt-1">
                 <Logo class="size-8 shrink-0" />
-                <span class="whitespace-nowrap text-[0.8125rem] font-bold tracking-[0.1em] text-ui-accent">{APP_NAME}</span>
+                <span class="whitespace-nowrap text-[0.8125rem] font-bold tracking-[0.1em] text-ui-accent">{ten_app()}</span>
             </div>
             <nav aria-label="Menu chính" class="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">
                 <Transition fallback=|| ()>
@@ -209,7 +210,7 @@ fn SideNav(logout_action: Action<(), Result<(), ServerFnError>>) -> impl IntoVie
                                                     exact=sub_item_exact(it)
                                                     attr:class=format!("flex min-h-9 items-center rounded-md px-2.5 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ui-accent-2 {scls}")
                                                 >
-                                                    {it.label}
+                                                    {it.ten()}
                                                 </A>
                                             }
                                         })
@@ -226,7 +227,7 @@ fn SideNav(logout_action: Action<(), Result<(), ServerFnError>>) -> impl IntoVie
                                         href=section_href(i, s.href, apps, features, admin)
                                         attr:class=format!("flex min-h-10 items-center gap-2 rounded-lg px-3 text-[0.8125rem] tracking-[0.04em] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ui-accent-2 {cls}")
                                     >
-                                        {s.label}
+                                        {s.ten()}
                                         {s.app.map(|a| view! { <BongBong app=a class="ml-auto" /> })}
                                         {off.then(|| view! { <span class="ml-auto shrink-0 whitespace-nowrap rounded-full bg-ui-warn-bg px-1.5 py-px text-[0.625rem] font-semibold normal-case tracking-normal text-ui-warn-ink">"Đang tắt"</span> })}
                                     </A>
@@ -305,7 +306,7 @@ fn BottomNav() -> impl IntoView {
                         let current = active_section(&p);
                         let sections = visible_sections(user, apps, features);
                         let (label, icon) = match current {
-                            Some(i) => (SECTIONS[i].label, SECTIONS[i].icon),
+                            Some(i) => (SECTIONS[i].ten(), SECTIONS[i].icon),
                             None => ("ỨNG DỤNG", IconKind::Apps),
                         };
                         // Mục con của ứng dụng đang mở (CÀI ĐẶT: theo vai trò)
@@ -325,7 +326,7 @@ fn BottomNav() -> impl IntoView {
                                         exact=sub_item_exact(it)
                                         attr:class=format!("min-h-10 shrink-0 items-center whitespace-nowrap rounded-full px-3 text-[0.8125rem] flex {cls}")
                                     >
-                                        {it.label}
+                                        {it.ten()}
                                     </A>
                                 }
                             })
@@ -343,7 +344,7 @@ fn BottomNav() -> impl IntoView {
                                         .map(|i| {
                                             // Sao chép sang biến cục bộ: view không được giữ tham chiếu tới `sections`
                                             let s = &SECTIONS[*i];
-                                            let (href, label, icon) = (section_href(*i, s.href, apps, features, admin), s.label, s.icon);
+                                            let (href, label, icon) = (section_href(*i, s.href, apps, features, admin), s.ten(), s.icon);
                                             let off = app_disabled(apps, s.app);
                                             let cls = if Some(*i) == current {
                                                 "bg-ui-accent-bg text-ui-accent"

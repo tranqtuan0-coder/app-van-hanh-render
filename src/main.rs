@@ -59,6 +59,9 @@ async fn main() {
 
     // Chia sẻ pool cho server function, middleware và các đường dẫn xuất file
     db::init_pool(pool.clone());
+    if let Err(e) = maintenance_dashboard::server::giao_dien::nap(&pool).await {
+        eprintln!("Không đọc được Cài đặt giao diện, dùng mặc định: {e}");
+    }
     if let Err(e) = maintenance_dashboard::server::auth::users::seed_admin(&pool).await {
         eprintln!("Không thể khởi tạo ADMIN: {e}");
         std::process::exit(1);
@@ -190,6 +193,7 @@ async fn main() {
             "/equipment/anh",
             axum::routing::post(maintenance_dashboard::server::anh_thiet_bi::gui_len).layer(axum::extract::DefaultBodyLimit::max(3 * 1024 * 1024)),
         )
+        .route("/logo", get(maintenance_dashboard::server::giao_dien::logo))
         .route("/equipment/anh/{id}", get(maintenance_dashboard::server::anh_thiet_bi::xem))
         .route("/events/xuat", get(maintenance_dashboard::event_visual::http::export_handler))
         .route("/ho-so/xuat", get(maintenance_dashboard::ho_so::http::export_handler))

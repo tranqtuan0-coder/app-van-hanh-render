@@ -46,7 +46,7 @@ fn ListInner() -> impl IntoView {
 
 /// Hàng tiêu đề khi chưa có danh sách (đang tải, lỗi, chưa khai báo nguồn).
 fn plain_head() -> impl IntoView {
-    view! { <div class="hs-head"><h1>"Danh sách hồ sơ"</h1></div> }
+    view! { <div class="hs-head"><h1>{crate::giao_dien::ten_muc("/ho-so", "Danh sách hồ sơ")}</h1></div> }
 }
 
 #[derive(Clone, Copy)]
@@ -112,7 +112,7 @@ fn ListBody(v: ListView, add: RwSignal<Option<String>>, loc: Loc) -> impl IntoVi
 
     view! {
         <div class="hs-head">
-            <h1>"Danh sách hồ sơ"</h1>
+            <h1>{crate::giao_dien::ten_muc("/ho-so", "Danh sách hồ sơ")}</h1>
             <input
                 class="hs-in"
                 type="search"

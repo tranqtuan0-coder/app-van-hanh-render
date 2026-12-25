@@ -23,7 +23,7 @@ pub const OUTCOMES: [(&str, &str); 7] = [
     ("PROPOSE_SCRAP", "Hư hỏng, không sửa được, đề xuất hủy"),
 ];
 
-/// Kết quả -> quyền trong Cài đặt ứng dụng (QT14: mỗi kết quả một dòng "Kết quả: …").
+/// Kết quả -> quyền trong Cài đặt giao diện (QT14: mỗi kết quả một dòng "Kết quả: …").
 pub const OUTCOME_FEATURES: [(&str, &str); 7] = [
     ("DONE", "suachua.result_done"),
     ("MONITORING", "suachua.result_monitoring"),

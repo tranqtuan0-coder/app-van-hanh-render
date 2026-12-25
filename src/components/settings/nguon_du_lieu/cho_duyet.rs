@@ -132,7 +132,7 @@ fn BangCho(
     busy: Signal<bool>,
     on_lam: Callback<ViecLam>,
 ) -> impl IntoView {
-    let lua_nhom: Vec<_> = [("bt", "Bảo trì"), ("dlc", "Dữ liệu chung"), ("nl", "Năng Lượng")]
+    let lua_nhom: Vec<_> = [("bt", crate::components::nav::card_name("maintenance")), ("dlc", "Dữ liệu chung"), ("nl", crate::components::nav::card_name("nangluong"))]
         .map(|(k, ten)| (k, format!("{ten} ({})", items.iter().filter(|i| nhom_cua(i) == k).count())))
         .to_vec();
     let items = StoredValue::new(items);

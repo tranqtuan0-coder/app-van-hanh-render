@@ -26,6 +26,13 @@ pub struct AppDef {
     pub default_roles: &'static [&'static str],
 }
 
+impl AppDef {
+    /// Tên hiện cho người dùng: tên Admin đã đặt, chưa đặt thì tên trong danh mục.
+    pub fn ten(&self) -> &'static str {
+        crate::giao_dien::ten_muc(self.key, self.name)
+    }
+}
+
 pub const APPS: &[AppDef] = &[
     AppDef {
         key: "maintenance",
@@ -148,7 +155,7 @@ impl FeatureDef {
     }
 
     /// Vai trò được bật khi dòng cài đặt mới được tạo: như `default_roles`, trừ tính năng có trong `INITIAL_ROLES_FROM`
-    /// (bật từ mức cao hơn; Admin bật thêm vai trò thấp hơn ở Cài đặt ứng dụng, không thấp hơn `min_role`).
+    /// (bật từ mức cao hơn; Admin bật thêm vai trò thấp hơn ở Cài đặt giao diện, không thấp hơn `min_role`).
     pub fn initial_roles(&self) -> Vec<&'static str> {
         let from = INITIAL_ROLES_FROM.iter().find(|(k, _)| *k == self.key).map(|(_, r)| *r).unwrap_or(self.min_role);
         roles_at_least(from)
@@ -156,7 +163,7 @@ impl FeatureDef {
 }
 
 /// Tính năng mới tạo chỉ bật cho vai trò từ mức này trở lên, dù code cho phép thấp hơn (`min_role`). "Sửa chữa thiết bị":
-/// mặc định Admin + Người quản trị, Admin bật thêm Người theo dõi ở Cài đặt ứng dụng (1b, điểm tự chọn chờ duyệt).
+/// mặc định Admin + Người quản trị, Admin bật thêm Người theo dõi ở Cài đặt giao diện (1b, điểm tự chọn chờ duyệt).
 pub const INITIAL_ROLES_FROM: &[(&str, &str)] = &[("maintenance.repair_add", "EDITOR"), ("tool.dlc", "ADMIN"), ("tool.dlc_sync", "ADMIN"), ("tool.dlc_sua", "ADMIN"), ("tool.cd", "ADMIN"), ("tool.cd_ghi", "ADMIN"), ("tool.qr", "ADMIN"), ("tool.qr_sua", "ADMIN"), ("tool.doi_ma", "ADMIN")];
 
 /// Các vai trò từ `min` trở lên (ADMIN > EDITOR > VIEWER), theo thứ tự chuẩn.
@@ -244,13 +251,13 @@ pub const FEATURES: &[FeatureDef] = &[
     FeatureDef { key: "mail.refresh", name: "Làm mới kết quả quét", description: "Quét lại để làm mới.", min_role: "ADMIN" },
 ];
 
-/// Feature keys with no row in "Cài đặt ứng dụng" (TASK-150 hides them). The server ignores their stored on/off switch,
+/// Feature keys with no row in "Cài đặt giao diện" (TASK-150 hides them). The server ignores their stored on/off switch,
 /// roles and per-person exceptions and uses the code defaults, so nobody stays locked by a value the Admin can no longer
 /// edit (review TASK-150, RV-1-02). Department limits still apply (the app row can still set and clear them).
 pub const UNMANAGED_FEATURES: &[&str] =
     &["events.pdf", "events.sync", "hoso.settings", "suachua.settings", "nangluong.sync", "mail.scan", "mail.refresh"];
 
-/// Apps with no tab in "Cài đặt ứng dụng": the stored switch and roles are ignored, the code defaults apply.
+/// Apps with no tab in "Cài đặt giao diện": the stored switch and roles are ignored, the code defaults apply.
 pub const UNMANAGED_APPS: &[&str] = &["mail"];
 
 pub fn find_feature(key: &str) -> Option<&'static FeatureDef> {

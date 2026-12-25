@@ -1,7 +1,7 @@
 #![recursion_limit = "256"]
 
 // KHỐI ỨNG DỤNG: ráp khối nền (`src/nen.rs`), khối thẻ (`src/the.rs`) và khối hỗ trợ (`src/ho_tro.rs`) thành app.
-pub use khoi_nen::{apps, browser, state};
+pub use khoi_nen::{apps, browser, giao_dien, state};
 pub use khoi_ho_tro::tool;
 pub use khoi_the::{event_visual, ho_so, nang_luong, sua_chua};
 
@@ -45,6 +45,8 @@ pub fn hydrate() {
         console_error_panic_hook::hook(info);
         crate::browser::reload_after_crash();
     }));
+    // Tên, màu Admin đã đặt: phải có trước khi dựng trang
+    crate::giao_dien::nap_tu_trang();
     leptos::mount::hydrate_body(App);
     crate::browser::mark_hydrated();
     crate::browser::watch_sticky_heads();

@@ -130,7 +130,7 @@ pub async fn snapshot(pool: &PgPool) -> Result<Snapshot, sqlx::Error> {
 }
 
 /// Builds the snapshot from the stored rows (pure, unit tested). Rows of keys outside the catalogue are ignored.
-/// Keys in `UNMANAGED_APPS` / `UNMANAGED_FEATURES` (no row in "Cài đặt ứng dụng") keep the code defaults: their stored
+/// Keys in `UNMANAGED_APPS` / `UNMANAGED_FEATURES` (no row in "Cài đặt giao diện") keep the code defaults: their stored
 /// switch, roles and per-person exceptions are ignored so nobody is locked by a value no screen can change. Their
 /// department limits are still read (the app row can set and clear them).
 fn build_snapshot(
@@ -377,7 +377,7 @@ pub async fn set_enabled(pool: &PgPool, actor: Uuid, key: &str, enabled: bool) -
     if before.enabled != enabled {
         let after = Setting { enabled, ..before.clone() };
         let verb = if enabled { "Bật" } else { "Tắt" };
-        save(&mut tx, actor, def, &before, &after, format!("{verb} ứng dụng {}", def.name)).await?;
+        save(&mut tx, actor, def, &before, &after, format!("{verb} ứng dụng {}", def.ten())).await?;
     }
     tx.commit().await?;
     invalidate();
@@ -393,7 +393,7 @@ pub async fn set_roles(pool: &PgPool, actor: Uuid, key: &str, roles: &[String]) 
     if before.allowed_roles != roles {
         let after = Setting { allowed_roles: roles.clone(), ..before.clone() };
         let shown = if roles.is_empty() { "chỉ quản trị viên".to_string() } else { roles.join(", ") };
-        save(&mut tx, actor, def, &before, &after, format!("Đổi quyền ứng dụng {}: {shown}", def.name)).await?;
+        save(&mut tx, actor, def, &before, &after, format!("Đổi quyền ứng dụng {}: {shown}", def.ten())).await?;
     }
     tx.commit().await?;
     invalidate();
@@ -454,7 +454,7 @@ fn find_feature(key: &str) -> Result<&'static FeatureDef, AppError> {
 }
 
 fn feature_label(def: &FeatureDef) -> String {
-    let app = apps::find(def.app()).map(|a| a.name).unwrap_or(def.app());
+    let app = apps::find(def.app()).map(|a| a.ten()).unwrap_or(def.app());
     format!("{app} › {}", def.name)
 }
 
@@ -509,7 +509,7 @@ pub async fn set_feature_roles(
 
 /// Phản hồi khi bị chặn. `feature` là tính năng bị chặn (nếu chặn ở mức tính năng, không phải cả app).
 fn blocked(path: &str, key: &str, feature: Option<&FeatureDef>, why: Access) -> Response {
-    let app_name = apps::find(key).map(|a| a.name).unwrap_or(key);
+    let app_name = apps::find(key).map(|a| a.ten()).unwrap_or(key);
     let reason = if why == Access::Disabled { "off" } else { "role" };
     let what = match feature {
         Some(f) => format!("Tính năng \"{}\" của {app_name}", f.name),

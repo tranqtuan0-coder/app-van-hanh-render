@@ -158,13 +158,13 @@ fn AppRow(app: &'static TodoApp, kinds: RwSignal<Vec<String>>, off: RwSignal<Vec
         .collect_view();
     view! {
         <div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 rounded-xl border border-ui-line bg-ui-surface px-4 py-3 md:grid-cols-[22%_12%_minmax(0,1fr)] md:gap-0 md:rounded-none md:border-0 md:border-b md:border-ui-line-soft md:px-5 md:py-2 md:last:border-b-0">
-            <span class="text-sm font-semibold">{app.name}</span>
+            <span class="text-sm font-semibold">{app.ten()}</span>
             <div class="flex items-center gap-2 text-[0.8125rem] text-ui-ink-3">
                 <span class="md:hidden">"Đưa vào"</span>
                 <button
                     type="button"
                     role="switch"
-                    aria-label=format!("Đưa vào: {}", app.name)
+                    aria-label=format!("Đưa vào: {}", app.ten())
                     aria-checked=move || on().to_string()
                     class=move || format!("inline-flex h-[1.375rem] w-10 shrink-0 cursor-pointer rounded-full border-0 p-0.5 {}", if on() { "justify-end bg-ui-accent-2" } else { "justify-start bg-ui-line-strong" })
                     on:click=move |_| toggle(off, app.key, on())

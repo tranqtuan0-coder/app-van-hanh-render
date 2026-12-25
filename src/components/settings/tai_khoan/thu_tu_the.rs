@@ -4,7 +4,7 @@
 use leptos::prelude::*;
 
 use crate::api::auth::{save_card_order, CurrentUser};
-use crate::components::nav::{card_name, card_order, CARD_KEYS};
+use crate::components::nav::{card_name, card_order};
 use crate::components::toast::Toasts;
 use crate::components::ui::err_text;
 use crate::state::{app_has_feature, app_visible, AppsContext, FeaturesContext, UserContext};
@@ -35,7 +35,7 @@ pub fn ThuTuThe(user: CurrentUser) -> impl IntoView {
     let save = move |_| {
         let next = order.get_untracked();
         // Đúng thứ tự mặc định thì không lưu gì: sau này app đổi mặc định thì người này đổi theo
-        let text = if next == CARD_KEYS { String::new() } else { next.join(",") };
+        let text = if next == card_order(&[]) { String::new() } else { next.join(",") };
         busy.set(true);
         leptos::task::spawn_local(async move {
             match save_card_order(text).await {
@@ -94,8 +94,8 @@ pub fn ThuTuThe(user: CurrentUser) -> impl IntoView {
                 <button
                     type="button"
                     class="h-11 cursor-pointer whitespace-nowrap rounded-[10px] border border-ui-line-strong bg-ui-surface px-4 text-sm font-semibold text-ui-ink disabled:cursor-not-allowed disabled:text-ui-faint md:h-10"
-                    disabled=move || busy.get() || order.get() == CARD_KEYS
-                    on:click=move |_| order.set(CARD_KEYS.to_vec())
+                    disabled=move || busy.get() || order.get() == card_order(&[])
+                    on:click=move |_| order.set(card_order(&[]))
                 >
                     "Về mặc định"
                 </button>

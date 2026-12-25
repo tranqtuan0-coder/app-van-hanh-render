@@ -106,7 +106,7 @@ pub async fn my_apps() -> Result<Vec<AppCard>, ServerFnError> {
         .filter(|a| !UNMANAGED_APPS.contains(&a.key) && app_visible(&snap, a.key, &who))
         .map(|a| AppCard {
             key: a.key.into(),
-            name: a.name.into(),
+            name: a.ten().into(),
             description: a.description.into(),
             icon: a.icon.into(),
             href: a.href.into(),

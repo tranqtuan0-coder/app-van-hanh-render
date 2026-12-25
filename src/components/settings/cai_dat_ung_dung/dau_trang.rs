@@ -1,4 +1,4 @@
-//! Page head: title "Cài đặt ứng dụng" and the "Xem thử như…" box (pick a person, the result frame opens below).
+//! The "Xem thử như…" box of the permission block (pick a person, the result frame opens below).
 
 use leptos::prelude::*;
 
@@ -20,8 +20,7 @@ pub(super) fn DauTrang(accounts: Vec<AccountItem>, person: RwSignal<String>) -> 
         })
         .collect_view();
     view! {
-        <header class="dau-co-dinh flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-            <h1 class="m-0 whitespace-nowrap text-xl font-bold md:text-[1.75rem]">"Cài đặt ứng dụng"</h1>
+        <header class="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
             <select
                 aria-label="Xem thử như"
                 class="min-h-[2.375rem] w-full rounded-lg border border-ui-line-strong bg-ui-surface px-2.5 text-sm text-ui-ink md:min-h-10 md:w-auto md:min-w-56"

@@ -57,12 +57,12 @@ pub(super) fn app_present(code: &str) -> bool {
 }
 
 pub(super) fn app_label(code: &str) -> &'static str {
-    APPS.iter().find(|(c, _)| *c == code).map(|(_, l)| *l).unwrap_or("Ứng dụng khác")
+    APPS.iter().find(|(c, _)| *c == code).map(|(c, l)| crate::giao_dien::ten_muc(c, l)).unwrap_or("Ứng dụng khác")
 }
 
 /// Codes of the apps that exist now, in display order.
 pub(super) fn present_apps() -> impl Iterator<Item = (&'static str, &'static str)> {
-    APPS.iter().copied().filter(|(c, _)| app_present(c))
+    APPS.iter().map(|(c, l)| (*c, crate::giao_dien::ten_muc(c, l))).filter(|(c, _)| app_present(c))
 }
 
 /// Labels of the apps (only the ones that exist now), in display order.

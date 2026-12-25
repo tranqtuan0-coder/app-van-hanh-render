@@ -14,7 +14,7 @@ pub const UNG_DUNG: [(&str, &str); 5] = [
     ("nangluong", "nangluong.overview"),
 ];
 
-/// Người nhận của một ứng dụng (màn Cài đặt ứng dụng).
+/// Người nhận của một ứng dụng (màn Cài đặt giao diện).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct NguoiNhan {
     pub app: String,

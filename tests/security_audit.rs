@@ -117,7 +117,7 @@ const EDITOR: &[&str] = &[
     "tool_dlc_dong_bo", // quyền `tool.dlc_sync` do lớp `guard` kiểm
 ];
 
-/// Mọi người dùng đã đăng nhập, nhưng hàm GHI chỉ chạy khi đúng dòng ở Cài đặt ứng dụng bật cho người đó
+/// Mọi người dùng đã đăng nhập, nhưng hàm GHI chỉ chạy khi đúng dòng ở Cài đặt giao diện bật cho người đó
 /// (`feature_allowed`), không cần ngoại lệ trên vai trò: "Sửa chữa thiết bị" (người dùng chọn 1b).
 const USER_BY_FEATURE: &[(&str, &str)] =
     &[
@@ -127,7 +127,7 @@ const USER_BY_FEATURE: &[(&str, &str)] =
         ("add_history_entry", "maintenance.history_add"),
     ];
 
-/// Hàm EDITOR còn phải kiểm đúng dòng của nó ở Cài đặt ứng dụng (3a: "Xóa lần sửa chữa").
+/// Hàm EDITOR còn phải kiểm đúng dòng của nó ở Cài đặt giao diện (3a: "Xóa lần sửa chữa").
 const EDITOR_FEATURE: &[(&str, &str)] = &[("delete_repair_entry", "maintenance.repair_delete")];
 
 /// Chỉ Admin: người dùng, nhập dữ liệu, nhật ký.
@@ -188,6 +188,8 @@ const ADMIN: &[&str] = &[
     "mua_cai_dat",
     "mua_bat_chung",
     "mua_luu",
+    "giao_dien_luu",
+    "giao_dien_logo",
     "mua_xoa",
     "set_app_enabled",
     "set_app_roles", "set_feature_enabled", "set_feature_roles",
@@ -346,7 +348,7 @@ fn every_server_function_is_classified_and_guarded() {
     let body_of = |name: &str| found.iter().find(|f| f.name == name).map(|f| f.body.as_str()).unwrap_or("");
     for (name, key) in USER_BY_FEATURE.iter().chain(EDITOR_FEATURE) {
         let check = format!("feature_allowed(&user, \"{key}\").await");
-        assert!(body_of(name).contains(&check), "Hàm `{name}` PHẢI gọi `{check}` (quyền theo dòng ở Cài đặt ứng dụng)");
+        assert!(body_of(name).contains(&check), "Hàm `{name}` PHẢI gọi `{check}` (quyền theo dòng ở Cài đặt giao diện)");
         assert!(
             maintenance_dashboard::apps::FEATURE_FNS.contains(&(*name, *key)),
             "Hàm `{name}` phải có trong FEATURE_FNS với khóa {key}"

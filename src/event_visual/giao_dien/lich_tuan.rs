@@ -55,7 +55,7 @@ fn WeekBody(w: BeoWeek) -> impl IntoView {
     // `<a>` thường (router vẫn bắt cú bấm): `<A>` tự gắn aria-current="page" vì chỉ so đường dẫn.
     view! {
         <header class="lt-stk">
-            <h1>"Lịch tiệc tuần"</h1>
+            <h1>{crate::giao_dien::ten_muc("/events/week", "Lịch tiệc tuần")}</h1>
             <div class="lt-wk" role="group" aria-label="Chọn tuần">
                 <a href=link(w.prev) class="lt-btn" aria-label="Tuần trước">"‹"</a>
                 <b>{format!("Tuần {} · {} – {}", w.week, w.from, w.to)}</b>
