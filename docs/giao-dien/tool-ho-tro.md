@@ -18,6 +18,7 @@ Khi người dùng nói "tạo tool", mặc định tool đó có đủ 3 bướ
   - Tool hỗ trợ › **Tạo mã QR code**
     1. **Tạo mã QR code:** tạo / sửa mẫu, tạo form, danh sách mã, in tem, tải ảnh.
     2. **Lịch sử mã đã tạo:** 3 tab Tạo tool / Quét mã / In tem – tải ảnh.
+  - Tool hỗ trợ › **Chèn ảnh vào ô** (26/12/2026, xem `tool-chep-anh.md`)
 - **Mẫu QR = nguồn mã + các form đích.** Nội dung không cố định; người dùng tự tạo nhiều mẫu khác nhau.
   1. **Chọn nguồn mã ngay trong Tool hỗ trợ** (không qua Quản trị). Loại nguồn: **Database** (database → bảng) hoặc **Google Sheet** (link + khóa, rồi trang tính). Bấm **Kiểm tra nguồn** thì app tự hiện các trường có sẵn; người dùng chọn trường làm mã (VD: ID) và trường tên in trên tem. Mỗi giá trị của trường làm mã thành một mã QR.
   2. **Gắn form đích:** một mẫu gắn được **nhiều form**. Form là form có sẵn trong app (VD: tạo phiếu MR, ghi bảo trì) hoặc form người dùng tự tạo. Quét mã xong hiện danh sách form để chọn; chỉ hiện form người quét có quyền.
