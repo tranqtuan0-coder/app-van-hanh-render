@@ -703,7 +703,7 @@ Câu trả lời chốt ở `docs/giao-dien/quan-tri.md` mục D ("Phần 2 – 
 - **Ghi:** chỉ đổi chỗ còn đúng chữ cũ, nên trả lại không đụng chỗ đã sửa tiếp. Dữ liệu chung đi qua `du_lieu_chung::sua::ap` (có lịch sử riêng, vào Chờ duyệt ghi Sheet).
 - **Ghi Sheet Lịch sử sửa chữa** (migration 0063, nhánh `sua-chua-ghi-sheet`): `src/server/ghi_sheet/dong_sua.rs`. Mỗi dòng một việc `SUA`, khóa `dong|<dấu vân tay>`. Dấu tính theo ID, tên nên ghi xong thì đổi: dự định lưu ở `sheet_doi_dau` trước khi gửi lệnh, đọc lại Sheet (hoặc lượt đồng bộ sau) thấy đã ghi thì đổi dấu trong app. Bỏ bước này là lặp dòng.
 - **RAM khi dựng bản chính thức** (đo 25/12/2026 trên `f04d11f`, giới hạn cứng 4 GB, 48 phút, không bị ngắt): `khoi_the` 2.484 MB, ứng dụng 2.422 MB, `khoi_ho_tro` 2.178 MB, `khoi_nen` 2.087 MB, giao diện cao nhất 1.579 MB.
-- **RAM sau khi thêm ghi Sheet Lịch sử sửa chữa** (đo 25/12/2026, mã thoát 0 · 43 phút · giới hạn 4096 MB): · 2476 MB;· 2418 MB;· 2186 MB;· 2094 MB.
+- **RAM sau khi thêm ghi Sheet Lịch sử sửa chữa** (đo 25/12/2026, giới hạn cứng 4 GB, 43 phút, không bị ngắt): `khoi_the` 2.476 MB, ứng dụng 2.418 MB, `khoi_ho_tro` 2.186 MB, `khoi_nen` 2.094 MB.
 
 ## 10. Chạy test
 
