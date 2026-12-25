@@ -29,6 +29,8 @@ pub enum GErr {
     Network,
     NotGoogleSheet,
     RateLimited,
+    /// Tài khoản đang dùng không còn (hoặc không có) dung lượng Drive
+    HetDungLuong,
     Other(Api, u16),
 }
 
@@ -48,6 +50,7 @@ impl GErr {
             GErr::Network => "Không kết nối được Google. Thử lại sau.".to_string(),
             GErr::NotGoogleSheet => "File này là Excel (.xlsx) lưu trên Drive, không phải Google Sheet gốc.".to_string(),
             GErr::RateLimited => "Google đang giới hạn tần suất gọi. Đợi một lát rồi thử lại.".to_string(),
+            GErr::HetDungLuong => "Google từ chối vì hết dung lượng Drive: tài khoản máy của app không có dung lượng riêng, nên không tải file vào Drive cá nhân được dù đã được chia sẻ. File vẫn được giữ trong app.".to_string(),
             GErr::Other(_, s) => format!("Google trả lỗi {s}. Thử lại sau."),
         }
     }
@@ -64,6 +67,8 @@ pub fn classify(api: Api, status: u16, body: &str) -> GErr {
         GErr::BadRange
     } else if api == Api::Sheets && status == 400 && (body.contains("not supported for this document") || body.contains("FAILED_PRECONDITION")) {
         GErr::NotGoogleSheet
+    } else if status == 403 && body.contains("torageQuota") {
+        GErr::HetDungLuong
     } else if status == 403 || body.contains("PERMISSION_DENIED") {
         GErr::NotShared(api)
     } else if status == 404 {
@@ -386,6 +391,8 @@ mod tests {
         assert_eq!(classify(Api::Sheets, 400, "Unable to parse range: X!A:Z"), GErr::BadRange);
         assert_eq!(classify(Api::Sheets, 400, "This operation is not supported for this document"), GErr::NotGoogleSheet);
         assert_eq!(classify(Api::Drive, 403, r#"{"errors":[{"reason":"userRateLimitExceeded"}]}"#), GErr::RateLimited);
+        let day = r#"{"error":{"code":403,"message":"Service Accounts do not have storage quota.","errors":[{"reason":"storageQuotaExceeded"}]}}"#;
+        assert_eq!(classify(Api::Drive, 403, day), GErr::HetDungLuong);
         assert_eq!(classify(Api::Drive, 401, ""), GErr::BadKey);
         assert_eq!(classify(Api::Drive, 500, "x"), GErr::Other(Api::Drive, 500));
     }

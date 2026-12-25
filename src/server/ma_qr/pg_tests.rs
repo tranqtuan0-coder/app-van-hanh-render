@@ -387,3 +387,22 @@ async fn form_ghi_ra_bang_co_san() {
     let d = dong().await;
     assert_eq!((so().await, d.cho, d.so_gui, d.noi.as_str()), (2, 0, 3, ""));
 }
+
+/// Danh sách thiết bị nằm ở database khác, database chính không còn bảng `equipment`: vẫn kiểm tra và tạo được mẫu.
+#[tokio::test]
+async fn thiet_bi_o_database_khac() {
+    use crate::server::databases::{lookup::THIET_BI, routing};
+    let Ok(dich) = std::env::var("TEST_TARGET_DATABASE_URL") else { return };
+    let Some((p, a)) = dung().await else { return };
+    let k = PgPoolOptions::new().max_connections(2).connect(&dich).await.unwrap();
+    sqlx::raw_sql("DROP SCHEMA public CASCADE; CREATE SCHEMA public;").execute(&k).await.unwrap();
+    crate::server::db::run_migrations(&k).await.unwrap();
+    sqlx::raw_sql("INSERT INTO equipment_groups (name) VALUES ('Nhóm thử'); INSERT INTO equipment (code, name, group_id, frequency_label) SELECT 'TB-' || i, 'Thiết bị ' || i, (SELECT id FROM equipment_groups LIMIT 1), '3 tháng' FROM generate_series(1, 5) i").execute(&k).await.unwrap();
+    sqlx::raw_sql("DROP TABLE equipment CASCADE").execute(&p).await.unwrap();
+    sqlx::query("WITH d AS (INSERT INTO data_databases (name, url, host, db_name, provider) VALUES ('Đích', $1, 'x', 'x', 'x') RETURNING id) INSERT INTO data_group_locations (code, database_id) SELECT $2, id FROM d").bind(&dich).bind(THIET_BI).execute(&p).await.unwrap();
+    routing::load(&p).await.unwrap();
+    let k = mau::kiem_mau(&p, &a, &[], "", "Mẫu", &cau_hinh(), GOC).await.map(|k| k.kq);
+    routing::set(THIET_BI, None);
+    let k = k.unwrap();
+    assert!(k.dat && k.muc.iter().any(|m| m.chi_tiet.starts_with("5 trên 60 mã")), "{:?}", k.muc);
+}

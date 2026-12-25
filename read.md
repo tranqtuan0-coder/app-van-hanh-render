@@ -306,7 +306,7 @@ Giá trị cột `model_code` (hiển thị ở bảng, thẻ điện thoại, f
 
 ## 9. Đồng bộ Google Sheet (TASK-105)
 
-Đồng bộ là một chiều **sheet → ứng dụng** đối với các nguồn trong `sheet_sources`. Từ 23/12/2026 hai nguồn thiết bị và lịch sử bảo trì có thêm phần **ghi ngược** riêng (mục 9o); sửa chữa (lịch sử), Banquet vẫn chỉ đọc; Năng Lượng ghi được từ 24/12/2026 (mục 9u). Ngoại lệ là hai gói riêng **Hồ sơ kỹ thuật** và **Sửa chữa**, có ghi vào Sheet/Drive (cần quyền Người chỉnh sửa; xem các mục gói bên dưới). Màn hình quản lý nằm ở QUẢN TRỊ → tab **Nguồn dữ liệu**.
+Đồng bộ là một chiều **sheet → ứng dụng** đối với các nguồn trong `sheet_sources`. Từ 23/12/2026 hai nguồn thiết bị và lịch sử bảo trì có thêm phần **ghi ngược** riêng (mục 9o); sửa chữa (lịch sử) ghi ID, tên thiết bị từ 25/12/2026 (mục 9v); Banquet vẫn chỉ đọc; Năng Lượng ghi được từ 24/12/2026 (mục 9u). Ngoại lệ là hai gói riêng **Hồ sơ kỹ thuật** và **Sửa chữa**, có ghi vào Sheet/Drive (cần quyền Người chỉnh sửa; xem các mục gói bên dưới). Màn hình quản lý nằm ở QUẢN TRỊ → tab **Nguồn dữ liệu**.
 
 **Cấu hình**
 - Mỗi nguồn là một dòng `sheet_sources` (`kind`, `label`, `sheet_id`, `sheet_range` mặc định `A:Z` gồm cả tên tab nếu có, `header_row` mặc định 1, `is_active`; mỗi `label` và mỗi cặp `sheet_id`+`sheet_range` là duy nhất), quản lý ở Cài đặt → Nguồn dữ liệu (`src/server/sheet_sources.rs`).
@@ -608,6 +608,11 @@ Câu trả lời chốt ở `docs/giao-dien/quan-tri.md` mục D ("Phần 2 – 
   - Ghép ảnh nhỏ ở chỗ khác: `let pt = PhongTo::new();` + `<AnhNho pt i src ten />` cho từng ảnh + một `<AnhPhongTo pt anh=signal_danh_sach />`.
   - Gói có test canh ranh giới thì thêm `components::anh` vào danh sách trắng.
 - **Danh sách thiết bị (24/12/2026, nhánh `thiet-bi-anh`):** ảnh lưu ở bảng `anh_thiet_bi` (database chính, nối bằng mã thiết bị, không cột Sheet). `POST /equipment/anh?ma=…`, `GET /equipment/anh/:id` (`src/server/anh_thiet_bi.rs`); `nen::pick_co` nén theo cạnh tự chọn. Rê chuột cả dòng dùng khung riêng `thiet_bi/xem_nhanh.rs` (không dùng `PhongTo`, vì `PhongTo` che cả màn hình nên không bấm được dòng).
+- **Ảnh trong Google Sheet đang ở dạng nào** (xem bản tải ngày 23/12/2026, không phải Sheet đang chạy):
+  - Ảnh hiện trong ô: tab FnB 115, HS 128, Tech 32, Decor 10 dòng. Chèn tay hay công thức `=IMAGE`: [Chưa xác minh].
+  - Chữ tên file dạng `ẢNH VẬT TƯ/<mã>.LINK HINH.<số>.jpg`: 495 dòng ở Kiểm kê, 14 dòng ở một tab vật tư.
+  - Lỗi `#REF!`: 814, 383, 161 dòng ở 3 tab.
+  - Cột HÌNH ẢNH ở Sheet Lịch sử bảo trì: app đọc và lưu (`image_ref`) nhưng không hiện ở màn nào. Dạng dữ liệu của cột: [Chưa xác minh].
 - **Cargo.toml:** `web-sys` thêm tính năng `MediaQueryList` (không thêm thư viện).
 - **Test:** `components::anh::nen::tests::tham_so_ma_hoa_ky_tu_dac_biet`. Hành vi kiểm bằng Playwright (Chromium 1366×860 và giả lập iPhone 13), ảnh giả tạo bằng script.
 - **Điểm tự chọn (12, chờ người dùng duyệt):**
@@ -703,7 +708,7 @@ Câu trả lời chốt ở `docs/giao-dien/quan-tri.md` mục D ("Phần 2 – 
 - **Ghi:** chỉ đổi chỗ còn đúng chữ cũ, nên trả lại không đụng chỗ đã sửa tiếp. Dữ liệu chung đi qua `du_lieu_chung::sua::ap` (có lịch sử riêng, vào Chờ duyệt ghi Sheet).
 - **Ghi Sheet Lịch sử sửa chữa** (migration 0063, nhánh `sua-chua-ghi-sheet`): `src/server/ghi_sheet/dong_sua.rs`. Mỗi dòng một việc `SUA`, khóa `dong|<dấu vân tay>`. Dấu tính theo ID, tên nên ghi xong thì đổi: dự định lưu ở `sheet_doi_dau` trước khi gửi lệnh, đọc lại Sheet (hoặc lượt đồng bộ sau) thấy đã ghi thì đổi dấu trong app. Bỏ bước này là lặp dòng.
 - **RAM khi dựng bản chính thức** (đo 25/12/2026 trên `f04d11f`, giới hạn cứng 4 GB, 48 phút, không bị ngắt): `khoi_the` 2.484 MB, ứng dụng 2.422 MB, `khoi_ho_tro` 2.178 MB, `khoi_nen` 2.087 MB, giao diện cao nhất 1.579 MB.
-- **RAM sau khi thêm ghi Sheet Lịch sử sửa chữa** (đo 25/12/2026, giới hạn cứng 4 GB, 43 phút, không bị ngắt): `khoi_the` 2.476 MB, ứng dụng 2.418 MB, `khoi_ho_tro` 2.186 MB, `khoi_nen` 2.094 MB.
+- **RAM sau khi thêm ghi Sheet Lịch sử sửa chữa** (đo 25/12/2026, giới hạn cứng 4 GB, 43 phút, không bị ngắt): `khoi_the` 2.476 MB, ứng dụng 2.418 MB, `khoi_ho_tro` 2.186 MB, `khoi_nen` 2.094 MB. Bản `dc1031c` (cột tên ở Sheet Lịch sử bảo trì) chưa đo riêng.
 
 ## 10. Chạy test
 
@@ -1188,3 +1193,44 @@ Ghi mọi lỗi từ lúc build đến lúc deploy tính năng. Quy tắc ghi: `
 - **Thông báo lỗi:** `rustc-LLVM ERROR: out of memory`, `memory allocation of 1048576 bytes failed`, kéo theo `internal compiler error`, `only metadata stub found for rlib dependency core`, `STATUS_STACK_BUFFER_OVERRUN` ở nhiều thư viện.
 - **Nguyên nhân:** hết bộ nhớ. `watch` biên dịch giao diện và máy chủ cùng lúc, mỗi bên nhiều tiến trình.
 - **Cách xử lý:** `cargo clean`; `$env:CARGO_BUILD_JOBS="1"; $env:CARGO_INCREMENTAL="0"; $env:CARGO_PROFILE_DEV_DEBUG="0"`; chạy `cargo leptos build --frontend-only`, `cargo leptos build --server-only`, rồi `cargo leptos watch`. Vẫn thiếu thì tăng bộ nhớ ảo của Windows [Suy luận, chưa thử trên máy đó].
+
+### L050. Trang Hồ sơ giật, tải lại cả trang khi còn file chưa đưa lên Google được — Đã sửa, chờ người dùng xác nhận
+
+- **Ngày ghi:** 25/12/2026, người dùng báo "việc tải lại thất bại lại tải cả trang… màn hình cứ giật lag".
+- **Nguyên nhân:** `DaiChoGhi` hỏi lại 4 giây một lần bằng `Resource`, và đọc nó trong `Effect`. `Resource` tải lại kéo `Suspense` bao ngoài (`Protected`) dựng lại cả trang.
+- **Cách sửa:** hỏi lại bằng `spawn_local`, chỉ đổi giao diện khi dữ liệu đổi; chỉ còn file lỗi thì 30 giây hỏi một lần. Danh sách dùng `Transition`, bộ lọc nằm ngoài danh sách.
+- **Nhớ:** không dùng `Resource` để hỏi lại định kỳ, không đọc `Resource` tải lại được trong `Effect` nằm trong một `Suspense` lớn.
+
+### L051. Tải file lên Drive cá nhân bị từ chối nhưng app báo "Chưa đủ quyền với Drive" — Đã sửa câu báo; cách tải lên chờ người dùng chọn
+
+- **Ngày ghi:** 25/12/2026. Thư mục đã chia sẻ quyền Người chỉnh sửa cho tài khoản máy mà vẫn lỗi.
+- **Nguyên nhân:** [Suy luận, chờ log của máy người dùng] tài khoản máy không có dung lượng Drive riêng, Google trả 403 `storageQuotaExceeded`. App gộp mọi lỗi 403 thành "chưa đủ quyền".
+- **Cách sửa:** tách lỗi `HetDungLuong` với câu báo riêng (Hồ sơ, Sửa chữa). Tải lên được hay không: xem mục chờ ở `docs/tien-do.md`.
+
+### L052. `bong_bong_so` mất khoảng 2 giây — Đã sửa, chờ người dùng xác nhận
+
+- **Ngày ghi:** 25/12/2026, log của người dùng: 1985 ms và 2304 ms.
+- **Nguyên nhân:** tới khoảng 10 câu database chạy nối tiếp, mỗi câu một vòng đi về tới database ở xa.
+- **Cách sửa:** gom câu đọc cài đặt quyền từ 4 còn 1 (mọi trang đều dùng), câu mốc xem và tin còn 1, các câu không cần nhau chạy cùng lúc. Trong cùng ứng dụng, số mới hỏi chưa quá 60 giây thì dùng lại. Đo với database trễ 200 ms mỗi vòng: từ 2,7–2,9 giây còn 1,0–1,6 giây.
+
+### L048. Tạo mã QR báo "Không đọc được dữ liệu. Thử lại sau." khi bấm Kiểm tra — Đã sửa, chờ người dùng xác nhận
+
+- **Ngày ghi:** 25/12/2026, người dùng gửi ảnh ở màn Tạo mẫu QR: "sao không tạo được". Kiểm tra nguồn đọc được 1.023 dòng, bấm Kiểm tra thì lỗi.
+- **Nguyên nhân:** `kiem_mau` (`src/server/ma_qr/mau.rs`) đếm thiết bị ở database chính, không qua `routing::pool_or(THIET_BI, …)`. Danh sách thiết bị đã chuyển sang database khác thì database chính không còn bảng `equipment`. Log của máy người dùng: [Chưa xác minh].
+- **Cách sửa:** đọc đúng database của nhóm. Test `ma_qr::pg_tests::thiet_bi_o_database_khac` dựng lại đúng lỗi khi bỏ dòng sửa.
+- **Nhớ:** câu lệnh đọc bảng của một nhóm dữ liệu luôn lấy database qua `routing`.
+
+### L049. Lớp chặn quyền cho qua khi tra phiên đăng nhập bị lỗi database — Đã sửa
+
+- **Ngày ghi:** 25/12/2026, thấy khi test `hidden_keys_ignore_stored_switch_roles_and_exceptions` lúc đạt lúc hỏng (6 trên 64 lượt).
+- **Nguyên nhân:** `guard` (`src/server/apps.rs`) coi lỗi tra phiên như chưa biết người dùng nên cho qua. Hàm máy chủ vẫn tự kiểm quyền tối thiểu.
+- **Cách sửa:** tra lại một lần, vẫn lỗi thì trả 503. Sau khi sửa 48 trên 48 lượt đạt. Lỗi khi đọc cài đặt ứng dụng (`snapshot`) vẫn cho qua như cũ.
+
+### L047. MAINTENANCE REQUIRED ghi lại cả dòng Sheet: có thể làm trống link ảnh cũ, thay ô công thức bằng chữ — Đang sửa (nhánh `anh-mot-kieu`)
+
+- **Ngày ghi:** 25/12/2026, thấy khi đọc code. Đã xảy ra trên Sheet thật chưa: [Chưa xác minh].
+- **Nơi có lỗi:** đồng bộ của MAINTENANCE REQUIRED, khi phiếu đã có dòng trên Sheet được đổi trong app. Bản `dc1031c` đã đẩy sang `app-van-hanh-render` còn lỗi này.
+- **Nguyên nhân (đọc code):** `sheet_stage` (`src/sua_chua/server/sync.rs`) ghi lại cả dòng bằng kết quả của `overlay_row` (`src/sua_chua/sheet_map.rs`).
+  - Hai cột ảnh lấy từ ảnh gửi qua app (`facility_repair_photos`). Phiếu nhập từ Sheet, chưa có ảnh trong app thì hai ô này bị ghi thành trống. Link ảnh tình trạng cũ vẫn còn trong app (`legacy_links`, lưu lúc nhập phiếu).
+  - App đọc Sheet dạng chữ hiển thị (`FORMATTED_VALUE`) rồi ghi lại dạng `RAW`, nên ô công thức trong dòng, kể cả cột riêng của người dùng, thành chữ.
+- **Cách sửa:** đang làm, chưa có commit.

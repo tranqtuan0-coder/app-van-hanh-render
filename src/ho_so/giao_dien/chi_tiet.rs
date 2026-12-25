@@ -68,7 +68,7 @@ fn ItemInner() -> impl IntoView {
     let da_luu = RwSignal::new(0u32);
     view! {
         <DaiChoGhi huong_dan=false moi=da_luu on_xong=Callback::new(move |_| version.update(|n| *n += 1)) />
-        <Suspense fallback=|| view! { <p class="hs-loading">"Đang tải hồ sơ…"</p> }>
+        <Transition fallback=|| view! { <p class="hs-loading">"Đang tải hồ sơ…"</p> }>
             {move || detail.get().map(|r| match r {
                 Ok(d) => view! { <ItemBody d=d add=add /> }.into_any(),
                 Err(e) => view! {
@@ -77,7 +77,7 @@ fn ItemInner() -> impl IntoView {
                 }
                 .into_any(),
             })}
-        </Suspense>
+        </Transition>
         {move || add.get().map(|k| view! {
             <AddDialog
                 init=k

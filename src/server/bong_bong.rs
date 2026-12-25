@@ -26,13 +26,10 @@ fn duoc_xem(snap: &apps::Snapshot, app: &str, who: &Who) -> bool {
 pub async fn so(user: &AuthUser, dang_mo: &str) -> Result<SoMoi, ServerFnError> {
     let main = db::pool();
     // Xem thử: không ghi mốc "đã xem" của người đó
-    let (cua_toi, tin) = da_xem(main, user.id, dang_mo, !user.xem_thu).await.map_err(db_error)?;
-    if cua_toi.is_empty() {
-        return Ok(SoMoi { so: Vec::new(), tin });
-    }
-    let snap = apps::snapshot(main).await.map_err(db_error)?;
+    // Database ở xa: mỗi câu là một vòng đi về, câu nào không cần nhau thì chạy cùng lúc
+    let ((cua_toi, tin), snap) = futures_util::try_join!(da_xem(main, user.id, dang_mo, !user.xem_thu), apps::snapshot(main)).map_err(db_error)?;
     let who = Who::of(user);
-    let viec = cua_toi.into_iter().filter(|(app, _)| duoc_xem(&snap, app, &who)).map(|(app, tu)| async move {
+    let viec = cua_toi.into_iter().filter(|(app, ..)| duoc_xem(&snap, app, &who)).map(|(app, tu, so_tin)| async move {
         let n = match app.as_str() {
             "maintenance" => bao_tri(main, user.id, tu).await.map_err(db_error),
             "suachua" => crate::sua_chua::api::bong_bong(user, tu).await,
@@ -41,50 +38,43 @@ pub async fn so(user: &AuthUser, dang_mo: &str) -> Result<SoMoi, ServerFnError> 
             "nangluong" => crate::nang_luong::api::bong_bong(tu).await,
             _ => Ok(0),
         };
-        let n = n.inspect_err(|e| tracing::warn!("bong bóng {app}: {e}")).unwrap_or(0) + dem_tin(main, &app, tu).await.inspect_err(|e| tracing::warn!("bong bóng {app}: {e}")).unwrap_or(0);
+        let n = n.inspect_err(|e| tracing::warn!("bong bóng {app}: {e}")).unwrap_or(0) + so_tin;
         Some(n).filter(|n| *n > 0).map(|n| (app, n))
     });
     Ok(SoMoi { so: futures_util::future::join_all(viec).await.into_iter().flatten().collect(), tin })
 }
 
-/// Số tin tính năng mới của ứng dụng (`bong_bong_tin`).
-async fn dem_tin(main: &PgPool, app: &str, tu: DateTime<Utc>) -> Result<i64, sqlx::Error> {
-    sqlx::query_scalar("SELECT count(*) FROM bong_bong_tin WHERE ung_dung = $1 AND luc > $2").bind(app).bind(tu).fetch_one(main).await
-}
+/// (ứng dụng, mốc xem, số tin tính năng mới sau mốc đó)
+type CuaToi = Vec<(String, DateTime<Utc>, i64)>;
 
-type CuaToi = Vec<(String, DateTime<Utc>)>;
-
-/// Ghi "đã xem" cho ứng dụng đang mở và lấy tin tính năng mới của nó (mỗi người thấy một lần); trả các ứng dụng còn lại người này được nhận và mốc xem của từng ứng dụng.
+/// Ghi "đã xem" cho ứng dụng đang mở và lấy tin tính năng mới của nó (mỗi người thấy một lần); trả các ứng dụng còn lại người này được nhận.
 /// `ghi_moc` sai (xem thử): không ghi, cũng không trả tin, vì chưa ghi mốc thì tin lặp lại ở mỗi trang.
 async fn da_xem(main: &PgPool, user: Uuid, dang_mo: &str, ghi_moc: bool) -> Result<(CuaToi, Vec<String>), sqlx::Error> {
-    let mut tin = Vec::new();
-    if ghi_moc && !dang_mo.is_empty() {
-        tin = sqlx::query_scalar(
-            "WITH cu AS (SELECT xem_luc FROM bong_bong_nhan WHERE user_id = $1 AND ung_dung = $2 FOR UPDATE), \
-             moi AS (UPDATE bong_bong_nhan SET xem_luc = now() WHERE user_id = $1 AND ung_dung = $2 AND EXISTS (SELECT 1 FROM cu)) \
-             SELECT t.noi_dung FROM bong_bong_tin t, cu WHERE t.ung_dung = $2 AND t.luc > cu.xem_luc ORDER BY t.id",
-        )
-        .bind(user)
-        .bind(dang_mo)
-        .fetch_all(main)
-        .await?;
-    }
-    let con = sqlx::query_as("SELECT ung_dung, xem_luc FROM bong_bong_nhan WHERE user_id = $1 AND ung_dung <> $2").bind(user).bind(dang_mo).fetch_all(main).await?;
-    Ok((con, tin))
+    let (tin, app, luc, so): (Vec<String>, Vec<String>, Vec<DateTime<Utc>>, Vec<i64>) = sqlx::query_as(
+        "WITH cu AS (SELECT xem_luc FROM bong_bong_nhan WHERE user_id = $1 AND ung_dung = $2 AND $3 FOR UPDATE), \
+         moi AS (UPDATE bong_bong_nhan SET xem_luc = now() WHERE user_id = $1 AND ung_dung = $2 AND EXISTS (SELECT 1 FROM cu)), \
+         con AS (SELECT n.ung_dung, n.xem_luc, (SELECT count(*) FROM bong_bong_tin t WHERE t.ung_dung = n.ung_dung AND t.luc > n.xem_luc) AS so \
+                 FROM bong_bong_nhan n WHERE n.user_id = $1 AND n.ung_dung <> $2) \
+         SELECT ARRAY(SELECT t.noi_dung FROM bong_bong_tin t, cu WHERE t.ung_dung = $2 AND t.luc > cu.xem_luc ORDER BY t.id), \
+                ARRAY(SELECT ung_dung FROM con ORDER BY ung_dung), ARRAY(SELECT xem_luc FROM con ORDER BY ung_dung), ARRAY(SELECT so FROM con ORDER BY ung_dung)",
+    )
+    .bind(user)
+    .bind(dang_mo)
+    .bind(ghi_moc)
+    .fetch_one(main)
+    .await?;
+    Ok((app.into_iter().zip(luc).zip(so).map(|((a, l), s)| (a, l, s)).collect(), tin))
 }
 
 /// Lần bảo trì mới (nhập tay hoặc từ Google Sheet) và thiết bị thêm, sửa, ẩn, đổi ảnh (đếm theo thiết bị, sửa nhiều lần vẫn là một).
 async fn bao_tri(main: &PgPool, user: Uuid, tu: DateTime<Utc>) -> Result<i64, sqlx::Error> {
-    let thiet_bi: i64 = sqlx::query_scalar("SELECT count(DISTINCT entity_id) FROM maintenance_history WHERE created_at > $1 AND entity_type = 'equipment' AND user_id IS DISTINCT FROM $2")
+    let thiet_bi = sqlx::query_scalar::<_, i64>("SELECT count(DISTINCT entity_id) FROM maintenance_history WHERE created_at > $1 AND entity_type = 'equipment' AND user_id IS DISTINCT FROM $2")
         .bind(tu)
         .bind(user)
-        .fetch_one(main)
-        .await?;
-    let lan: i64 = sqlx::query_scalar("SELECT count(*) FROM maintenance_log_entries WHERE created_at > $1 AND created_by IS DISTINCT FROM $2")
-        .bind(tu)
-        .bind(user)
-        .fetch_one(&routing::pool_or(lookup::BAO_TRI, main))
-        .await?;
+        .fetch_one(main);
+    let data = routing::pool_or(lookup::BAO_TRI, main);
+    let lan = sqlx::query_scalar::<_, i64>("SELECT count(*) FROM maintenance_log_entries WHERE created_at > $1 AND created_by IS DISTINCT FROM $2").bind(tu).bind(user).fetch_one(&data);
+    let (thiet_bi, lan) = futures_util::try_join!(thiet_bi, lan)?;
     Ok(lan + thiet_bi)
 }
 
@@ -135,6 +125,10 @@ async fn ghi(main: &PgPool, actor: Uuid, app: &str, ids: &[Uuid]) -> Result<(), 
 mod tests {
     use super::*;
 
+    async fn lau_db(pool: &PgPool, user: Uuid, app: &str) -> DateTime<Utc> {
+        sqlx::query_scalar("SELECT xem_luc FROM bong_bong_nhan WHERE user_id = $1 AND ung_dung = $2").bind(user).bind(app).fetch_one(pool).await.unwrap()
+    }
+
     #[tokio::test]
     async fn dem_viec_moi_theo_nguoi() {
         // Postgres thật (TEST_DATABASE_URL; database thử, bị xóa sạch)
@@ -162,7 +156,8 @@ mod tests {
         // Mở ứng dụng: mốc xem là bây giờ, chỉ của ứng dụng đó
         sqlx::query("INSERT INTO maintenance_history (user_id, entity_type, entity_id, action) SELECT $1, 'equipment', g, 'UPDATE' FROM (SELECT gen_random_uuid() g) x, generate_series(1, 2)").bind(a).execute(&pool).await.unwrap();
         assert_eq!((bao_tri(&pool, b, lau).await.unwrap(), bao_tri(&pool, a, lau).await.unwrap()), (2, 0));
-        assert_eq!(dem_tin(&pool, "maintenance", lau).await.unwrap(), 1);
+        let (con, _) = da_xem(&pool, b, "", true).await.unwrap();
+        assert_eq!(con, [("hoso".to_string(), lau_db(&pool, b, "hoso").await, 0), ("maintenance".to_string(), lau_db(&pool, b, "maintenance").await, 1)], "đang mở trang chủ: đủ các ứng dụng, đếm đúng tin");
         assert!(da_xem(&pool, b, "maintenance", false).await.unwrap().1.is_empty(), "xem thử không lấy tin của người đó");
         let (con, tin) = da_xem(&pool, b, "maintenance", true).await.unwrap();
         assert_eq!(tin.len(), 1);

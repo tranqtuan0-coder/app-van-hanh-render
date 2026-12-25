@@ -22,7 +22,7 @@ Tài liệu này ghi lại giao diện các màn hình Quản trị đã chốt 
 
 - ID bị sửa trên Sheet (1a): không có cột ẩn trên Sheet thì chưa có cách nhận ra đó là thiết bị cũ; hiện coi là thiết bị mới.
 - Sửa một lần bảo trì: app chưa có chức năng sửa.
-- Nhóm "Dữ liệu chung" ở ô lọc: app chưa có phần đó, luôn là 0.
+- ~~Nhóm "Dữ liệu chung" ở ô lọc: app chưa có phần đó, luôn là 0.~~ Đã có: ô lọc gồm Bảo trì, Dữ liệu chung, Năng Lượng, mỗi nhóm có số dòng (`cho_duyet.rs`).
 - Nhiều nguồn cùng loại đang bật: dòng mới chờ và báo "chưa rõ ghi vào file nào"; chưa có ô chọn nguồn lúc thêm.
 - Lần bảo trì, thiết bị thêm tay trước khi có chức năng này: không tự ghi bù lên Sheet.
 
@@ -96,7 +96,7 @@ Chia theo 5 ứng dụng chính, đúng tên trong menu: **Bảo trì · MAINTEN
 
 Quyết định khi viết code (phải hỏi kỹ trước khi làm):
 
-- **Ghi vào sheet** (theo quy tắc ghi ngược ở mục 1): phiếu bảo trì tạo trong ứng dụng → thêm dòng vào sheet Lịch sử bảo trì; phiếu sửa chữa tạo trong Bảo trì → thêm dòng vào sheet Lịch sử sửa chữa; thêm thiết bị → thêm dòng vào sheet Danh sách thiết bị; sửa thiết bị, sửa / xóa lần bảo trì → chờ Admin duyệt từng dòng rồi mới ghi; **ẩn thiết bị thì không ghi**. Code hiện chỉ đọc 3 sheet này (quyền `spreadsheets.readonly`, `src/server/sheets.rs`).
+- **Ghi vào sheet** (theo quy tắc ghi ngược ở mục 1): phiếu bảo trì tạo trong ứng dụng → thêm dòng vào sheet Lịch sử bảo trì; phiếu sửa chữa tạo trong Bảo trì → thêm dòng vào sheet Lịch sử sửa chữa; thêm thiết bị → thêm dòng vào sheet Danh sách thiết bị; sửa thiết bị, sửa / xóa lần bảo trì → chờ Admin duyệt từng dòng rồi mới ghi; **ẩn thiết bị thì không ghi**. Code ghi ngược đã có từ 23/12/2026 (`src/server/ghi_sheet/`). Riêng lần sửa chữa thêm tay thì không ghi lên Sheet (`bao-tri.md`, chốt 2a ngày 21/12/2026).
 - **Luật ghi (QT4, đã chốt):** chỉ ghi từng ô của cột app quản lý, không ghi đè cả dòng. Ghi lỗi: giữ trong app, đánh dấu chờ ghi, lượt đồng bộ sau ghi lại; dòng "Ghi lên sheet" hiện số dòng chờ. Dòng app đã ghi có mã riêng ở cột "MÃ APP": cột cuối của mỗi sheet, app tự thêm nếu chưa có và ẩn bằng chức năng ẩn cột của Google Sheet; lần đọc sau nhờ mã này không thành dòng trùng. Sửa thiết bị mà ghi sheet lỗi: vẫn lưu trong app, đánh dấu chờ ghi (theo B5).
 - Sheet Lịch sử sửa chữa (Bảo trì) và sheet của MAINTENANCE REQUIRED là 2 nơi khác nhau, **không gộp**.
 - **Bỏ nhập CSV** ở trang Nhập / Xuất (`/import-export`), chỉ giữ phần xuất.

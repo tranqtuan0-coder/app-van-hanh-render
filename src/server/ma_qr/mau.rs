@@ -10,6 +10,7 @@ use super::ve::{noi_dung, Ma, MA_DAI_NHAT};
 use crate::server::auth::users::AuthUser;
 use crate::server::chuyen_doi::nguon::{self, Doc};
 use crate::server::chuyen_doi::tinh::Nguon;
+use crate::server::databases::{lookup::THIET_BI, routing};
 use crate::tool::kieu::{KetQua, Loai};
 use crate::tool::kieu_qr::*;
 
@@ -207,7 +208,7 @@ pub async fn kiem_mau(pool: &PgPool, me: &AuthUser, quyen: &[String], id: &str, 
     } else if !ch.form.is_empty() && !ma.dong.is_empty() {
         // Hai form có sẵn đều cần một thiết bị trong Danh sách thiết bị
         let cac: Vec<&str> = ma.dong.iter().map(|d| d.ma.as_str()).collect();
-        let khop: i64 = sqlx::query_scalar("SELECT count(*) FROM (SELECT DISTINCT upper(x) AS x FROM unnest($1::text[]) x) s WHERE EXISTS (SELECT 1 FROM equipment e WHERE e.deleted_at IS NULL AND upper(e.code) = s.x)").bind(&cac).fetch_one(pool).await?;
+        let khop: i64 = sqlx::query_scalar("SELECT count(*) FROM (SELECT DISTINCT upper(x) AS x FROM unnest($1::text[]) x) s WHERE EXISTS (SELECT 1 FROM equipment e WHERE e.deleted_at IS NULL AND upper(e.code) = s.x)").bind(&cac).fetch_one(&routing::pool_or(THIET_BI, pool)).await?;
         for f in &ch.form {
             them(khop > 0, ten_form(f), format!("{khop} trên {} mã có trong Danh sách thiết bị", cac.len()));
         }

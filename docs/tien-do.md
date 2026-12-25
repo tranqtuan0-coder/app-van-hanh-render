@@ -3,7 +3,7 @@
 > Mục đích: người mới (hoặc AI mới) đọc trong vài phút là biết **đã làm gì, đang làm gì, làm gì tiếp**, không làm trùng.
 > **Quy tắc:** xong mỗi phần (merge vào `main`) hoặc người dùng trả lời một câu hỏi → **cập nhật file này ngay** (mục 1–4), ghi ngày và commit. Không xóa dòng cũ ở mục 5; chỉ chuyển việc từ mục 2/3 xuống mục 5.
 
-**Cập nhật lần cuối:** 24/12/2026 (xem commit mới nhất của `main`).
+**Cập nhật lần cuối:** 25/12/2026 (xem commit mới nhất của `main`).
 
 > **Chế độ tự làm (anh yêu cầu 22/12/2026):** "Task có sẵn, em tự lên lịch làm. Xong phần nào tự làm tiếp cho đến khi hoàn thành; hết token thì khi có lại tự chạy. Chỉ hỏi anh khi cần anh chốt." → Làm lần lượt mục 3 (nhóm D trước); việc cần chốt thì ghi câu hỏi (có đề xuất) vào mục 4 rồi chuyển việc khác. Có lịch kiểm tra tự động 2 giờ/lần trong phiên Claude Code đang làm.
 
@@ -21,14 +21,15 @@
 | Mục | Trạng thái |
 |---|---|
 | Repo dev `techvvk2025/technical-dev`, nhánh `main` | Mới nhất, mọi việc đã xong đều ở đây |
-| Repo deploy `tranqtuan0-coder/app-van-hanh-render`, nhánh `main` | `e01de56` (đẩy 24/12/2026 theo yêu cầu của người dùng), đủ đến mã QR đợt 2. Chỉ đẩy khi người dùng yêu cầu |
+| Repo deploy `tranqtuan0-coder/app-van-hanh-render`, nhánh `main` | `dc1031c` (đẩy 25/12/2026, người dùng: "ok. đẩy code để a xem local trên máy"; trước đó `e01de56`). Chỉ đẩy khi người dùng yêu cầu |
 | Repo deploy cũ `techvvk2025/technical` | `c8fc477`, không đẩy nữa |
-| Render | Lần cuối người dùng báo: đang chạy `d9cd1dc` (23/12/2026), hết phút build (L045). Bản `e01de56` đã build chưa: chờ người dùng xem trên Render |
+| Render | Lần cuối người dùng báo: đang chạy `d9cd1dc` (23/12/2026), hết phút build (L045). Bản `dc1031c` có build hay không: [Chưa xác minh], Claude không xem được Render, người dùng xem ở tab Events |
 
 ## 2. Đang làm
 
 | Việc | Ở đâu | Trạng thái |
 |---|---|---|
+| **Chèn ảnh, hiện ảnh.** Người dùng 25/12/2026: "Phần ảnh. Chèn ảnh, hiển thị ảnh tôi chưa hài lòng. Tôi chưa biết sheet lưu ở dạng nào" | nhánh `anh-mot-kieu` | Đang làm. Đợt này chỉ giao diện chèn và hiện ảnh, không đổi nơi lưu. Ảnh trên Sheet đang ở dạng nào: `read.md` mục 9n. Điểm chưa chốt: mục 4. Lỗi L047 (`read.md`) sửa cùng nhánh |
 
 ## 3. Việc tiếp theo (thứ tự người dùng đồng ý 22/12/2026)
 
@@ -44,6 +45,8 @@ Nhóm **C — chưa có code, phải hỏi kỹ từng phần trước khi viế
 ## 4. Chờ người dùng (không nhắc lại trong chat; chỉ ghi ở đây)
 
 - Build lại Render khi có phút build (mục 1, L045).
+- **Ảnh (25/12/2026):** (1) màn nào chưa ưng; (2) nơi lưu ảnh, đề xuất: Google Drive, ghi link vào cột HÌNH ẢNH có sẵn, không thêm cột.
+- **Ghi Sheet sau khi đã duyệt trên app (25/12/2026):** có bỏ bước duyệt lần hai ở Chờ duyệt ghi Sheet không. Bản hiện tại vẫn duyệt từng dòng (`tool-ho-tro.md` mục 4).
 - Đổi quyền email khóa Google thành **Người chỉnh sửa** ở 4 file Năng Lượng và các file Dữ liệu chung đặt Hai chiều, rồi thử một ngày với Sheet thật.
 - Duyệt 8 điểm tự chọn Đổi ID thiết bị và 5 điểm "Tên, ID khác nhau" (`tool-ho-tro.md` mục 4).
 - Xác nhận các lỗi "Đã sửa, chờ người dùng xác nhận" trong `read.md`: L005, L007–L022, L025–L041. L006 chờ thử chạy local. L023 (Google 403) chờ kiểm chia sẻ Sheet/Drive; L024 (ExclusiveLock) chờ xem `DATABASE_URL` trên Render có `-pooler` không.
@@ -75,9 +78,9 @@ Nhóm **C — chưa có code, phải hỏi kỹ từng phần trước khi viế
 
 | Ngày | Việc | Commit (dev `main`) |
 |---|---|---|
-| 25/12/2026 | **Đổi tên thiết bị: cột tên ở Sheet Lịch sử bảo trì đổi theo**, qua Chờ duyệt. MAINTENANCE REQUIRED không làm | commit "Đổi tên thiết bị: Sheet Lịch sử bảo trì đổi theo" |
-| 25/12/2026 | **Lịch sử sửa chữa ghi ngược Sheet** khi đổi ID, tên thiết bị trong app, qua Chờ duyệt. Migration 0063. **Chưa thử với Google Sheet thật** | commit "Lịch sử sửa chữa: đổi ID, tên trong app thì Google Sheet đổi theo" |
-| 25/12/2026 | **Tên, ID khác nhau** ở Đổi ID thiết bị: báo, đổi đồng loạt theo Danh sách, chấp nhận, trả lại (B1, B2). Migration 0062 | commit "Đổi ID: báo thiết bị có tên, ID ghi khác nhau" |
+| 25/12/2026 | **Đổi tên thiết bị: cột tên ở Sheet Lịch sử bảo trì đổi theo**, qua Chờ duyệt. Sheet MAINTENANCE REQUIRED không làm. 865 test đạt, 0 hỏng, 5 bỏ qua. **Chưa thử với Google Sheet thật** | `dc1031c` |
+| 25/12/2026 | **Lịch sử sửa chữa ghi ngược Sheet** khi đổi ID, tên thiết bị trong app, qua Chờ duyệt. Migration 0063. **Chưa thử với Google Sheet thật** | `ad4eb59` |
+| 25/12/2026 | **Tên, ID khác nhau** ở Đổi ID thiết bị: báo, đổi đồng loạt theo Danh sách, chấp nhận, trả lại (B1, B2). Migration 0062 | `bd77d96` |
 | 24/12/2026 | **Xem thử đúng như tài khoản thật** ("Xem như người này"), chỉ xem. Test 825 đạt, 0 hỏng, 5 bỏ qua; so 28 trang + Nước thủy cục, Nước thải, Điện W Cafe, trang quét QR với đăng nhập thật của 2 tài khoản (Người theo dõi, Người quản trị): không lệch, database chỉ thêm dòng nhật ký. Migration 0055 | commit "Xem thử đúng như tài khoản thật" |
 | 24/12/2026 | Dữ liệu chung hai chiều (thêm / sửa / xóa mục, mã trùng, khôi phục) · Danh sách thiết bị: rê chuột xem ảnh, bấm cả dòng, Sửa ở từng dòng, ô Mã QR · Tạo mã QR code đợt 1 (còn: Form tự tạo) · Năng Lượng thêm ngày, sửa số liệu · menu "Cài đặt", Tổng quan mở trước, bong bóng tính năng mới. Test 822 đạt. Migration 0051–0054. **Chưa thử ghi với Google Sheet thật** | `60f42c3` |
 | 21/12 | Trình xem file trong app (PDF, ảnh, Word, Excel), L005 | merge `cb610b0` |
@@ -127,7 +130,7 @@ Nhóm **C — chưa có code, phải hỏi kỹ từng phần trước khi viế
 
 - Trả lời tiếng Việt; người dùng là **anh**, AI xưng **em**. Nội dung chưa kiểm chứng gắn nhãn [Suy luận] / [Suy đoán] / [Chưa xác minh].
 - **Đã có thông tin (docs, lựa chọn đã chốt) thì làm luôn, đọc lại file trước khi làm; không hỏi lại, không nhắc câu hỏi cũ.** Chỉ hỏi khi thật sự thiếu, gom một lần, có đề xuất.
-- Code mới: điểm tự chọn phải ghi ra cho người dùng duyệt; xong mỗi phần test qua thì merge vào dev `main`, thêm dòng `> 🔒 **CHỐT …:** … · file, commit` trong docs. **Không tự đẩy repo deploy** (người dùng làm).
+- Code mới: điểm tự chọn phải ghi ra cho người dùng duyệt; xong mỗi phần test qua thì merge vào dev `main`, thêm dòng `> 🔒 **CHỐT …:** … · file, commit` trong docs. **Không tự đẩy repo deploy**; chỉ đẩy khi người dùng yêu cầu (`quy-trinh-repo.md` mục 3.1).
 - Lỗi: ghi vào `read.md` Nhật ký lỗi (L0xx); "Đã xong" chỉ khi người dùng xác nhận; không xóa mục cũ.
 - Bảo mật: repo public — không đưa ID thật, khóa, mật khẩu, email thật, tên khách thật, PDF BEO thật vào repo/docs.
 

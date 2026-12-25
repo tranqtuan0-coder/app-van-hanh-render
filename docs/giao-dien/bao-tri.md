@@ -49,7 +49,7 @@ Tổng quan · Danh sách thiết bị · Kế hoạch năm · Lịch bảo trì
 
 - Thêm: Mã thiết bị (ID) · Tên thiết bị · Nhóm thiết bị · **Loại (mới)** · Vị trí (không bắt buộc) · Mã tài sản (không bắt buộc) · Tần suất bảo trì · Hủy / Thêm thiết bị. Hai ô một hàng.
 - **Loại (B4, đã chốt):** bắt buộc, chọn trong danh sách các Loại đã có; không gõ loại mới trong app. [Suy luận] Loại mới phải thêm trên Google Sheet trước rồi đồng bộ.
-- **Ghi Sheet (B5, sửa theo E4):** thêm thiết bị trong app thì ghi dòng mới lên sheet Danh sách thiết bị; sửa thiết bị thì chờ Admin duyệt (xem cuối đoạn). Ghi lỗi: vẫn lưu trong app, đánh dấu "chờ ghi sheet", tự ghi lại ở lượt đồng bộ sau. Ẩn thiết bị không ghi sheet. **Đã kiểm (F4):** ứng dụng hiện **chỉ đọc** Google Sheet (quyền `spreadsheets.readonly`, `src/server/sheets.rs:71`). **Cập nhật theo quy tắc ghi ngược (E4, `quan-tri.md` mục 1):** thêm thiết bị thì ghi dòng mới; sửa thiết bị thì chờ Admin duyệt từng dòng rồi mới ghi.
+- **Ghi Sheet (B5, sửa theo E4):** thêm thiết bị trong app thì ghi dòng mới lên sheet Danh sách thiết bị; sửa thiết bị thì chờ Admin duyệt (xem cuối đoạn). Ghi lỗi: vẫn lưu trong app, đánh dấu "chờ ghi sheet", tự ghi lại ở lượt đồng bộ sau. Ẩn thiết bị không ghi sheet. F4 (app chỉ đọc Google Sheet) đã hết đúng từ 23/12/2026: phần ghi ngược đã có ở `src/server/ghi_sheet/` (`read.md` mục 9o). **Cập nhật theo quy tắc ghi ngược (E4, `quan-tri.md` mục 1):** thêm thiết bị thì ghi dòng mới; sửa thiết bị thì chờ Admin duyệt từng dòng rồi mới ghi.
 - Sửa: như Thêm nhưng không có ô ID (có dòng "Thiết bị A0004" ở đầu), nút "Lưu thay đổi".
 - Ẩn: "Ẩn thiết bị này?" · ô thông tin thiết bị (ID, tên, nhóm · loại · vị trí) · câu giải thích từ code · Hủy / Ẩn thiết bị.
 
@@ -139,5 +139,5 @@ Tổng quan · Danh sách thiết bị · Kế hoạch năm · Lịch bảo trì
 - **B6 (đã chốt):** mọi dòng ở Lịch sử bảo trì đều có nút Xóa, kể cả dòng đọc từ Sheet; xóa trong app thì xóa luôn dòng trên Sheet (cùng luật B7).
 > 🔒 **CHỐT code B6, B7 (23/12/2026):** mọi dòng Lịch sử bảo trì xóa được; dòng có trên Sheet chỉ bị xóa trên Sheet sau khi Admin duyệt. Nhận dòng theo ngày + ID + hình thức + nội dung (và thứ tự nếu giống hệt) · `src/server/history.rs`, `src/server/ghi_sheet/`
 
-- **B7:** Xóa một lần bảo trì tạo trong app thì **xóa luôn dòng đã ghi lên Google Sheet** — **sau khi Admin duyệt** (J7, quy tắc ghi ngược ở `quan-tri.md` mục 1). Code hiện chỉ đọc Sheet (F4); xóa dòng Sheet theo khóa nào: hỏi khi viết code.
+- **B7:** Xóa một lần bảo trì tạo trong app thì **xóa luôn dòng đã ghi lên Google Sheet** — **sau khi Admin duyệt** (J7, quy tắc ghi ngược ở `quan-tri.md` mục 1). **Đã làm** 23/12/2026, cách nhận dòng: xem CHỐT code B6, B7 ngay trên.
 - **B8:** Form "Sửa chữa thiết bị" **bỏ ô Sự cố** (Sheet không có cột này; nội dung ghi vào "Tình trạng / mã lỗi"). Ô "Người nhập" tự điền tên người đang đăng nhập, chỉ xem. Các ô khớp cột Sheet: NGÀY GHI NHẬN, NGÀY BẮT ĐẦU SỬA CHỮA, NGÀY HOÀN THÀNH SỬA CHỮA, ID THIẾT BỊ, TÊN THIẾT BỊ, VỊ TRÍ, TÌNH TRẠNG/ MÃ LỖI, NGUYÊN NHÂN, PHƯƠNG ÁN SỬA CHỮA, TÌNH TRẠNG SAU SỬA CHỮA, NGƯỜI NHẬP (`src/server/sheet_sync/parse.rs`). **Đã làm.**

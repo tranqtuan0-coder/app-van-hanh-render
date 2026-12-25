@@ -61,7 +61,7 @@ Khi người dùng nói "tạo tool", mặc định tool đó có đủ 3 bướ
 > 3. **3a:** Hai ID cũ về cùng một ID mới thì chặn, báo dòng để sửa.
 
 - **Trang** Tool hỗ trợ › Đổi ID thiết bị (`/tool/doi-ma`), chỉ trên máy tính. Gợi ý ID → sửa ngay trên bảng, hoặc xuất Excel ra sửa rồi đưa lại vào (Excel, Google Sheet; cột "ID cũ", "ID mới", "Tên mới"; ô trống = giữ nguyên) → Xem trước → Đồng ý → đổi một lượt. Lịch sử có Trả lại như cũ.
-- **Đổi ở đâu:** danh sách thiết bị, lịch sử bảo trì, lịch sử sửa chữa, ảnh, mã QR, dòng đang chờ ghi Sheet. Phiếu MAINTENANCE REQUIRED đọc danh sách thiết bị nên theo ID mới; Sheet của MAINTENANCE REQUIRED giữ nguyên ID, tên cũ (người dùng, 25/12/2026: "Main không làm"). Sheet Danh sách thiết bị, Lịch sử bảo trì, Lịch sử sửa chữa đổi ID theo khi Admin duyệt. Đổi tên (ở đây hoặc ở form Sửa thiết bị) thì cột tên ở Sheet Lịch sử bảo trì cũng đổi theo khi duyệt; ô trống và ô công thức giữ nguyên (điểm tự chọn).
+- **Đổi ở đâu:** danh sách thiết bị, lịch sử bảo trì, lịch sử sửa chữa, ảnh, mã QR, dòng đang chờ ghi Sheet. Phiếu MAINTENANCE REQUIRED đọc danh sách thiết bị nên theo ID mới; Sheet của MAINTENANCE REQUIRED giữ nguyên ID, tên cũ (người dùng, 25/12/2026: "Main không làm"; câu trả lời ngắn, Claude hiểu "Main" là Sheet MAINTENANCE REQUIRED, còn cột tên ở Sheet Lịch sử bảo trì thì làm, `dc1031c`). Sheet Danh sách thiết bị, Lịch sử bảo trì, Lịch sử sửa chữa đổi ID theo khi Admin duyệt. Đổi tên (ở đây hoặc ở form Sửa thiết bị) thì cột tên ở Sheet Lịch sử bảo trì cũng đổi theo khi duyệt; ô trống và ô công thức giữ nguyên (điểm tự chọn).
 - **Quyền:** `tool.doi_ma` soạn bảng (Biên tập trở lên, lúc đầu chỉ Admin có); bấm đổi, Làm tiếp, Trả lại chỉ Admin.
 - **Điểm tự chọn (Claude), chờ người dùng duyệt:**
   1. Tên có số thứ tự ("Bơm số 1", "Bơm 2") thì bỏ phần số khi lấy chữ. Nhóm trống chữ lấy `CH`, tên trống chữ lấy `TB`.
@@ -79,7 +79,7 @@ Khi người dùng nói "tạo tool", mặc định tool đó có đủ 3 bướ
 
 - **Khung** ở trang Đổi ID thiết bị, thu gọn, có số dòng cần xem ở tiêu đề. So Danh sách thiết bị với nơi có giữ tên riêng: Lịch sử sửa chữa, Mã QR, Dữ liệu chung. Nơi khác lấy tên thẳng từ Danh sách.
 - **Đổi theo Danh sách** (Admin): chọn dòng, đổi một lượt, có Trả lại như cũ. **Chấp nhận** (Admin): thôi báo, dữ liệu giữ nguyên, có Báo lại. **Lấy tên này**: điền vào ô Tên mới của bảng đang soạn.
-- **Google Sheet (người dùng, 25/12/2026: "Nếu đã duyệt trên app thì sheet phải được đổi theo app. Nếu không thì 2 dữ liệu sẽ khác nhau"):** Lịch sử sửa chữa và Dữ liệu chung nguồn Hai chiều vào Chờ duyệt ghi Sheet. Duyệt thì Sheet đổi theo app; bỏ thì app quay về như Sheet. Dữ liệu chung nguồn Chỉ đọc thì app không đổi, báo sửa trên Sheet. Dòng sửa chữa thêm tay không có trên Sheet nên chỉ đổi trong app.
+- **Google Sheet (người dùng, 25/12/2026: "Nếu đã duyệt trên app thì sheet phải được đổi theo app. Nếu không thì 2 dữ liệu sẽ khác nhau"):** Lịch sử sửa chữa và Dữ liệu chung nguồn Hai chiều vào Chờ duyệt ghi Sheet. Admin duyệt từng dòng ở đó thì Sheet đổi theo app; bỏ thì app quay về như Sheet. Dữ liệu chung nguồn Chỉ đọc thì app không đổi, báo sửa trên Sheet. Dòng sửa chữa thêm tay không có trên Sheet nên chỉ đổi trong app.
 - **Điểm tự chọn (Claude), chờ người dùng duyệt:**
   1. Chỉ khác chữ hoa, chữ thường hay khoảng trắng thì coi là giống.
   2. ID lạ chỉ xét ở Lịch sử sửa chữa, và chỉ khi đúng một thiết bị trong Danh sách mang tên đó.

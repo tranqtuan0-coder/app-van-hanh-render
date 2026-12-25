@@ -28,6 +28,8 @@ pub enum GErr {
     NoKey,
     Network,
     RateLimited,
+    /// Tài khoản đang dùng không còn (hoặc không có) dung lượng Drive
+    HetDungLuong,
     Other(Api, u16),
 }
 
@@ -48,6 +50,7 @@ impl GErr {
             GErr::NoKey => "Chưa có khóa Service Account dùng được. Admin vào Cài đặt › Nguồn dữ liệu › Cài đặt để thêm hoặc thay khóa.".to_string(),
             GErr::Network => "Không kết nối được Google. Sẽ tự thử lại.".to_string(),
             GErr::RateLimited => "Google đang giới hạn tần suất gọi. Sẽ tự thử lại.".to_string(),
+            GErr::HetDungLuong => "Google từ chối vì hết dung lượng Drive: tài khoản máy của app không có dung lượng riêng, nên không tải file vào Drive cá nhân được dù đã được chia sẻ. Ảnh vẫn được giữ trong app.".to_string(),
             GErr::Other(_, s) => format!("Google trả lỗi {s}. Sẽ tự thử lại."),
         }
     }
@@ -62,6 +65,8 @@ pub fn classify(api: Api, status: u16, body: &str) -> GErr {
         GErr::RateLimited
     } else if status == 400 && body.contains("Unable to parse range") {
         GErr::BadRange
+    } else if status == 403 && body.contains("torageQuota") {
+        GErr::HetDungLuong
     } else if status == 403 || body.contains("PERMISSION_DENIED") {
         GErr::NotShared(api)
     } else if status == 404 {
@@ -348,6 +353,8 @@ mod tests {
         assert_eq!(classify(Api::Sheets, 404, ""), GErr::NotFound(Api::Sheets));
         assert_eq!(classify(Api::Sheets, 400, "Unable to parse range: X!A:ZZ"), GErr::BadRange);
         assert_eq!(classify(Api::Sheets, 429, ""), GErr::RateLimited);
+        let day = r#"{"error":{"code":403,"message":"Service Accounts do not have storage quota.","errors":[{"reason":"storageQuotaExceeded"}]}}"#;
+        assert_eq!(classify(Api::Drive, 403, day), GErr::HetDungLuong);
         assert_eq!(classify(Api::Drive, 401, ""), GErr::NoKey);
         assert_eq!(classify(Api::Drive, 500, ""), GErr::Other(Api::Drive, 500));
     }
