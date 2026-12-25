@@ -215,7 +215,7 @@ pub fn check_request(s: &Settings, req: &AddRequest, size: usize) -> Result<(Str
 }
 
 /// Thêm hướng dẫn / file. `group`, `device` đã được kiểm với Danh sách thiết bị (tên nhóm, mã thiết bị đúng chữ).
-/// `da_tai`, `chi_tai`, `nhom_cu` (như `loai`, ở đây là Nhóm): như `service::add_file_2`.
+/// `da_tai`, `chi_tai`, `nhom_cu` (Nhóm của dòng đã thấy ngay trước khi tải file lên): như `service::add_file_2`.
 #[allow(clippy::too_many_arguments)]
 pub async fn add(g: &Google, s: &Settings, req: &AddRequest, group: &str, device: &str, data: &[u8], today: Ymd, da_tai: &mut Option<TrenDrive>, chi_tai: bool, nhom_cu: Option<String>) -> Result<(String, String), String> {
     let email = sa_email();

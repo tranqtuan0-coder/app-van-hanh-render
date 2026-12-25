@@ -579,8 +579,9 @@ pub async fn add_file(g: &Google, s: &Settings, req: &AddRequest, data: &[u8], d
 }
 
 /// `chi_tai`: chỉ đưa file lên Drive, không ghi Sheet (đã có lần gia hạn mới hơn của hạng mục này).
-/// `loai`: Loại của dòng đã thấy ngay trước khi tải file lên (hàm tự truyền khi gọi lại chính nó); nơi khác để `None`.
-pub async fn add_file_2(g: &Google, s: &Settings, req: &AddRequest, data: &[u8], da_tai: &mut Option<TrenDrive>, chi_tai: bool, loai: Option<String>) -> Result<Added, String> {
+/// `vua_tai`: (Loại của dòng đã thấy, tên thư mục Loại, tên thư mục hạng mục) ngay trước khi tải file lên; hàm tự truyền khi gọi lại
+/// chính nó, nơi khác để `None`.
+pub async fn add_file_2(g: &Google, s: &Settings, req: &AddRequest, data: &[u8], da_tai: &mut Option<TrenDrive>, chi_tai: bool, vua_tai: Option<(String, String, String)>) -> Result<Added, String> {
     let email = sa_email();
     let err = |e: GErr| e.message(email.as_deref());
     // Đã lên Drive thì database không còn giữ nội dung file
@@ -597,9 +598,9 @@ pub async fn add_file_2(g: &Google, s: &Settings, req: &AddRequest, data: &[u8],
         let keys = row_keys(&t.rows);
         let cung_ten = |i: &usize| fold(&t.rows[*i].name) == fold(&req.name);
         // Dòng dời chỗ trong lúc file đang tải lên: lấy dòng duy nhất cùng tên, cùng Loại với dòng vừa thấy. Yêu cầu cũ từ
-        // trước (`loai` = None) mà lệch dòng thì báo lỗi, không đoán: có thể đè lên lần gia hạn mới hơn
+        // trước (`vua_tai` = None) mà lệch dòng thì báo lỗi, không đoán: có thể đè lên lần gia hạn mới hơn
         let theo_ten = || {
-            let mut ds = (0..t.rows.len()).filter(|i| cung_ten(i) && loai.as_deref().is_some_and(|l| fold(l) == fold(&t.rows[*i].kind)));
+            let mut ds = (0..t.rows.len()).filter(|i| cung_ten(i) && vua_tai.as_ref().is_some_and(|(l, ..)| fold(l) == fold(&t.rows[*i].kind)));
             ds.next().filter(|_| ds.next().is_none())
         };
         let idx = keys.iter().position(|k| *k == req.key).filter(cung_ten).or_else(theo_ten);
@@ -641,7 +642,11 @@ pub async fn add_file_2(g: &Google, s: &Settings, req: &AddRequest, data: &[u8],
     };
 
     // 2) thư mục (tạo nếu thiếu) rồi tải file lên, tránh trùng tên
-    let (folder_id, kind_name, item_name) = if da_tai.is_some() { (String::new(), kind.clone(), item.clone()) } else { ensure_folder(g, &s.folder_id, &kind, &item).await? };
+    let (folder_id, kind_name, item_name) = match (vua_tai, da_tai.is_some()) {
+        (Some((_, loai, muc)), _) => (String::new(), loai, muc),
+        (None, true) => (String::new(), kind.clone(), item.clone()),
+        (None, false) => ensure_folder(g, &s.folder_id, &kind, &item).await?,
+    };
     let TrenDrive { id: file_id, ten: final_name } = match da_tai.clone() {
         Some(d) => d,
         None => {
@@ -650,7 +655,7 @@ pub async fn add_file_2(g: &Google, s: &Settings, req: &AddRequest, data: &[u8],
             let id = g.upload(&folder_id, &ten, mime_for_ext(&ten), data).await.map_err(err)?;
             *da_tai = Some(TrenDrive { id, ten });
             // Tải lên có thể mất cả phút, Sheet có thể đã bị chèn hoặc xóa dòng: làm lại từ bước đọc Sheet với file đã tải
-            return Box::pin(add_file_2(g, s, req, data, da_tai, chi_tai, Some(kind))).await;
+            return Box::pin(add_file_2(g, s, req, data, da_tai, chi_tai, Some((kind, kind_name, item_name)))).await;
         }
     };
     if chi_tai {
