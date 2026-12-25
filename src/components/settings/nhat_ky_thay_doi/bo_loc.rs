@@ -219,10 +219,10 @@ pub(super) fn BoLocNhatKy(
                 "Xóa bộ lọc"
             </button>
             <span class="flex min-w-0 items-center gap-1 text-[0.8125rem] text-ui-ink-3">
-                <span class="min-w-0 flex-1 md:w-[9.25rem] md:flex-none"><DateInput value=from id="nk-tu" /></span>
+                <span class="min-w-0 flex-1 md:w-[10.5rem] md:flex-none"><DateInput value=from id="nk-tu" /></span>
                 <span class="hidden md:inline">"–"</span>
             </span>
-            <span class="min-w-0 md:w-[9.25rem]"><DateInput value=to id="nk-den" /></span>
+            <span class="min-w-0 md:w-[10.5rem]"><DateInput value=to id="nk-den" /></span>
         </div>
     }
 }

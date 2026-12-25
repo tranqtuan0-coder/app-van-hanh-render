@@ -62,7 +62,7 @@ fn khung(file: usize, data: DuLieu) -> impl IntoView {
     view! {
         <div class="flex flex-col gap-3 px-1 pt-2 text-ui-ink md:gap-4 md:px-0 md:pt-3.5">
             <header class="flex flex-col gap-2.5 md:flex-row md:flex-wrap md:items-center md:gap-3">
-                <h1 class="m-0 text-2xl font-bold md:mr-auto md:text-[1.75rem]">{f.ten}</h1>
+                <h1 class="m-0 text-2xl font-bold md:mr-auto md:text-[1.75rem]">{crate::giao_dien::ten_muc(&format!("/nang-luong/{}", f.slug), f.ten)}</h1>
                 // Điện thoại: Xuất ở bên phải, trên hai ô chọn kỳ
                 <div class="flex items-center justify-end gap-2 md:order-last">
                     <ExportButtons query=xuat feature="nangluong.export" path="/nang-luong/xuat" />

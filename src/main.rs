@@ -9,7 +9,7 @@ async fn main() {
     use leptos_axum::{generate_route_list, LeptosRoutes};
     use maintenance_dashboard::app::*;
     use maintenance_dashboard::server::auth::middleware::require_login;
-    use maintenance_dashboard::server::auth::{session, throttle};
+    use maintenance_dashboard::server::auth::session;
     use maintenance_dashboard::server::db;
     use maintenance_dashboard::server::export::http as export;
     use maintenance_dashboard::server::security::{self, security_layer};

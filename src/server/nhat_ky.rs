@@ -338,7 +338,7 @@ mod tests {
         // Tự xóa: mặc định 12 tháng, 0 = tắt, dòng ghi lần xóa thì giữ
         assert_eq!(thang(&p).await.unwrap(), 12);
         for (loai, cau) in [("equipment", "cũ"), ("nhat_ky", "lần xóa cũ")] {
-            sqlx::query("INSERT INTO maintenance_history (entity_type, action, summary, created_at) VALUES ($1, 'DELETE', $2, now() - interval '2 years')")
+            sqlx::query("INSERT INTO maintenance_history (entity_type, action, summary, created_at) VALUES ($1, 'DELETE', $2, now() - interval '3 years')")
                 .bind(loai).bind(cau).execute(&p).await.unwrap();
         }
         luu_thang(&p, a, 0).await.unwrap();

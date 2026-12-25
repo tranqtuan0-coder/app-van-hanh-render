@@ -26,7 +26,7 @@ pub const DOC: &[&str] = &[
     "list_google_keys", "google_app_keys", "history_page", "history_filter_options", "history_device_options", "maintenance_overview",
     "maintenance_summary", "current_month", "monthly_page", "monthly_filter_options", "mua_hien_tai", "mua_cai_dat", "period_years",
     "repair_page", "repair_filter_options", "repair_device_options", "db_schema_warning", "list_accounts", "list_audit_actors",
-    "list_audit_log", "nhat_ky_dem", "nhat_ky_thang", "dem_tai_khoan", "list_sheet_sources", "sheet_source_issues", "equipment_maintenance_log",
+    "list_audit_log", "nhat_ky_dem", "nhat_ky_thang", "list_sheet_sources", "sheet_source_issues", "equipment_maintenance_log",
     "equipment_qr",
     // Lịch tiệc
     "load_week", "get_event", "mail_settings_get", "mail_quet_xem", "get_stage", "load_banquet_month", "load_party_month", "load_beo_week", "match_detail",

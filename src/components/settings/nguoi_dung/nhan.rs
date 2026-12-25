@@ -21,10 +21,10 @@ pub(super) fn dept_text_color(bg: &str) -> &'static str {
     }
 }
 
-/// Department label ("Chưa phân" in muted text when the account has none; "★" for the head).
+/// Department label ("Không có" in muted text when the account has none; "★" for the head).
 pub(super) fn dept_pill(name: String, color: String, is_head: bool) -> impl IntoView {
     if name.is_empty() {
-        view! { <span class="text-xs text-ui-muted">"Chưa phân"</span> }.into_any()
+        view! { <span class="text-xs text-ui-muted">"Không có"</span> }.into_any()
     } else {
         view! {
             <span

@@ -415,7 +415,7 @@ Cập nhật 16/12/2026 (F10):
 
 > 🔒 **CHỐT (người dùng đồng ý 25/12/2026):** Cài đặt còn 4 mục.
 
-1. **Tài khoản của tôi**: gộp Người dùng, Bộ phận; ai thuộc loại tài khoản nào thì hiện phần đó.
+1. **Tài khoản của tôi**: một trang liền, **không có tab con** (người dùng sửa 25/12/2026): thông tin của mình, rồi Người dùng, Bộ phận (Admin) hoặc người trong bộ phận (trưởng bộ phận). Thêm tài khoản phải chọn bộ phận: bộ phận có sẵn, tạo mới ngay trong cửa sổ, hoặc "Không cần bộ phận".
 2. **Nhật ký hoạt động**: đăng nhập, đăng xuất, sai mật khẩu, thao tác, tải file; xóa theo khoảng ngày; tự xóa sau 12 tháng (chỉnh được); luôn giữ dòng ghi ai đã xóa.
 3. **Cài đặt dữ liệu** (tên cũ Nguồn dữ liệu): nút "+ Thêm thẻ" ở đầu trang, danh sách các thẻ cũ và mới như nhau. Thẻ tự tạo ngang hàng Bảo trì, Năng Lượng: có ở Trang chủ, menu chính, có trang con, phân quyền, đổi tên, đổi màu. Chỉ Admin thêm, sửa thẻ. Ảnh, file: chọn nơi lưu theo từng thẻ. Xóa thẻ = ẩn, giữ dữ liệu, khôi phục được. Tab "Cài đặt" bên trong đổi tên "Kết nối".
 4. **Cài đặt giao diện** (tên cũ Cài đặt ứng dụng): tên app, logo, màu chung, màu và tên từng thẻ, bật/tắt theo từng người. Đổi tên thẻ thì các chỗ liên quan đổi theo; tab Google Sheet và thư mục Drive giữ tên.

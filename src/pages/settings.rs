@@ -70,7 +70,7 @@ fn panel_for(key: &'static str, user: CurrentUser) -> AnyView {
         "audit" => view! { <AuditPanel /> }.into_any(),
         "sources" => view! { <DataSourcesPanel /> }.into_any(),
         "apps" => view! { <AppsPanel /> }.into_any(),
-        // "account", "users", "departments": ba phần của một trang
-        _ => view! { <TaiKhoanAdmin phan=key user=user /> }.into_any(),
+        // "account", "users", "departments": một trang
+        _ => view! { <TaiKhoanAdmin mo_bo_phan={key == "departments"} user=user /> }.into_any(),
     }
 }
