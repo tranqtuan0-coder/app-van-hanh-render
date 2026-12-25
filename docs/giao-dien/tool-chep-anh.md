@@ -47,6 +47,13 @@ Lưu file `.xlsx` thành Google Sheet và dùng thêm Apps Script để đặt �
   - Ảnh nằm trong file: app ghi theo đúng dạng đó.
   - Không có trong file: làm tiện ích Chrome bấm menu chèn thay người dùng, lần lượt từng ô.
 
+## File `.xlsm` tải về sau khi Google chèn ảnh trong ô (đọc 25/12/2026)
+
+- Ảnh có trong file (`xl/media/image1.jpg`, 600×451), gắn bằng `xdr:oneCellAnchor` ở đúng góc trên trái ô C5 (`colOff=0`, `rowOff=0`), cao 127 điểm ảnh bằng chiều cao dòng. Ô C5 trống.
+- Đây là dạng ảnh đè lên ô của Excel. Không thấy dấu nào ghi "trong ô", kể cả ở phần riêng của Google (`xl/metadata`, dạng protobuf, chỉ có múi giờ, phông mặc định, mã tài liệu; mã kiểm = SHA-256 dạng base64).
+- Google ghi lại toàn bộ file: bỏ `xl/richData`, `xl/metadata.xml` của Excel.
+- **Bước tiếp:** đã gửi `thu-anh-3.xlsx` ghi đúng dạng này để xem Google mở ra thành ảnh trong ô hay ảnh đè lên ô.
+
 ## Chưa xác minh
 
 - Đóng file rồi mở lại, ảnh vừa chèn trong ô còn hay không.
