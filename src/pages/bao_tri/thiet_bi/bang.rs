@@ -8,6 +8,7 @@ use leptos_router::hooks::use_navigate;
 use super::go_to;
 use super::xem_nhanh::{KhungXemNhanh, XemNhanh};
 use crate::api::equipment::EquipmentRows;
+use crate::components::anh::{AnhKhung, AnhMuc, AnhPhongTo, PhongTo};
 use crate::components::format::fmt_int;
 
 const NUT_SUA: &str = "h-8 shrink-0 whitespace-nowrap rounded-lg border border-ui-line-strong bg-ui-surface px-2.5 text-xs text-ui-ink hover:bg-ui-chip-soft";
@@ -43,6 +44,14 @@ pub fn BangThietBi(data: EquipmentRows, can_update: bool, on_sua: Callback<Strin
     let page = data.page;
     let empty = data.items.is_empty();
     let xem = XemNhanh::new();
+    // Nút 📷 ở dòng có ảnh: bấm/chạm để phóng to (máy tính bảng cảm ứng không rê chuột được)
+    let pt = PhongTo::new();
+    let ds_anh: Vec<AnhMuc> = data
+        .items
+        .iter()
+        .filter_map(|x| x.anh.as_ref().map(|a| AnhMuc { url: format!("/equipment/anh/{a}"), ten: format!("{} · {}", x.code, x.name), nhan: None }))
+        .collect();
+    let co_anh = !ds_anh.is_empty();
 
     // One sort button per column: same column flips the direction, another column starts ascending.
     let sort_header = {
@@ -97,7 +106,11 @@ pub fn BangThietBi(data: EquipmentRows, can_update: bool, on_sua: Callback<Strin
             view! {
                 <li class="flex items-center border-t border-ui-line-soft first:border-t-0">
                     <a href=format!("/equipment/{}", item.code) class="flex min-w-0 flex-1 items-center gap-2.5 px-3 py-2.5 no-underline">
-                        {item.anh.as_ref().map(|a| view! { <img src=format!("/equipment/anh/{a}") alt="" loading="lazy" class="size-11 shrink-0 rounded-lg bg-ui-chip-soft object-cover" /> })}
+                        // Dòng chưa có ảnh vẫn chừa chỗ để chữ thẳng cột
+                        {match item.anh.as_ref() {
+                            Some(a) => Some(view! { <AnhKhung src=format!("/equipment/anh/{a}") alt="" co="size-11" /> }.into_any()),
+                            None => co_anh.then(|| view! { <span class="size-11 shrink-0 rounded-lg bg-ui-chip-soft"></span> }.into_any()),
+                        }}
                         <div class="flex min-w-0 flex-1 flex-col gap-[3px]">
                         <div class="flex min-w-0 items-baseline gap-2">
                             <span class="font-mono text-[0.8125rem] font-semibold text-ui-accent">{item.code.clone()}</span>
@@ -119,6 +132,7 @@ pub fn BangThietBi(data: EquipmentRows, can_update: bool, on_sua: Callback<Strin
         })
         .collect_view();
 
+    let mut stt_anh = 0..;
     let rows = data
         .items
         .into_iter()
@@ -137,7 +151,8 @@ pub fn BangThietBi(data: EquipmentRows, can_update: bool, on_sua: Callback<Strin
                 }
             };
             let ma = item.code.clone();
-            let anh = StoredValue::new(item.anh.clone().map(|a| (format!("/equipment/anh/{a}"), format!("{} · {}", item.code, item.name))));
+            let muc = item.anh.is_some().then(|| stt_anh.next().unwrap_or(0));
+            let anh = StoredValue::new(muc.map(|i: usize| (ds_anh[i].url.clone(), ds_anh[i].ten.clone())));
             view! {
                 <tr
                     class="cursor-pointer border-t border-ui-line-soft align-top"
@@ -151,7 +166,13 @@ pub fn BangThietBi(data: EquipmentRows, can_update: bool, on_sua: Callback<Strin
                             {item.code.clone()}
                         </a>
                     </td>
-                    <td class="px-3 py-[5px] leading-[1.35]">{item.name}</td>
+                    <td class="px-3 py-[5px] leading-[1.35]">
+                        {item.name}
+                        {muc.map(|i| view! {
+                            <button type="button" class="-my-2 ml-1 inline-flex size-9 items-center justify-center rounded-lg align-middle text-xs" title="Xem ảnh" aria-label="Xem ảnh"
+                                on:click=move |e| { e.stop_propagation(); xem.ra(); pt.mo_giu(i); }>"📷"</button>
+                        })}
+                    </td>
                     <td class="px-3 py-[5px] leading-[1.35]"><span class=CHIP>{item.group_name}</span></td>
                     <td class="whitespace-nowrap px-3 py-[5px] leading-[1.35]">{item.type_label.unwrap_or_default()}</td>
                     <td class="px-3 py-[5px] leading-[1.35]">{item.location.unwrap_or_default()}</td>
@@ -200,6 +221,7 @@ pub fn BangThietBi(data: EquipmentRows, can_update: bool, on_sua: Callback<Strin
 
     view! {
         <KhungXemNhanh xem />
+        <AnhPhongTo pt anh=Signal::stored(ds_anh) />
         <div class="flex flex-col gap-2 md:gap-0 md:overflow-hidden md:rounded-xl md:border md:border-ui-line md:bg-ui-surface">
             <p class="m-0 text-xs text-ui-muted md:px-5 md:pb-1.5 md:pt-3.5 md:text-sm md:text-ui-ink-3">
                 <b class="text-ui-ink">{fmt_int(data.total)}</b>

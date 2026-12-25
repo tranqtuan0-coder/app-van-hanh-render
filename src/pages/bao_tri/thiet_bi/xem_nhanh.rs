@@ -4,6 +4,8 @@ use std::time::Duration;
 
 use leptos::{prelude::*, wasm_bindgen::JsValue};
 
+use crate::components::anh::AnhKhung;
+
 /// Lướt qua nhanh thì không tải ảnh.
 const CHO: Duration = Duration::from_millis(150);
 /// Cỡ khung (px): dùng để không tràn mép màn hình.
@@ -81,7 +83,7 @@ pub fn KhungXemNhanh(xem: XemNhanh) -> impl IntoView {
                     data-xem-nhanh=""
                     style=cho
                 >
-                    <img src=url alt=ten.clone() class="block h-52 w-full rounded-lg bg-ui-chip-soft object-contain" />
+                    <AnhKhung src=url alt=ten.clone() co="h-52 w-full" />
                     <figcaption class="truncate px-1 pt-1.5 text-xs font-semibold text-ui-ink">{ten}</figcaption>
                 </figure>
             }
