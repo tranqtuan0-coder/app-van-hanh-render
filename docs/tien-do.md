@@ -30,8 +30,8 @@
 | Việc | Ở đâu | Trạng thái |
 |---|---|---|
 | **Chèn ảnh, hiện ảnh.** Người dùng 25/12/2026: "Phần ảnh. Chèn ảnh, hiển thị ảnh tôi chưa hài lòng. Tôi chưa biết sheet lưu ở dạng nào" | nhánh `anh-mot-kieu` | Đang làm. Đợt này chỉ giao diện chèn và hiện ảnh, không đổi nơi lưu. Ảnh trên Sheet đang ở dạng nào: `read.md` mục 9n. Điểm chưa chốt: mục 4. Lỗi L047 (`read.md`) sửa cùng nhánh |
-| **Cài đặt mới** (người dùng 25/12/2026, `quan-tri.md` mục "Cài đặt mới"). Phần 1, 2 (Tài khoản của tôi, Nhật ký hoạt động) đã merge `e756b40` | nhánh `cai-dat-giao-dien` | Phần 4 (Cài đặt giao diện): code xong, chờ người dùng xem ảnh. Sau đó phần 3 (Cài đặt dữ liệu, Thêm thẻ) |
-| **Tool chép ảnh vào trong ô** (`tool-chep-anh.md`) | chưa có code | Chờ người dùng mở file `.xlsm` thử bằng Google Sheet |
+| **Cài đặt mới** (người dùng 25/12/2026, `quan-tri.md` mục "Cài đặt mới"). Phần 1, 2 (Tài khoản của tôi, Nhật ký hoạt động) đã merge `e756b40`, phần 4 (Cài đặt giao diện) đã merge `7f2c232` | nhánh `cai-dat-du-lieu` | Phần 3 (Cài đặt dữ liệu, Thêm thẻ). Xong: lõi kiểu ô, mẫu, phép tính (`src/the_tu_tao/`), lưu database (`src/server/the_tu_tao.rs`, migration 0066). Còn: menu, Trang chủ, quyền cho thẻ mới; màn thêm thẻ; trang của thẻ; xuất Excel; đổi tên Nguồn dữ liệu; ghi và đọc Google Sheet, file Excel; số lấy từ thẻ khác |
+| **Tool chép ảnh vào trong ô** (`tool-chep-anh.md`) | chưa có code | File thử hiện lỗi `#VALUE!`; người dùng không chọn cách lưu thành Google Sheet kèm Apps Script. Chưa có cách nào được duyệt |
 
 ## 3. Việc tiếp theo (thứ tự người dùng đồng ý 22/12/2026)
 

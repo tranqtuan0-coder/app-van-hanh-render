@@ -11,7 +11,7 @@ Các dạng nơi nhận ảnh:
 3. Google Sheet gốc.
 4. File Excel trên máy.
 
-## Trạng thái: chưa viết code, đang tìm cách chèn trực tiếp
+## Trạng thái: chưa viết code, chưa có cách chèn trực tiếp nào được duyệt
 
 - **Đã thử (người dùng, 25/12/2026):** mở file thử có 3 ảnh dạng "Place in Cell" của Excel bằng Google Sheet: các ô hiện lỗi `#VALUE!`. Vậy **không làm** cách sửa file rồi đưa lên lại cho dạng 1, 2.
 - **Yêu cầu (người dùng, 25/12/2026):** "không. làm trực tiếp": chèn thẳng vào ô trên file đang mở bằng Google Sheet.
@@ -24,12 +24,10 @@ Trang tài liệu của Google không mở được từ máy viết code (mạn
 - Google Sheets API không chèn được ảnh vào trong ô, chỉ có công thức `=IMAGE(link)`: <https://docs.uipath.com/activities/other/latest/productivity/google-workspace-sheets-insert-image-write-cell.md>.
 - Google Apps Script có `newCellImage()`, nhận cả ảnh dạng dữ liệu, không cần link: <https://gist.github.com/tanaikech/7ecb785ab9d4418d0c48ea853df8d1c8>. Tác giả lưu ý một ô chứa tối đa 50.000 ký tự nên phải nén ảnh.
 
-## Đề xuất (chờ người dùng chốt)
+## Hướng đã bỏ (người dùng, 25/12/2026: "không. tôi không muốn")
 
-App gửi ảnh cho một đoạn Apps Script của người dùng, đoạn này đặt ảnh vào ô. File `.xlsx` phải lưu thành Google Sheet một lần (file mới, link mới).
+Lưu file `.xlsx` thành Google Sheet và dùng thêm Apps Script để đặt ảnh vào ô. Không đề xuất lại.
 
 ## Chưa xác minh
 
-- Apps Script có mở được file còn nhãn `.xlsx` hay không.
-- Ảnh nén tới mức nào thì đặt được vào ô, còn rõ không.
-- File `.xlsm` lưu thành Google Sheet thì macro có còn dùng được không.
+- Menu Chèn > Hình ảnh > Chèn hình ảnh vào ô của Google Sheet có dùng được với file còn nhãn `.xlsx` hay không.
