@@ -54,6 +54,12 @@ Lưu file `.xlsx` thành Google Sheet và dùng thêm Apps Script để đặt �
 - Google ghi lại toàn bộ file: bỏ `xl/richData`, `xl/metadata.xml` của Excel.
 - **Bước tiếp:** đã gửi `thu-anh-3.xlsx` ghi đúng dạng này để xem Google mở ra thành ảnh trong ô hay ảnh đè lên ô.
 
+## Kết quả lần 4 (ảnh chụp của người dùng, 25/12/2026)
+
+`thu-anh-4.xlsm`: lấy file Google đã lưu, thêm 3 ảnh ở C2:C4 đúng dạng `oneCellAnchor` nói trên, bỏ `xl/metadata`. Mở bằng Google Sheet hiện đủ 4 ảnh, nằm gọn trong ô, nhãn vẫn `.XLSM`, công thức vẫn đúng. Vậy **app ghi ảnh vào file rồi đưa lên Drive thì Google hiện được**.
+
+Chưa rõ: Google coi đây là ảnh trong ô hay ảnh đè lên ô (chờ người dùng bấm vào ảnh).
+
 ## Chưa xác minh
 
 - Đóng file rồi mở lại, ảnh vừa chèn trong ô còn hay không.
