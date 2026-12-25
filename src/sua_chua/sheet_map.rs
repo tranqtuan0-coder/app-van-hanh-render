@@ -250,16 +250,50 @@ pub fn new_row(r: &SheetRow, cols: &Columns) -> Vec<String> {
     v
 }
 
-/// Cập nhật dòng đã có: chỉ đổi các ô thuộc cột đã nhận, GIỮ NGUYÊN cột riêng của người dùng.
+/// Ô trên Sheet đã đúng nội dung app định ghi, chỉ khác cách viết: dấu cách thừa, `9:00:05` / `09:00:05`, ngày bắt đầu /
+/// kết thúc trên Sheet chỉ có ngày. Giữ ô như cũ để không đổi ngày thật, công thức của người dùng thành chữ.
+fn same_cell(f: Field, cur: &str, new: &str) -> bool {
+    if cur.split_whitespace().eq(new.split_whitespace()) {
+        return true;
+    }
+    match (f, parse_datetime(cur), parse_datetime(new)) {
+        (Field::Timestamp, Some(a), Some(b)) => a == b,
+        (Field::StartDate | Field::EndDate, Some(a), Some(b)) => a == b || (a.date() == b.date() && !cur.contains(':')),
+        _ => false,
+    }
+}
+
+/// Ô ảnh: giữ mọi dòng đang có, thêm link của app chưa có; không bao giờ làm trống. Ô lỗi (`#REF!`) chỉ thay khi app có ảnh.
+fn photo_cell(cur: &str, app: &str) -> String {
+    let add: Vec<&str> = app.lines().filter(|l| !l.is_empty() && !cur.contains(l)).collect();
+    if add.is_empty() {
+        return cur.to_string();
+    }
+    let keep = Some(cur.trim()).filter(|c| !c.is_empty() && !(c.starts_with('#') && !c.contains(char::is_whitespace)));
+    keep.into_iter().chain(add).collect::<Vec<_>>().join("\n")
+}
+
+/// Nội dung dòng đã có SAU khi cập nhật: chỉ đổi ô thuộc cột đã nhận và khác nội dung, GIỮ NGUYÊN các ô còn lại.
 pub fn overlay_row(existing: &[String], r: &SheetRow, cols: &Columns) -> Vec<String> {
     let mut v: Vec<String> = existing.to_vec();
     if v.len() < cols.width {
         v.resize(cols.width, String::new());
     }
     for (f, i) in &cols.index {
-        v[*i] = r.value(*f);
+        let new = r.value(*f);
+        if matches!(f, Field::RequestPhotos | Field::ResultPhotos) {
+            v[*i] = photo_cell(&v[*i], &new);
+        } else if !same_cell(*f, &v[*i], &new) {
+            v[*i] = new;
+        }
     }
     v
+}
+
+/// Ô cần gửi để `existing` thành `new`; ô không đổi là `None` (gửi `null`, Google bỏ qua). Không ô nào đổi thì `None`.
+pub fn changed_cells(existing: &[String], new: &[String]) -> Option<Vec<Option<String>>> {
+    let cells: Vec<_> = new.iter().enumerate().map(|(i, n)| (existing.get(i).map_or("", String::as_str) != n).then(|| n.clone())).collect();
+    cells.iter().any(Option::is_some).then_some(cells)
 }
 
 /// Dòng trong Sheet do người khác nhập (Google Form hay tay) mà app chưa quản lý (cột Mã yêu cầu trống).
@@ -598,6 +632,38 @@ mod tests {
         assert_eq!(v[0], "của tôi", "cột riêng giữ nguyên");
         assert_eq!(v[cols.index[&Field::Status]], "Đang sửa");
         assert_eq!(v.len(), cols.width);
+        assert_eq!(changed_cells(&existing, &v).unwrap()[..3], [None, None, Some("Đang sửa".into())], "chỉ gửi ô đổi");
+        assert_eq!(changed_cells(&v, &overlay_row(&v, &r, &cols)), None);
+    }
+
+    /// Ô đúng nội dung nhưng khác cách viết: không gửi. Dòng ngắn (Google bỏ ô trống cuối dòng): không gửi chuỗi rỗng.
+    #[test]
+    fn same_content_is_not_rewritten() {
+        let (cols, _) = plan_headers(&h(&USER_HEADER));
+        let mut r = SheetRow { start_date: "10/12/2026 08:00".into(), end_date: "12/12/2026 08:00".into(), ..sample() };
+        r.timestamp = "05/12/2026 08:05:07".into();
+        let mut cur = new_row(&r, &cols);
+        (cur[0], cur[1], cur[9]) = ("5/12/2026 8:05:07".into(), " Bếp ".into(), "10/12/2026".into());
+        cur.truncate(11);
+        let new = overlay_row(&cur, &r, &cols);
+        assert_eq!(changed_cells(&cur, &new), None);
+        assert_eq!(row_key(&new, &cols), row_key(&new_row(&r, &cols), &cols));
+        // Đổi thật thì vẫn gửi, kể cả xóa trống ngày kết thúc khi phiếu mở lại
+        (r.end_date, r.start_date) = (String::new(), "11/12/2026 08:00".into());
+        let sent = changed_cells(&cur, &overlay_row(&cur, &r, &cols)).unwrap();
+        assert_eq!(sent.iter().flatten().collect::<Vec<_>>(), ["11/12/2026 08:00", ""]);
+    }
+
+    #[test]
+    fn photo_cells_are_never_cleared() {
+        let (a, b) = ("https://drive.google.com/file/d/A/view", "https://drive.google.com/file/d/B/view");
+        for cur in ["", a, "#REF!", "ẢNH/x.jpg", "  link cũ \n"] {
+            assert_eq!(photo_cell(cur, ""), cur, "app không có ảnh: không đụng");
+        }
+        assert_eq!(photo_cell("", &format!("{a}\n{b}")), format!("{a}\n{b}"));
+        assert_eq!(photo_cell("cũ 1\ncũ 2\n", a), format!("cũ 1\ncũ 2\n{a}"));
+        assert_eq!(photo_cell(&format!("{b}, {a}"), &format!("{a}\n{b}")), format!("{b}, {a}"), "đã có thì không thêm lần nữa");
+        assert_eq!(photo_cell("#REF!", a), a);
     }
 
     #[test]

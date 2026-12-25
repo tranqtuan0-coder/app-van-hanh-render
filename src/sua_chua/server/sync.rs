@@ -10,7 +10,8 @@
 //! dòng vừa nhập để lần sau không nhập lại); "Đồng bộ sheet" = app → Sheet (bước 1 và 3). Bộ lập lịch chạy cả hai.
 //! "Kiểm tra dữ liệu" (`kiem_tra`) chỉ đọc Sheet để đếm dòng mới, không ghi gì.
 //!
-//! Database là nơi lưu chính; Sheet là bản ghi ra. Chỉ yêu cầu có thay đổi mới bị ghi đè, và chỉ các cột đã nhận theo tiêu đề.
+//! Database là nơi lưu chính; Sheet là bản ghi ra. Chỉ yêu cầu có thay đổi mới bị ghi đè, và chỉ các ô khác nội dung của
+//! cột đã nhận theo tiêu đề. Hai cột ảnh chỉ được thêm link, không bị làm trống (`sheet_map::overlay_row`).
 
 use std::time::Duration;
 
@@ -354,7 +355,7 @@ async fn sheet_stage(pool: &PgPool, g: &Google, s: &store::Settings, actor: Opti
     if let Some(m) = sheet_map::missing_message(&add) {
         return Err(SyncError::Msg(m));
     }
-    let mut writes: Vec<(String, Vec<Vec<String>>)> = Vec::new();
+    let mut writes: Vec<(String, Vec<Vec<Option<String>>>)> = Vec::new();
     let data: &[Vec<String>] = if rows.len() > 1 { &rows[1..] } else { &[] };
     let group_pool = repo::data(pool);
     let sheet_map::Matched { rows: mut code_rows, new, learned: mut keys } = match_sheet(&group_pool, data, &cols).await.map_err(db_err)?;
@@ -365,7 +366,7 @@ async fn sheet_stage(pool: &PgPool, g: &Google, s: &store::Settings, actor: Opti
         for imp in new {
             let code = import_one(pool, actor, &imp).await.map_err(db_err)?;
             if let Some(c) = code_col {
-                writes.push((format!("{}!{}{}", sheet_map::quote_tab(tab), sheet_map::col_letter(c), imp.row1), vec![vec![code.clone()]]));
+                writes.push((format!("{}!{}{}", sheet_map::quote_tab(tab), sheet_map::col_letter(c), imp.row1), vec![vec![Some(code.clone())]]));
             }
             keys.push((code.clone(), sheet_map::row_key(&data[imp.row1 - 2], &cols)));
             code_rows.insert(code, imp.row1);
@@ -393,8 +394,11 @@ async fn sheet_stage(pool: &PgPool, g: &Google, s: &store::Settings, actor: Opti
                 let existing = data.get(row1 - 2).cloned().unwrap_or_default();
                 let new = sheet_map::overlay_row(&existing, row, &cols);
                 keys.push((row.code.clone(), sheet_map::row_key(&new, &cols)));
-                writes.push((sheet_map::row_range(tab, *row1, new.len().saturating_sub(1)), vec![new]));
-                rep.updated += 1;
+                // Chỉ gửi ô đổi: ô chèn ảnh (API đọc ra trống), công thức, cột riêng không bị đụng
+                if let Some(cells) = sheet_map::changed_cells(&existing, &new) {
+                    writes.push((sheet_map::row_range(tab, *row1, new.len().saturating_sub(1)), vec![cells]));
+                    rep.updated += 1;
+                }
             }
             None => {
                 let new = sheet_map::new_row(row, &cols);
