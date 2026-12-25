@@ -87,7 +87,6 @@ fn notes_for(kind: &str) -> &'static [&'static str] {
 fn share_step(kind: &str) -> (&'static str, Option<&'static str>) {
     match kind {
         "banquet" => ("Người xem", None),
-        k if la_nang_luong(k) => ("Người xem", Some(" (ứng dụng chỉ đọc)")),
         _ => ("Người chỉnh sửa", Some(" (ứng dụng đọc và ghi vào sheet)")),
     }
 }
@@ -141,6 +140,14 @@ mod tests {
     use super::*;
     use crate::server::sheet_sync::parse::{expected_headers, Kind};
 
+    /// Loại nguồn nào ghi ngược thì hướng dẫn phải xin quyền Người chỉnh sửa.
+    #[test]
+    fn quyen_khop_voi_ghi_nguoc() {
+        for kind in ["equipment", "maintenance_log", "repair_log", "energy_dien", "energy_nuoc_cap", "banquet"] {
+            assert_eq!(share_step(kind).0 == "Người chỉnh sửa", crate::server::ghi_sheet::co_ghi(kind), "{kind}");
+        }
+    }
+
     #[test]
     fn columns_match_parser() {
         for (name, kind) in [("equipment", Kind::Equipment), ("maintenance_log", Kind::MaintenanceLog), ("repair_log", Kind::RepairLog)] {
@@ -156,8 +163,7 @@ mod share_tests {
     #[test]
     fn share_step_text() {
         assert_eq!(share_step("banquet"), ("Người xem", None));
-        assert_eq!(share_step("energy_dien"), ("Người xem", Some(" (ứng dụng chỉ đọc)")));
-        for kind in ["equipment", "maintenance_log", "repair_log"] {
+        for kind in ["equipment", "maintenance_log", "repair_log", "energy_dien", "energy_nuoc_cap"] {
             assert_eq!(share_step(kind), ("Người chỉnh sửa", Some(" (ứng dụng đọc và ghi vào sheet)")), "{kind}");
         }
     }
