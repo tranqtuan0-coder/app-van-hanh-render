@@ -14,7 +14,7 @@ Ghi ngày 19/12/2026 theo yêu cầu của người dùng. Mọi người và m�
 > **⚠ VIẾT CODE PHẢI TỐI ƯU NGAY TỪ ĐẦU, KHÔNG ĐỢI LỖI MỚI LÀM** (người dùng yêu cầu 22/12/2026; chi tiết mục 5):
 > - Đây là hướng viết code, không phải cách chữa lỗi: mọi code mới chọn cách tốn ít tài nguyên (RAM khi build, thời gian build, tốc độ chạy) ngay khi viết.
 > - Cờ `ENV RUSTFLAGS="--cfg erase_components"` trong `Dockerfile` là cấu hình mặc định của dự án, không xóa (đo 22/12/2026: build cần ~4,7 GB thay vì ~12,5 GB; `read.md` L029).
-> - **Mức RAM khi dựng app: tối đa 4 GB** (người dùng yêu cầu 23/12/2026: "Giảm xuống còn 4gb. Chấp nhận build lâu hơn"; thay mức 7 GB trước đó). App dựng thành 3 khối lần lượt, dựng trọn trong giới hạn cứng 4 GB, cao nhất **2.967 MB** (trước đó 5.913 MB), 33 phút trên máy thử. Quy tắc: mục 5.1.
+> - **Mức RAM khi dựng app: tối đa 4 GB** (người dùng yêu cầu 23/12/2026: "Giảm xuống còn 4gb. Chấp nhận build lâu hơn"; thay mức 7 GB trước đó). App dựng thành 4 khối lần lượt (mục 5.1). Lúc mới tách, còn 3 khối: dựng trọn trong giới hạn cứng 4 GB, cao nhất **2.967 MB** (trước đó 5.913 MB), 33 phút trên máy thử. Số đo mới nhất: `read.md` mục 9v.
 > - Phần code lớn (thẻ/tính năng mới, thư viện mới trong `Cargo.toml`): đo bộ nhớ build trước khi merge, ghi số đo vào báo cáo; không đợi Render báo hết bộ nhớ mới đo.
 
 > **⚠ KHÔNG TỰ TẠO THÔNG TIN, KHÔNG BÁO CÁO SAI SỰ THẬT** (người dùng yêu cầu 22/12/2026):
@@ -22,16 +22,16 @@ Ghi ngày 19/12/2026 theo yêu cầu của người dùng. Mọi người và m�
 > - Đọc docs đúng chữ đã ghi, không tự suy ra ý khác (ví dụ "bỏ dòng … trên tiêu đề" không có nghĩa là bỏ hẳn). Chữ chưa rõ thì hỏi, không tự quyết rồi báo như đã chốt.
 > - Không tự đặt thêm nội dung (chữ trên nút, tên, số…) rồi trình bày như có trong bản vẽ; cái tự đặt phải ghi "điểm tự chọn".
 
-## 1. Hai repo (cùng tài khoản GitHub `techvvk2025`)
+## 1. Các repo: một repo dev, một repo deploy, một repo deploy cũ
 
 | Repo | Vai trò | Quy tắc |
 |---|---|---|
-| `techvvk2025/technical` | **Repo deploy chính.** Render lấy nhánh `main` của repo này để build và chạy. | Chỉ nhận code đã xong và đã được người dùng duyệt. Không phát triển trực tiếp ở đây. |
-| `tranqtuan0-coder/app-van-hanh-render` | **Repo deploy mới** (từ 24/12/2026). | Claude đẩy `main` sang khi người dùng yêu cầu (mục 3.1). Repo để Public: không có khóa, mật khẩu, tên khách, email thật. |
+| `tranqtuan0-coder/app-van-hanh-render` | **Repo deploy** (từ 24/12/2026). Render đã trỏ sang repo này chưa: [Chưa xác minh]. | Chỉ nhận code đã xong và đã được người dùng duyệt. Claude đẩy `main` sang khi người dùng yêu cầu (mục 3.1). Không phát triển trực tiếp ở đây. Repo để Public: không có khóa, mật khẩu, tên khách, email thật. |
+| `techvvk2025/technical` | **Repo deploy cũ.** | Không đẩy nữa. |
 | `techvvk2025/technical-dev` | **Repo thử nghiệm.** Phát triển, kiểm tra, nghiên cứu tính năng mới. | Làm mọi việc ở đây. Xong và được duyệt mới đồng bộ sang repo deploy. |
 
 - Repo cũ `tranqtuan0-coder/tech-gop-new`: **không dùng nữa, không thao tác gì** (không đọc để làm việc, không push, không merge).
-- Đồng bộ **bằng tay**, do người dùng chạy lệnh git trên máy. Không có đồng bộ tự động.
+- Đẩy sang repo deploy do Claude làm, mỗi lần cần một lần người dùng yêu cầu (mục 3.1). Không có đồng bộ tự động.
 - **Cấm dùng `git push --mirror` và `git push --force`** sang repo deploy: hai lệnh này ghi đè và có thể xóa commit đang có ở repo deploy (ngày 18/12/2026 lệnh `--mirror` đã xóa commit `00a8691` của `technical`).
 
 ## 2. Tạo repo thử nghiệm (làm một lần)
@@ -127,7 +127,9 @@ Kết quả phải có 4 dòng: 2 dòng bắt đầu bằng `origin` (có chữ 
 - Lệnh 3 báo `error: remote deploy already exists.` nghĩa là máy **đã nối sẵn** với repo deploy (ghi 20/12/2026, máy người dùng đã có). Không phải lỗi: bỏ qua Lệnh 3, chạy Lệnh 4 để xem.
 - Chữ `techvvk2025@` trong địa chỉ: git đăng nhập GitHub bằng tài khoản `techvvk2025` cho repo đó. Hai repo cùng tài khoản nên một lần đăng nhập dùng được cho cả hai.
 
-## 3. Đồng bộ bằng tay: repo thử nghiệm → repo deploy
+## 3. Đồng bộ bằng tay: repo thử nghiệm → repo deploy cũ
+
+> Các lệnh ở mục 3 đẩy sang `techvvk2025/technical`, repo deploy cũ, **không đẩy nữa** (mục 1). Giữ lại để tra. Cách đẩy đang dùng: mục 3.1.
 
 Chỉ làm khi tính năng đã xong và người dùng đã duyệt. Mở PowerShell, chạy **từng lệnh một** theo thứ tự.
 
@@ -181,7 +183,7 @@ Lệnh 8. Đẩy lại sang repo deploy:
 git push deploy main
 ```
 
-### 3.1. Claude đẩy sang repo deploy mới (khi người dùng yêu cầu)
+### 3.1. Claude đẩy sang repo deploy `app-van-hanh-render` (khi người dùng yêu cầu)
 
 1. Chỉ đẩy `main` đã duyệt; `git status` sạch, `main` trùng `origin/main`.
 2. Soát phần sắp đẩy (`git diff render/main..main`): không có khóa, mật khẩu, tên khách, email thật.
@@ -255,3 +257,10 @@ Chia theo 3 dạng, mỗi dạng theo cấp bậc **chung → từng thẻ → t
 - **Trước khi làm, đọc lại file liên quan** (docs, file task, bảng chọn) để làm đúng nội dung mới nhất.
 - Không nhắc lại câu hỏi người dùng chưa trả lời. Chỉ hỏi khi thật sự thiếu thông tin; gom thành một câu ngắn, có sẵn đề xuất.
 - Xưng hô: người dùng là anh, Claude xưng em.
+
+### 7.1. Chia việc cho 5 tác nhân (người dùng yêu cầu 25/12/2026, cho việc đang làm)
+
+- Nguyên văn: "chia cho 4 tác nhận ai thực hiện công việc. 1 nhận thông tin, 2 viết nội dung, 3 kiểm tra, 4 là chạy thử" và "tác nhân số 5, chuyển ghi, cập nhật nội dung thay đổi, chốt vào file md".
+- Vai: **1** nhận thông tin · **2** viết nội dung · **3** kiểm tra · **4** chạy thử · **5** ghi nội dung thay đổi và nội dung chốt vào file `.md`.
+- Thứ tự (điểm tự chọn): 1 → 2 → 3 → 4; bước 3 hoặc 4 thấy lỗi thì quay lại 2. Tác nhân 5 ghi sau mỗi lần có thay đổi hoặc người dùng chốt.
+- Người dùng chưa nói áp dụng cho mọi việc về sau.

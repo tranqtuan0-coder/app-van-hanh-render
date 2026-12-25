@@ -142,12 +142,12 @@ Mỗi loại dữ liệu cần một file Google Sheet (hoặc thư mục Drive)
 
 | Dữ liệu | File cần | Quyền chia sẻ | Cột cần có | Khai báo ở đâu |
 |---|---|---|---|---|
-| Danh sách thiết bị | Google Sheet | **Người xem** | Bắt buộc `ID THIẾT BỊ`, `NHÓM THIẾT BỊ`, `TÊN THIẾT BỊ`; thêm `LOẠI`, `MÃ THIẾT BỊ`, `VỊ TRÍ`, `MODEL`, `TẦN SUẤT BẢO TRÌ` | Nguồn dữ liệu → Google Sheet, loại "Danh sách thiết bị" |
-| Lịch sử bảo trì | Google Sheet | **Người xem** | Bắt buộc `NGÀY BẢO TRÌ`, `ID THIẾT BỊ`; thêm `HÌNH THỨC`, `NỘI DUNG BẢO TRÌ`, `NGƯỜI THỰC HIỆN`, `NGƯỜI HỖ TRỢ`, `GHI CHÚ`… | loại "Lịch sử bảo trì" |
-| Sửa chữa (lịch sử, ở app Bảo trì) | Google Sheet | **Người xem** | Bắt buộc `NGÀY GHI NHẬN`, `ID THIẾT BỊ`, `TÊN THIẾT BỊ`, `TÌNH TRẠNG/ MÃ LỖI` | loại "Sửa chữa" |
+| Danh sách thiết bị | Google Sheet | **Người chỉnh sửa** (app ghi ngược) | Bắt buộc `ID THIẾT BỊ`, `NHÓM THIẾT BỊ`, `TÊN THIẾT BỊ`; thêm `LOẠI`, `MÃ THIẾT BỊ`, `VỊ TRÍ`, `MODEL`, `TẦN SUẤT BẢO TRÌ` | Nguồn dữ liệu → Google Sheet, loại "Danh sách thiết bị" |
+| Lịch sử bảo trì | Google Sheet | **Người chỉnh sửa** (app ghi ngược) | Bắt buộc `NGÀY BẢO TRÌ`, `ID THIẾT BỊ`; thêm `HÌNH THỨC`, `NỘI DUNG BẢO TRÌ`, `NGƯỜI THỰC HIỆN`, `NGƯỜI HỖ TRỢ`, `GHI CHÚ`… | loại "Lịch sử bảo trì" |
+| Sửa chữa (lịch sử, ở app Bảo trì) | Google Sheet | **Người chỉnh sửa** (app ghi ngược ID, tên thiết bị) | Bắt buộc `NGÀY GHI NHẬN`, `ID THIẾT BỊ`, `TÊN THIẾT BỊ`, `TÌNH TRẠNG/ MÃ LỖI` | loại "Sửa chữa" |
 | Lịch Banquet | Google Sheet | **Người xem** | Theo **vị trí cột**: C ngày, D giờ, E sự kiện, F số khách, G sảnh | loại "Lịch Banquet" |
 | Hồ sơ kỹ thuật | Google Sheet (tab `DANH MỤC HỒ SƠ`) + thư mục Drive gốc | **Người chỉnh sửa** (app ghi ngược) | `STT`, `Danh mục`, `Loại hồ sơ`, `Mức độ ưu tiên`, `Tần suất`, `Tình trạng`, `Ngày bắt đầu`, `Ngày kết thúc`, `Đơn giá`, `File`, `Ghi chú` | Nguồn dữ liệu → nhóm "Hồ sơ kỹ thuật" |
-| Sửa chữa (app SỬA CHỮA) | Google Sheet + thư mục Drive chứa ảnh | **Người chỉnh sửa** | Cột nhận theo tiêu đề; cột còn thiếu được app tự thêm ở cuối | Nguồn dữ liệu → nhóm "Sửa chữa" |
+| Sửa chữa (app SỬA CHỮA) | Google Sheet + thư mục Drive chứa ảnh | **Người chỉnh sửa** | Cột nhận theo tiêu đề; thiếu cột bắt buộc thì app dừng đồng bộ và báo tên cột, **không tự thêm cột** (`read.md` L034) | Nguồn dữ liệu → nhóm "Sửa chữa" |
 
 Ghi chú:
 - Tên cột so **không phân biệt hoa/thường và bỏ khoảng trắng** (riêng Lịch Banquet theo vị trí cột, không theo tên).
@@ -159,7 +159,8 @@ Ghi chú:
 
 Chỉ cần nếu dùng **Lịch tuần** của Lịch tiệc. App đọc hộp thư POP3 theo cấu hình ở **QUẢN TRỊ › Nguồn dữ liệu › Cài đặt › E. Cài đặt server** (máy chủ, cổng, bảo mật, tài khoản, mật khẩu, tiền tố tiêu đề, số ngày lấy mail lần đầu; có nút **Kiểm tra kết nối**). Chỉ lấy mail có tiêu đề bắt đầu bằng tiền tố đã cấu hình (mặc định `[beo.np.vvk]`) và đọc file PDF phiếu.
 
-- App **không tự quét theo lịch**. Admin bấm **Quét ngay** hoặc **Quét mail mới (3 ngày gần đây)** ở **QUẢN TRỊ → Nguồn dữ liệu → Mail**.
+- Tự quét theo lịch: Admin vào **QUẢN TRỊ → Nguồn dữ liệu → Lịch tiệc**, khung **Mail phiếu BEO**, ô **Tự quét** chọn **Chỉ khi bấm** (mặc định) hoặc **Mỗi 15 phút**. Phải có cấu hình mail thì mới chọn được. Hộp thư từ chối đăng nhập thì app ngừng tự quét tới khi sửa cấu hình mail.
+- Quét bằng tay: cùng khung đó, bấm **Quét mail mới**, hoặc mở **Quét lại từ ngày** → chọn ngày → **Quét lại**.
 - Lần quét đầu lấy mail trong số ngày gần nhất đã đặt ở mục E (mặc định 7).
 - Không dùng mail thì không cần cấu hình gì ở mục E.
 
@@ -266,14 +267,18 @@ Nguồn chính thức: [rustup trên Windows (MSVC)](https://rust-lang.github.io
 
 ### B2. Lấy code và đồng bộ code mới
 
-Lần đầu: `git clone https://github.com/<tài-khoản-GitHub>/tech-gop-new.git` rồi `cd tech-gop-new` (hoặc GitHub Desktop → File → Clone repository). Về sau, khi có bản code mới trên GitHub và muốn xem trên máy mình, chọn **một** trong ba cách (phím tắt dưới đây là của Windows; macOS dùng Cmd thay Ctrl).
+Lần đầu: mở PowerShell, đứng trong một thư mục **đang trống**, chạy `git clone https://github.com/tranqtuan0-coder/app-van-hanh-render.git .` (dấu chấm ở cuối = tải thẳng vào thư mục này), hoặc GitHub Desktop → File → Clone repository. Repo công khai, tải về không cần quyền. Cách đặt thư mục: `docs/quy-trinh-repo.md` mục 6; `E:\technical-dev` đang chứa repo dev thì dùng thư mục khác.
+
+> Bản này để **chạy và xem**. Đây là repo deploy: không sửa code rồi push từ đây. Sửa code ở repo dev (`docs/quy-trinh-repo.md` mục 1).
+
+Về sau, khi có bản code mới trên GitHub và muốn xem trên máy mình, chọn **một** trong ba cách (phím tắt dưới đây là của Windows; macOS dùng Cmd thay Ctrl).
 
 **Trước khi kéo code:**
 1. Nếu bạn có sửa gì trên máy mà chưa commit, hãy commit hoặc gửi cho nhóm trước.
 2. Không chắc thì nhắn bot trong nhóm Code Together, đừng kéo vội.
 
 **Cách 1 — GitHub Desktop:**
-1. Mở GitHub Desktop, chọn repo `tech-gop-new`.
+1. Mở GitHub Desktop, chọn repo `app-van-hanh-render`.
 2. Bấm **Fetch origin**.
 3. Nếu nút đổi thành **Pull origin** thì bấm tiếp.
 
@@ -308,10 +313,10 @@ Lần đầu: `git clone https://github.com/<tài-khoản-GitHub>/tech-gop-new.g
 
 ### B4. Chạy và mở app
 
-1. Mở PowerShell/Terminal **tại thư mục repo** (Windows: mở thư mục trong Explorer → chuột phải → **Open in Terminal**; hoặc `cd C:\đường\dẫn\tech-gop-new`).
+1. Mở PowerShell/Terminal **tại thư mục repo** (Windows: mở thư mục trong Explorer → chuột phải → **Open in Terminal**; hoặc `cd` tới thư mục đã clone ở [B2](#b2-lấy-code-và-đồng-bộ-code-mới)).
 2. (Windows, nếu chọn cách không cài NASM) chạy `$env:AWS_LC_SYS_PREBUILT_NASM = "1"`.
 3. Chạy `cargo leptos watch`.
-4. Lần đầu build **lâu** (thường 10–30 phút, ước lượng; Windows có thể lâu hơn; Windows Defender có thể làm chậm thêm). Lần sau nhanh hơn nhiều.
+4. Lần đầu build **lâu** (thường 10–30 phút, ước lượng; Windows có thể lâu hơn; Windows Defender có thể làm chậm thêm). Lần sau nhanh hơn nhiều. Báo `out of memory`: làm theo cách build ít RAM ở `read.md` L046.
 5. Thấy dòng `listening on http://127.0.0.1:3000` → mở trình duyệt `http://127.0.0.1:3000` → hiện trang **Đăng nhập**. Đăng nhập bằng `ADMIN_USERNAME`/`ADMIN_PASSWORD` trong `.env`. Windows có thể hiện hộp Firewall hỏi quyền mạng → chọn **Private networks** (có thể).
 6. Sửa file và lưu (Ctrl+S): app tự build lại và trang tự tải lại (cổng phụ 3001).
 7. Dừng app: **Ctrl+C** ở cửa sổ đó. ⚠ Không dùng lệnh tắt tiến trình hàng loạt (`taskkill /IM …`, `killall`, `pkill`) — có thể tắt nhầm chương trình khác.
@@ -365,7 +370,7 @@ cargo run --features ssr --example users -- bulk
 2. VS Code → Source Control (Ctrl+Shift+G) → gõ nội dung ngắn vào ô Message (vd "Đổi tên app trên trang chủ") → **Commit** → **Sync Changes**. Hoặc GitHub Desktop: **Commit to main** → **Push origin**.
 3. Nhắn nhóm "đã đẩy sửa giao diện" để bot thêm dòng vào `docs/nhat-ky-giao-dien.md`.
 
-> ⚠ **Push lên `main` là deploy thật**, tốn một lần build trên Render (~18–20 phút) ([C5](#c5-phút-build-giới-hạn-mỗi-tháng)). Gom nhiều thay đổi rồi push một lần; sửa tài liệu cũng tốn một lần build.
+> ⚠ **Push lên `main` của repo deploy là deploy thật** (repo nào: `docs/quy-trinh-repo.md` mục 1), tốn một lần build trên Render (~18–20 phút) ([C5](#c5-phút-build-giới-hạn-mỗi-tháng)). Gom nhiều thay đổi rồi push một lần; sửa tài liệu cũng tốn một lần build.
 
 ## C. Chạy trên web (Render) cho người dùng
 
@@ -610,13 +615,13 @@ Chọn tab bằng `?tab=` trên đường dẫn (vd `/settings?tab=sources`). Ng
 
 Tab **Nguồn dữ liệu** là nơi duy nhất lấy dữ liệu vào ứng dụng. Chỉ Admin thấy. Có 4 nhóm: **Google Sheet** (thiết bị, lịch sử bảo trì, sửa chữa và lịch Banquet), **Hồ sơ kỹ thuật**, **Sửa chữa**, **Mail** (kèm "Ghép Banquet ↔ phiếu BEO"). Các trang Lịch tiệc chỉ để xem, không có nút đồng bộ.
 
-Nhóm **Google Sheet** chỉ **đọc** sheet (không ghi ngược). Hồ sơ kỹ thuật và Sửa chữa thì **ghi** vào Sheet/Drive nên cần quyền **Người chỉnh sửa**.
+Trong nhóm **Google Sheet**, chỉ Lịch Banquet là **chỉ đọc**. Thiết bị, lịch sử bảo trì, sửa chữa có **ghi ngược**: thiết bị mới, lần bảo trì mới tự thêm một dòng cuối Sheet; sửa, xóa phải chờ Admin duyệt từng dòng. Hồ sơ kỹ thuật và Sửa chữa cũng **ghi** vào Sheet/Drive. Nguồn nào có ghi thì cần quyền **Người chỉnh sửa**.
 
 **Chuẩn bị một lần:** khoá Google đã cấu hình; đã bật Google Sheets API; mỗi file là Google Sheet gốc ([A4](#a4-lấy-khóa-google-service-account), [A5](#a5-chuẩn-bị-google-sheet-và-thư-mục-drive)).
 
 **Cách thêm một nguồn:**
 1. **QUẢN TRỊ → Nguồn dữ liệu**. Đầu tab có khung ghi **email Service Account** (bôi đen để chép).
-2. Mở file Google Sheet → **Chia sẻ** → thêm email đó với quyền **Người xem**.
+2. Mở file Google Sheet → **Chia sẻ** → thêm email đó với quyền **Người chỉnh sửa** (Lịch Banquet: **Người xem** là đủ).
 3. Bấm **+ Thêm nguồn** và điền:
    - **Loại dữ liệu:** Danh sách thiết bị / Lịch sử bảo trì / Sửa chữa / Lịch Banquet. Lịch Banquet đọc theo **vị trí cột** (C = ngày, D = giờ, E = sự kiện, F = số khách, G = sảnh).
    - **Nhãn:** tên gọi tự đặt, không trùng nhãn khác (tối đa 60 ký tự).
@@ -643,7 +648,7 @@ Lượt tự động **không bao giờ tự xác nhận** thay đổi lớn: n�
 - **An toàn:** nếu nguồn "Danh sách thiết bị" trỏ nhầm sang sheet khác loại (vd có cột `NGÀY BẢO TRÌ`), app chặn: "Sheet này có cột … không phải Danh sách thiết bị…". Nếu chỉ dưới 50 % dòng hợp lệ: "Chỉ X/Y dòng hợp lệ (dưới 50 %)…". Nếu sheet đổi giữa lúc xem trước và lúc bấm Đồng bộ: "Sheet đã thay đổi sau khi xem trước. Đóng hộp thoại và mở lại…".
   Hai lượt đồng bộ cùng loại dữ liệu không chạy chồng nhau ("Đang có một lượt đồng bộ khác…").
 
-**Nhóm Hồ sơ kỹ thuật, Sửa chữa, Mail:** xem [D7](#d7-hồ-sơ-kỹ-thuật), [D5](#d5-sửa-chữa), [A6](#a6-hộp-thư-nhận-phiếu-beo-tuỳ-chọn). Nhóm Mail có nút **Quét ngay**, **Quét mail mới (3 ngày gần đây)** và ô "Quét lại từ ngày".
+**Nhóm Hồ sơ kỹ thuật, Sửa chữa, Mail:** xem [D7](#d7-hồ-sơ-kỹ-thuật), [D5](#d5-sửa-chữa), [A6](#a6-hộp-thư-nhận-phiếu-beo-tuỳ-chọn). Quét mail nằm ở **Nguồn dữ liệu → Lịch tiệc**.
 
 **Lưu ý an toàn:** repo công khai nên **không ghi Sheet ID thật vào code hay file SQL**; chỉ nhập ID trên màn hình này. Mỗi lần thêm/sửa/bật-tắt/xoá nguồn ghi vào **Nhật ký thay đổi** (đối tượng "Nguồn Google Sheet"). Có thể quản lý nguồn bằng SQL trên Neon qua `docs/sql/sheet_sources.sql`, nhưng cách này **không ghi nhật ký** nên nên ưu tiên giao diện.
 
@@ -859,7 +864,7 @@ Cách dùng: tìm **bước** bạn đang làm (A khởi tạo, B máy mình, C 
 | Đã đổi `ADMIN_PASSWORD` nhưng mật khẩu cũ vẫn dùng / mật khẩu mới không vào được | Biến chỉ dùng khi bảng `users` **trống** | SQL: `SELECT username, role FROM users;` | Đặt lại bằng lệnh `reset` ([B6](#b6-quản-lý-tài-khoản-bằng-dòng-lệnh)) hoặc ở QUẢN TRỊ → Người dùng |
 | QUẢN TRỊ → Nguồn dữ liệu báo khóa Google lỗi (✖ "Khóa của ứng dụng bị lỗi") hoặc chưa có khóa | Chưa thêm khóa, khóa bị xóa/vô hiệu, hoặc JSON hỏng | **Cài đặt › A. Khóa Google**: khóa có trạng thái lỗi không; bấm **Kiểm tra** | Thêm/đổi khóa ở tab Cài đặt ([A4](#a4-lấy-khóa-google-service-account)); không cần khởi động lại app |
 | "Dự án Google Cloud của khóa này chưa bật Google Sheets API…" (hoặc "…Google Drive API") | API chưa bật trong **đúng project** của khoá | Mở file JSON, xem `project_id`; vào Google Cloud project đó → Library | Bật API. Chia sẻ lại sheet **không** hết lỗi này |
-| "Sheet chưa được chia sẻ cho Service Account. Mở sheet, bấm Chia sẻ, thêm email … với quyền Người xem." (Hồ sơ/Sửa chữa: "Chưa có quyền với Google Sheet… Người chỉnh sửa") | Chưa chia sẻ, hoặc quyền thấp hơn cần | Mở Sheet → Chia sẻ: có email Service Account không, quyền gì | Chia sẻ đúng email, đúng quyền ([A5](#a5-chuẩn-bị-google-sheet-và-thư-mục-drive)) |
+| "Sheet chưa được chia sẻ cho Service Account. Mở sheet, bấm Chia sẻ, thêm email … với quyền Người chỉnh sửa (Lịch tiệc, Năng Lượng: Người xem là đủ)." (Hồ sơ/Sửa chữa: "Chưa có quyền với Google Sheet… Người chỉnh sửa") | Chưa chia sẻ, hoặc quyền thấp hơn cần | Mở Sheet → Chia sẻ: có email Service Account không, quyền gì | Chia sẻ đúng email, đúng quyền ([A5](#a5-chuẩn-bị-google-sheet-và-thư-mục-drive)) |
 | "File này là Excel (.xlsx) lưu trên Drive, không phải Google Sheet gốc…" | File tải lên là Excel | Mở file trên Drive: có đuôi .xlsx | Tệp → Lưu dưới dạng Google Trang tính, dùng ID file mới |
 | Tải file/ảnh lên Drive báo lỗi dung lượng | Service Account không có dung lượng Drive riêng | Xem thư mục đích có nằm trong Drive dùng chung không | Dùng thư mục trong Drive dùng chung và thêm Service Account làm thành viên (chưa kiểm chứng với Google thật) |
 
@@ -931,9 +936,9 @@ Render chỉ chuyển người dùng sang bản mới khi app đã in `listening
 | "Sheet đã thay đổi sau khi xem trước. Đóng hộp thoại và mở lại để xem trước bản mới. Chưa ghi gì." | Có người sửa sheet giữa lúc xem trước và lúc bấm | — | Đóng hộp, mở lại, xem trước và đồng bộ lại |
 | Nguồn ghi "Lượt tự động dừng: … Hãy đồng bộ tay và xác nhận." | Lượt tự động gặp thay đổi lớn nên dừng | "Lần gần nhất" của nguồn | Bấm Đồng bộ tay, xem và tick xác nhận |
 | Đồng bộ Banquet xoá dòng ngoài ý muốn | Mỗi lần **thay toàn bộ** lịch theo sheet | Hộp xem trước "SẼ BỊ XÓA" | Sửa sheet đủ dòng rồi đồng bộ lại |
-| Lịch tuần "Chưa có phiếu trong tuần này" | Tuần đó chưa có phiếu BEO, hoặc chưa quét mail | Admin xem Nguồn dữ liệu → Mail | Bấm **Quét ngay** |
+| Lịch tuần "Chưa có phiếu trong tuần này" | Tuần đó chưa có phiếu BEO, hoặc chưa quét mail | Admin xem Nguồn dữ liệu → Lịch tiệc, khung Mail phiếu BEO | Bấm **Quét mail mới** |
 | Quét mail: "Chưa cấu hình mail — mở tab Cài đặt → E. Cài đặt server." hoặc lỗi đăng nhập POP3/chứng chỉ | Chưa có/sai cấu hình mail | **Cài đặt › E. Cài đặt server**, bấm **Kiểm tra kết nối** | Điền đủ máy chủ, tài khoản, mật khẩu; chứng chỉ nội bộ: bật "chấp nhận chứng chỉ không hợp lệ" |
-| "Chưa có PDF cho tiệc này. Admin quét lại từ ngày cần xem (trang Quản trị) để lưu PDF." | Phiếu quét trước khi có tính năng lưu PDF | — | Nguồn dữ liệu → Mail → **Quét lại từ ngày** |
+| "Chưa có PDF cho tiệc này. Admin quét lại từ ngày cần xem (trang Quản trị) để lưu PDF." | Phiếu quét trước khi có tính năng lưu PDF | — | Nguồn dữ liệu → Lịch tiệc → **Quét lại từ ngày** |
 | Hồ sơ: "Chưa khai báo nguồn dữ liệu cho Hồ sơ kỹ thuật. Admin vào Cài đặt → Nguồn dữ liệu → Hồ sơ kỹ thuật…" | Chưa nhập Sheet/Drive | — | Admin khai báo ([D7](#d7-hồ-sơ-kỹ-thuật)) |
 | Hồ sơ: "Dòng này trong Sheet vừa bị đổi … Tải lại trang rồi thử lại, chưa có gì bị ghi." | Sheet đổi giữa lúc mở và lúc lưu | — | Tải lại trang, làm lại |
 | Hồ sơ: "Cần bật Google Drive API cho dự án chứa tài khoản dịch vụ." | Drive API chưa bật | — | Bật Drive API ([A4](#a4-lấy-khóa-google-service-account)) |
