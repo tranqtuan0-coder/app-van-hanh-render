@@ -11,7 +11,7 @@ Các dạng nơi nhận ảnh:
 3. Google Sheet gốc.
 4. File Excel trên máy.
 
-## Trạng thái: chưa viết code, chưa có cách chèn trực tiếp nào được duyệt
+## Trạng thái: chưa viết code, chờ duyệt bản vẽ
 
 - **Đã thử (người dùng, 25/12/2026):** mở file thử có 3 ảnh dạng "Place in Cell" của Excel bằng Google Sheet: các ô hiện lỗi `#VALUE!`. Vậy **không làm** cách sửa file rồi đưa lên lại cho dạng 1, 2.
 - **Yêu cầu (người dùng, 25/12/2026):** "không. làm trực tiếp": chèn thẳng vào ô trên file đang mở bằng Google Sheet.
@@ -58,9 +58,15 @@ Lưu file `.xlsx` thành Google Sheet và dùng thêm Apps Script để đặt �
 
 `thu-anh-4.xlsm`: lấy file Google đã lưu, thêm 3 ảnh ở C2:C4 đúng dạng `oneCellAnchor` nói trên, bỏ `xl/metadata`. Mở bằng Google Sheet hiện đủ 4 ảnh, nằm gọn trong ô, nhãn vẫn `.XLSM`, công thức vẫn đúng. Vậy **app ghi ảnh vào file rồi đưa lên Drive thì Google hiện được**.
 
-Chưa rõ: Google coi đây là ảnh trong ô hay ảnh đè lên ô (chờ người dùng bấm vào ảnh).
+Ảnh chụp tiếp theo: chọn C3 thì viền xanh chạy đủ quanh ô, không có chấm kéo quanh ảnh, giống lúc chọn C5 có ảnh do Google tự chèn trong ô. **[Suy luận]** Google nhận lại là ảnh trong ô.
+
+## Hướng làm (người dùng, 25/12/2026)
+
+"tôi đây là muốn làm tool trực tiếp trong web app này. chứ không phải tiện ích chrome". App đọc file trên Drive, ghi ảnh vào file theo dạng trên, đưa lên lại đúng file cũ. Bản vẽ 4 bước đã gửi, chờ duyệt: Chèn vào đâu, Lấy ảnh ở đâu, Ghép ảnh với ô, Xem trước và ghi.
 
 ## Chưa xác minh
 
-- Đóng file rồi mở lại, ảnh vừa chèn trong ô còn hay không.
-- Chèn ảnh bằng Google Sheet xong thì macro của file `.xlsm` còn nguyên hay không.
+- Key JSON của app có đọc và ghi đè được file `.xlsx`, `.xlsm` trên Drive của người dùng hay không.
+- Macro của file `.xlsm` còn nguyên sau khi app ghi ảnh hay không (file thử không có macro).
+- Đưa file mới lên trong lúc có người đang mở file bằng Google Sheet thì sửa đổi của họ có mất hay không.
+- Mở bằng Excel, ảnh là ảnh đè lên ô.
