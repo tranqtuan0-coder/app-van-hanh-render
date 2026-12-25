@@ -478,7 +478,7 @@ Database (Neon) ở xa server nên MỖI truy vấn nối tiếp cộng thêm đ
 | `phieu_yeu_cau` | Phiếu yêu cầu | MAINTENANCE REQUIRED | facility_repairs, facility_repair_parts, facility_repair_photos, facility_repair_events, repair_areas, repair_categories | `src/sua_chua/` |
 | `tiec` | Tiệc | Lịch tiệc | events, event_layouts, banquet_events, banquet_event_links, processed_mails | `src/event_visual/` |
 | `ho_so` | Hồ sơ | Hồ sơ | ho_so_log | `src/ho_so/` |
-| `huong_dan_van_hanh` | Hướng dẫn vận hành | Hồ sơ | (chưa có bảng) | (chưa có code) |
+| `huong_dan_van_hanh` | Hướng dẫn vận hành | Hồ sơ | (chưa có bảng) | trang có rồi (`src/ho_so/`, đường dẫn `/ho-so/huong-dan`), nội dung lấy từ Sheet, Drive |
 | `so_lieu_nang_luong` | Số liệu năng lượng | Năng Lượng | nang_luong_ngay | `src/nang_luong/` |
 | `bang_dung_chung` | Bảng dùng chung | Dữ liệu chung | dlc_muc | `src/server/du_lieu_chung/`, `src/api/du_lieu_chung.rs`, `src/components/settings/nguon_du_lieu/o_du_lieu_chung/` |
 | `he_thong` | Tài khoản, nhật ký, khóa (không đổi tên, luôn ở database chính) | Hệ thống | users, sessions, login_attempts, departments, feature_settings, feature_user_overrides, app_settings, google_keys, app_google_keys, server_settings, data_databases, data_groups, maintenance_history, import_logs, export_logs, sheet_sources, sheet_source_issues, facility_repair_settings, ho_so_settings, _sqlx_migrations | `src/server/auth/`, `src/server/google_keys.rs`, `src/server/databases/`, `src/api/settings.rs` |
@@ -557,7 +557,7 @@ Câu trả lời chốt ở `docs/giao-dien/quan-tri.md` mục D ("Phần 2 – 
 - **Chuyển dữ liệu:** A4 (b) mỗi database phụ giữ một nhóm (`one_group_per_extra`, tính cả bản cũ chờ kiểm tra và lượt đang chuyển). Chép cấu trúc thêm: sequence do giá trị mặc định dùng mà không thuộc cột (mã phiếu `SC-YYYY-NNNNNN`: tạo nếu thiếu, đặt đúng giá trị nguồn) và extension mà chỉ mục cần (`pg_trgm` của Danh sách thiết bị).
 - **Test** (`src/server/databases/phan2_tests.rs`, cần `TEST_DATABASE_URL`, `TEST_TARGET_DATABASE_URL`, `TEST_EXTRA_DATABASE_URL`, cả ba bị XÓA SẠCH): đọc Lịch sử bảo trì, kế hoạch, Lịch sử sửa chữa (cả lọc theo nhóm), danh sách chọn thiết bị, Danh sách thiết bị khi tất cả ở database chính, rồi chuyển nhóm sang 2 database phụ và so sánh **bằng nhau** (2 cách chia); bản sao cập nhật sau khi thêm/ẩn thiết bị; mã phiếu chạy tiếp; A4 từ chối.
 - **Gói SỬA CHỮA:** được phép dùng thêm `crate::server::databases` (`tests/sua_chua_isolation.rs`, `ALLOWED_OUTWARD`).
-- **Chưa làm:** F3 (quy tắc Sheet Chờ duyệt) làm phần riêng; B4 không có đường xóa hẳn thiết bị nên chưa có hộp "Thử lại / Vẫn xóa"; cảnh báo trùng mã khác tên (ghi chú B1, B2) là yêu cầu riêng.
+- **Chưa làm:** F3 (quy tắc Sheet Chờ duyệt) làm phần riêng; B4 không có đường xóa hẳn thiết bị nên chưa có hộp "Thử lại / Vẫn xóa". Cảnh báo trùng mã khác tên (ghi chú B1, B2): mục 9v.
 
 ## 9l. Cố định tiêu đề khi cuộn, tự tải lại sau lỗi, Lịch tháng, thẻ 1 CHECKS-CC-DC (nhánh `giao-dien-co-dinh-tieu-de`, 20/12/2026, chờ người dùng duyệt)
 
@@ -695,6 +695,14 @@ Câu trả lời chốt ở `docs/giao-dien/quan-tri.md` mục D ("Phần 2 – 
 - **Dữ liệu ở nhiều database** nên không gói được một transaction: ghi `doi_ma_lan` với `xong = false`, đổi từng nơi (chạy lại được), rồi `xong = true`. Lúc còn dở, đồng bộ và ghi Sheet dừng (`dang_do`).
 - **Ghi Sheet:** việc `SUA`, khóa `code|<nguồn>`, thay mọi ô ID của thiết bị đó ở nguồn đó; ô là công thức thì không ghi, báo lỗi.
 - **RAM khi dựng bản chính thức có phần này** (đo 24/12/2026 trên `345680e`, giới hạn cứng 4 GB, 50 phút, không bị dừng vì thiếu RAM): khối Ứng dụng 2.409 MB, `khoi_the` 2.387 MB, `khoi_nen` 2.082 MB, `khoi_ho_tro` 1.756 MB, giao diện cao nhất 1.602 MB. Phần từ khóa BEO (`tu-khoa-beo`) ghép sau lần đo này, chưa đo riêng.
+
+## 9v. Tên, ID khác nhau (migration 0062, 25/12/2026, nhánh `trung-ma-khac-ten`)
+
+- **Code:** `src/server/doi_ma/khac_ten.rs`, khung `src/tool/giao_dien/khac_ten.rs`, API `tool_dm_khac*`, `tool_dm_lay_ten`. Quyền `tool.doi_ma`; đổi, chấp nhận, trả lại chỉ Admin.
+- **Bảng:** `ten_khac_nhan` (chỗ khác nhau đã chấp nhận) · `ten_khac_lan` (mỗi lần đổi, `dong` giữ chữ cũ của từng chỗ).
+- **Ghi:** chỉ đổi chỗ còn đúng chữ cũ, nên trả lại không đụng chỗ đã sửa tiếp. Dữ liệu chung đi qua `du_lieu_chung::sua::ap` (có lịch sử riêng, vào Chờ duyệt ghi Sheet).
+- **Đồng bộ Lịch sử sửa chữa** nhận dòng theo `fingerprint` và chỉ cập nhật cột tiến độ, nên tên, ID đã đổi trong app giữ nguyên, không lặp dòng.
+- **RAM khi dựng bản chính thức** (đo 25/12/2026 trên `f04d11f`, giới hạn cứng 4 GB, 48 phút, không bị ngắt): `khoi_the` 2.484 MB, ứng dụng 2.422 MB, `khoi_ho_tro` 2.178 MB, `khoi_nen` 2.087 MB, giao diện cao nhất 1.579 MB.
 
 ## 10. Chạy test
 
@@ -855,8 +863,7 @@ Ghi mọi lỗi từ lúc build đến lúc deploy tính năng. Quy tắc ghi: `
 - **Thông báo lỗi:** F12 → tab **Console**: `A hydration error occurred while trying to hydrate an element defined at src/event_visual/settings.rs:87:10` rồi `Unrecoverable hydration error`.
 - **Cách kiểm tra:** build bản `main` (commit `17c86c3`, chưa có mục C) chạy với cùng database thử → vẫn lỗi. Vậy lỗi có sẵn, không do nhánh `quan-tri-database`.
 - **Chưa biết:** lỗi có xảy ra trên bản web thật không (database thử chưa cấu hình mail, chưa có dữ liệu tiệc). Cần người dùng mở ô Lịch tiệc trên bản web, bấm F12 → Console, chụp màn hình gửi lại.
-- **Cách sửa:** chưa làm; chờ người dùng đồng ý.
-- **Kết luận (19/12/2026):** người dùng kiểm trên bản web thật, không thấy lỗi. Không sửa code. Lỗi chỉ thấy khi chạy với database thử còn trống; nếu sau này gặp lại thì mở lại mục này.
+- **Kết luận (19/12/2026):** người dùng kiểm trên bản web thật, không thấy lỗi. Lúc đó không sửa code. Lỗi chỉ thấy khi chạy với database thử còn trống; nếu sau này gặp lại thì mở lại mục này.
 - **Gặp lại 24/12/2026** trên máy thử (nhánh `lich-tiec-nguon`, lỗi ở khung Mail). Cách sửa như L003: hai `Resource` của ô Lịch tiệc tạo ở `DataSourcesPanel` (`LichTiecNguon`), không tạo trong khung con. Kiểm bằng trình duyệt: Console không còn lỗi hydrate.
 
 ### L005. Điện thoại: bấm "MỞ TOÀN MÀN HÌNH ↗" ở chi tiết tiệc (phiếu BEO) không có nút tắt, phải thoát ứng dụng — Đã sửa hẳn (trình xem file riêng của app), chờ người dùng xác nhận

@@ -1,7 +1,7 @@
 # Giao diện màn hình chức năng Lịch tiệc (đã chốt)
 
 Tài liệu này ghi lại giao diện các màn hình chức năng của ứng dụng Lịch tiệc đã chốt trên bản vẽ (canvas).
-**Giao diện đã chốt.** Code đã có các trang Lịch tháng, Lịch tuần, Chi tiết tiệc, Xem BEO / layout, Mô phỏng sân khấu (cũ, trước bản vẽ; TASK-153 chỉ tách file) và nền sáng chung (TASK-116). Phần theo bản vẽ mới (Tổng quan, Check thiết bị, sửa từng trang ở mục 4) chưa làm. Khi viết code cho phần nào phải hỏi kỹ phần đó, và mỗi phần code phải được duyệt trước.
+**Giao diện đã chốt.** Phần nào đã có code, phần nào còn lại: `docs/tien-do.md` mục 3, 5. Khi viết code cho phần nào phải đọc lại phần đó.
 
 - Bản vẽ gốc nằm ở `docs/giao-dien/ban-mau/` (các file `.dc.html`, cần trình xem canvas mới hiển thị đúng).
 - Quy tắc chung giống `bao-tri.md` mục 1:

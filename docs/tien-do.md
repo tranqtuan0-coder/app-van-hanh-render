@@ -39,13 +39,13 @@ Nhóm **D — code còn khác bản vẽ đã chốt** (đã có quyết định
 3. **MAINTENANCE REQUIRED / Sửa chữa** (`sua-chua.md` mục 4): 7 câu chốt + form một ô xong 22/12/2026 (mục 5). Xuất Excel / CSV xong (mục 5). Quyền tách riêng QT14, E5 xong (mục 5). Mục con menu xong. Còn: các câu hỏi ở cuối `sua-chua.md`.
 4. **Bảo trì** (`bao-tri.md` mục 5): xong bộ lọc có điều kiện, bỏ nhập CSV, ô ngày chung (mục 5). Xóa dòng trên Sheet sau khi Admin duyệt (B6, B7) xong (mục 5).
 
-Nhóm **C — chưa có code, phải hỏi kỹ từng phần trước khi viết**: Bảo trì màn hình Bổ sung thông tin · Quản trị › Dữ liệu chung đợt 2, 3 · Tool hỗ trợ QR: Form tự tạo (đợt 1, 2 xong).
+Nhóm **C — chưa có code, phải hỏi kỹ từng phần trước khi viết**: Bảo trì màn hình Bổ sung thông tin. (Dữ liệu chung đợt 2, 3 và Form tự tạo đã xong, xem mục 5.)
 
 ## 4. Chờ người dùng (không nhắc lại trong chat; chỉ ghi ở đây)
 
 - Build lại Render khi có phút build (mục 1, L045).
 - Đổi quyền email khóa Google thành **Người chỉnh sửa** ở 4 file Năng Lượng và các file Dữ liệu chung đặt Hai chiều, rồi thử một ngày với Sheet thật.
-- Duyệt 8 điểm tự chọn Đổi ID thiết bị (`tool-ho-tro.md` mục 4).
+- Duyệt 8 điểm tự chọn Đổi ID thiết bị và 5 điểm "Tên, ID khác nhau" (`tool-ho-tro.md` mục 4).
 - Xác nhận các lỗi "Đã sửa, chờ người dùng xác nhận" trong `read.md`: L005, L007–L022, L025–L041. L006 chờ thử chạy local. L023 (Google 403) chờ kiểm chia sẻ Sheet/Drive; L024 (ExclusiveLock) chờ xem `DATABASE_URL` trên Render có `-pooler` không.
 - Duyệt 11 điểm tự chọn Năng Lượng (`nang-luong.md`, đầu file).
 - Duyệt 7 điểm tự chọn và bổ sung 5 phần để trống của ghi ngược Sheet (`quan-tri.md` mục 1).
@@ -75,6 +75,7 @@ Nhóm **C — chưa có code, phải hỏi kỹ từng phần trước khi viế
 
 | Ngày | Việc | Commit (dev `main`) |
 |---|---|---|
+| 25/12/2026 | **Tên, ID khác nhau** ở Đổi ID thiết bị: báo, đổi đồng loạt theo Danh sách, chấp nhận, trả lại (B1, B2). Migration 0062 | commit "Đổi ID: báo thiết bị có tên, ID ghi khác nhau" |
 | 24/12/2026 | **Xem thử đúng như tài khoản thật** ("Xem như người này"), chỉ xem. Test 825 đạt, 0 hỏng, 5 bỏ qua; so 28 trang + Nước thủy cục, Nước thải, Điện W Cafe, trang quét QR với đăng nhập thật của 2 tài khoản (Người theo dõi, Người quản trị): không lệch, database chỉ thêm dòng nhật ký. Migration 0055 | commit "Xem thử đúng như tài khoản thật" |
 | 24/12/2026 | Dữ liệu chung hai chiều (thêm / sửa / xóa mục, mã trùng, khôi phục) · Danh sách thiết bị: rê chuột xem ảnh, bấm cả dòng, Sửa ở từng dòng, ô Mã QR · Tạo mã QR code đợt 1 (còn: Form tự tạo) · Năng Lượng thêm ngày, sửa số liệu · menu "Cài đặt", Tổng quan mở trước, bong bóng tính năng mới. Test 822 đạt. Migration 0051–0054. **Chưa thử ghi với Google Sheet thật** | `60f42c3` |
 | 21/12 | Trình xem file trong app (PDF, ảnh, Word, Excel), L005 | merge `cb610b0` |

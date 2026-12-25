@@ -65,6 +65,8 @@ const USER: &[&str] = &[
     "tool_dm_xem",
     "tool_dm_lich_su",
     "tool_dm_mot_lan",
+    "tool_dm_khac",
+    "tool_dm_khac_lan",
     "tool_qrf_cac",
     "tool_qrf_mot",
     "tool_qrf_ls",
@@ -111,6 +113,7 @@ const EDITOR: &[&str] = &[
     "tool_dm_goi_y",
     "tool_dm_bo_het",
     "tool_dm_sheet",
+    "tool_dm_lay_ten",
     "tool_dlc_dong_bo", // quyền `tool.dlc_sync` do lớp `guard` kiểm
 ];
 
@@ -132,6 +135,9 @@ const ADMIN: &[&str] = &[
     "tool_dm_chay",
     "tool_dm_lam_tiep",
     "tool_dm_tra_lai",
+    "tool_dm_khac_doi",
+    "tool_dm_khac_nhan",
+    "tool_dm_khac_tra_lai",
     "tool_cd_cho_ghi",
     "dlc_danh_sach",
     "dlc_luu_danh_sach",

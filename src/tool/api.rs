@@ -474,3 +474,43 @@ pub async fn tool_dm_mot_lan(id: String) -> Result<Vec<DongLan>, ServerFnError> 
     crate::api::auth::require_user().await?;
     dm::chay::mot_lan(pool(), &id).await.map_err(loi_db)
 }
+
+// ---- Tên, ID khác nhau (cùng trang Đổi ID thiết bị). Đổi, chấp nhận, trả lại chỉ Admin. ----
+
+use super::kieu_doi_ma::{KhoaKhac, LanKhac, TrangKhac};
+
+#[server(prefix = "/api/tool")]
+pub async fn tool_dm_khac(da_nhan: bool, trang: usize) -> Result<TrangKhac, ServerFnError> {
+    crate::api::auth::require_user().await?;
+    dm::khac_ten::trang(pool(), da_nhan, trang).await.map_err(loi_db)
+}
+
+#[server(prefix = "/api/tool", input = leptos::server_fn::codec::Json)]
+pub async fn tool_dm_khac_doi(khoa: Vec<KhoaKhac>) -> Result<KetQua, ServerFnError> {
+    let me = crate::api::auth::require_admin().await?;
+    crate::api::du_lieu_chung::chay_het(async move { dm::khac_ten::doi(pool(), &me, &khoa).await }).await
+}
+
+#[server(prefix = "/api/tool", input = leptos::server_fn::codec::Json)]
+pub async fn tool_dm_khac_nhan(khoa: Vec<KhoaKhac>, nhan: bool) -> Result<KetQua, ServerFnError> {
+    let me = crate::api::auth::require_admin().await?;
+    dm::khac_ten::nhan(pool(), &me, &khoa, nhan).await.map_err(loi_db)
+}
+
+#[server(prefix = "/api/tool")]
+pub async fn tool_dm_lay_ten(id: String, ten: String) -> Result<KetQua, ServerFnError> {
+    let me = crate::api::auth::require_editor().await?;
+    dm::khac_ten::lay_ten(pool(), &me, &id, &ten).await.map_err(loi_db)
+}
+
+#[server(prefix = "/api/tool")]
+pub async fn tool_dm_khac_lan() -> Result<Vec<LanKhac>, ServerFnError> {
+    crate::api::auth::require_user().await?;
+    dm::khac_ten::cac_lan(pool()).await.map_err(loi_db)
+}
+
+#[server(prefix = "/api/tool")]
+pub async fn tool_dm_khac_tra_lai(id: String) -> Result<KetQua, ServerFnError> {
+    let me = crate::api::auth::require_admin().await?;
+    crate::api::du_lieu_chung::chay_het(async move { dm::khac_ten::tra_lai(pool(), &me, &id).await }).await
+}

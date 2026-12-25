@@ -81,3 +81,41 @@ pub struct DongLan {
     pub ten_cu: String,
     pub ten_moi: String,
 }
+
+/// Một chỗ ghi khác Danh sách thiết bị. `ma_khac` rỗng = cùng ID mà khác tên; có chữ = cùng tên mà ID đó không có trong Danh sách.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct KhoaKhac {
+    pub thiet_bi: String,
+    pub ma_khac: String,
+    /// Tên đã đưa về chữ thường, một khoảng trắng
+    pub ten: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct DongKhac {
+    pub khoa: KhoaKhac,
+    pub ma: String,
+    pub ten: String,
+    pub ten_khac: String,
+    /// (nơi, số dòng)
+    pub noi: Vec<(String, usize)>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct TrangKhac {
+    pub dong: Vec<DongKhac>,
+    /// Số dòng đang chờ, và đã chấp nhận
+    pub cho: usize,
+    pub nhan: usize,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct LanKhac {
+    pub id: String,
+    pub luc: String,
+    pub nguoi: String,
+    pub so: usize,
+    pub da_tra_lai: bool,
+    /// Vài dòng đầu, chữ để đọc
+    pub ke: Vec<String>,
+}

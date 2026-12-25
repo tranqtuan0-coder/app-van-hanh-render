@@ -44,7 +44,7 @@ impl Ctx {
     }
 }
 
-fn dau_bang(cot: &'static [&'static str]) -> impl IntoView {
+pub(super) fn dau_bang(cot: &'static [&'static str]) -> impl IntoView {
     view! { <thead><tr>{cot.iter().map(|c| view! { <th class=TH>{*c}</th> }).collect_view()}</tr></thead> }
 }
 
@@ -101,6 +101,7 @@ pub fn DoiMaPage() -> impl IntoView {
                         </button>
                     </div>
                 </section>
+                <super::khac_ten::KhacTen moi=ctx.moi admin=admin xong=Callback::new(move |k| ctx.xong(k)) />
                 <LichSu ctx=ctx admin=admin />
             </div>
             {move || hoi_bo.get().then(|| view! {

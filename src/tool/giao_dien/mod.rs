@@ -4,6 +4,7 @@
 pub mod chuyen_doi;
 pub mod doi_ma;
 mod dong_bo;
+mod khac_ten;
 mod lich_su;
 mod ma_trung;
 pub mod ma_qr;

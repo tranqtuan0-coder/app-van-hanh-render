@@ -4,7 +4,7 @@ use sqlx::postgres::PgPoolOptions;
 use sqlx::types::Uuid;
 use sqlx::PgPool;
 
-use super::{chay, soan};
+use super::{chay, khac_ten, soan};
 use crate::server::auth::users::{AuthUser, Role};
 use crate::server::chuyen_doi::tinh::Nguon;
 use crate::server::ma_thiet_bi::{self, BangMa};
@@ -38,6 +38,7 @@ async fn doi_id_roi_tra_lai() {
     let p = PgPoolOptions::new().max_connections(4).connect(&url).await.expect("kết nối database thử");
     sqlx::raw_sql("DROP SCHEMA public CASCADE; CREATE SCHEMA public;").execute(&p).await.unwrap();
     crate::server::db::run_migrations(&p).await.expect("chạy migration");
+    crate::server::databases::group_migrations::run_bundled_on(&p, crate::server::du_lieu_chung::NHOM).await.expect("cập nhật nhóm");
     let id: Uuid = sqlx::query_scalar("INSERT INTO users (username, full_name, password_hash, role) VALUES ('quan', 'quan', 'x', 'ADMIN') RETURNING id").fetch_one(&p).await.unwrap();
     let me = AuthUser { id, username: "quan".into(), full_name: "quan".into(), role: Role::Admin, must_change_password: false, department_id: None, xem_thu: false };
     sqlx::raw_sql(
@@ -134,4 +135,52 @@ async fn doi_id_roi_tra_lai() {
     }
     assert_eq!(hai(&p, TB).await[2].0, "D3");
     assert!(!ma_thiet_bi::dang_do(&p).await.unwrap());
+
+    ten_khac_nhau(&p, &me).await;
+}
+
+/// Tiếp trên dữ liệu của test trên: A1 "Bơm số 1", C2 "Bơm số 2" (từng là A2, B2), D3 "Máy phát điện".
+async fn ten_khac_nhau(p: &PgPool, me: &AuthUser) {
+    sqlx::raw_sql(
+        "UPDATE qr_ma SET ten = 'Bơm cũ' WHERE ma = 'A1';
+         INSERT INTO repair_log_entries (equipment_code, recorded_on, title, fingerprint) VALUES
+           ('A1', '2026-01-01', 'Bơm cũ', 'f1'), ('A1', '2026-01-02', 'bơm  SỐ 1', 'f2'), ('A2', '2026-01-03', 'Bơm hai', 'f3'),
+           ('ZZ', '2026-01-04', 'Máy phát điện', 'f4'), (NULL, '2026-01-05', 'Vỡ kính', 'f5');",
+    )
+    .execute(p)
+    .await
+    .unwrap();
+    const SC: &str = "SELECT COALESCE(equipment_code, ''), title FROM repair_log_entries ORDER BY fingerprint";
+    let truoc = hai(p, SC).await;
+    let t = khac_ten::trang(p, false, 1).await.unwrap();
+    let v: Vec<_> = t.dong.iter().map(|d| (d.ma.as_str(), d.khoa.ma_khac.as_str(), d.ten_khac.as_str(), d.noi.iter().map(|n| n.1).sum::<usize>())).collect();
+    assert_eq!((v, t.cho, t.nhan), (vec![("A1", "", "Bơm cũ", 2), ("C2", "", "Bơm hai", 1), ("D3", "ZZ", "Máy phát điện", 1)], 3, 0));
+    let khoa: Vec<KhoaKhac> = t.dong.iter().map(|d| d.khoa.clone()).collect();
+
+    // Chấp nhận thì thôi báo, dữ liệu giữ nguyên; báo lại được
+    khac_ten::nhan(p, me, &khoa[1..2], true).await.unwrap();
+    let t = khac_ten::trang(p, true, 1).await.unwrap();
+    assert_eq!((t.cho, t.nhan, t.dong[0].ma.as_str()), (2, 1, "C2"));
+    khac_ten::nhan(p, me, &khoa[1..2], false).await.unwrap();
+    assert_eq!(hai(p, SC).await, truoc);
+
+    // Lấy tên này: chỉ vào bảng đang soạn
+    assert!(khac_ten::lay_ten(p, me, &khoa[0].thiet_bi, "Bơm cũ").await.unwrap().ok);
+    assert_eq!(hai(p, "SELECT ma_moi, ten_moi FROM doi_ma_nhap WHERE ten_moi <> ''").await[0].1, "Bơm cũ");
+    soan::bo_het(p, me.id).await.unwrap();
+
+    // Đổi đồng loạt rồi trả lại; chỗ đã sửa tiếp thì giữ
+    let k = khac_ten::doi(p, me, &khoa).await.unwrap();
+    assert_eq!((k.ok, k.message.as_str()), (true, "Đã đổi 4 chỗ."));
+    assert_eq!(hai(p, SC).await, cap(&[("A1", "Bơm số 1"), ("A1", "bơm  SỐ 1"), ("C2", "Bơm số 2"), ("D3", "Máy phát điện"), ("", "Vỡ kính")]));
+    assert_eq!(hai(p, "SELECT ma, ten FROM qr_ma").await, cap(&[("A1", "Bơm số 1")]));
+    assert_eq!(khac_ten::trang(p, false, 1).await.unwrap().cho, 0);
+    sqlx::query("UPDATE repair_log_entries SET title = 'Sửa tiếp' WHERE fingerprint = 'f3'").execute(p).await.unwrap();
+    let lan = khac_ten::cac_lan(p).await.unwrap().remove(0);
+    let k = khac_ten::tra_lai(p, me, &lan.id).await.unwrap();
+    assert_eq!((lan.so, k.canh_bao, k.message.as_str()), (4, true, "Đã trả lại 3 chỗ. Giữ nguyên 1 chỗ đã sửa tiếp hoặc chưa sửa được."));
+    let mut mong = truoc;
+    mong[2] = ("C2".into(), "Sửa tiếp".into());
+    assert_eq!(hai(p, SC).await, mong);
+    assert!(!khac_ten::tra_lai(p, me, &lan.id).await.unwrap().ok, "không trả lại hai lần");
 }

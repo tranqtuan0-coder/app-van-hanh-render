@@ -1,7 +1,7 @@
 # Giao diện màn hình chức năng Hồ sơ (đã chốt)
 
 Tài liệu này ghi lại giao diện các màn hình chức năng của ứng dụng Hồ sơ đã chốt trên bản vẽ (canvas).
-**Giao diện đã chốt.** Code đã có trang Danh sách hồ sơ (`/ho-so`) và Chi tiết (`/ho-so/:key`) theo giao diện cũ (TASK-153 chỉ tách file); phần theo bản vẽ mới (Tổng quan, Hướng dẫn vận hành, xem Word / Excel, dải báo lỗi…) chưa làm. Khi viết code cho phần nào phải hỏi kỹ phần đó, và mỗi phần code phải được duyệt trước.
+**Giao diện đã chốt.** Phần nào đã có code, phần nào còn lại: `docs/tien-do.md` mục 3, 5. Khi viết code cho phần nào phải đọc lại phần đó.
 
 - Bản vẽ gốc nằm ở `docs/giao-dien/ban-mau/` (các file `.dc.html`, cần trình xem canvas mới hiển thị đúng).
 - Quy tắc chung giống `bao-tri.md` mục 1:

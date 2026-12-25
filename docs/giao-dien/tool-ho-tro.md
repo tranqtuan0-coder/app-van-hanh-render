@@ -73,6 +73,20 @@ Khi người dùng nói "tạo tool", mặc định tool đó có đủ 3 bướ
   7. Máy chủ dừng giữa lúc đổi thì đồng bộ, ghi Sheet tạm ngừng tới khi Admin bấm Làm tiếp.
   8. Trả lại: thiết bị đã đổi tiếp sau lần đó giữ nguyên, app báo ra.
 
+### Tên, ID khác nhau (25/12/2026)
+
+> Yêu cầu của người dùng (bảng "Phần 2 database", B1, B2): "nếu đúng mà tên, id của người dùng khác thì cảnh báo và đề xuất đổi cho đồng loạt, hoặc nếu người dùng chấp nhận thì vẫn có thể nhận biết dữ liệu này."
+
+- **Khung** ở trang Đổi ID thiết bị, thu gọn, có số dòng cần xem ở tiêu đề. So Danh sách thiết bị với nơi có giữ tên riêng: Lịch sử sửa chữa, Mã QR, Dữ liệu chung. Nơi khác lấy tên thẳng từ Danh sách.
+- **Đổi theo Danh sách** (Admin): chọn dòng, đổi một lượt, có Trả lại như cũ. **Chấp nhận** (Admin): thôi báo, dữ liệu giữ nguyên, có Báo lại. **Lấy tên này**: điền vào ô Tên mới của bảng đang soạn.
+- **Google Sheet:** Lịch sử sửa chữa trên Sheet giữ nguyên chữ cũ (app không ghi Sheet này), đồng bộ lại không đè tên đã đổi. Dữ liệu chung nguồn Hai chiều vào Chờ duyệt ghi Sheet; nguồn Chỉ đọc thì báo sửa trên Sheet.
+- **Điểm tự chọn (Claude), chờ người dùng duyệt:**
+  1. Chỉ khác chữ hoa, chữ thường hay khoảng trắng thì coi là giống.
+  2. ID lạ chỉ xét ở Lịch sử sửa chữa, và chỉ khi đúng một thiết bị trong Danh sách mang tên đó.
+  3. ID cũ đã đổi bằng tool, ID của thiết bị đã ẩn thì không coi là ID lạ.
+  4. Mã QR chỉ đổi tên, giữ mã của tem đã in.
+  5. Danh sách "Các lần đổi" hiện 20 lần gần nhất.
+
 ## Yêu cầu code cho phần tạo mã QR (chốt 17/12/2026)
 
 Khi viết code tạo mã QR phải đạt đủ 3 yếu tố:
@@ -225,7 +239,7 @@ Form tự tạo đợt 1, đợt 2: hai mục dưới.
 
 **Đo bằng bản thử (Python, dữ liệu giả có đáp án, 5 bộ mỗi loại):** bộ thường 1.650 dòng: Giống 709 đúng cả, Gần giống 541 (291 đúng là một, 250 không phải), Khác 400 đúng cả. Bộ khó (không cột ngày, thiếu model nhiều, có dòng y hệt) 1.700 dòng: Giống 248 đúng cả, Gần giống 1.116 (741 đúng dòng, 9 đúng thiết bị nhưng chỉ nhầm dòng, 366 không có thật), Khác 336 (sót 2). Khi CHƯA có luật "thiếu ô phân biệt": 34 dòng xếp Giống sai, nâng ngưỡng 90% lên 95% không giảm. Chưa thử với dữ liệu thật.
 
-> 🔒 **CHỐT bảng chính (23/12/2026):** "không file nào chính. cái này là tự chọn. người dùng muốn cái nào chính thì nó chính thôi" · chưa có code
+> 🔒 **CHỐT bảng chính (23/12/2026):** "không file nào chính. cái này là tự chọn. người dùng muốn cái nào chính thì nó chính thôi"
 
 - Bảng chính do người dùng chọn mỗi lần chạy; app không đoán và không định sẵn. Đổi bảng chính thì kết quả tính lại.
 
@@ -239,7 +253,7 @@ Form tự tạo đợt 1, đợt 2: hai mục dưới.
 - **Luật thêm (đề xuất):** (1) tự tìm dòng tiêu đề, bỏ cột trống, cột lỗi công thức, link ảnh, email. (2) Cột số lượng không dùng để nhận dạng, chỉ báo lệch. (3) Các cột khớp được phải nhận ra riêng ít nhất 30% số dòng, không đủ thì dừng và để người dùng tự chỉ cột. (4) Ô trống cả hai bên thì bỏ qua, chỉ một bên trống mới nghi ngờ.
 - **Còn yếu:** luật 4 làm bộ dữ liệu giả khó có 5 dòng Giống sai trên 328 (thiếu model ở cả hai bên). Danh sách đặt tên khác kiểu thì phải tự chỉ cột và phần lớn rơi vào Khác.
 
-> 🔒 **CHỐT khi soi kết quả thử (23/12/2026):** hai dòng trùng hẳn tên nhưng khác mã quy cách là "2 máy khác nhau" · chưa có code
+> 🔒 **CHỐT khi soi kết quả thử (23/12/2026):** hai dòng trùng hẳn tên nhưng khác mã quy cách là "2 máy khác nhau"
 
 - Trùng tên thì ít nhất là Gần giống, chờ người duyệt; khác mã thì không bao giờ tự xếp Giống.
 - Dòng chỉ có ở bảng phụ vẫn gợi ý món gần nhất: người dùng xác nhận có cặp cùng món mà app xếp Khác (tên gọi khác nhau, không có mã chung).
@@ -259,7 +273,7 @@ Form tự tạo đợt 1, đợt 2: hai mục dưới.
 
 **Điểm tự chọn (chờ duyệt):** bảng tự sinh lưu tách khỏi bảng của app, không đụng cấu trúc bảng đang có; công tắc bảng phụ chọn riêng từng bảng, mặc định Không; bảng phụ chỉ sửa ô ở cột đã khớp, không thêm cột, không thêm hay xóa dòng; bảng phụ là file Excel thì xuất file mới, không sửa được file trên máy người dùng.
 
-> 🔒 **CHỐT Lịch sử (23/12/2026):** "Thiếu lịch sử. Để người dùng biết đã làm gì" · bản vẽ đã gửi, chưa có code
+> 🔒 **CHỐT Lịch sử (23/12/2026):** "Thiếu lịch sử. Để người dùng biết đã làm gì" · đã có code
 
 - Mỗi lần bấm chạy là một dòng: lúc, người làm, việc, bảng, số dòng thêm, số ô sửa ở bảng chính và bảng phụ, kết quả. Mở ra thấy từng ô trước / sau và do đâu (sửa tay, lấy từ bảng phụ, sửa theo bảng chính), các dòng đã duyệt Cùng món / Khác món, cách đã chọn.
 - **Điểm tự chọn (chờ duyệt):** nút "Trả lại như cũ" cho từng lần, ô đã có người sửa sau đó thì giữ nguyên và báo ra; lịch sử không xóa được; "Tải file của lần này".
