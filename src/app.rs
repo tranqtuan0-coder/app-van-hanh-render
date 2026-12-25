@@ -130,6 +130,7 @@ pub fn App() -> impl IntoView {
                     <Route path=path!("/nang-luong/chi-so-dien-toa-nha") view=crate::nang_luong::pages::ChiSoToaNhaPage/>
                     <Route path=path!("/sua-chua") view=crate::sua_chua::pages::SuaChuaPage/>
                     <Route path=path!("/tool/chuyen-doi") view=crate::tool::pages::ChuyenDoiPage/>
+                    <Route path=path!("/tool/chen-anh") view=crate::tool::pages::ChenAnhPage/>
                     <Route path=path!("/tool/doi-ma") view=crate::tool::pages::DoiMaPage/>
                     <Route path=path!("/tool/ma-qr") view=crate::tool::pages::MaQrPage/>
                     <Route path=path!("/tool/lich-su-ma-qr") view=crate::tool::pages::LichSuMaQrPage/>

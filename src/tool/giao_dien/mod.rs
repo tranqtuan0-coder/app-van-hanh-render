@@ -1,6 +1,7 @@
 //! Tool hỗ trợ › Dữ liệu chung (`/tool/du-lieu-chung[?xem=lich-su[&ds=…&ma=…] | ?xem=ma-trung[&ds=…]]`): So sánh nguồn, Mã trùng, Lịch sử.
 //! Bản vẽ: NguonDuLieu_DLC_SoSanh, NguonDuLieu_DLC_XuLyTrung, NguonDuLieu_DLC_LichSu (người dùng chuyển từ Quản trị sang đây 23/12/2026).
 
+pub mod chen_anh;
 pub mod chuyen_doi;
 pub mod doi_ma;
 mod dong_bo;

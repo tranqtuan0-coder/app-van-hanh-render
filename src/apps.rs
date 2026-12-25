@@ -164,7 +164,7 @@ impl FeatureDef {
 
 /// Tính năng mới tạo chỉ bật cho vai trò từ mức này trở lên, dù code cho phép thấp hơn (`min_role`). "Sửa chữa thiết bị":
 /// mặc định Admin + Người quản trị, Admin bật thêm Người theo dõi ở Cài đặt giao diện (1b, điểm tự chọn chờ duyệt).
-pub const INITIAL_ROLES_FROM: &[(&str, &str)] = &[("maintenance.repair_add", "EDITOR"), ("tool.dlc", "ADMIN"), ("tool.dlc_sync", "ADMIN"), ("tool.dlc_sua", "ADMIN"), ("tool.cd", "ADMIN"), ("tool.cd_ghi", "ADMIN"), ("tool.qr", "ADMIN"), ("tool.qr_sua", "ADMIN"), ("tool.doi_ma", "ADMIN")];
+pub const INITIAL_ROLES_FROM: &[(&str, &str)] = &[("maintenance.repair_add", "EDITOR"), ("tool.dlc", "ADMIN"), ("tool.dlc_sync", "ADMIN"), ("tool.dlc_sua", "ADMIN"), ("tool.cd", "ADMIN"), ("tool.cd_ghi", "ADMIN"), ("tool.qr", "ADMIN"), ("tool.qr_sua", "ADMIN"), ("tool.doi_ma", "ADMIN"), ("tool.anh", "ADMIN")];
 
 /// Các vai trò từ `min` trở lên (ADMIN > EDITOR > VIEWER), theo thứ tự chuẩn.
 pub fn roles_at_least(min: &str) -> Vec<&'static str> {
@@ -245,6 +245,7 @@ pub const FEATURES: &[FeatureDef] = &[
     FeatureDef { key: "tool.qr", name: "Tạo mã QR code", description: "Xem danh sách mã, in tem, tải ảnh, xem lịch sử mã, xem và xuất dữ liệu đã gửi từ form tự tạo.", min_role: "VIEWER" },
     FeatureDef { key: "tool.qr_sua", name: "Tạo mã QR code: sửa mẫu", description: "Tạo, sửa, xóa, khôi phục mẫu QR và form tự tạo; đọc lại nguồn mã.", min_role: "EDITOR" },
     FeatureDef { key: "tool.doi_ma", name: "Đổi ID thiết bị", description: "Soạn bảng đổi ID, tên thiết bị; bấm đổi và trả lại chỉ Admin.", min_role: "EDITOR" },
+    FeatureDef { key: "tool.anh", name: "Chèn ảnh vào ô", description: "Đưa ảnh vào cột ảnh của file Excel trên Google Drive hoặc trong máy, trả lại như cũ.", min_role: "EDITOR" },
     FeatureDef { key: "tool.dlc_sync", name: "Đồng bộ lại nguồn", description: "Đọc lại một nguồn của Dữ liệu chung từ Google Sheet.", min_role: "EDITOR" },
     FeatureDef { key: "tool.dlc_sua", name: "Sửa dữ liệu chung", description: "Xử lý mã trùng, khôi phục nội dung cũ; ghi lên Google Sheet vẫn chờ duyệt.", min_role: "EDITOR" },
     FeatureDef { key: "mail.scan", name: "Quét mail theo ngày", description: "Quét hộp thư từ một ngày bắt đầu.", min_role: "ADMIN" },
@@ -437,6 +438,13 @@ pub const FEATURE_FNS: &[(&str, &str)] = &[
     ("tool_qrf_kiem", "tool.qr_sua"),
     ("tool_qrf_luu", "tool.qr_sua"),
     ("tool_qrf_xoa", "tool.qr_sua"),
+    ("tool_ca_email", "tool.anh"),
+    ("tool_ca_mo", "tool.anh"),
+    ("tool_ca_bang", "tool.anh"),
+    ("tool_ca_thu_muc", "tool.anh"),
+    ("tool_ca_ghi", "tool.anh"),
+    ("tool_ca_lich_su", "tool.anh"),
+    ("tool_ca_tra_lai", "tool.anh"),
     ("tool_dm_trang", "tool.doi_ma"),
     ("tool_dm_sua", "tool.doi_ma"),
     ("tool_dm_goi_y", "tool.doi_ma"),
@@ -487,6 +495,7 @@ pub const FEATURE_ROUTES: &[(&str, bool, Option<&str>)] = &[
     ("/tool/chuyen-doi", true, Some("tool.cd")),
     ("/tool/du-lieu-chung", true, Some("tool.dlc")),
     ("/tool/ma-qr", true, Some("tool.qr")),
+    ("/tool/chen-anh", true, Some("tool.anh")),
     ("/tool/doi-ma", true, Some("tool.doi_ma")),
     ("/tool/lich-su-ma-qr", false, Some("tool.qr")),
     ("/events/admin", false, None),

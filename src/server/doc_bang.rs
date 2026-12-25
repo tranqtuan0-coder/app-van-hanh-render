@@ -43,12 +43,41 @@ pub fn doc(bytes: Vec<u8>) -> Result<BangTinh, String> {
 }
 
 pub fn doc_toi_da(bytes: Vec<u8>, max_rows: usize, max_cols: usize) -> Result<BangTinh, String> {
+    doc_loc(bytes, max_rows, max_cols, None)
+}
+
+/// Chỉ đọc trang tên `ten`.
+pub fn mot_trang(bytes: Vec<u8>, ten: &str, max_rows: usize, max_cols: usize) -> Result<Trang, String> {
+    doc_loc(bytes, max_rows, max_cols, Some(ten))?.trang.pop().ok_or_else(|| "Không đọc được trang này.".to_string())
+}
+
+/// Giá trị và công thức của mọi ô trong trang `ten` có như nhau ở hai file không; khác thì trả về ô đầu tiên khác (đếm từ 0).
+pub fn o_khac_nhau(a: &[u8], b: &[u8], ten: &str) -> Result<Option<(u32, u32)>, String> {
+    use calamine::Reader;
+    use std::collections::BTreeMap;
+    let doc = |x: &[u8]| -> Result<BTreeMap<(u32, u32, bool), String>, String> {
+        let loi = |_| "Không đọc được trang này.".to_string();
+        let mut wb = calamine::open_workbook_auto_from_rs(Cursor::new(x)).map_err(loi)?;
+        let gia_tri = wb.worksheet_range(ten).map_err(loi)?;
+        let cong_thuc = wb.worksheet_formula(ten).map_err(loi)?;
+        let (r0, c0) = gia_tri.start().unwrap_or_default();
+        let mut ra: BTreeMap<_, _> = gia_tri.used_cells().map(|(r, c, d)| ((r as u32 + r0, c as u32 + c0, false), format!("{d:?}"))).collect();
+        let (r0, c0) = cong_thuc.start().unwrap_or_default();
+        ra.extend(cong_thuc.used_cells().map(|(r, c, d)| ((r as u32 + r0, c as u32 + c0, true), d.clone())));
+        Ok(ra)
+    };
+    let (a, b) = (doc(a)?, doc(b)?);
+    let khac = a.iter().find(|(k, v)| b.get(k) != Some(v)).or_else(|| b.iter().find(|(k, _)| !a.contains_key(k)));
+    Ok(khac.map(|(k, _)| (k.0, k.1)))
+}
+
+fn doc_loc(bytes: Vec<u8>, max_rows: usize, max_cols: usize, chi: Option<&str>) -> Result<BangTinh, String> {
     use calamine::Reader;
     let mut wb = calamine::open_workbook_auto_from_rs(Cursor::new(bytes))
         .map_err(|_| "Không đọc được file bảng tính này (file hỏng hoặc định dạng không hỗ trợ).".to_string())?;
     let names = wb.sheet_names().to_vec();
     let mut trang = Vec::new();
-    for ten in names.iter().take(MAX_SHEETS) {
+    for ten in names.iter().filter(|n| chi.is_none_or(|c| c == n.as_str())).take(MAX_SHEETS) {
         let Ok(range) = wb.worksheet_range(ten) else {
             trang.push(Trang { ten: ten.clone(), dong: vec![], cat_bot: false });
             continue;
@@ -61,7 +90,10 @@ pub fn doc_toi_da(bytes: Vec<u8>, max_rows: usize, max_cols: usize) -> Result<Ba
         let cat_bot = h > max_rows || w > max_cols;
         let (h, w) = (h.min(max_rows), w.min(max_cols));
         let mut dong = vec![vec![String::new(); w]; h];
+        // `used_cells` đếm từ ô có dữ liệu đầu tiên, không phải từ A1
+        let (r0, c0) = range.start().map_or((0, 0), |(r, c)| (r as usize, c as usize));
         for (r, c, d) in range.used_cells() {
+            let (r, c) = (r + r0, c + c0);
             if r < h && c < w {
                 dong[r][c] = o_chu(d);
             }
@@ -106,6 +138,16 @@ mod tests {
         assert!(!b.trang[0].cat_bot);
         assert!(b.trang[1].dong.is_empty());
         assert!(!b.cat_bot_trang);
+    }
+
+    #[test]
+    fn dong_dau_trong_van_dung_so_dong() {
+        let mut wb = rust_xlsxwriter::Workbook::new();
+        let ws = wb.add_worksheet();
+        ws.write(2, 1, "Mã").unwrap();
+        ws.write(3, 2, "A").unwrap();
+        let t = mot_trang(wb.save_to_buffer().unwrap(), "Sheet1", 10, 10).unwrap();
+        assert_eq!((t.dong.len(), t.dong[2][1].as_str(), t.dong[3][2].as_str()), (4, "Mã", "A"));
     }
 
     #[test]

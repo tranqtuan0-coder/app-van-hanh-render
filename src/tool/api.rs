@@ -400,6 +400,58 @@ pub async fn tool_qrf_da_gui(loc: LocGui) -> Result<Option<TrangGui>, ServerFnEr
     qr::form_gui::trang(pool(), &loc).await.map_err(loi_db)
 }
 
+// ---- Chèn ảnh vào ô. Quyền: `tool.anh`; mỗi người chỉ dùng file, ảnh của mình, Admin xem được lịch sử của mọi người. ----
+
+#[cfg(feature = "ssr")]
+use crate::server::chen_anh as ca;
+use super::kieu_chen_anh::{AnhDrive, BangXem, LanChen, TepMo, YeuCau};
+
+/// Email phải được chia sẻ file.
+#[server(prefix = "/api/tool")]
+pub async fn tool_ca_email() -> Result<Option<String>, ServerFnError> {
+    crate::api::auth::require_editor().await?;
+    Ok(crate::server::sheets::service_account_email(cd::nguon::KHOA))
+}
+
+/// Mở file trên Google Drive theo link.
+#[server(prefix = "/api/tool")]
+pub async fn tool_ca_mo(link: String) -> Result<Result<TepMo, String>, ServerFnError> {
+    let me = crate::api::auth::require_editor().await?;
+    ca::viec::mo_drive(pool(), me.id, &link).await.map_err(loi_db)
+}
+
+#[server(prefix = "/api/tool", output = leptos::server_fn::codec::Json)]
+pub async fn tool_ca_bang(tep: String, trang: String) -> Result<Result<BangXem, String>, ServerFnError> {
+    let me = crate::api::auth::require_editor().await?;
+    ca::viec::bang(pool(), me.id, &tep, trang).await.map_err(loi_db)
+}
+
+/// Ảnh trong một thư mục Google Drive; `true` = còn ảnh chưa lấy.
+#[server(prefix = "/api/tool")]
+pub async fn tool_ca_thu_muc(link: String) -> Result<Result<(Vec<AnhDrive>, bool), String>, ServerFnError> {
+    crate::api::auth::require_editor().await?;
+    Ok(async { ca::drive::Drive::noi().await?.anh_trong(&ca::drive::doc_link(&link)?).await }.await)
+}
+
+/// Chạy trong tác vụ riêng: người dùng đóng trang thì vẫn ghi cho xong.
+#[server(prefix = "/api/tool", input = leptos::server_fn::codec::Json)]
+pub async fn tool_ca_ghi(y: YeuCau) -> Result<KetQua, ServerFnError> {
+    let me = crate::api::auth::require_editor().await?;
+    crate::api::du_lieu_chung::chay_het(async move { ca::viec::ghi(pool(), &me, y).await }).await
+}
+
+#[server(prefix = "/api/tool")]
+pub async fn tool_ca_lich_su(trang: i64) -> Result<(i64, Vec<LanChen>), ServerFnError> {
+    let me = crate::api::auth::require_editor().await?;
+    ca::viec::cac_lan(pool(), &me, trang).await.map_err(loi_db)
+}
+
+#[server(prefix = "/api/tool")]
+pub async fn tool_ca_tra_lai(id: String, van_tra: bool) -> Result<KetQua, ServerFnError> {
+    let me = crate::api::auth::require_editor().await?;
+    crate::api::du_lieu_chung::chay_het(async move { ca::viec::tra_lai(pool(), &me, &id, van_tra).await }).await
+}
+
 // ---- Đổi ID thiết bị. Quyền: `tool.doi_ma` soạn bảng; đổi, làm tiếp, trả lại chỉ Admin (19/12/2026: mỗi lần đổi mã phải được Admin xác nhận). ----
 
 #[cfg(feature = "ssr")]

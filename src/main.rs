@@ -210,6 +210,18 @@ async fn main() {
             axum::routing::post(maintenance_dashboard::server::doi_ma::tep::tep).layer(axum::extract::DefaultBodyLimit::max(11 * 1024 * 1024)),
         )
         .route("/tool/doi-ma/xuat", get(maintenance_dashboard::server::doi_ma::tep::xuat))
+        // Chèn ảnh vào ô: nhận file Excel (tối đa 20 MB), ảnh đã nén ở trình duyệt; trả ảnh gốc, file đã chèn
+        .route(
+            "/tool/chen-anh/tep",
+            axum::routing::post(maintenance_dashboard::server::chen_anh::http::tep).layer(axum::extract::DefaultBodyLimit::max(21 * 1024 * 1024)),
+        )
+        .route(
+            "/tool/chen-anh/anh",
+            get(maintenance_dashboard::server::chen_anh::http::anh_goc)
+                .post(maintenance_dashboard::server::chen_anh::http::anh_len)
+                .layer(axum::extract::DefaultBodyLimit::max(3 * 1024 * 1024)),
+        )
+        .route("/tool/chen-anh/tai", get(maintenance_dashboard::server::chen_anh::http::tai))
         .route(
             "/tool/ma-qr/tep",
             axum::routing::post(maintenance_dashboard::server::ma_qr::tep::tep).layer(axum::extract::DefaultBodyLimit::max(11 * 1024 * 1024)),

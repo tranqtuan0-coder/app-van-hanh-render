@@ -157,11 +157,12 @@ pub const NANGLUONG_SUB: [SubItem; 6] = [
 ];
 
 /// Sub menu shown under TOOL HỖ TRỢ (mỗi công cụ một mục).
-pub const TOOL_SUB: [SubItem; 4] = [
+pub const TOOL_SUB: [SubItem; 5] = [
     SubItem { label: "Chuyển đổi dữ liệu", href: "/tool/chuyen-doi" },
     SubItem { label: "Đổi ID thiết bị", href: "/tool/doi-ma" },
     SubItem { label: "Tạo mã QR code", href: "/tool/ma-qr" },
     SubItem { label: "Lịch sử mã đã tạo", href: "/tool/lich-su-ma-qr" },
+    SubItem { label: "Chèn ảnh vào ô", href: "/tool/chen-anh" },
 ];
 
 pub const MY_DEPARTMENT_HREF: &str = "/my-department";
@@ -324,7 +325,7 @@ mod tests {
         for p in ["/ho-so", "/ho-so/8", "/ho-so/r12"] {
             assert_eq!(active_section(p), Some(4), "{p}");
         }
-        for p in ["/tool/chuyen-doi", "/tool/doi-ma", "/tool/ma-qr", "/tool/lich-su-ma-qr"] {
+        for p in ["/tool/chuyen-doi", "/tool/doi-ma", "/tool/chen-anh", "/tool/ma-qr", "/tool/lich-su-ma-qr"] {
             assert_eq!(active_section(p), Some(6), "{p}");
         }
         assert_eq!(active_section("/events/admin"), Some(SETTINGS_SECTION));

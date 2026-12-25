@@ -46,6 +46,7 @@ pub const DOC: &[&str] = &[
     "tool_cd_cac_bang", "tool_cd_khop", "tool_cd_so", "tool_cd_ke", "tool_cd_lich_su", "tool_cd_mot_lan", "tool_dlc_trung",
     "tool_qr_mau", "tool_qr_mot", "tool_qr_bang", "tool_qr_ma", "tool_qr_ma_het", "tool_qr_xem", "tool_qr_ls_ban", "tool_qr_ls_quet", "tool_qr_ls_in",
     "tool_qrf_cac", "tool_qrf_mot", "tool_qrf_ls", "tool_qr_ls_tat", "tool_qrf_da_gui", "quet_mo_form",
+    "tool_ca_email", "tool_ca_bang", "tool_ca_thu_muc", "tool_ca_lich_su",
     "tool_dm_trang", "tool_dm_xem", "tool_dm_lich_su", "tool_dm_mot_lan", "tool_dm_khac", "tool_dm_khac_lan",
 ];
 
@@ -75,6 +76,7 @@ pub const GHI: &[&str] = &[
     "suachua_category_save", "tool_dlc_dong_bo", "tool_cd_them_sheet", "tool_cd_them_bang", "tool_cd_lam", "tool_cd_chay", "tool_cd_tra_lai",
     "tool_cd_cho_ghi", "dlc_luu_muc", "dlc_xoa_muc", "tool_dlc_theo_ban_nay", "tool_dlc_sua_muc", "tool_dlc_xoa_muc", "tool_dlc_khoi_phuc", "tool_dlc_tra_ve",
     "tool_qrf_kiem", "tool_qrf_luu", "tool_qrf_xoa", "quet_gui_form", "tool_qr_nguon", "tool_qr_kiem", "tool_qr_luu", "tool_qr_xoa", "tool_qr_doc_lai", "tool_qr_bat_tat", "tool_qrf_noi_luu", "tool_qrf_thu_lai",
+    "tool_ca_mo", "tool_ca_ghi", "tool_ca_tra_lai",
     "tool_dm_sua", "tool_dm_goi_y", "tool_dm_bo_het", "tool_dm_sheet", "tool_dm_chay", "tool_dm_lam_tiep", "tool_dm_tra_lai", "tool_dm_khac_doi", "tool_dm_khac_nhan", "tool_dm_lay_ten", "tool_dm_khac_tra_lai", "nangluong_luu", "nangluong_kiem_luu", "nangluong_bo",
 ];
 

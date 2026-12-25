@@ -177,7 +177,7 @@ fn nen(tem: &[Tem]) -> Result<Vec<u8>, String> {
     Ok(z.finish().map_err(loi)?.into_inner())
 }
 
-fn tra_file(kieu: &'static str, ten: &str, noi: Vec<u8>) -> Response {
+pub fn tra_file(kieu: &'static str, ten: &str, noi: Vec<u8>) -> Response {
     let thuong: String = ten.chars().map(|c| if c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.') { c } else { '_' }).collect();
     ([(header::CONTENT_TYPE, kieu.to_string()), (header::CONTENT_DISPOSITION, format!("attachment; filename=\"{thuong}\"; filename*=UTF-8''{}", urlencode(ten)))], noi).into_response()
 }

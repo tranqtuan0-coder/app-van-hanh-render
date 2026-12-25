@@ -108,6 +108,14 @@ const EDITOR: &[&str] = &[
     "tool_qr_bat_tat",
     "tool_qrf_noi_luu",
     "tool_qrf_thu_lai",
+    // Chèn ảnh vào ô: file, ảnh, lịch sử của chính người gọi (Admin xem hết lịch sử); quyền `tool.anh` do lớp `guard` kiểm
+    "tool_ca_email",
+    "tool_ca_mo",
+    "tool_ca_bang",
+    "tool_ca_thu_muc",
+    "tool_ca_ghi",
+    "tool_ca_lich_su",
+    "tool_ca_tra_lai",
     // Đổi ID thiết bị: chỉ sửa bảng đang soạn của chính người gọi
     "tool_dm_sua",
     "tool_dm_goi_y",

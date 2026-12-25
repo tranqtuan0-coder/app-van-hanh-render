@@ -28,7 +28,7 @@ pub mod components {
 // Code chỉ chạy phía server (database, đăng nhập...) nằm trong module này
 #[cfg(feature = "ssr")]
 pub mod server {
-    pub use khoi_ho_tro::server::{chuyen_doi, doi_ma, ma_qr};
+    pub use khoi_ho_tro::server::{chen_anh, chuyen_doi, doi_ma, ma_qr};
     pub use khoi_the::server::*;
 
     pub mod bong_bong;
