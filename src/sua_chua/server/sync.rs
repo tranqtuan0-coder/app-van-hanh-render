@@ -11,7 +11,8 @@
 //! "Kiểm tra dữ liệu" (`kiem_tra`) chỉ đọc Sheet để đếm dòng mới, không ghi gì.
 //!
 //! Database là nơi lưu chính; Sheet là bản ghi ra. Chỉ yêu cầu có thay đổi mới bị ghi đè, và chỉ các ô khác nội dung của
-//! cột đã nhận theo tiêu đề. Hai cột ảnh chỉ được thêm link, không bị làm trống (`sheet_map::overlay_row`).
+//! cột đã nhận theo tiêu đề. Hai cột ảnh chỉ được thêm link, không bị làm trống (`sheet_map::overlay_row`). Ô công thức
+//! không bị ghi. Giới hạn: ảnh đặt thẳng trong ô thì API đọc ra trống như ô trống, app thêm link ảnh vào là ảnh đó mất.
 
 use std::time::Duration;
 
@@ -35,14 +36,17 @@ pub struct Report {
     pub imported: usize,
     pub updated: usize,
     pub appended: usize,
+    /// Ô công thức trên Sheet khác nội dung app, để nguyên không ghi
+    pub kept: usize,
     /// Còn việc chưa làm hết (quá giới hạn mỗi lần): bộ lập lịch quay lại sớm
     pub more: bool,
 }
 
 impl Report {
     pub fn summary(&self) -> String {
+        let kept = if self.kept > 0 { format!(", {} ô công thức trên Sheet giữ nguyên, không ghi", self.kept) } else { String::new() };
         format!(
-            "{} dòng ghi/cập nhật, {} dòng mới nhập từ Sheet, {} ảnh tải lên Drive",
+            "{} dòng ghi/cập nhật, {} dòng mới nhập từ Sheet, {} ảnh tải lên Drive{kept}",
             self.updated + self.appended,
             self.imported,
             self.photos,
@@ -387,14 +391,23 @@ async fn sheet_stage(pool: &PgPool, g: &Google, s: &store::Settings, actor: Opti
     let ids: Vec<Uuid> = ids_at.iter().take(MAX_ROWS_PER_RUN as usize).map(|(i, _)| *i).collect();
     let loaded = load_rows(pool, &ids).await.map_err(db_err)?;
     let mut appends: Vec<Vec<String>> = Vec::new();
+    let mut formulas: Option<Vec<Vec<String>>> = None;
     let mut done: Vec<(Uuid, DateTime<Utc>)> = Vec::new();
     for (id, updated_at, row) in &loaded {
         match code_rows.get(&row.code) {
             Some(row1) => {
                 let existing = data.get(row1 - 2).cloned().unwrap_or_default();
-                let new = sheet_map::overlay_row(&existing, row, &cols);
+                let mut new = sheet_map::overlay_row(&existing, row, &cols);
+                if sheet_map::changed_cells(&existing, &new).is_some() {
+                    // Có ô sắp ghi mới đọc dạng công thức, một lần cho cả lượt
+                    if formulas.is_none() {
+                        formulas = Some(g.read_formulas(&s.sheet_id, tab).await?);
+                    }
+                    let f = formulas.as_ref().and_then(|f| f.get(row1 - 1)).map_or(&[][..], |r| r);
+                    rep.kept += sheet_map::keep_formulas(&existing, &mut new, f);
+                }
                 keys.push((row.code.clone(), sheet_map::row_key(&new, &cols)));
-                // Chỉ gửi ô đổi: ô chèn ảnh (API đọc ra trống), công thức, cột riêng không bị đụng
+                // Chỉ gửi ô đổi: ô trống app cũng không có gì, cột riêng của người dùng không bị đụng
                 if let Some(cells) = sheet_map::changed_cells(&existing, &new) {
                     writes.push((sheet_map::row_range(tab, *row1, new.len().saturating_sub(1)), vec![cells]));
                     rep.updated += 1;
