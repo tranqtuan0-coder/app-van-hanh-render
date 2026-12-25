@@ -183,7 +183,7 @@ pub const BAD_KEY_MESSAGE: &str = "Chưa có khóa Service Account dùng đượ
 pub fn user_message(e: &SheetError, sheet_id: &str, range: &str, sa_email: Option<&str>) -> String {
     match e {
         SheetError::NotShared => format!(
-            "Sheet chưa được chia sẻ cho Service Account. Mở sheet, bấm Chia sẻ, thêm email {} với quyền Người chỉnh sửa (Lịch tiệc, Năng Lượng: Người xem là đủ).",
+            "Sheet chưa được chia sẻ cho Service Account. Mở sheet, bấm Chia sẻ, thêm email {} với quyền Người chỉnh sửa (Lịch tiệc: Người xem là đủ).",
             sa_email.unwrap_or("(chưa đọc được email Service Account)")
         ),
         SheetError::NotFound => format!("Không tìm thấy sheet có ID {sheet_id}. Kiểm tra lại link hoặc ID."),
