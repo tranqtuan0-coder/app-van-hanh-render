@@ -135,7 +135,8 @@ pub fn App() -> impl IntoView {
                     <Route path=path!("/settings") view=SettingsPage/>
                     // Mở từ nút ⚙ ở Trang chủ, không có mục trên menu
                     <Route path=path!("/settings/can-xu-ly") view=crate::home::CanXuLyCaiDatPage/>
-                    <Route path=path!("/my-department") view=crate::pages::my_department::MyDepartmentPage/>
+                    // Trang cũ, nay là một phần của "Tài khoản của tôi"
+                    <Route path=path!("/my-department") view=|| view! { <leptos_router::components::Redirect path="/settings?tab=account" /> }/>
                     // Admin-only preview of the shared UI building blocks (not on the menu)
                     <Route path=path!("/mau-giao-dien") view=crate::pages::mau_giao_dien::MauGiaoDienPage/>
                 </ParentRoute>

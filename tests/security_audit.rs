@@ -162,7 +162,6 @@ const ADMIN: &[&str] = &[
     "nhat_ky_xoa",
     "nhat_ky_thang",
     "nhat_ky_luu_thang",
-    "dem_tai_khoan",
     "unlock_account_login",
     "list_google_keys",
     "google_app_keys",

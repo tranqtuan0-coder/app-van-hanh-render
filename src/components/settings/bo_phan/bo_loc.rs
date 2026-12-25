@@ -1,7 +1,6 @@
 //! Pure logic of the Bộ phận tab: search, filter, counts, palette. No Resource, no signals (unit tested).
 
 use crate::api::departments::DepartmentItem;
-use crate::api::settings::AccountItem;
 use crate::components::ui::text_fold::fold;
 use super::chung::PALETTE;
 
@@ -41,12 +40,6 @@ pub(super) fn visible(list: Vec<DepartmentItem>, folded: &str, f: DeptFilter) ->
             DeptFilter::All => true,
         })
         .collect()
-}
-
-/// Accounts that belong to no department, locked ones included: the number must equal the rows the Người dùng tab
-/// shows after the "chưa phân" link (that tab lists every account).
-pub(super) fn unassigned(accounts: &[AccountItem]) -> usize {
-    accounts.iter().filter(|a| a.department_id.is_empty()).count()
 }
 
 /// The 7 palette colours, plus `current` at the end when it is none of them (old data).
@@ -114,32 +107,5 @@ mod tests {
         assert_eq!(palette_with("#38bdf8")[7], "#38bdf8");
         assert_eq!(palette_with("#0F7C80").len(), 7);
         assert_eq!(palette_with("").len(), 7);
-    }
-
-    fn account(active: bool, dept: &str) -> AccountItem {
-        AccountItem {
-            id: "u".into(),
-            username: "u".into(),
-            full_name: "U".into(),
-            role: "VIEWER".into(),
-            must_change_password: false,
-            is_active: active,
-            password_unset: false,
-            last_login: String::new(),
-            created: String::new(),
-            is_me: false,
-            lock_minutes: 0,
-            department_id: dept.into(),
-            department_name: String::new(),
-            department_color: String::new(),
-            is_head: false,
-            open_repairs: 0,
-        }
-    }
-
-    #[test]
-    fn unassigned_counts_locked_skips_assigned() {
-        let list = vec![account(true, ""), account(true, ""), account(false, ""), account(true, "d1")];
-        assert_eq!(unassigned(&list), 3);
     }
 }

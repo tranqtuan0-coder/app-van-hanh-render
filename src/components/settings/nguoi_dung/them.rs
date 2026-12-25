@@ -7,7 +7,7 @@ use crate::api::validate::{check_full_name, check_username};
 use crate::components::toast::Toasts;
 use crate::components::ui::{Dialog, DialogActions};
 use super::chung::{
-    dept_options, role_options, BODY_CLASS, CANCEL_CLASS, ERROR_CLASS, INPUT_CLASS, LABEL_CLASS, NETWORK_ERROR, NEW_DEPT,
+    dept_options, role_options, BODY_CLASS, CANCEL_CLASS, CHUA_CHON, ERROR_CLASS, INPUT_CLASS, LABEL_CLASS, NETWORK_ERROR, NEW_DEPT,
     NEW_DEPT_COLOR, SUBMIT_CLASS,
 };
 
@@ -21,7 +21,7 @@ pub(super) fn CreateAccountModal(on_close: Callback<()>, refresh: RwSignal<u32>)
     let username = RwSignal::new(String::new());
     let full_name = RwSignal::new(String::new());
     let role = RwSignal::new("VIEWER".to_string());
-    let dept = RwSignal::new(String::new());
+    let dept = RwSignal::new(CHUA_CHON.to_string());
     let new_dept_name = RwSignal::new(String::new());
     let new_dept_code = RwSignal::new(String::new());
     let error = RwSignal::new(None::<String>);
@@ -96,6 +96,10 @@ pub(super) fn CreateAccountModal(on_close: Callback<()>, refresh: RwSignal<u32>)
             error.set(Some(m));
             return;
         }
+        if dept.get() == CHUA_CHON {
+            error.set(Some("Chọn bộ phận, hoặc chọn \"Không cần bộ phận\".".to_string()));
+            return;
+        }
         if dept.get() == NEW_DEPT && (new_dept_name.get().trim().is_empty() || new_dept_code.get().trim().is_empty()) {
             error.set(Some("Nhập tên và mã ngắn cho bộ phận mới.".to_string()));
             return;
@@ -137,7 +141,7 @@ pub(super) fn CreateAccountModal(on_close: Callback<()>, refresh: RwSignal<u32>)
                 <label class=LABEL_CLASS>
                     "Bộ phận"
                     <Transition fallback=|| view! {
-                        <select disabled class=INPUT_CLASS><option>"— Chưa phân bộ phận —"</option></select>
+                        <select disabled class=INPUT_CLASS><option>"— Chọn bộ phận —"</option></select>
                     }>
                         {move || {
                             departments.get().map(|r| match r {

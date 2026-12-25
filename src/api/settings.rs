@@ -896,16 +896,6 @@ pub async fn unlock_account_login(user_id: String) -> Result<MutationResult, Ser
     }
 }
 
-/// Số tài khoản và số bộ phận đang dùng, cho hàng nút của trang "Tài khoản của tôi". Chỉ Admin.
-#[server]
-pub async fn dem_tai_khoan() -> Result<(i64, i64), ServerFnError> {
-    crate::api::auth::require_admin().await?;
-    sqlx::query_as("SELECT (SELECT count(*) FROM users WHERE deleted_at IS NULL), (SELECT count(*) FROM departments WHERE is_active)")
-        .fetch_one(crate::server::db::pool())
-        .await
-        .map_err(db_error)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
