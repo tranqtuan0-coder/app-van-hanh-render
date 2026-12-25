@@ -22,12 +22,14 @@ pub(super) struct Dien {
     pub gt: RwSignal<BTreeMap<String, String>>,
     pub anh: StoredValue<Vec<(String, AnhForm)>>,
     pub loi: RwSignal<BTreeMap<String, String>>,
+    /// Chữ trên nút khi đang gửi; trống = không gửi
+    pub dang: RwSignal<String>,
 }
 
 impl Dien {
     pub fn moi(o: &[OMo]) -> Self {
         let anh = o.iter().filter(|x| x.o.loai == LoaiO::Anh).map(|x| (x.o.ma.clone(), AnhForm::new())).collect();
-        Dien { gt: RwSignal::default(), anh: StoredValue::new(anh), loi: RwSignal::default() }
+        Dien { gt: RwSignal::default(), anh: StoredValue::new(anh), loi: RwSignal::default(), dang: RwSignal::default() }
     }
     fn dat(self, ma: &str, v: String) {
         self.gt.update(|g| { g.insert(ma.to_string(), v); });
@@ -97,7 +99,7 @@ fn mot_o(x: OMo, d: Dien) -> AnyView {
             let nhan = if o.bat_buoc { format!("{} *", o.ten) } else { o.ten.clone() };
             return view! {
                 <div class="flex flex-col gap-1" data-testid=tid>
-                    {picks.map(|p| view! { <AnhChon lop_nhan=NHAN picks=p max=ANH_TOI_DA label=nhan.clone() /> })}
+                    {picks.map(|p| view! { <AnhChon lop_nhan=NHAN picks=p max=ANH_TOI_DA label=nhan.clone() khoa=Signal::derive(move || !d.dang.with(String::is_empty)) /> })}
                     {loi_o}
                 </div>
             }.into_any();
@@ -157,7 +159,7 @@ pub fn DienForm(mau: String, ma: String, form: String, ve: String) -> impl IntoV
 fn Khung(m: MoForm, khoa: StoredValue<(String, String, String)>, ve: StoredValue<String>) -> impl IntoView {
     let d = Dien::moi(&m.o);
     let hang = expect_context::<HangGuiAnh>();
-    let (bao, dang, xong) = (RwSignal::new(String::new()), RwSignal::new(String::new()), RwSignal::new(None::<(String, usize)>));
+    let (bao, dang, xong) = (RwSignal::new(String::new()), d.dang, RwSignal::new(None::<(String, usize)>));
     let ds = StoredValue::new(m.o.iter().map(|x| x.o.clone()).collect::<Vec<_>>());
     let lan = StoredValue::new(m.lan);
     let ma = StoredValue::new(m.ma.clone());
@@ -172,9 +174,13 @@ fn Khung(m: MoForm, khoa: StoredValue<(String, String, String)>, ve: StoredValue
         leptos::task::spawn_local(async move {
             let mut anh = Vec::new();
             for (o, p) in d.anh.get_value() {
-                let Some(ds) = p.lay().await else {
-                    dang.set(String::new());
-                    return;
+                let ds = match p.lay().await {
+                    Ok(ds) => ds,
+                    Err(m) => {
+                        let _ = bao.try_set(m);
+                        let _ = dang.try_set(String::new());
+                        return;
+                    }
                 };
                 anh.extend(ds.into_iter().enumerate().map(|(i, p)| (o.clone(), i, p)));
             }

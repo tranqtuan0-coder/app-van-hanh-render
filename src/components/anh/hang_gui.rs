@@ -4,17 +4,17 @@
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
-use super::nen::{cho, gui, tham_so, Picked, MAT_MANG};
+use super::nen::{cho, gui, tham_so, Picked, MAT_MANG, MAY_CHU_BAN};
 use crate::components::toast::Toasts;
 
-/// Số lần gửi mỗi ảnh khi mất mạng, và số giây chờ trước lần sau.
+/// Số lần gửi mỗi ảnh khi mất mạng, máy chủ lỗi tạm, và số giây chờ trước lần sau.
 const CHO: [i32; 4] = [2, 5, 10, 20];
 
-/// Gửi một ảnh, mất mạng thì chờ rồi gửi lại. `url` phải giúp máy chủ nhận ra lần gửi lại (không lưu ảnh 2 lần).
+/// Gửi một ảnh, mất mạng hoặc máy chủ lỗi tạm thì chờ rồi gửi lại. `url` phải giúp máy chủ nhận ra lần gửi lại (không lưu ảnh 2 lần).
 pub async fn gui_ben(url: &str, p: &Picked) -> Result<String, String> {
     let mut kq = gui(url, p).await;
     for giay in CHO {
-        if !matches!(&kq, Err(m) if m == MAT_MANG) {
+        if !matches!(&kq, Err(m) if m == MAT_MANG || m == MAY_CHU_BAN) {
             break;
         }
         cho(giay * 1000).await;
@@ -52,8 +52,8 @@ impl HangGuiAnh {
     }
 
     /// Gửi `picks` tới `url` (đã có `?`). `ten`: tên phiếu/mục để báo khi có ảnh không gửi được;
-    /// `goi_y`: cách gửi lại (trống = không có chỗ gửi lại).
-    pub fn gui(&self, url: String, picks: Vec<Picked>, ten: String, goi_y: &'static str, toasts: Toasts) {
+    /// `goi_y`: cách gửi lại (trống = không có chỗ gửi lại); `khi_xong`: gọi ngay trước khi báo trang đọc lại.
+    pub fn gui(&self, url: String, picks: Vec<Picked>, ten: String, goi_y: &'static str, toasts: Toasts, khi_xong: impl FnOnce() + 'static) {
         if picks.is_empty() {
             return;
         }
@@ -73,6 +73,7 @@ impl HangGuiAnh {
                 }
             }
             hang.danh_dau(false);
+            khi_xong();
             hang.xong.update(|n| *n += 1);
             if hong > 0 {
                 toasts.push(false, format!("{}: {hong} ảnh chưa gửi được ({}). {goi_y}", ten.trim_end_matches('.'), loi.unwrap_or_default().trim_end_matches('.')));

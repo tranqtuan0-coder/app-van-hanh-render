@@ -174,6 +174,20 @@ pub fn tham_so(s: &str) -> String {
 
 /// Câu lỗi khi chưa tới được máy chủ (gửi lại được).
 pub const MAT_MANG: &str = "Không gửi được ảnh. Kiểm tra kết nối mạng.";
+/// Máy chủ lỗi tạm (mã 5xx: đang khởi động lại, quá tải; gửi lại được).
+pub const MAY_CHU_BAN: &str = "Máy chủ đang bận, chưa nhận được ảnh.";
+
+/// Câu lỗi theo mã trả lời; `None` = theo lời nhắn của máy chủ. `chan`: bị chuyển sang trang đăng nhập hoặc trang chọn ứng dụng.
+#[cfg_attr(not(feature = "hydrate"), allow(dead_code))]
+fn loi_theo_ma(ma: u16, json: bool, chan: bool) -> Option<String> {
+    Some(match ma {
+        500..=599 => MAY_CHU_BAN.into(),
+        _ if json => return None,
+        413 => "Ảnh quá lớn.".into(),
+        _ if chan || ma == 401 || ma == 403 => "Không có quyền hoặc phiên đăng nhập đã hết hạn. Hãy tải lại trang.".into(),
+        _ => format!("Không gửi được ảnh (mã {ma})."),
+    })
+}
 
 /// Gửi một ảnh tới `url` (`POST`, thân là ảnh). Trả về lời nhắn của server.
 #[cfg(feature = "hydrate")]
@@ -188,8 +202,8 @@ pub async fn gui(url: &str, p: &Picked) -> Result<String, String> {
     let resp = JsFuture::from(leptos::prelude::window().fetch_with_str_and_init(url, &init)).await.map_err(|_| MAT_MANG.to_string())?;
     let resp: web_sys::Response = resp.dyn_into().map_err(|_| "Phản hồi không hợp lệ.".to_string())?;
     let is_json = resp.headers().get("content-type").ok().flatten().is_some_and(|c| c.contains("json"));
-    if !is_json {
-        return Err(if resp.status() == 413 { "Ảnh quá lớn.".to_string() } else { "Không có quyền hoặc phiên đăng nhập đã hết hạn. Hãy tải lại trang.".to_string() });
+    if let Some(m) = loi_theo_ma(resp.status(), is_json, resp.redirected() && ["/login", "/apps?"].iter().any(|t| resp.url().contains(t))) {
+        return Err(m);
     }
     let text = JsFuture::from(resp.text().map_err(|_| "Phản hồi không hợp lệ.".to_string())?).await.map_err(|_| "Phản hồi không hợp lệ.".to_string())?.as_string().unwrap_or_default();
     let parsed = js_sys::JSON::parse(&text).map_err(|_| "Phản hồi không hợp lệ.".to_string())?;
@@ -206,13 +220,26 @@ pub async fn gui(_url: &str, _p: &Picked) -> Result<String, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{bao_du, tham_so};
+    use super::{bao_du, loi_theo_ma, tham_so, MAY_CHU_BAN};
 
     #[test]
     fn chon_qua_so_nhan_du_cho_con_lai() {
         assert_eq!(bao_du(4, 0), None);
         assert_eq!(bao_du(3, 2).unwrap(), "Chỉ thêm được 3 ảnh nữa, còn 2 ảnh chưa lấy.");
         assert_eq!(bao_du(0, 1).unwrap(), "Đã đủ ảnh.");
+    }
+
+    #[test]
+    fn loi_tam_khong_bao_het_phien() {
+        for ma in [500, 502, 503, 504] {
+            assert_eq!(loi_theo_ma(ma, false, false).unwrap(), MAY_CHU_BAN);
+            assert_eq!(loi_theo_ma(ma, true, false).unwrap(), MAY_CHU_BAN);
+        }
+        let phien = |ma, chan| loi_theo_ma(ma, false, chan).unwrap().contains("phiên đăng nhập");
+        assert!(phien(401, false) && phien(403, false) && phien(200, true));
+        assert!(!phien(200, false) && !phien(404, false));
+        assert_eq!(loi_theo_ma(200, true, false), None);
+        assert_eq!(loi_theo_ma(422, true, false), None);
     }
 
     #[test]

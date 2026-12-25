@@ -23,13 +23,17 @@ where
     let (toasts, hang) = toasts;
     busy.set(true);
     spawn_local(async move {
-        let Some(photos) = picks.lay().await else {
-            let _ = busy.try_set(false);
-            return;
+        let photos = match picks.lay().await {
+            Ok(ds) => ds,
+            Err(m) => {
+                let _ = error.try_set(m);
+                let _ = busy.try_set(false);
+                return;
+            }
         };
         match fut.await {
             Ok(o) if o.ok => {
-                gui_anh_ngam(hang, toasts, &id, "UPDATE", photos, &o.message);
+                gui_anh_ngam(hang, toasts, &id, "UPDATE", photos, &o.message, || ());
                 toasts.push(true, o.message);
                 on_done.run(());
                 return;
@@ -75,9 +79,9 @@ pub(super) fn PartsModal(detail: RepairDetail, on_close: Callback<()>, on_done: 
                     <label class=LABEL for="sc-vt-ghi-chu">"Ghi chú"</label>
                     <textarea id="sc-vt-ghi-chu" class=format!("{FIELD} min-h-20") maxlength="1000" prop:value=move || note.get() on:input=move |ev| note.set(event_target_value(&ev))></textarea>
                 </div>
-                <AnhChon lop_nhan=LABEL picks=picks max=logic::MAX_PHOTOS_PER_STAGE label="Hình ảnh" />
-                {move || { let e = error.get(); (!e.is_empty()).then(|| view! { <p class=ERROR_CLASS role="alert">{e}</p> }) }}
+                <AnhChon lop_nhan=LABEL picks=picks khoa=busy max=logic::MAX_PHOTOS_PER_STAGE label="Hình ảnh" />
                 <div class=FOOTER_WIDE>
+                    {move || { let e = error.get(); (!e.is_empty()).then(|| view! { <p class=ERROR_CLASS role="alert">{e}</p> }) }}
                     <button type="button" class=GHOST_BTN on:click=move |_| on_close.run(())>"Hủy"</button>
                     // Luôn bấm được, không cần tick hết "Đã có" (chỉ khóa trong lúc đang gửi để không gửi hai lần)
                     <button type="button" class=format!("{PRIMARY_BTN} col-span-2") disabled=move || busy.try_get().unwrap_or(true) on:click=submit>"Đủ vật tư, chuyển sửa"</button>
@@ -121,9 +125,9 @@ pub(super) fn VendorModal(detail: RepairDetail, on_close: Callback<()>, on_done:
                     <span class=LABEL>"Ngày nhà thầu hẹn"</span>
                     <DateInput value=date id="sc-nt-ngay" invalid=date_bad />
                 </label>
-                <AnhChon lop_nhan=LABEL picks=picks max=logic::MAX_PHOTOS_PER_STAGE label="Hình ảnh" />
-                {move || { let e = error.get(); (!e.is_empty()).then(|| view! { <p class=ERROR_CLASS role="alert">{e}</p> }) }}
+                <AnhChon lop_nhan=LABEL picks=picks khoa=busy max=logic::MAX_PHOTOS_PER_STAGE label="Hình ảnh" />
                 <div class=FOOTER_WIDE>
+                    {move || { let e = error.get(); (!e.is_empty()).then(|| view! { <p class=ERROR_CLASS role="alert">{e}</p> }) }}
                     <button type="button" class=GHOST_BTN on:click=move |_| on_close.run(())>"Hủy"</button>
                     <button type="button" class=format!("{PRIMARY_BTN} col-span-2 !h-auto min-h-9 py-1 !px-2 sm:!px-4") disabled=move || busy.try_get().unwrap_or(true) on:click=submit>"Nhà thầu đã phản hồi, chuyển sửa"</button>
                 </div>

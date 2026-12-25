@@ -30,11 +30,12 @@ pub(super) const READONLY: &str = "rounded-xl border border-white/10 bg-white/5 
 pub(super) const FOOTER: &str = "sticky -bottom-6 -mx-6 -mb-6 flex flex-wrap items-center justify-end gap-2 border-t border-white/10 bg-slate-900 px-6 py-3";
 
 /// Cuối cửa sổ có nút chính: máy tính nút về bên phải; điện thoại hai nút rộng hết chiều ngang, nút chính (`col-span-2`) rộng gấp đôi.
-pub(super) const FOOTER_WIDE: &str = "sticky -bottom-6 -mx-6 -mb-6 grid grid-cols-3 gap-2 border-t border-white/10 bg-slate-900 px-6 py-3 sm:flex sm:items-center sm:justify-end";
+pub(super) const FOOTER_WIDE: &str = "sticky -bottom-6 -mx-6 -mb-6 grid grid-cols-3 gap-2 border-t border-white/10 bg-slate-900 px-6 py-3 sm:flex sm:flex-wrap sm:items-center sm:justify-end";
 
 pub(super) const LABEL: &str = "mb-1 block text-xs font-medium text-slate-400";
 
-pub(super) const ERROR_CLASS: &str = "rounded-xl border border-rose-400/30 bg-rose-400/10 px-3.5 py-2.5 text-sm text-rose-200";
+/// Đặt được trong `FOOTER_WIDE`: chiếm trọn hàng trên các nút, cuộn tới đâu cũng thấy.
+pub(super) const ERROR_CLASS: &str = "col-span-3 rounded-xl border border-rose-400/30 bg-rose-400/10 px-3.5 py-2.5 text-sm text-rose-200 sm:w-full";
 
 pub(super) fn priority_pill(p: &str) -> &'static str {
     match p {

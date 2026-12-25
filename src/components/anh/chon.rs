@@ -45,16 +45,19 @@ impl AnhForm {
         });
     }
 
-    /// Ảnh để gửi, chờ nén xong nếu đang nén. `None` = chưa gửi được: form đã đóng, hoặc có ảnh vừa hỏng (câu báo hiện ở ô ảnh).
-    pub async fn lay(self) -> Option<Vec<Picked>> {
-        let phai_cho = self.dang.try_get_untracked()? > 0;
-        while self.dang.try_get_untracked()? > 0 {
+    /// Ảnh để gửi, chờ nén xong nếu đang nén. `Err` = chưa gửi được: câu báo ảnh vừa hỏng hoặc quá số, để hiện cạnh nút Gửi
+    /// (trống = form đã đóng).
+    pub async fn lay(self) -> Result<Vec<Picked>, String> {
+        let dang = move || self.dang.try_get_untracked().ok_or_else(String::new);
+        let phai_cho = dang()? > 0;
+        while dang()? > 0 {
             nen::cho(60).await;
         }
-        if phai_cho && self.bao.try_with_untracked(|b| !b.is_empty())? {
-            return None;
+        let bao = self.bao.try_get_untracked().unwrap_or_default();
+        if phai_cho && !bao.is_empty() {
+            return Err(bao);
         }
-        self.ds.try_get_untracked()
+        self.ds.try_get_untracked().ok_or_else(String::new)
     }
 }
 
@@ -86,21 +89,22 @@ pub fn ODangXuLy(#[prop(default = CO_ANH)] co: &'static str) -> impl IntoView {
     }
 }
 
-/// `lop_nhan`: lớp chữ của nhãn (để khớp form của thẻ).
+/// `lop_nhan`: lớp chữ của nhãn (để khớp form của thẻ). `khoa`: form đang gửi, không thêm (cả dán, thả), không bỏ ảnh.
 #[component]
-pub fn AnhChon(picks: AnhForm, max: usize, #[prop(into)] label: String, lop_nhan: &'static str) -> impl IntoView {
+pub fn AnhChon(picks: AnhForm, max: usize, #[prop(into)] label: String, lop_nhan: &'static str, #[prop(into)] khoa: Signal<bool>) -> impl IntoView {
+    let nhan = move |t| if khoa.try_get_untracked() == Some(false) { picks.them(t, max) };
     let pt = PhongTo::new();
     let ds = Signal::derive(move || picks.ds.with(|v| v.iter().map(|p| AnhMuc { url: p.xem(), ten: p.name.clone(), nhan: None }).collect::<Vec<_>>()));
     let con_cho = Memo::new(move |_| picks.so() + picks.dang.get() < max);
     let khung = NodeRef::new();
     #[cfg(feature = "hydrate")]
-    Effect::new(move |_| nghe_dan_tha(khung, move |t| picks.them(t, max)));
+    Effect::new(move |_| nghe_dan_tha(khung, nhan));
     view! {
         <div node_ref=khung data-anh-chon="">
             <span class=lop_nhan>{label}</span>
             // Câu báo ở trên ảnh: ở dưới thì bị hàng nút dính đáy cửa sổ che
             {move || { let n = picks.bao.get(); (!n.is_empty()).then(|| view! { <p class="m-0 mb-2 rounded-lg bg-ui-late-bg px-2.5 py-1.5 text-xs text-ui-late-ink" role="alert">{n}</p> }) }}
-            <div class="flex flex-wrap gap-2.5">
+            <fieldset class="m-0 flex min-w-0 flex-wrap gap-2.5 border-0 p-0 disabled:opacity-60" disabled=khoa>
                 <For each=move || ds.get() key=|a| a.url.clone() let:a>
                     {
                         let (i, bo) = (a.url.clone(), a.url.clone());
@@ -117,8 +121,8 @@ pub fn AnhChon(picks: AnhForm, max: usize, #[prop(into)] label: String, lop_nhan
                     }
                 </For>
                 {move || (0..picks.dang.get()).map(|_| view! { <ODangXuLy /> }).collect_view()}
-                {move || con_cho.get().then(|| view! { <OThemAnh nhieu=true on_tep=Callback::new(move |t| picks.them(t, max)) /> })}
-            </div>
+                {move || con_cho.get().then(|| view! { <OThemAnh nhieu=true on_tep=Callback::new(nhan) /> })}
+            </fieldset>
             <AnhPhongTo pt anh=ds />
         </div>
     }

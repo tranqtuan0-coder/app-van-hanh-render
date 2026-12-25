@@ -125,9 +125,13 @@ pub(super) fn ReportModal(
         busy.set(true);
         let sid = supplement_id.clone();
         spawn_local(async move {
-            let Some(list) = picks.lay().await else {
-                let _ = busy.try_set(false);
-                return;
+            let list = match picks.lay().await {
+                Ok(ds) => ds,
+                Err(m) => {
+                    let _ = error.try_set(m);
+                    let _ = busy.try_set(false);
+                    return;
+                }
             };
             let sent = match sid {
                 Some(id) => suachua_supplement(id, input).await,
@@ -144,7 +148,7 @@ pub(super) fn ReportModal(
                     }
                     // Lỗi mới khi đang theo dõi: ảnh kèm dòng thời gian đó; còn lại là ảnh tình trạng
                     let stage = if o.reopened { "UPDATE" } else { "REQUEST" };
-                    gui_anh_ngam(hang, toasts, &o.code, stage, list, &o.message);
+                    gui_anh_ngam(hang, toasts, &o.code, stage, list, &o.message, || ());
                     toasts.push(true, o.message);
                     // Thành công: hộp thoại sắp đóng nên không đụng tới tín hiệu của nó nữa
                     on_done.run(());
@@ -265,10 +269,10 @@ pub(super) fn ReportModal(
                     </div>
                 </div>
 
-                <AnhChon lop_nhan=LABEL picks=picks max=photo_room label="Hình ảnh tình trạng" />
+                <AnhChon lop_nhan=LABEL picks=picks khoa=busy max=photo_room label="Hình ảnh tình trạng" />
 
-                {move || { let e = error.get(); (!e.is_empty()).then(|| view! { <p class=ERROR_CLASS role="alert">{e}</p> }) }}
                 <div class=FOOTER_WIDE>
+                    {move || { let e = error.get(); (!e.is_empty()).then(|| view! { <p class=ERROR_CLASS role="alert">{e}</p> }) }}
                     <button type="button" class=GHOST_BTN on:click=move |_| on_close.run(())>"Hủy"</button>
                     <button type="button" class=format!("{PRIMARY_BTN} col-span-2") disabled=move || busy.try_get().unwrap_or(true) || (category.with(String::is_empty) && description.with(|d| d.trim().is_empty())) on:click=submit>{move || match (busy.try_get().unwrap_or(false), is_supplement) { (true, _) => "Đang gửi…", (false, true) => "Gửi bổ sung", (false, false) => "Gửi yêu cầu" }}</button>
                 </div>

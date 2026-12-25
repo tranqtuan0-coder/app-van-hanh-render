@@ -3,10 +3,11 @@
 use leptos::prelude::*;
 use crate::sua_chua::api::*;
 use crate::sua_chua::logic;
+use crate::components::anh::PhongTo;
 use crate::components::equipment_table::ErrorNotice;
 use crate::components::modal::Modal;
 use super::chung::{FOOTER, GHOST_BTN, PhanHoi, dash, priority_pill, status_pill};
-use super::anh::{PhotoBlock, PhotoStrip};
+use super::anh::{DangGui, PhotoBlock, PhotoStrip};
 
 /// Chi tiết một phiếu. Tên cửa sổ = tên hạng mục (`title`, trống thì dùng chữ chung); cuối cửa sổ chỉ có nút Đóng,
 /// mọi thao tác nằm ở nút chính trên thẻ phiếu (sua-chua.md mục 2). Còn ô thêm ảnh tình trạng / ảnh kết quả.
@@ -14,6 +15,15 @@ use super::anh::{PhotoBlock, PhotoStrip};
 pub(super) fn DetailModal(id: String, title: String, on_close: Callback<()>) -> impl IntoView {
     let hang = expect_context::<crate::components::anh::HangGuiAnh>();
     let data = Resource::new({ let id = id.clone(); move || (id.clone(), hang.theo_doi()) }, |(id, _)| suachua_detail(id));
+    // Giữ ngoài phần đọc lại: gửi ảnh xong mà ảnh lớn đang xem không đóng, lượt gửi sau không mất ô chờ.
+    // `pts`: 0 ảnh tình trạng, 1 ảnh kết quả, còn lại theo thứ tự dòng thời gian (chỉ thêm ở cuối)
+    let (gui_tt, gui_kq) = (DangGui::new(), DangGui::new());
+    let (chu, pts) = (Owner::current().expect("đang dựng component"), StoredValue::new(Vec::<PhongTo>::new()));
+    let pt = StoredValue::new(move |i: usize| {
+        pts.update_value(|v| while v.len() <= i { v.push(chu.with(PhongTo::new)) });
+        pts.with_value(|v| v[i])
+    });
+    let pt = move |i| pt.with_value(|f| f(i));
     let title = if title.trim().is_empty() { "Chi tiết yêu cầu sửa chữa".to_string() } else { title };
 
     view! {
@@ -61,7 +71,7 @@ pub(super) fn DetailModal(id: String, title: String, on_close: Callback<()>) -> 
                                     <p class="text-xs text-slate-500">"Mô tả tình trạng"</p>
                                     <p class="whitespace-pre-wrap text-sm text-slate-200">{it.description.clone()}</p>
                                 </div>
-                                <PhotoBlock item=it.clone() photos=req_photos stage="REQUEST" title="Hình ảnh tình trạng" them=a.attach_request />
+                                <PhotoBlock item=it.clone() photos=req_photos stage="REQUEST" title="Hình ảnh tình trạng" them=a.attach_request gui=gui_tt pt=pt(0) />
                                 {d.confirm_note.clone().map(|n| {
                                     // Phiếu đang chờ bổ sung: "Cần bổ sung thông tin"; phiếu cũ còn ghi chú lúc xác nhận
                                     let need = it.status == "OPEN" && it.confirm_status.as_deref() == Some("NEED_INFO");
@@ -87,16 +97,16 @@ pub(super) fn DetailModal(id: String, title: String, on_close: Callback<()>) -> 
                                     </div>
                                 })}
 
-                                <PhotoBlock item=it.clone() photos=res_photos stage="RESULT" title="Hình ảnh kết quả" them=a.attach_result />
+                                <PhotoBlock item=it.clone() photos=res_photos stage="RESULT" title="Hình ảnh kết quả" them=a.attach_result gui=gui_kq pt=pt(1) />
 
                                 <div>
                                     <p class="mb-1 text-xs text-slate-500">"Dòng thời gian"</p>
                                     <ol class="space-y-1.5 border-l border-white/10 pl-3">
-                                        {d.events.iter().map(|e| view! {
+                                        {d.events.iter().enumerate().map(|(i, e)| view! {
                                             <li class="text-sm">
                                                 <span class="text-slate-500">{e.at.clone()}</span>" · "<b class="text-slate-200">{event_label(&e.kind)}</b>" · "<span class="text-slate-400">{e.user.clone()}</span>
                                                 {e.note.clone().map(|n| view! { <p class="whitespace-pre-wrap text-slate-300">{n}</p> })}
-                                                {(!e.photos.is_empty()).then(|| view! { <div class="mt-1"><PhotoStrip photos=e.photos.clone() /></div> })}
+                                                {(!e.photos.is_empty()).then(|| view! { <div class="mt-1"><PhotoStrip photos=e.photos.clone() pt=pt(i + 2) /></div> })}
                                             </li>
                                         }).collect_view()}
                                     </ol>

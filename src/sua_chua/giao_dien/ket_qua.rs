@@ -64,14 +64,18 @@ pub(super) fn ResultModal(detail: RepairDetail, on_close: Callback<()>, on_done:
         let rid = repair_id.clone();
         busy.set(true);
         spawn_local(async move {
-            let Some(photos) = picks.lay().await else {
-                let _ = busy.try_set(false);
-                return;
+            let photos = match picks.lay().await {
+                Ok(ds) => ds,
+                Err(m) => {
+                    let _ = error.try_set(m);
+                    let _ = busy.try_set(false);
+                    return;
+                }
             };
             match suachua_result(rid.clone(), input).await {
                 Ok(o) if o.ok => {
                     // Người vừa ghi kết quả còn được gửi ảnh trong 30 phút dù phiếu đã rời tay (`repo::photo_target`)
-                    gui_anh_ngam(hang, toasts, &rid, "RESULT", photos, &o.message);
+                    gui_anh_ngam(hang, toasts, &rid, "RESULT", photos, &o.message, || ());
                     toasts.push(true, o.message);
                     on_done.run(());
                     return;
@@ -137,11 +141,11 @@ pub(super) fn ResultModal(detail: RepairDetail, on_close: Callback<()>, on_done:
                 }) }}
 
                 {move || { let o = outcome.get(); (!o.is_empty() && room > 0).then(|| view! {
-                    <AnhChon lop_nhan=LABEL picks=picks max=room label=if o == "DONE" { "Hình ảnh kết quả" } else { "Hình ảnh" } />
+                    <AnhChon lop_nhan=LABEL picks=picks khoa=busy max=room label=if o == "DONE" { "Hình ảnh kết quả" } else { "Hình ảnh" } />
                 }) }}
 
-                {move || { let e = error.get(); (!e.is_empty()).then(|| view! { <p class=ERROR_CLASS role="alert">{e}</p> }) }}
                 <div class=FOOTER_WIDE>
+                    {move || { let e = error.get(); (!e.is_empty()).then(|| view! { <p class=ERROR_CLASS role="alert">{e}</p> }) }}
                     <button type="button" class=GHOST_BTN on:click=move |_| on_close.run(())>"Hủy"</button>
                     <button type="button" class=format!("{PRIMARY_BTN} col-span-2") disabled=move || busy.try_get().unwrap_or(true) || outcome.get().is_empty() on:click=submit>{move || if busy.try_get().unwrap_or(false) { "Đang lưu…" } else { "Lưu kết quả" }}</button>
                 </div>
