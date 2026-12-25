@@ -14,7 +14,7 @@ use axum::http::StatusCode;
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Redirect, Response};
 use serde_json::json;
-use sqlx::types::Uuid;
+use sqlx::types::{Json, Uuid};
 use sqlx::PgPool;
 
 use crate::apps::{self, FeatureDef, APPS, FEATURES, ROLES};
@@ -107,17 +107,26 @@ pub async fn snapshot(pool: &PgPool) -> Result<Snapshot, sqlx::Error> {
             }
         }
     }
-    let app_rows: Vec<(String, bool, Vec<String>)> =
-        sqlx::query_as("SELECT app_key, enabled, allowed_roles FROM app_settings").fetch_all(pool).await?;
-    let feature_rows: Vec<(String, bool, Vec<String>)> =
-        sqlx::query_as("SELECT feature_key, enabled, allowed_roles FROM feature_settings").fetch_all(pool).await?;
-    let department_rows: Vec<(String, Vec<Uuid>)> = sqlx::query_as(
-        "SELECT feature_key, allowed_departments FROM feature_settings WHERE allowed_departments IS NOT NULL",
+    // Một câu cho cả bốn phần: database ở xa, mỗi câu là một vòng đi về và hàm này chạy trên đường của mọi trang
+    type AppRows = Vec<(String, bool, Vec<String>)>;
+    type FeatureRows = Vec<(String, bool, Vec<String>, Option<Vec<String>>)>;
+    let (Json(app_rows), Json(features), Json(overrides)): (Json<AppRows>, Json<FeatureRows>, Json<Vec<(String, String, String)>>) = sqlx::query_as(
+        "SELECT (SELECT coalesce(json_agg(json_build_array(app_key, enabled, allowed_roles)), '[]') FROM app_settings), \
+                (SELECT coalesce(json_agg(json_build_array(feature_key, enabled, allowed_roles, allowed_departments)), '[]') FROM feature_settings), \
+                (SELECT coalesce(json_agg(json_build_array(feature_key, user_id, mode)), '[]') FROM feature_user_overrides)",
     )
-    .fetch_all(pool)
+    .fetch_one(pool)
     .await?;
-    let override_rows: Vec<(String, Uuid, String)> =
-        sqlx::query_as("SELECT feature_key, user_id, mode FROM feature_user_overrides").fetch_all(pool).await?;
+    let id = |s: &String| Uuid::parse_str(s).map_err(|e| sqlx::Error::Decode(e.into()));
+    let mut feature_rows = Vec::with_capacity(features.len());
+    let mut department_rows = Vec::new();
+    for (key, enabled, roles, departments) in features {
+        if let Some(d) = departments {
+            department_rows.push((key.clone(), d.iter().map(id).collect::<Result<Vec<_>, _>>()?));
+        }
+        feature_rows.push((key, enabled, roles));
+    }
+    let override_rows = overrides.into_iter().map(|(key, user, mode)| Ok((key, id(&user)?, mode))).collect::<Result<Vec<_>, sqlx::Error>>()?;
     let snap = build_snapshot(app_rows, feature_rows, department_rows, override_rows);
     if let Ok(mut c) = CACHE.write() {
         *c = Some((Instant::now(), snap.clone()));

@@ -1194,6 +1194,25 @@ Ghi mọi lỗi từ lúc build đến lúc deploy tính năng. Quy tắc ghi: `
 - **Nguyên nhân:** hết bộ nhớ. `watch` biên dịch giao diện và máy chủ cùng lúc, mỗi bên nhiều tiến trình.
 - **Cách xử lý:** `cargo clean`; `$env:CARGO_BUILD_JOBS="1"; $env:CARGO_INCREMENTAL="0"; $env:CARGO_PROFILE_DEV_DEBUG="0"`; chạy `cargo leptos build --frontend-only`, `cargo leptos build --server-only`, rồi `cargo leptos watch`. Vẫn thiếu thì tăng bộ nhớ ảo của Windows [Suy luận, chưa thử trên máy đó].
 
+### L050. Trang Hồ sơ giật, tải lại cả trang khi còn file chưa đưa lên Google được — Đã sửa, chờ người dùng xác nhận
+
+- **Ngày ghi:** 25/12/2026, người dùng báo "việc tải lại thất bại lại tải cả trang… màn hình cứ giật lag".
+- **Nguyên nhân:** `DaiChoGhi` hỏi lại 4 giây một lần bằng `Resource`, và đọc nó trong `Effect`. `Resource` tải lại kéo `Suspense` bao ngoài (`Protected`) dựng lại cả trang.
+- **Cách sửa:** hỏi lại bằng `spawn_local`, chỉ đổi giao diện khi dữ liệu đổi; chỉ còn file lỗi thì 30 giây hỏi một lần. Danh sách dùng `Transition`, bộ lọc nằm ngoài danh sách.
+- **Nhớ:** không dùng `Resource` để hỏi lại định kỳ, không đọc `Resource` tải lại được trong `Effect` nằm trong một `Suspense` lớn.
+
+### L051. Tải file lên Drive cá nhân bị từ chối nhưng app báo "Chưa đủ quyền với Drive" — Đã sửa câu báo; cách tải lên chờ người dùng chọn
+
+- **Ngày ghi:** 25/12/2026. Thư mục đã chia sẻ quyền Người chỉnh sửa cho tài khoản máy mà vẫn lỗi.
+- **Nguyên nhân:** [Suy luận, chờ log của máy người dùng] tài khoản máy không có dung lượng Drive riêng, Google trả 403 `storageQuotaExceeded`. App gộp mọi lỗi 403 thành "chưa đủ quyền".
+- **Cách sửa:** tách lỗi `HetDungLuong` với câu báo riêng (Hồ sơ, Sửa chữa). Tải lên được hay không: xem mục chờ ở `docs/tien-do.md`.
+
+### L052. `bong_bong_so` mất khoảng 2 giây — Đã sửa, chờ người dùng xác nhận
+
+- **Ngày ghi:** 25/12/2026, log của người dùng: 1985 ms và 2304 ms.
+- **Nguyên nhân:** tới khoảng 10 câu database chạy nối tiếp, mỗi câu một vòng đi về tới database ở xa.
+- **Cách sửa:** gom câu đọc cài đặt quyền từ 4 còn 1 (mọi trang đều dùng), câu mốc xem và tin còn 1, các câu không cần nhau chạy cùng lúc. Trong cùng ứng dụng, số mới hỏi chưa quá 60 giây thì dùng lại. Đo với database trễ 200 ms mỗi vòng: từ 2,7–2,9 giây còn 1,0–1,6 giây.
+
 ### L048. Tạo mã QR báo "Không đọc được dữ liệu. Thử lại sau." khi bấm Kiểm tra — Đã sửa, chờ người dùng xác nhận
 
 - **Ngày ghi:** 25/12/2026, người dùng gửi ảnh ở màn Tạo mẫu QR: "sao không tạo được". Kiểm tra nguồn đọc được 1.023 dòng, bấm Kiểm tra thì lỗi.

@@ -24,15 +24,17 @@ fn Inner() -> impl IntoView {
     let list = Resource::new(move || version.get(), |_| hoso_hd_list());
     let open = RwSignal::new(None::<Mo>);
     let da_luu = RwSignal::new(0u32);
+    // Bộ lọc nằm ngoài danh sách để đọc lại danh sách không mất
+    let loc = Loc { group: RwSignal::new(String::new()), device: RwSignal::new(String::new()), q: RwSignal::new(String::new()) };
     view! {
         <div class="hd">
             <DaiChoGhi huong_dan=true moi=da_luu on_xong=Callback::new(move |_| version.update(|n| *n += 1)) />
-            <Suspense fallback=|| view! { <h1 class="hd-h1">"Hướng dẫn vận hành"</h1><p class="hs-loading">"Đang tải…"</p> }>
+            <Transition fallback=|| view! { <h1 class="hd-h1">"Hướng dẫn vận hành"</h1><p class="hs-loading">"Đang tải…"</p> }>
                 {move || list.get().map(|r| match r {
-                    Ok(v) => view! { <Body v=v open=open /> }.into_any(),
+                    Ok(v) => view! { <Body v=v open=open loc=loc /> }.into_any(),
                     Err(e) => view! { <h1 class="hd-h1">"Hướng dẫn vận hành"</h1><p class="hs-note err" role="alert">{err_text(&e)}</p> }.into_any(),
                 })}
-            </Suspense>
+            </Transition>
             {move || open.get().map(|m| view! {
                 <ThemHuongDan
                     mo=m
@@ -44,14 +46,19 @@ fn Inner() -> impl IntoView {
     }
 }
 
+#[derive(Clone, Copy)]
+struct Loc {
+    group: RwSignal<String>,
+    device: RwSignal<String>,
+    q: RwSignal<String>,
+}
+
 #[component]
-fn Body(v: HdView, open: RwSignal<Option<Mo>>) -> impl IntoView {
+fn Body(v: HdView, open: RwSignal<Option<Mo>>, loc: Loc) -> impl IntoView {
     let features = expect_context::<FeaturesContext>();
     let can_add = v.can_add;
     let show_add = move || can_add && feature_visible(features, Some("hoso.guide_add"));
-    let group = RwSignal::new(String::new());
-    let device = RwSignal::new(String::new());
-    let q = RwSignal::new(String::new());
+    let Loc { group, device, q } = loc;
     let rows = StoredValue::new(v.rows.clone());
     let total = v.rows.len();
 
@@ -67,7 +74,7 @@ fn Body(v: HdView, open: RwSignal<Option<Mo>>) -> impl IntoView {
             />
             <select class="hd-in hd-dev" aria-label="Thiết bị" on:change=move |ev| device.set(event_target_value(&ev))>
                 <option value="">"Tất cả thiết bị"</option>
-                {v.devices.iter().map(|(c, l)| view! { <option value=c.clone()>{l.clone()}</option> }).collect_view()}
+                {v.devices.iter().map(|(c, l)| view! { <option value=c.clone() selected=device.get_untracked() == *c>{l.clone()}</option> }).collect_view()}
             </select>
             {move || show_add().then(|| view! {
                 <button type="button" class="hd-add" on:click=move |_| open.set(Some(Mo::Moi))>

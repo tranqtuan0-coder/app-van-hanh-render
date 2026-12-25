@@ -22,14 +22,16 @@ fn ListInner() -> impl IntoView {
     // Some(khóa) = đang mở cửa sổ thêm file (khóa rỗng = chưa chọn hạng mục)
     let add = RwSignal::new(None::<String>);
     let da_luu = RwSignal::new(0u32);
+    // Bộ lọc nằm ngoài danh sách để đọc lại danh sách không mất
+    let loc = Loc { filter: RwSignal::new("all".to_string()), kind: RwSignal::new(String::new()), q: RwSignal::new(String::new()) };
     view! {
         <DaiChoGhi huong_dan=false moi=da_luu on_xong=Callback::new(move |_| version.update(|n| *n += 1)) />
-        <Suspense fallback=|| view! { {plain_head()} <p class="hs-loading">"Đang tải danh sách…"</p> }>
+        <Transition fallback=|| view! { {plain_head()} <p class="hs-loading">"Đang tải danh sách…"</p> }>
             {move || list.get().map(|r| match r {
-                Ok(v) => view! { <ListBody v=v add=add /> }.into_any(),
+                Ok(v) => view! { <ListBody v=v add=add loc=loc /> }.into_any(),
                 Err(e) => view! { {plain_head()} <p class="hs-note err" role="alert">{err_text(&e)}</p> }.into_any(),
             })}
-        </Suspense>
+        </Transition>
         {move || add.get().map(|k| view! {
             <AddDialog
                 init=k
@@ -45,8 +47,15 @@ fn plain_head() -> impl IntoView {
     view! { <div class="hs-head"><h1>"Danh sách hồ sơ"</h1></div> }
 }
 
+#[derive(Clone, Copy)]
+struct Loc {
+    filter: RwSignal<String>,
+    kind: RwSignal<String>,
+    q: RwSignal<String>,
+}
+
 #[component]
-fn ListBody(v: ListView, add: RwSignal<Option<String>>) -> impl IntoView {
+fn ListBody(v: ListView, add: RwSignal<Option<String>>, loc: Loc) -> impl IntoView {
     let features = expect_context::<FeaturesContext>();
     if !v.configured {
         return view! {
@@ -62,9 +71,7 @@ fn ListBody(v: ListView, add: RwSignal<Option<String>>) -> impl IntoView {
     if let Some(p) = v.problem.clone() {
         return view! { {plain_head()} <p class="hs-note err" role="alert">{p}</p> }.into_any();
     }
-    let filter = RwSignal::new("all".to_string());
-    let kind = RwSignal::new(String::new());
-    let q = RwSignal::new(String::new());
+    let Loc { filter, kind, q } = loc;
     let rows = StoredValue::new(v.rows.clone());
     let can_add = v.can_add;
     let c = v.counts.clone();
@@ -114,7 +121,7 @@ fn ListBody(v: ListView, add: RwSignal<Option<String>>) -> impl IntoView {
             />
             <select class="hs-sel" aria-label="Loại hồ sơ" on:change=move |ev| kind.set(event_target_value(&ev))>
                 <option value="">"Loại hồ sơ: Tất cả"</option>
-                {kinds.into_iter().map(|k| view! { <option value=k.clone()>{k.clone()}</option> }).collect_view()}
+                {kinds.into_iter().map(|k| view! { <option value=k.clone() selected=kind.get_untracked() == k>{k.clone()}</option> }).collect_view()}
             </select>
             <div class="hs-xuat"><ExportButtons query=export feature="hoso.export" path="/ho-so/xuat" /></div>
             {move || show_add().then(|| view! {
