@@ -81,7 +81,7 @@ mod tests {
         let p = sqlx::postgres::PgPoolOptions::new().max_connections(4).connect(&url).await.expect("connect test database");
         sqlx::raw_sql("DROP SCHEMA public CASCADE; CREATE SCHEMA public;").execute(&p).await.unwrap();
         crate::server::db::run_migrations(&p).await.expect("run migrations");
-        let a: Uuid = sqlx::query_scalar("INSERT INTO users (username, full_name, password_hash, role) VALUES ('a', 'A', 'x', 'ADMIN') RETURNING id").fetch_one(&p).await.unwrap();
+        let a: Uuid = sqlx::query_scalar("INSERT INTO users (username, full_name, password_hash, role) VALUES ('admin_a', 'A', 'x', 'ADMIN') RETURNING id").fetch_one(&p).await.unwrap();
         let so = || async { sqlx::query_scalar::<_, i64>("SELECT count(*) FROM maintenance_history WHERE entity_type = 'giao_dien'").fetch_one(&p).await.unwrap() };
 
         nap(&p).await.unwrap();

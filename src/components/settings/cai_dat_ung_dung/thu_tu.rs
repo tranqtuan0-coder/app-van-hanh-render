@@ -184,6 +184,11 @@ pub struct Line {
     pub item: FeatureAdminItem,
 }
 
+/// Dòng mang đúng tên một mục trên menu thì hiện tên Admin đã đặt cho mục đó.
+fn ten_dong(app: &str, label: &str) -> String {
+    crate::components::nav::muc_cua(app).iter().find(|m| m.label == label).map_or(label, |m| m.ten()).to_string()
+}
+
 /// Lines of one app in display order: `ORDER` first (only keys present in `features`), hidden keys dropped,
 /// unknown keys appended at the end as page-level lines.
 pub fn rows_for(app: &str, features: &[FeatureAdminItem]) -> Vec<Line> {
@@ -195,7 +200,7 @@ pub fn rows_for(app: &str, features: &[FeatureAdminItem]) -> Vec<Line> {
             features
                 .iter()
                 .find(|f| f.key == r.key)
-                .map(|f| Line { label: r.label.to_string(), sub: r.sub, item: f.clone() })
+                .map(|f| Line { label: ten_dong(app, r.label), sub: r.sub, item: f.clone() })
         })
         .collect();
     for f in features {

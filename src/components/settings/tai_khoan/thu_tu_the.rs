@@ -112,6 +112,7 @@ pub fn ThuTuThe(user: CurrentUser) -> impl IntoView {
 
 #[cfg(test)]
 mod tests {
+    use crate::components::nav::CARD_KEYS;
     use super::*;
 
     #[test]
