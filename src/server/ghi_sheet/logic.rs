@@ -22,6 +22,9 @@ pub const MA: &str = "code|";
 /// Khóa của việc đổi ID, tên ở một dòng lịch sử sửa chữa: `dong|<dấu vân tay>`.
 pub const DONG: &str = "dong|";
 
+/// Khóa của việc đổi tên thiết bị ở mọi dòng của nó trong Sheet Lịch sử bảo trì: `ten|<nguồn>`.
+pub const TEN: &str = "ten|";
+
 pub fn la_ma(khoa: &str) -> bool {
     khoa.starts_with(MA)
 }
@@ -29,6 +32,9 @@ pub fn la_ma(khoa: &str) -> bool {
 pub fn ten_truong(khoa: &str) -> &'static str {
     if la_ma(khoa) {
         return "ID thiết bị";
+    }
+    if khoa.starts_with(TEN) {
+        return "Tên thiết bị";
     }
     if khoa.starts_with(DONG) {
         return "Thiết bị";

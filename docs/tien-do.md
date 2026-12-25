@@ -75,6 +75,7 @@ Nhóm **C — chưa có code, phải hỏi kỹ từng phần trước khi viế
 
 | Ngày | Việc | Commit (dev `main`) |
 |---|---|---|
+| 25/12/2026 | **Đổi tên thiết bị: cột tên ở Sheet Lịch sử bảo trì đổi theo**, qua Chờ duyệt. MAINTENANCE REQUIRED không làm | commit "Đổi tên thiết bị: Sheet Lịch sử bảo trì đổi theo" |
 | 25/12/2026 | **Lịch sử sửa chữa ghi ngược Sheet** khi đổi ID, tên thiết bị trong app, qua Chờ duyệt. Migration 0063. **Chưa thử với Google Sheet thật** | commit "Lịch sử sửa chữa: đổi ID, tên trong app thì Google Sheet đổi theo" |
 | 25/12/2026 | **Tên, ID khác nhau** ở Đổi ID thiết bị: báo, đổi đồng loạt theo Danh sách, chấp nhận, trả lại (B1, B2). Migration 0062 | commit "Đổi ID: báo thiết bị có tên, ID ghi khác nhau" |
 | 24/12/2026 | **Xem thử đúng như tài khoản thật** ("Xem như người này"), chỉ xem. Test 825 đạt, 0 hỏng, 5 bỏ qua; so 28 trang + Nước thủy cục, Nước thải, Điện W Cafe, trang quét QR với đăng nhập thật của 2 tài khoản (Người theo dõi, Người quản trị): không lệch, database chỉ thêm dòng nhật ký. Migration 0055 | commit "Xem thử đúng như tài khoản thật" |

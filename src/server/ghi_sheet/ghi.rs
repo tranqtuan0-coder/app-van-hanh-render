@@ -104,6 +104,16 @@ fn o_ma(d: &DaDoc<'_>, v: &Viec) -> Vec<(usize, usize)> {
     d.dong_cua(&v.ma).into_iter().filter(|&dong| !giong("code", &d.o(dong, c), &v.moi)).map(|dong| (dong, c)).collect()
 }
 
+/// Các ô tên khác tên mới của thiết bị ở Sheet Lịch sử bảo trì. Bỏ qua ô trống (người nhập không ghi tên) và ô công thức (tự đổi theo).
+fn o_ten(d: &DaDoc<'_>, v: &Viec) -> Vec<(usize, usize)> {
+    let Some(c) = d.cot.idx("name") else { return vec![] };
+    let khac = |dong: usize| {
+        let o = d.o(dong, c);
+        !o.is_empty() && o != clean(&v.moi) && d.cong_thuc(dong, c).is_empty()
+    };
+    d.dong_cua(&v.ma).into_iter().filter(|&dong| khac(dong)).map(|dong| (dong, c)).collect()
+}
+
 /// Dòng lịch sử bảo trì đang có trên Sheet (chỉ số dòng trong vùng đọc).
 fn lich_su(d: &DaDoc<'_>, src: &SheetSourceRow) -> Result<Vec<(usize, MaintenanceRow)>, String> {
     Ok(parse_maintenance(&d.nd.chu, src.header_row, d.ma)?.rows.into_iter().map(|r| (r.line - 1, r)).collect())
@@ -155,7 +165,7 @@ fn nguoi_ghi_chu(by: &str, helper: &str, note: &str) -> String {
 /// Việc của một dòng Sheet sẽ được gửi đi trong lô này.
 enum Gui {
     O { dong: usize, cot: usize, o: O },
-    /// Đổi ID: mọi ô còn ghi ID cũ.
+    /// Đổi ID, hoặc đổi tên ở Lịch sử bảo trì: mọi ô còn ghi chữ cũ.
     Ma(Vec<(usize, usize)>),
     /// ID, tên của một dòng lịch sử sửa chữa: các ô (cột, chữ mới).
     Dong { dong: usize, o: Vec<(usize, String)> },
@@ -230,6 +240,10 @@ async fn chay(pool: &PgPool, src: &SheetSourceRow, bang: &impl Bang, mut viec: V
         let kl = match v.viec.as_str() {
             "THEM" => xet_them(pool, &d, &ls, &v).await?,
             "SUA" if logic::la_ma(&v.khoa) => xet_ma(&d, &v),
+            "SUA" if v.khoa.starts_with(logic::TEN) => match o_ten(&d, &v) {
+                o if o.is_empty() => if d.dong_cua(&v.ma).is_empty() { KetLuan::Bo } else { KetLuan::DaCo },
+                o => KetLuan::Gui(Gui::Ma(o)),
+            },
             "SUA" if v.khoa.starts_with(logic::DONG) => xet_dong(&d, &sc, &v),
             "SUA" => xet_sua(&d, &v),
             _ => xet_xoa(&ls, &v),
@@ -293,6 +307,7 @@ async fn chay(pool: &PgPool, src: &SheetSourceRow, bang: &impl Bang, mut viec: V
     for (v, g) in &gui {
         let khop = match g {
             Gui::O { cot, .. } => matches!(moi.dong_cua(&v.ma)[..], [dong] if giong(&v.khoa, &moi.o(dong, *cot), &v.moi)),
+            Gui::Ma(_) if v.khoa.starts_with(logic::TEN) => o_ten(&moi, v).is_empty(),
             Gui::Ma(_) => o_ma(&moi, v).is_empty(),
             Gui::Dong { .. } => v.khoa.strip_prefix(logic::DONG).is_some_and(|f| dau_moi.contains(doi_dau.get(f).map_or(f, String::as_str))),
             Gui::Them(_) if kind == Kind::Equipment => moi.dong_cua(&v.ma).len() == 1,

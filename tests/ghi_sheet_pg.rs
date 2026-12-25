@@ -406,18 +406,29 @@ async fn doi_id_roi_ghi_len_sheet() {
     ghi::tu_chay(&pool, &ds, &sheet).await.unwrap();
     assert_eq!((sheet.so_lenh(), so.so_lenh()), (0, 0));
     let (cua_ds, cua_ls): (Vec<_>, Vec<_>) = chon(&pool).await.into_iter().partition(|v| v.kind == "equipment");
-    assert_eq!((cua_ds.len(), cua_ls.len()), (2, 1));
+    assert_eq!((cua_ds.len(), cua_ls.len()), (2, 2));
     let k = ghi::duyet(&pool, &ds, &sheet, cua_ds, ad).await.unwrap();
     assert_eq!((k.da_ghi, k.xung_dot, k.loi.len()), (2, 0, 0), "{k:?}");
     assert_eq!(sheet.bang()[1], [moi, "ÂM THANH", "LOA", "riêng 1", "Loa mới", "Sảnh A", "", "6 tháng"]);
     assert_eq!(sheet.bang()[2][0], "A2");
     let k = ghi::duyet(&pool, &ls, &so, cua_ls, ad).await.unwrap();
-    assert_eq!((k.da_ghi, k.loi.len()), (1, 0), "{k:?}");
+    assert_eq!((k.da_ghi, k.loi.len()), (2, 0), "{k:?}");
+    assert_eq!(so.bang().iter().map(|r| r[2].clone()).collect::<Vec<_>>(), ["TÊN THIẾT BỊ", "Loa mới", "Loa mới", "Loa"], "cột tên đổi theo, thiết bị khác giữ nguyên");
     assert_eq!(so.bang().iter().map(|r| r[1].clone()).collect::<Vec<_>>(), ["ID THIẾT BỊ", moi, moi, "A2"]);
     let p = dong_bo(&ds, sheet.bang()).await;
     assert_eq!((p.new_rows, p.updated_rows), (0, 0));
     let p = dong_bo(&ls, so.bang()).await;
     assert_eq!((p.new_rows, p.unchanged_rows), (0, 3), "Sheet ghi ID mới vẫn là đúng các dòng cũ");
+
+    // Sửa tên ở form Sửa thiết bị: cột tên ở Lịch sử bảo trì cũng chờ duyệt; sửa về như cũ thì thôi
+    let ten = |t: &str| EquipmentInput { name: t.into(), ..self::tb("", "Sảnh A", "6 tháng") };
+    let cho_ten = || async { chon(&pool).await.into_iter().filter(|v| v.kind == "maintenance_log").map(|v| (v.cu, v.moi)).collect::<Vec<_>>() };
+    let (id, v) = phien(&pool, moi).await;
+    equipment::update(&pool, ad, id, v, &ten("Loa khác")).await.unwrap();
+    assert_eq!(cho_ten().await, [("Loa mới".to_string(), "Loa khác".to_string())]);
+    let (id, v) = phien(&pool, moi).await;
+    equipment::update(&pool, ad, id, v, &ten("Loa mới")).await.unwrap();
+    assert!(cho_ten().await.is_empty());
 
     // Người khác gõ thêm dòng bằng ID cũ: về đúng thiết bị
     so.o.lock().unwrap().push([ngay.as_str(), "A1", "", "Đột xuất", "Thay loa", "Bình"].map(String::from).to_vec());

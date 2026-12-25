@@ -91,8 +91,34 @@ pub async fn them_moi(pool: &PgPool, nguoi: Uuid, kind: &str, ma: &str, khoa: &s
 /// Một trường đã sửa: (khóa trường, giá trị trước, giá trị sau).
 pub type TruongSua = (&'static str, String, String);
 
+/// Đổi tên thiết bị: cột tên ở Sheet Lịch sử bảo trì đổi theo, cũng chờ duyệt. Sheet không có dòng của thiết bị này thì việc tự kết thúc.
+async fn ten_o_bao_tri(pool: &PgPool, nguoi: Uuid, ma: &str, truoc: &str, sau: &str) -> Result<(), sqlx::Error> {
+    let kind = super::BAO_TRI;
+    for src in nguon_bat(pool, kind).await? {
+        let khoa = format!("{}{}", super::logic::TEN, src.id);
+        let cho: Option<(Uuid, String, String)> = sqlx::query_as(
+            "SELECT id, cu, moi FROM sheet_cho_ghi WHERE kind = $1 AND viec = 'SUA' AND upper(ma) = upper($2) AND khoa = $3 AND trang_thai IN ('CHO_DUYET', 'XUNG_DOT')",
+        )
+        .bind(kind)
+        .bind(ma)
+        .bind(&khoa)
+        .fetch_optional(pool)
+        .await?;
+        let cu = cho.as_ref().filter(|c| c.2 == truoc).map_or(truoc, |c| c.1.as_str());
+        if cu != sau {
+            them(pool, ViecMoi { source_id: Some(src.id), kind, viec: "SUA", ma, khoa: &khoa, cu, moi: sau, du_lieu: None, trang_thai: "CHO_DUYET", nguoi }).await?;
+        } else if let Some(c) = &cho {
+            sqlx::query("UPDATE sheet_cho_ghi SET trang_thai = 'BO', nguoi_duyet = $2, xong_luc = now() WHERE id = $1").bind(c.0).bind(nguoi).execute(pool).await?;
+        }
+    }
+    Ok(())
+}
+
 /// Sửa thiết bị: mỗi trường một dòng chờ duyệt. Thiết bị chưa ghi lên Sheet thì thôi: lúc ghi lấy giá trị mới nhất.
 pub async fn sua_thiet_bi(pool: &PgPool, nguoi: Uuid, ma: &str, truong: &[TruongSua]) -> Result<(), sqlx::Error> {
+    if let Some((_, truoc, sau)) = truong.iter().find(|t| t.0 == "name" && t.1 != t.2) {
+        ten_o_bao_tri(pool, nguoi, ma, truoc, sau).await?;
+    }
     let kind = super::THIET_BI;
     let Some(source_id) = nguon_cho_viec_moi(pool, kind).await? else { return Ok(()) };
     type Cho = (Uuid, String, String, String, String);

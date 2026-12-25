@@ -15,7 +15,7 @@ use super::soan::{self, Bo};
 use crate::server::auth::users::AuthUser;
 use crate::server::databases::lookup::{self, BAO_TRI, SUA_CHUA, THIET_BI};
 use crate::server::databases::routing::{self, Writer};
-use crate::server::ghi_sheet::{self, logic::MA};
+use crate::server::ghi_sheet::{self, logic::{MA, TEN}};
 use crate::server::ma_thiet_bi::DANG_DOI;
 use crate::server::sheet_sync::parse::fingerprint;
 use crate::tool::kieu::KetQua;
@@ -90,7 +90,7 @@ pub async fn xem(main: &PgPool, nguoi: Uuid) -> Result<XemDoi, sqlx::Error> {
         sua_chua,
         anh,
         qr,
-        sheet: nguon.into_iter().filter(|n| so_ma > 0 || n.0 == ghi_sheet::THIET_BI).map(|n| n.2).collect(),
+        sheet: nguon.into_iter().filter(|n| so_ma > 0 || n.0 != ghi_sheet::SUA_CHUA).map(|n| n.2).collect(),
         chan: chan(&b),
     })
 }
@@ -182,13 +182,16 @@ async fn hoan_tat(main: &PgPool, kho: &[Writer; 3], lan: Uuid, nguoi: Uuid, ds: 
     .await?;
     for (kind, id, _) in &nguon {
         cho_duyet(&mut tx, &lo, nguoi, kind, Some(*id), &format!("{MA}{id}"), "ma").await?;
+        if kind == ghi_sheet::BAO_TRI {
+            cho_duyet(&mut tx, &lo, nguoi, kind, Some(*id), &format!("{TEN}{id}"), "ten").await?;
+        }
     }
     let cua_tb: Vec<Uuid> = nguon.iter().filter(|n| n.0 == ghi_sheet::THIET_BI).map(|n| n.1).collect();
     if !cua_tb.is_empty() {
         cho_duyet(&mut tx, &lo, nguoi, ghi_sheet::THIET_BI, (cua_tb.len() == 1).then(|| cua_tb[0]), "name", "ten").await?;
     }
     // Đổi rồi đổi về như cũ khi chưa ghi lên Sheet: không còn gì để duyệt
-    sqlx::query("UPDATE sheet_cho_ghi SET trang_thai = 'BO', nguoi_duyet = $2, xong_luc = now() WHERE viec = 'SUA' AND cu = moi AND (khoa = 'name' OR khoa LIKE 'code|%') AND trang_thai = 'CHO_DUYET' AND ma = ANY($1)")
+    sqlx::query("UPDATE sheet_cho_ghi SET trang_thai = 'BO', nguoi_duyet = $2, xong_luc = now() WHERE viec = 'SUA' AND cu = moi AND (khoa = 'name' OR khoa LIKE 'code|%' OR khoa LIKE 'ten|%') AND trang_thai = 'CHO_DUYET' AND ma = ANY($1)")
         .bind(&lo.ma_moi)
         .bind(nguoi)
         .execute(&mut *tx)

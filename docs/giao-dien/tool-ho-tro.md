@@ -61,7 +61,7 @@ Khi người dùng nói "tạo tool", mặc định tool đó có đủ 3 bướ
 > 3. **3a:** Hai ID cũ về cùng một ID mới thì chặn, báo dòng để sửa.
 
 - **Trang** Tool hỗ trợ › Đổi ID thiết bị (`/tool/doi-ma`), chỉ trên máy tính. Gợi ý ID → sửa ngay trên bảng, hoặc xuất Excel ra sửa rồi đưa lại vào (Excel, Google Sheet; cột "ID cũ", "ID mới", "Tên mới"; ô trống = giữ nguyên) → Xem trước → Đồng ý → đổi một lượt. Lịch sử có Trả lại như cũ.
-- **Đổi ở đâu:** danh sách thiết bị, lịch sử bảo trì, lịch sử sửa chữa, ảnh, mã QR, dòng đang chờ ghi Sheet. Phiếu MAINTENANCE REQUIRED đọc danh sách thiết bị nên theo ID mới; Sheet của MAINTENANCE REQUIRED thì app không ghi, còn ID cũ. Sheet Danh sách thiết bị, Lịch sử bảo trì, Lịch sử sửa chữa đổi ID theo khi Admin duyệt.
+- **Đổi ở đâu:** danh sách thiết bị, lịch sử bảo trì, lịch sử sửa chữa, ảnh, mã QR, dòng đang chờ ghi Sheet. Phiếu MAINTENANCE REQUIRED đọc danh sách thiết bị nên theo ID mới; Sheet của MAINTENANCE REQUIRED giữ nguyên ID, tên cũ (người dùng, 25/12/2026: "Main không làm"). Sheet Danh sách thiết bị, Lịch sử bảo trì, Lịch sử sửa chữa đổi ID theo khi Admin duyệt. Đổi tên (ở đây hoặc ở form Sửa thiết bị) thì cột tên ở Sheet Lịch sử bảo trì cũng đổi theo khi duyệt; ô trống và ô công thức giữ nguyên (điểm tự chọn).
 - **Quyền:** `tool.doi_ma` soạn bảng (Biên tập trở lên, lúc đầu chỉ Admin có); bấm đổi, Làm tiếp, Trả lại chỉ Admin.
 - **Điểm tự chọn (Claude), chờ người dùng duyệt:**
   1. Tên có số thứ tự ("Bơm số 1", "Bơm 2") thì bỏ phần số khi lấy chữ. Nhóm trống chữ lấy `CH`, tên trống chữ lấy `TB`.
