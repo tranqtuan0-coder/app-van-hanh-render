@@ -38,6 +38,16 @@ Lưu file `.xlsx` thành Google Sheet và dùng thêm Apps Script để đặt �
 | C4 | Ảnh trong ô kiểu WPS (`DISPIMG`, `xl/cellimages.xml`) | App ghi được ảnh trong ô thật |
 | C5 | Ô trống, người dùng bấm Chèn > Hình ảnh > Chèn hình ảnh vào ô | File tải về cho biết Google tự lưu ảnh trong ô ra sao; app ghi theo đúng dạng đó, hoặc tiện ích trên Chrome bấm menu này thay người dùng |
 
+## Kết quả: Google chèn được ảnh vào ô của file `.XLSM` (ảnh chụp của người dùng, 25/12/2026)
+
+- File nhãn `.XLSM` mở bằng Google Sheet: menu **Chèn > Hình ảnh > Chèn hình ảnh trong ô** dùng được, ảnh hiện trong ô C5, công thức ở ô khác vẫn chạy.
+- Nguồn ảnh trong hộp chèn: đường liên kết, Google Drive, Google Hình ảnh, tải lên từ máy, webcam.
+- Cùng file đó, ảnh ghi theo kiểu "Place in Cell" của Excel (C4) vẫn hiện `#VALUE!`. Vậy Google lưu ảnh trong ô theo dạng khác của Excel.
+- **Bước tiếp:** xin file sau khi chèn, tải về từ Drive, để xem Google lưu ảnh ra sao.
+  - Ảnh nằm trong file: app ghi theo đúng dạng đó.
+  - Không có trong file: làm tiện ích Chrome bấm menu chèn thay người dùng, lần lượt từng ô.
+
 ## Chưa xác minh
 
-- Menu Chèn > Hình ảnh > Chèn hình ảnh vào ô của Google Sheet có dùng được với file còn nhãn `.xlsx` hay không.
+- Đóng file rồi mở lại, ảnh vừa chèn trong ô còn hay không.
+- Chèn ảnh bằng Google Sheet xong thì macro của file `.xlsm` còn nguyên hay không.
