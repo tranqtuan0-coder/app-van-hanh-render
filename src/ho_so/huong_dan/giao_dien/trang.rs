@@ -5,6 +5,7 @@ use leptos_router::components::A;
 use crate::ho_so::api::*;
 use crate::ho_so::giao_dien::cho_ghi::DaiChoGhi;
 use crate::ho_so::giao_dien::khung::{err_text, Protected};
+use crate::components::ui::{giu_loc, loc_dau};
 use crate::ho_so::huong_dan::logic::{filter, OTHER};
 use crate::state::{feature_visible, FeaturesContext};
 use super::hang::row_view;
@@ -25,7 +26,8 @@ fn Inner() -> impl IntoView {
     let open = RwSignal::new(None::<Mo>);
     let da_luu = RwSignal::new(0u32);
     // Bộ lọc nằm ngoài danh sách để đọc lại danh sách không mất
-    let loc = Loc { group: RwSignal::new(String::new()), device: RwSignal::new(String::new()), q: RwSignal::new(String::new()) };
+    let loc = Loc { group: RwSignal::new(loc_dau("nhom")), device: RwSignal::new(loc_dau("thiet-bi")), q: RwSignal::new(loc_dau("tim")) };
+    giu_loc(vec![("nhom", loc.group.into()), ("thiet-bi", loc.device.into()), ("tim", loc.q.into())]);
     view! {
         <div class="hd">
             <DaiChoGhi huong_dan=true moi=da_luu on_xong=Callback::new(move |_| version.update(|n| *n += 1)) />

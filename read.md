@@ -1226,6 +1226,11 @@ Ghi mọi lỗi từ lúc build đến lúc deploy tính năng. Quy tắc ghi: `
 - **Nguyên nhân:** `guard` (`src/server/apps.rs`) coi lỗi tra phiên như chưa biết người dùng nên cho qua. Hàm máy chủ vẫn tự kiểm quyền tối thiểu.
 - **Cách sửa:** tra lại một lần, vẫn lỗi thì trả 503. Sau khi sửa 48 trên 48 lượt đạt. Lỗi khi đọc cài đặt ứng dụng (`snapshot`) vẫn cho qua như cũ.
 
+### L055. Hồ sơ, Hướng dẫn vận hành, MAINTENANCE REQUIRED mất bộ lọc khi Quay lại hoặc tải lại trang — Đã sửa, chờ người dùng xác nhận
+
+- **Nguyên nhân:** bộ lọc chỉ nằm trong bộ nhớ của trang, không ghi lên địa chỉ như Danh sách thiết bị.
+- **Cách sửa:** `components/ui/giu_loc.rs` (`loc_dau` đọc, `giu_loc` ghi sau 0,25 giây, thay địa chỉ đang có). Trang danh sách mới dùng luôn hai hàm này.
+
 ### L054. Người theo dõi gửi thẳng yêu cầu thì ghi được số liệu Năng Lượng — Đã sửa
 
 - **Hiện tượng (25/12/2026, chạy thử nội bộ):** nút "+ Thêm ngày" đã ẩn với Người theo dõi, nhưng gửi thẳng `nangluong_luu` bằng phiên của họ thì máy chủ vẫn nhận và đưa lên Google Sheet.
@@ -1251,4 +1256,4 @@ Ghi mọi lỗi từ lúc build đến lúc deploy tính năng. Quy tắc ghi: `
 - **Nguyên nhân (đọc code):** `sheet_stage` (`src/sua_chua/server/sync.rs`) ghi lại cả dòng bằng kết quả của `overlay_row` (`src/sua_chua/sheet_map.rs`).
   - Hai cột ảnh lấy từ ảnh gửi qua app (`facility_repair_photos`). Phiếu nhập từ Sheet, chưa có ảnh trong app thì hai ô này bị ghi thành trống. Link ảnh tình trạng cũ vẫn còn trong app (`legacy_links`, lưu lúc nhập phiếu).
   - App đọc Sheet dạng chữ hiển thị (`FORMATTED_VALUE`) rồi ghi lại dạng `RAW`, nên ô công thức trong dòng, kể cả cột riêng của người dùng, thành chữ.
-- **Cách sửa:** đang làm, chưa có commit.
+- **Cách sửa:** chỉ gửi ô có thay đổi; hai cột ảnh chỉ thêm link, không làm trống; ô công thức để nguyên và báo số ô bỏ qua (`ef14e44`, `3be9e9c`). Giới hạn: ảnh đặt thẳng trong ô đọc ra như ô trống.
