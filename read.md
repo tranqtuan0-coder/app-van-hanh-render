@@ -1194,6 +1194,19 @@ Ghi mọi lỗi từ lúc build đến lúc deploy tính năng. Quy tắc ghi: `
 - **Nguyên nhân:** hết bộ nhớ. `watch` biên dịch giao diện và máy chủ cùng lúc, mỗi bên nhiều tiến trình.
 - **Cách xử lý:** `cargo clean`; `$env:CARGO_BUILD_JOBS="1"; $env:CARGO_INCREMENTAL="0"; $env:CARGO_PROFILE_DEV_DEBUG="0"`; chạy `cargo leptos build --frontend-only`, `cargo leptos build --server-only`, rồi `cargo leptos watch`. Vẫn thiếu thì tăng bộ nhớ ảo của Windows [Suy luận, chưa thử trên máy đó].
 
+### L048. Tạo mã QR báo "Không đọc được dữ liệu. Thử lại sau." khi bấm Kiểm tra — Đã sửa, chờ người dùng xác nhận
+
+- **Ngày ghi:** 25/12/2026, người dùng gửi ảnh ở màn Tạo mẫu QR: "sao không tạo được". Kiểm tra nguồn đọc được 1.023 dòng, bấm Kiểm tra thì lỗi.
+- **Nguyên nhân:** `kiem_mau` (`src/server/ma_qr/mau.rs`) đếm thiết bị ở database chính, không qua `routing::pool_or(THIET_BI, …)`. Danh sách thiết bị đã chuyển sang database khác thì database chính không còn bảng `equipment`. Log của máy người dùng: [Chưa xác minh].
+- **Cách sửa:** đọc đúng database của nhóm. Test `ma_qr::pg_tests::thiet_bi_o_database_khac` dựng lại đúng lỗi khi bỏ dòng sửa.
+- **Nhớ:** câu lệnh đọc bảng của một nhóm dữ liệu luôn lấy database qua `routing`.
+
+### L049. Lớp chặn quyền cho qua khi tra phiên đăng nhập bị lỗi database — Đã sửa
+
+- **Ngày ghi:** 25/12/2026, thấy khi test `hidden_keys_ignore_stored_switch_roles_and_exceptions` lúc đạt lúc hỏng (6 trên 64 lượt).
+- **Nguyên nhân:** `guard` (`src/server/apps.rs`) coi lỗi tra phiên như chưa biết người dùng nên cho qua. Hàm máy chủ vẫn tự kiểm quyền tối thiểu.
+- **Cách sửa:** tra lại một lần, vẫn lỗi thì trả 503. Sau khi sửa 48 trên 48 lượt đạt. Lỗi khi đọc cài đặt ứng dụng (`snapshot`) vẫn cho qua như cũ.
+
 ### L047. MAINTENANCE REQUIRED ghi lại cả dòng Sheet: có thể làm trống link ảnh cũ, thay ô công thức bằng chữ — Đang sửa (nhánh `anh-mot-kieu`)
 
 - **Ngày ghi:** 25/12/2026, thấy khi đọc code. Đã xảy ra trên Sheet thật chưa: [Chưa xác minh].

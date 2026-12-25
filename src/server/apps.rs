@@ -527,6 +527,14 @@ fn blocked(path: &str, key: &str, feature: Option<&FeatureDef>, why: Access) -> 
     Redirect::to(&to).into_response()
 }
 
+/// Tra phiên; lỗi thì thử lại một lần (kết nối database vừa đứt).
+async fn tra_phien(pool: &PgPool, token: &str) -> Result<Option<crate::server::auth::users::AuthUser>, sqlx::Error> {
+    match session::lookup(pool, token).await {
+        Err(_) => session::lookup(pool, token).await,
+        r => r,
+    }
+}
+
 /// Chặn trang và hàm server của app (hoặc tính năng) đang tắt hoặc vai trò không được dùng.
 /// Đặt bên trong lớp đăng nhập. Xét app trước, rồi mới xét tính năng.
 pub async fn guard(mut request: Request, next: Next) -> Response {
@@ -563,7 +571,7 @@ pub async fn guard(mut request: Request, next: Next) -> Response {
             Some(u.clone())
         } else {
             match http::session_token(request.headers()) {
-                Some(token) => match session::lookup(pool, &token).await {
+                Some(token) => match tra_phien(pool, &token).await {
                     Ok(user) => {
                         if let Some(u) = &user {
                             request.extensions_mut().insert(session::RequestUser(u.clone()));
@@ -571,8 +579,9 @@ pub async fn guard(mut request: Request, next: Next) -> Response {
                         user
                     }
                     Err(e) => {
+                        // Không biết ai đang gọi thì không cho qua
                         eprintln!("Lỗi kiểm tra phiên đăng nhập: {e}");
-                        None
+                        return (StatusCode::SERVICE_UNAVAILABLE, "Không kiểm tra được phiên đăng nhập. Thử lại sau.").into_response();
                     }
                 },
                 None => None,
