@@ -10,11 +10,22 @@ use serde::Deserialize;
 use super::{drive, viec};
 use crate::components::gui_tep::qua_lon;
 use crate::server::auth::users::AuthUser;
-use crate::server::chuyen_doi::xuat::{nguoi, tra, Meta};
+use crate::server::chuyen_doi::xuat::nguoi;
 use crate::server::db::pool;
 use crate::server::export::http as export;
 use crate::tool::kieu::KetQua;
 use crate::tool::kieu_chen_anh::MB_TOI_DA;
+
+#[derive(Deserialize)]
+pub struct Meta {
+    meta: String,
+}
+
+/// `key` = nội dung kèm theo, phía trình duyệt đọc ok, message, key.
+fn tra(k: KetQua) -> Response {
+    let key = (!k.tab.is_empty()).then(|| k.tab.join("\n"));
+    axum::Json(serde_json::json!({ "ok": k.ok, "message": k.message, "key": key })).into_response()
+}
 
 fn loi_db(e: sqlx::Error) -> KetQua {
     tracing::error!("chèn ảnh: {e}");

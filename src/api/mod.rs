@@ -16,6 +16,7 @@ pub mod maintenance_summary;
 pub mod monthly;
 pub mod giao_dien;
 pub mod mua;
+pub mod nhieu_bang;
 pub mod nhat_ky;
 pub mod period;
 pub mod plan;

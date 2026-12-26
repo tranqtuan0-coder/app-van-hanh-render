@@ -98,7 +98,6 @@ async fn app_hub_toggles_apps_independently() {
         .route("/api/suachua/suachua_list123", post(ok))
         .route("/tool/chuyen-doi", get(ok))
         .route("/tool/chuyen-doi/xuat", get(ok))
-        .route("/tool/chuyen-doi/tep", post(ok))
         .route("/api/tool/tool_cd_chay123", post(ok))
         .route("/api/tool/tool_cd_tra_lai123", post(ok))
         .route("/tool/ma-qr", get(ok))
@@ -109,13 +108,11 @@ async fn app_hub_toggles_apps_independently() {
         .route("/api/tool/tool_ca_ghi123", post(ok))
         .route("/tool/doi-ma", get(ok))
         .route("/tool/doi-ma/xuat", get(ok))
-        .route("/tool/doi-ma/tep", post(ok))
         .route("/api/tool/tool_dm_trang123", post(ok))
         .route("/api/tool/tool_dm_chay123", post(ok))
         .route("/tool/lich-su-ma-qr", get(ok))
         .route("/tool/ma-qr/anh", get(ok))
         .route("/tool/ma-qr/tai", post(ok))
-        .route("/tool/ma-qr/tep", post(ok))
         .route("/api/tool/tool_qr_mau123", post(ok))
         .route("/api/tool/tool_qr_luu123", post(ok))
         .route("/tool/du-lieu-chung", get(ok))
@@ -163,12 +160,9 @@ async fn app_hub_toggles_apps_independently() {
             assert_eq!(c.status("POST", p, tok).await.0, ham, "{p}");
         }
         // Tải file Excel lên: người không được cấp quyền không gửi được
-        assert_eq!(c.status("POST", "/tool/chuyen-doi/tep", tok).await.0 == 200, ham == 200);
         assert_eq!(c.status("POST", "/tool/chen-anh/tep", tok).await.0 == 200, ham == 200);
         assert_eq!(c.status("POST", "/tool/chen-anh/anh", tok).await.0 == 200, ham == 200);
-        assert_eq!(c.status("POST", "/tool/doi-ma/tep", tok).await.0 == 200, ham == 200);
         assert_eq!(c.status("POST", "/tool/ma-qr/tai", tok).await.0 == 200, ham == 200);
-        assert_eq!(c.status("POST", "/tool/ma-qr/tep", tok).await.0 == 200, ham == 200);
     }
 
     // 1b. Hồ sơ kỹ thuật: ai cũng xem được, chỉ EDITOR trở lên được thêm file

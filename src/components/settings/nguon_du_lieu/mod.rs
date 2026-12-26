@@ -8,6 +8,7 @@ mod chi_tiet_loi;
 mod cho_duyet;
 mod chung;
 mod form_nguon;
+mod them_nhieu_nguon;
 mod hang_nguon;
 mod hang_nut;
 mod huong_dan;
@@ -42,6 +43,7 @@ use self::cai_dat::{CaiDatPanel, DbCtx, GroupsCtx, KeysCtx, MailCtx};
 use self::cho_duyet::{dang_xem, ChoDuyetPanel, NutChoDuyet};
 use self::chung::{AppTab, CheckResults, OpenDetails, OpenGuides, o_from_search, share_for};
 use self::form_nguon::{FormTarget, SourceFormModal};
+use self::them_nhieu_nguon::{LoaiNguon, ThemNhieuNguon};
 use self::hang_nut::HangNutApp;
 use self::o_bao_tri::OBaoTri;
 use self::o_du_lieu_chung::{xem_muc::XemMucPanel, CuaSoDlc, DlcCtx, ODuLieuChung};
@@ -210,7 +212,9 @@ pub fn DataSourcesPanel() -> impl IntoView {
 
         <CuaSoDlc cua_so=dlc.cua_so on_changed=on_changed />
         {move || {
-            form_open.get().map(|target| view! {
+            form_open.get().map(|target| if let FormTarget::New(kind) = target { view! {
+                <ThemNhieuNguon loai=LoaiNguon::DongBo(kind) on_close=Callback::new(move |_| form_open.set(None)) on_saved=Callback::new(move |_| { form_open.set(None); on_changed.run(()); }) on_doi=on_changed />
+            }.into_any() } else { view! {
                 <SourceFormModal
                     target=target
                     on_close=Callback::new(move |_| form_open.set(None))
@@ -219,7 +223,7 @@ pub fn DataSourcesPanel() -> impl IntoView {
                         on_changed.run(());
                     })
                 />
-            })
+            }.into_any() })
         }}
         {move || {
             sync_target.get().map(|item| view! {

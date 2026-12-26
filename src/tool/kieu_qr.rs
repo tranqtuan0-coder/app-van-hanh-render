@@ -19,6 +19,9 @@ pub struct NguonQr {
     pub link: String,
     #[serde(default)]
     pub tab: String,
+    /// Các tab (link, tab) nối thêm vào sau `tab`, có thể ở file khác
+    #[serde(default)]
+    pub them: Vec<(String, String)>,
     /// Tên hiện cho người dùng, máy chủ điền sau khi đọc
     #[serde(default)]
     pub ten: String,
@@ -26,7 +29,7 @@ pub struct NguonQr {
 
 impl Default for NguonQr {
     fn default() -> Self {
-        NguonQr { loai: Loai::Db, bang: String::new(), link: String::new(), tab: String::new(), ten: String::new() }
+        NguonQr { loai: Loai::Db, bang: String::new(), link: String::new(), tab: String::new(), them: vec![], ten: String::new() }
     }
 }
 
@@ -106,7 +109,7 @@ pub struct CotNguon {
 pub struct KiemNguon {
     pub ok: bool,
     pub message: String,
-    /// Các tab để chọn, khi file có nhiều tab
+    /// Nơi lưu form: các tab để chọn một, khi file có nhiều tab
     pub tab: Vec<String>,
     pub ten: String,
     pub so_dong: usize,

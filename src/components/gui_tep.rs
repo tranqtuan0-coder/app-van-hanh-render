@@ -27,6 +27,22 @@ pub fn pick(ev: leptos::ev::Event) -> Option<(Picked, String, f64)> {
     }
 }
 
+/// Lấy mọi file vừa chọn ở ô chọn nhiều file, rồi xóa ô để chọn lại cùng file được.
+pub fn pick_nhieu(ev: leptos::ev::Event) -> Vec<(Picked, String)> {
+    #[cfg(feature = "hydrate")]
+    {
+        let input = leptos::prelude::event_target::<web_sys::HtmlInputElement>(&ev);
+        let ra = input.files().map(|f| (0..f.length()).filter_map(|i| f.get(i)).map(|file| { let t = file.name(); (Picked { file }, t) }).collect()).unwrap_or_default();
+        input.set_value("");
+        ra
+    }
+    #[cfg(not(feature = "hydrate"))]
+    {
+        let _ = ev;
+        Vec::new()
+    }
+}
+
 #[cfg(feature = "hydrate")]
 /// Gửi file tới `path?meta=<JSON của fields>` (thân yêu cầu là chính file). `max_mb` chỉ để báo lỗi khi máy chủ từ chối thân quá lớn (mã 413).
 pub async fn send_fields(path: &str, fields: &[(&str, &str)], p: &Picked, max_mb: usize) -> Result<Outcome, String> {

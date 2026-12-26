@@ -40,7 +40,8 @@ const USER: &[&str] = &[
     // Tool hỗ trợ: quyền `tool.dlc` do lớp `guard` kiểm theo tên hàm
     // Chuyển đổi dữ liệu: chỉ sửa bản nháp của chính người gọi; ghi ra bảng thì `tool_cd_chay` kiểm thêm `tool.cd_ghi`
     "tool_cd_mo",
-    "tool_cd_them_sheet",
+    "tool_cd_xem_tab", // chỉ đọc link người gọi dán và file của chính người gọi
+    "tool_cd_them_tab",
     "tool_cd_email", // chỉ email của tài khoản dịch vụ, không có khóa
     "tool_cd_cac_bang",
     "tool_cd_them_bang",
@@ -101,6 +102,8 @@ const EDITOR: &[&str] = &[
     "tool_qrf_xoa",
     "tool_qr_bang",
     "tool_qr_nguon",
+    "tool_qr_xem_tab",
+    "tool_qr_tu_file",
     "tool_qr_kiem",
     "tool_qr_luu",
     "tool_qr_xoa",
@@ -120,7 +123,8 @@ const EDITOR: &[&str] = &[
     "tool_dm_sua",
     "tool_dm_goi_y",
     "tool_dm_bo_het",
-    "tool_dm_sheet",
+    "tool_dm_xem_tab",
+    "tool_dm_nhan",
     "tool_dm_lay_ten",
     "tool_dlc_dong_bo", // quyền `tool.dlc_sync` do lớp `guard` kiểm
 ];
@@ -150,6 +154,7 @@ const ADMIN: &[&str] = &[
     "dlc_danh_sach",
     "dlc_luu_danh_sach",
     "dlc_doc_thu",
+    "dlc_xem_tab",
     "dlc_xem_truoc",
     "dlc_luu_nguon",
     "dlc_nguon",
@@ -175,6 +180,7 @@ const ADMIN: &[&str] = &[
     "google_app_keys",
     "list_sheet_sources",
     "create_sheet_source",
+    "sheet_source_tabs",
     "update_sheet_source",
     "set_sheet_source_active",
     "set_sheet_source_interval",

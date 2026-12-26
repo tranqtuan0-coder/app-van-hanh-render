@@ -486,6 +486,13 @@ pub async fn dlc_doc_thu(nguon: NguonInput) -> Result<DocThu, ServerFnError> {
     crate::server::du_lieu_chung::nguon::doc_thu(crate::server::db::pool(), &nguon).await.map_err(loi_db)
 }
 
+/// Thêm nhiều nguồn một lượt: các tab của những Google Sheet vừa dán, cột đã tự ghép.
+#[server]
+pub async fn dlc_xem_tab(danh_sach: String, links: String) -> Result<Vec<crate::api::nhieu_bang::TepXem>, ServerFnError> {
+    let me = crate::api::auth::require_admin().await?;
+    crate::server::xem_tab_nguon::dlc(crate::server::db::pool(), me.id, &danh_sach, &links).await.map_err(loi_db)
+}
+
 /// Bước 3: đọc cả tab, ghép cột, đếm; không ghi gì.
 #[server]
 pub async fn dlc_xem_truoc(nguon: NguonInput) -> Result<XemTruoc, ServerFnError> {

@@ -3,9 +3,8 @@
 use leptos::prelude::*;
 
 use super::*;
-use super::super::chuyen_doi::ChonTab;
 use crate::browser::copy_text;
-use crate::components::gui_tep::{pick, send_fields, Picked};
+use crate::components::nhieu_bang::{ChonNhieuBang, DangDoc, NhieuBang};
 use crate::components::format::fmt_int;
 use crate::tool::kieu::Loai;
 
@@ -57,45 +56,50 @@ pub(super) fn email_chia_se(bang: CacBang, nhan: &'static str) -> impl IntoView 
     }
 }
 
-/// Đưa file vào app thành một bảng, rồi dùng như bảng có sẵn. `xong` nhận mã bảng.
+/// Đưa các tab đã tick vào app thành một bảng, rồi dùng như bảng có sẵn. `xong` nhận mã bảng.
 #[component]
 fn TuFile(xong: Callback<String>) -> impl IntoView {
     let toasts = expect_context::<Toasts>();
-    let file: StoredValue<Option<(Picked, String)>, LocalStorage> = StoredValue::new_local(None);
-    let (loi, tab, ban, danh_so) = (RwSignal::new(String::new()), RwSignal::new(Vec::<String>::new()), RwSignal::new(false), RwSignal::new(false));
-    let gui = move |t: String| {
-        let Some((f, ten)) = file.get_value() else { return };
+    let n = NhieuBang::default();
+    let (loi, danh_so) = (RwSignal::new(String::new()), RwSignal::new(false));
+    let gui = move |_| {
         loi.set(String::new());
-        ban.set(true);
+        n.ban.set(true);
         leptos::task::spawn_local(async move {
-            let so = if danh_so.get_untracked() { "1" } else { "" };
-            let r = send_fields("/tool/ma-qr/tep", &[("file_name", &ten), ("tab", &t), ("danh_so", so)], &f, 10).await;
-            ban.set(false);
+            let chon = untrack(|| n.da_chon()).into_iter().map(|t| (t.link, t.tab.ten)).collect();
+            let r = tool_qr_tu_file(chon, danh_so.get_untracked()).await;
+            n.ban.set(false);
             match r {
-                Ok((true, m, Some(ma))) => {
-                    toasts.push(true, m);
-                    xong.run(ma);
+                Ok(k) if k.ok => {
+                    toasts.push(true, k.message);
+                    xong.run(k.ma);
                 }
-                Ok((false, _, Some(k))) if !k.is_empty() => tab.set(k.lines().map(String::from).collect()),
-                Ok((_, m, _)) => loi.set(m),
-                Err(m) => loi.set(m),
+                Ok(k) => loi.set(k.message),
+                Err(e) => loi.set(err_text(&e)),
             }
         });
     };
     view! {
         <div class="flex min-w-[18rem] flex-1 flex-col gap-2" data-testid="tu-file">
+            <ChonNhieuBang n=n sheet=false doc=Callback::new(|l| Box::pin(tool_qr_xem_tab(l)) as DangDoc) khi_doi=Callback::new(move |()| loi.set(String::new())) />
             <label class="flex items-center gap-2 text-[0.8125rem]">
                 <input type="checkbox" class="size-4" data-testid="danh-so" prop:checked=move || danh_so.get() on:change=move |ev| danh_so.set(event_target_checked(&ev)) />
                 "File chưa có cột mã, app tự đánh số từng dòng"
             </label>
-            <label class=NHAN_O>"Chọn file (.xlsx, .xls, .ods, .csv, tối đa 10 MB)"
-                <input type="file" accept=".xlsx,.xlsm,.xls,.ods,.csv,.txt" class="text-[0.8125rem]" data-testid="tep-nguon" disabled=move || ban.get()
-                    on:change=move |ev| if let Some((f, t, _)) = pick(ev) { file.set_value(Some((f, t))); tab.set(vec![]); gui(String::new()); } />
-            </label>
-            {move || ban.get().then(|| view! { <p class="m-0 text-[0.8125rem] text-ui-muted" role="status">"Đang đọc file…"</p> })}
-            <ChonTab tab=tab ban=ban.into() on_chon=Callback::new(gui) />
             {move || loi.with(|l| !l.is_empty()).then(|| loi_view(loi.get()))}
+            <Show when=move || n.tep.with(|t| !t.is_empty())>
+                <div><button type="button" class=NUT_CHINH data-testid="dua-vao" disabled=move || n.ban.get() || n.so_chon() == 0 on:click=gui>{move || nhan_noi(n, "Đưa vào app")}</button></div>
+            </Show>
         </div>
+    }
+}
+
+/// Nút ghi rõ số tab khi nhiều tab được nối thành một bảng.
+fn nhan_noi(n: NhieuBang, mot: &str) -> String {
+    match n.so_chon() {
+        _ if n.ban.get() => "Đang đọc…".into(),
+        0 | 1 => mot.into(),
+        so => format!("Nối {so} tab, {}", mot.to_lowercase()),
     }
 }
 
@@ -103,6 +107,7 @@ fn TuFile(xong: Callback<String>) -> impl IntoView {
 #[component]
 pub(super) fn ChonNguon(#[prop(into)] nguon: Signal<NguonQr>, doi: Callback<NguonQr>, kq: Signal<Option<KiemNguon>>, dang: Signal<bool>, doc: Callback<()>, bang: CacBang) -> impl IntoView {
     let loai = Memo::new(move |_| nguon.with(|n| n.loai));
+    let n_bang = StoredValue::new(NhieuBang::default());
     let sua = move |f: &dyn Fn(&mut NguonQr)| {
         let mut n = nguon.get_untracked();
         f(&mut n);
@@ -134,24 +139,19 @@ pub(super) fn ChonNguon(#[prop(into)] nguon: Signal<NguonQr>, doi: Callback<Nguo
             <TuFile xong=Callback::new(move |ma: String| { bang.refetch(); doi.run(NguonQr { loai: Loai::Db, bang: ma, ..Default::default() }); doc.run(()); }) />
         }.into_any(),
         Loai::Sheet => view! {
-            <label class=format!("{NHAN_O} min-w-[18rem] flex-1")>"Link Google Sheet"
-                <input type="text" class=O_NHAP data-testid="link-sheet" prop:value=move || nguon.with(|n| n.link.clone())
-                    on:change=move |ev| { let v = event_target_value(&ev); sua(&|n| { n.link = v.clone(); n.tab.clear(); }) } />
-            </label>
+            <div class="flex min-w-[18rem] flex-1 flex-col gap-2">
+                {move || nguon.with(|n| (!n.link.is_empty() && n_bang.with_value(|b| b.tep.with(Vec::is_empty))).then(|| n.ten.clone())).filter(|t| !t.is_empty()).map(|t| view! { <p class="m-0 text-[0.8125rem] text-ui-ink">"Đang dùng: "<b class="font-semibold">{t}</b></p> })}
+                <ChonNhieuBang n=n_bang.get_value() excel=false doc=Callback::new(|l| Box::pin(tool_qr_xem_tab(l)) as DangDoc)
+                    khi_doi=Callback::new(move |()| {
+                        let mut ds = untrack(|| n_bang.get_value().da_chon()).into_iter().map(|t| (t.link, t.tab.ten));
+                        let (link, tab) = ds.next().unwrap_or_default();
+                        doi.run(NguonQr { loai: Loai::Sheet, link, tab, them: ds.collect(), ..Default::default() });
+                    }) />
+            </div>
         }.into_any(),
     };
     let email = move || (loai.get() == Loai::Sheet).then(|| email_chia_se(bang, "Chia sẻ Sheet cho:"));
     let ket = move || kq.get().map(|k| {
-        if !k.tab.is_empty() {
-            return view! {
-                <div class="flex flex-col gap-1.5" data-testid="chon-tab">
-                    <span class="text-[0.8125rem] font-semibold">"File có nhiều tab, chọn một tab:"</span>
-                    <div class="flex flex-wrap gap-1.5">{k.tab.into_iter().map(|t| { let g = t.clone(); view! {
-                        <button type="button" class=NUT_PHU on:click=move |_| { sua(&|n| n.tab = g.clone()); doc.run(()); }>{t}</button>
-                    } }).collect_view()}</div>
-                </div>
-            }.into_any();
-        }
         if !k.ok {
             return loi_view(k.message).into_any();
         }
@@ -163,7 +163,7 @@ pub(super) fn ChonNguon(#[prop(into)] nguon: Signal<NguonQr>, doi: Callback<Nguo
         <div class="flex flex-wrap items-end gap-2">
             {o_nguon}
             <button type="button" class=NUT_CHINH hidden=move || loai.get() == Loai::Excel data-testid="kiem-nguon" disabled=move || dang.get() on:click=move |_| doc.run(())>
-                {move || if dang.get() { "Đang đọc…" } else { "Kiểm tra nguồn" }}
+                {move || if dang.get() { "Đang đọc…".to_string() } else if loai.get() == Loai::Sheet { nhan_noi(n_bang.get_value(), "Kiểm tra nguồn") } else { "Kiểm tra nguồn".into() }}
             </button>
         </div>
         {ket}

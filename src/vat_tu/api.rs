@@ -283,24 +283,11 @@ pub struct HaiTen {
     pub ten: Vec<String>,
 }
 
-/// Một tab của file: app nhận ra là bảng gì, hoặc vì sao không lấy được.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct TabDoc {
-    pub ten: String,
-    /// "Danh mục" | "Kiểm kê" | "Nhập" | "Xuất" | "Nhập, xuất"; rỗng khi có `loi`
-    pub kieu: String,
-    pub loi: String,
-    /// Loại gợi ý cho vật tư mới: VT hoặc DC
-    pub loai: String,
-}
-
-/// Đọc Google Sheet cũ: danh sách tab, xem trước hoặc đã ghi xong.
+/// Đưa dữ liệu từ Google Sheet, Excel: xem trước hoặc đã ghi xong.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct KetQuaDoc {
     pub ok: bool,
     pub message: String,
-    /// Chưa chọn tab: các tab của file
-    pub tab: Vec<TabDoc>,
     pub them: usize,
     pub da_co: usize,
     pub kiem: usize,
@@ -425,12 +412,17 @@ pub async fn vattu_luu_cach(loai: String, nhom: String, cach: String) -> Result<
     server::ghi::cach(&user, &loai, &nhom, &cach).await
 }
 
-/// Đọc các tab đã chọn của một Google Sheet, gộp lại rồi xem trước hoặc ghi (`ghi`).
-/// `chon`: mỗi dòng một tab, dạng `VT|tên tab` (loại của vật tư mới); rỗng = trả về danh sách tab.
-/// `cung`: các mã hai tên mà Admin xác nhận là cùng một món, mỗi dòng một mã.
+/// Các tab của những link, file vừa thêm (mỗi dòng một link).
 #[server(prefix = "/api/vattu")]
-pub async fn vattu_doc_sheet(link: String, chon: String, cung: String, ghi: bool) -> Result<KetQuaDoc, ServerFnError> {
+pub async fn vattu_xem_tab(links: String) -> Result<Vec<crate::api::nhieu_bang::TepXem>, ServerFnError> {
     let user = crate::api::auth::require_admin().await?;
-    let chon: Vec<(String, String)> = chon.lines().filter_map(|d| d.split_once('|')).map(|(l, t)| (t.to_string(), l.to_string())).collect();
-    server::nhap_sheet::doc(&user, &link, &chon, &cung.lines().map(String::from).collect::<Vec<_>>(), ghi).await
+    Ok(server::nhap_sheet::xem_tab(&user, &links).await)
+}
+
+/// Đọc các tab đã chọn ở mọi file, gộp lại rồi xem trước hoặc ghi (`ghi`).
+/// `chon`: (link, tên tab, loại của vật tư mới). `cung`: các mã hai tên mà Admin xác nhận là cùng một món.
+#[server(prefix = "/api/vattu", input = server_fn::codec::Json)]
+pub async fn vattu_doc_sheet(chon: Vec<(String, String, String)>, cung: Vec<String>, ghi: bool) -> Result<KetQuaDoc, ServerFnError> {
+    let user = crate::api::auth::require_admin().await?;
+    server::nhap_sheet::doc(&user, &chon, &cung, ghi).await
 }

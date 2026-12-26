@@ -6,26 +6,13 @@ use std::collections::{HashMap, HashSet};
 use super::chu::{chuan, so, O};
 use super::Bang;
 
-/// Tìm tiêu đề trong bấy nhiêu dòng đầu.
-const DONG_DAU: usize = 10;
 /// Cột khớp được tự nhận khi đủ điểm và hơn hẳn cột đứng nhì.
 const DU_DIEM: f64 = 0.30;
 const HON_NHI: f64 = 0.10;
 /// Các cột nhận dạng phải nhận ra riêng ít nhất bấy nhiêu phần số dòng, không thì dừng để người dùng tự chỉ cột.
 pub const DU_CAN_CU: f64 = 0.30;
 
-/// Vị trí dòng tiêu đề (từ 0): dòng có nhiều chữ khác nhau nhất trong các dòng đầu.
-pub fn dong_tieu_de(bang: &Bang) -> usize {
-    let diem = |r: &Vec<String>| r.iter().filter(|c| !c.trim().is_empty() && so(c).is_none()).collect::<HashSet<_>>().len();
-    let mut tot = (0, 0);
-    for (i, r) in bang.iter().take(DONG_DAU).enumerate() {
-        let d = diem(r);
-        if d > tot.1 {
-            tot = (i, d);
-        }
-    }
-    tot.0
-}
+pub use crate::server::doc_bang::dong_tieu_de;
 
 /// Ô không phải nội dung: lỗi công thức, đường dẫn, email.
 fn khong_phai_noi_dung(s: &str) -> bool {

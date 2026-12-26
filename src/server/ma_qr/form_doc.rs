@@ -9,7 +9,7 @@ use sqlx::types::Uuid;
 use sqlx::PgPool;
 use tokio::sync::Semaphore;
 
-use super::mau::{doc_nguon, tach, KetDoc};
+use super::mau::{doc_nguon, tach};
 use crate::server::auth::users;
 use crate::server::chuyen_doi::tinh::Nguon;
 use crate::tool::kieu_form::*;
@@ -111,10 +111,7 @@ async fn doc(pool: &PgPool, nguoi: Option<Uuid>, n: &NguonQr, cot_ma: &str, can:
     let Some(me) = me else { return Err("Tài khoản lưu form này không còn hoạt động.".into()) };
     let anh = crate::server::apps::snapshot(pool).await.map_err(loi)?;
     let quyen = crate::server::apps::allowed_feature_keys(&anh, &crate::server::apps::Who::of(&me));
-    match doc_nguon(pool, &me, &quyen, n).await? {
-        KetDoc::Xong(n) => rut(&n, cot_ma, can),
-        KetDoc::ChonTab(_) => Err("Không tìm thấy tab của nguồn.".into()),
-    }
+    rut(&doc_nguon(pool, &me, &quyen, n).await?, cot_ma, can)
 }
 
 pub struct CanDoc<'a> {

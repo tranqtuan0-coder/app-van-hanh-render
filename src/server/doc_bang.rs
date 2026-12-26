@@ -2,6 +2,7 @@
 //! Chỉ đọc giá trị ô (không công thức, không định dạng). Bảng lớn bị cắt bớt và có cờ `cat_bot`.
 
 use serde::Serialize;
+use std::collections::HashSet;
 use std::io::Cursor;
 
 pub const MAX_SHEETS: usize = 30;
@@ -111,6 +112,69 @@ fn doc_loc(bytes: Vec<u8>, max_rows: usize, max_cols: usize, chi: Option<&str>) 
     Ok(BangTinh { trang, cat_bot_trang: names.len() > MAX_SHEETS })
 }
 
+/// CSV: dấu phẩy, chấm phẩy hoặc tab (chọn dấu có nhiều nhất ở dòng đầu); ô có thể nằm trong ngoặc kép.
+pub fn doc_csv(d: &[u8], dong_toi_da: usize) -> Result<Vec<Vec<String>>, String> {
+    let s = std::str::from_utf8(d.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(d)).map_err(|_| "File CSV không phải chữ UTF-8. Mở bằng Excel, lưu lại dạng .xlsx hoặc “CSV UTF-8”.".to_string())?;
+    let dau = s.lines().find(|l| !l.trim().is_empty()).unwrap_or_default();
+    let cach = [',', ';', '\t'].into_iter().rev().max_by_key(|c| dau.matches(*c).count()).unwrap_or(',');
+    let (mut ra, mut dong, mut o, mut trong_ngoac) = (Vec::new(), Vec::new(), String::new(), false);
+    let mut ky = s.chars().peekable();
+    while let Some(c) = ky.next() {
+        match c {
+            '"' if trong_ngoac && ky.peek() == Some(&'"') => {
+                ky.next();
+                o.push('"');
+            }
+            '"' if trong_ngoac => trong_ngoac = false,
+            '"' if o.is_empty() => trong_ngoac = true,
+            c if c == cach && !trong_ngoac => dong.push(std::mem::take(&mut o)),
+            '\r' if !trong_ngoac => {}
+            '\n' if !trong_ngoac => {
+                dong.push(std::mem::take(&mut o));
+                ra.push(std::mem::take(&mut dong));
+                if ra.len() > dong_toi_da + 1 {
+                    return Err(format!("File quá lớn. Tối đa {dong_toi_da} dòng."));
+                }
+            }
+            c => o.push(c),
+        }
+    }
+    if !o.is_empty() || !dong.is_empty() {
+        dong.push(o);
+        ra.push(dong);
+    }
+    Ok(ra)
+}
+
+/// Vị trí dòng tiêu đề (từ 0): dòng có nhiều chữ khác nhau nhất trong các dòng đầu.
+pub fn dong_tieu_de(bang: &[Vec<String>]) -> usize {
+    let diem = |r: &Vec<String>| r.iter().filter(|c| !c.trim().is_empty() && so(c).is_none()).collect::<HashSet<_>>().len();
+    let mut tot = (0, 0);
+    for (i, r) in bang.iter().take(10).enumerate() {
+        let d = diem(r);
+        if d > tot.1 {
+            tot = (i, d);
+        }
+    }
+    tot.0
+}
+
+/// "1.234,5", "12", "12.0" → số. `None` = không phải số.
+pub fn so(s: &str) -> Option<f64> {
+    let s = s.trim();
+    if s.is_empty() || !s.chars().all(|c| c.is_ascii_digit() || matches!(c, '.' | ',' | '-')) {
+        return None;
+    }
+    let s = if s.contains(',') {
+        s.replace('.', "").replacen(',', ".", 1)
+    } else if s.split('.').skip(1).all(|p| p.len() == 3) {
+        s.replace('.', "")
+    } else {
+        s.to_string()
+    };
+    s.parse().ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -164,5 +228,14 @@ mod tests {
     #[test]
     fn rejects_garbage() {
         assert!(doc(b"khong phai excel".to_vec()).is_err());
+    }
+
+    #[test]
+    fn csv_ngoac_kep_va_cac_dau_cach() {
+        let d = |s: &str| doc_csv(s.as_bytes(), 100).unwrap();
+        assert_eq!(d("\u{feff}ID,Tên\r\nA1,\"Bơm, số \"\"1\"\"\"\r\nA2,\"hai\ndòng\""), [["ID", "Tên"], ["A1", "Bơm, số \"1\""], ["A2", "hai\ndòng"]]);
+        assert_eq!(d("ID;Giá\nA1;1,5\n"), [["ID", "Giá"], ["A1", "1,5"]]);
+        assert_eq!(d("ID\tTên\nA1\tx"), [["ID", "Tên"], ["A1", "x"]]);
+        assert!(doc_csv(&[b'I', 0xD0, b'\n'], 100).is_err());
     }
 }

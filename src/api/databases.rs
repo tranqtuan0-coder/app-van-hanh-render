@@ -62,6 +62,7 @@ pub const GROUPS: &[GroupDef] = &[
             "data_transfers", "_nhom_migrations", "maintenance_history", "ccdc_nguoi_sua", "home_todo_settings", "nang_luong_dieu_kien", "mua_trang_tri", "giao_dien", "bong_bong_nhan",
             "import_logs", "export_logs", "sheet_sources", "sheet_source_issues", "sheet_cho_ghi", "sheet_doi_dau", "facility_repair_settings", "ho_so_settings", "ho_so_cho_ghi", "dlc_danh_sach", "dlc_nguon",
             "cd_phien", "cd_nguon", "cd_bang", "cd_bang_dong", "cd_mau", "cd_lan", "cd_doi",
+            "bang_tam", "bang_tam_tab",
             "anh_thiet_bi", "bong_bong_tin",
             "the_tu_tao", "the_tu_tao_dong", "the_tu_tao_tep",
             "qr_mau", "qr_ban", "qr_ma", "qr_quet", "qr_in", "qr_form", "qr_form_ban", "qr_form_gui", "qr_form_anh", "qr_tat", "qr_tat_ls", "qr_form_ghi",

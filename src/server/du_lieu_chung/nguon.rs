@@ -19,7 +19,7 @@ use crate::server::sync_schedule;
 
 /// Tiêu đề thường gặp của từng cột gốc (không dấu); so nguyên tiêu đề trước, rồi tới tiêu đề bắt đầu bằng chữ đó.
 const TEN_THUONG_GAP: [(&str, &[&str]); 9] = [
-    ("ma", &["id hang muc", "ma hang muc", "ma vat tu", "ma ccdc", "ma csvc", "id", "ma", "ma so"]),
+    ("ma", &["id hang muc", "ma hang muc", "ma vat tu", "ma ccdc", "ma csvc", "id hang", "ma hang", "id", "ma", "ma so"]),
     ("ma_cty", &["id cong ty", "ma cong ty", "ma tai san", "so tai san"]),
     ("ngay", &["ngay", "ngay nhap", "ngay mua"]),
     ("du_an", &["du an", "toa nha", "toa"]),

@@ -1,5 +1,5 @@
-//! Đưa dữ liệu từ Google Sheet cũ vào app (Admin, làm một lần; làm lại không ghi trùng). App chỉ đọc Sheet.
-//! Chọn nhiều tab một lượt; mỗi tab tự nhận theo tiêu đề cột (`kieu_bang`), rồi gộp theo mã vật tư:
+//! Đưa dữ liệu từ Google Sheet, file Excel vào app (Admin; làm lại không ghi trùng). App chỉ đọc file.
+//! Chọn nhiều file, nhiều tab một lượt (`server/nhieu_bang.rs`); mỗi tab tự nhận theo tiêu đề cột (`kieu_bang`), rồi gộp theo mã vật tư:
 //! - Danh mục: có cột mã và tên.
 //! - Kiểm kê: thêm cột số đếm, ngày, kho.
 //! - Nhập, Xuất: mã, số lượng, ngày, kho. Có cột SL nhập, SL xuất; hoặc cột việc; hoặc tên tab có chữ Nhập, Xuất.
@@ -19,11 +19,14 @@ use super::{doc, ghi, loi_he_thong, NHOM};
 use crate::server::auth::users::AuthUser;
 use crate::server::databases::routing;
 use crate::server::import::text::clean;
-use crate::server::sheets::{self, GoogleApp};
-use crate::vat_tu::api::{HaiTen, KetQuaDoc, TabDoc, LOAI, TINH_TRANG};
+use crate::api::nhieu_bang::{TabXem, TepXem};
+use crate::server::nhieu_bang;
+use crate::server::sheets::GoogleApp;
+use crate::vat_tu::api::{HaiTen, KetQuaDoc, LOAI, TINH_TRANG};
 use crate::vat_tu::logic::{doc_so, gon};
 
 const DONG_TOI_DA: usize = 20_000;
+const TAB_TOI_DA: usize = 30;
 /// Khóa Google của Dữ liệu chung: Sheet kho chưa có khóa riêng.
 const KHOA: GoogleApp = GoogleApp::CommonData;
 
@@ -175,10 +178,16 @@ fn goi_y_loai(tab: &str, dau: &[String]) -> &'static str {
     theo(&gon(tab)).or_else(|| dau.iter().map(|c| gon(c)).filter(|c| c.starts_with("ten ")).find_map(|c| theo(&c))).unwrap_or("VT")
 }
 
-fn nhan_tab(tab: &str, luoi: &[Vec<String>]) -> TabDoc {
+fn nhan_tab(tab: &str, luoi: &[Vec<String>]) -> TabXem {
     match kieu_bang(tab, luoi) {
-        Ok((dau, _, kieu)) => TabDoc { ten: tab.into(), kieu: kieu.into(), loi: String::new(), loai: goi_y_loai(tab, &luoi[dau]).into() },
-        Err(loi) => TabDoc { ten: tab.into(), loi, ..Default::default() },
+        Ok((dau, _, kieu)) => TabXem {
+            ten: tab.into(),
+            kieu: kieu.into(),
+            hang: dau + 1,
+            kem: BTreeMap::from([("loai".to_string(), goi_y_loai(tab, &luoi[dau]).to_string())]),
+            ..Default::default()
+        },
+        Err(loi) => TabXem::khong_lay(tab, loi),
     }
 }
 
@@ -422,7 +431,6 @@ pub async fn chay(pool: &PgPool, mut b: Bang, cung: &[String], ghi: bool) -> Res
     let kq = KetQuaDoc {
         ok: true,
         message: String::new(),
-        tab: Vec::new(),
         them: moi.len(),
         da_co: tong - moi.len(),
         kiem: so("KIEM"),
@@ -473,42 +481,38 @@ pub async fn chay(pool: &PgPool, mut b: Bang, cung: &[String], ghi: bool) -> Res
     Ok(kq)
 }
 
-/// `chon`: (tên tab, loại của vật tư mới); rỗng = chỉ trả về danh sách tab.
-pub async fn doc(user: &AuthUser, link: &str, chon: &[(String, String)], cung: &[String], ghi: bool) -> Result<KetQuaDoc, ServerFnError> {
+pub async fn xem_tab(user: &AuthUser, links: &str) -> Vec<TepXem> {
+    nhieu_bang::xem(crate::server::db::pool(), KHOA, user.id, links, |_, t, l| nhan_tab(t, l)).await
+}
+
+/// `chon`: (link, tên tab, loại của vật tư mới).
+pub async fn doc(user: &AuthUser, chon: &[(String, String, String)], cung: &[String], ghi: bool) -> Result<KetQuaDoc, ServerFnError> {
     let hong = |message: String| Ok(KetQuaDoc { message, ..Default::default() });
-    if chon.iter().any(|(_, l)| !LOAI.iter().any(|x| x.0 == l)) {
+    if chon.is_empty() || chon.len() > TAB_TOI_DA {
+        return hong(format!("Chọn từ 1 đến {TAB_TOI_DA} tab."));
+    }
+    if chon.iter().any(|(_, _, l)| !LOAI.iter().any(|x| x.0 == l)) {
         return hong("Chọn loại.".into());
     }
-    let id = match sheets::parse_sheet_input(link) {
-        Ok(id) => id,
-        Err(e) => return hong(e),
-    };
-    let vung = |t: &str| format!("'{}'", t.replace('\'', "''"));
-    let cau = |e: sheets::SheetError, t: &str| sheets::user_message(&e, &id, &vung(t), sheets::service_account_email(KHOA).as_deref());
-    if chon.is_empty() {
-        let tabs = match sheets::tabs(KHOA, &id).await {
-            Ok(t) => t,
-            Err(e) => return hong(cau(e, "")),
+    let nhieu_file = chon.iter().any(|c| c.0 != chon[0].0);
+    let (mut ds, mut cac_ten) = (Vec::new(), Vec::new());
+    for (link, tab, loai) in chon {
+        let (file, luoi) = match nhieu_bang::doc(crate::server::db::pool(), KHOA, user.id, link, tab).await {
+            Ok(x) => x,
+            Err(e) => return hong(e),
         };
-        // Chỉ đọc 15 dòng đầu mỗi tab để nhận tiêu đề cột
-        let dau = match sheets::fetch_many(KHOA, &id, &tabs.iter().map(|t| format!("{}!A1:AZ15", vung(&t.0))).collect::<Vec<_>>()).await {
-            Ok(d) => d,
-            Err(e) => return hong(cau(e, "")),
-        };
-        return Ok(KetQuaDoc { ok: true, tab: tabs.iter().zip(&dau).map(|(t, l)| nhan_tab(&t.0, l)).collect(), ..Default::default() });
-    }
-    let ten_tab = chon.iter().map(|c| c.0.as_str()).collect::<Vec<_>>().join(", ");
-    let cac_luoi = match sheets::fetch_many(KHOA, &id, &chon.iter().map(|c| vung(&c.0)).collect::<Vec<_>>()).await {
-        Ok(l) => l,
-        Err(e) => return hong(cau(e, &ten_tab)),
-    };
-    let mut ds = Vec::new();
-    for ((tab, loai), luoi) in chon.iter().zip(cac_luoi) {
+        let ten = if nhieu_file { format!("{file} › {tab}") } else { tab.clone() };
         match phan_tich(tab, loai, &luoi, crate::server::auto_plan::today_vn()) {
-            Ok(b) => ds.push(b),
-            Err(e) => return hong(format!("Tab {tab}: {e}")),
+            Ok(mut b) => {
+                b.bo.iter_mut().for_each(|x| x.0 = ten.clone());
+                b.luot.iter_mut().for_each(|x| x.tab = ten.clone());
+                ds.push(b);
+            }
+            Err(e) => return hong(format!("Tab {ten}: {e}")),
         }
+        cac_ten.push(ten);
     }
+    let ten_tab = cac_ten.join(", ");
     let w = routing::writer(NHOM).map_err(ServerFnError::new)?;
     let mut kq = chay(&w.pool, gop(ds), cung, ghi).await.map_err(loi_he_thong)?;
     drop(w);
@@ -586,7 +590,7 @@ mod tests {
 
     #[test]
     fn nhan_kieu_tung_tab() {
-        let kieu = |tab: &str, dau: &[&str]| { let t = nhan_tab(tab, &luoi(&[dau])); (t.kieu, t.loai) };
+        let kieu = |tab: &str, dau: &[&str]| { let t = nhan_tab(tab, &luoi(&[dau])); (t.kieu, t.kem["loai"].clone()) };
         let co = |k: &str, l: &str| (k.to_string(), l.to_string());
         assert_eq!(kieu("DM VẬT TƯ", &["ID HANG", "TÊN VẬT TƯ", "SỐ LƯỢNG"]), co("Danh mục", "VT"));
         assert_eq!(kieu("BSTONGKHO", &["ID HANG", "TÊN THIẾT BỊ"]), co("Danh mục", "DC"));

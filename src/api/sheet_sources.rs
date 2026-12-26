@@ -273,6 +273,13 @@ pub async fn set_sheet_source_interval(id: String, minutes: Option<i32>) -> Resu
     }
 }
 
+/// Các tab của những Google Sheet vừa dán, kèm tab nào đúng loại nguồn `kind`.
+#[server]
+pub async fn sheet_source_tabs(kind: String, links: String) -> Result<Vec<crate::api::nhieu_bang::TepXem>, ServerFnError> {
+    let me = crate::api::auth::require_admin().await?;
+    crate::server::xem_tab_nguon::nguon(crate::server::db::pool(), me.id, &kind, &links).await.map_err(db_error)
+}
+
 #[server]
 pub async fn create_sheet_source(input: SheetSourceInput) -> Result<MutationResult, ServerFnError> {
     use crate::api::auth::require_admin;
