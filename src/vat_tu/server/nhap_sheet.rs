@@ -496,7 +496,8 @@ pub async fn doc(user: &AuthUser, chon: &[(String, String, String)], cung: &[Str
     }
     let nhieu_file = chon.iter().any(|c| c.0 != chon[0].0);
     let (mut ds, mut cac_ten) = (Vec::new(), Vec::new());
-    for (link, tab, loai) in chon {
+    for (k, (link, tab, loai)) in chon.iter().enumerate() {
+        crate::server::tien_do::bao(&format!("Đang đọc tab {tab}"), k, chon.len());
         let (file, luoi) = match nhieu_bang::doc(crate::server::db::pool(), KHOA, user.id, link, tab).await {
             Ok(x) => x,
             Err(e) => return hong(e),

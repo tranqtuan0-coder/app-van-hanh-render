@@ -284,6 +284,7 @@ pub async fn fetch_many(app: GoogleApp, sheet_id: &str, ranges: &[String]) -> Re
     let token = access_token(&client, app).await?;
     let mut ra = Vec::with_capacity(ranges.len());
     for phan in ranges.chunks(40) {
+        crate::server::tien_do::bao("Đang đọc Google Sheet", ra.len(), if ranges.len() > 40 { ranges.len() } else { 0 });
         let mut url = api_url(&[sheet_id, "values:batchGet"])?;
         url.query_pairs_mut().extend_pairs(phan.iter().map(|r| ("ranges", r)));
         let resp = client.get(url).bearer_auth(&token).send().await.map_err(|e| {
@@ -328,6 +329,7 @@ async fn read_range<T: serde::de::DeserializeOwned>(
     range: &str,
     options: &[(&str, &str)],
 ) -> Result<Vec<Vec<T>>, SheetError> {
+    crate::server::tien_do::bao("Đang đọc Google Sheet", 0, 0);
     let client = http_client()?;
     let token = access_token(&client, app).await?;
     read_range_with(&client, &token, sheet_id, range, options).await

@@ -77,18 +77,22 @@ pub async fn anh_len(headers: HeaderMap, than: Bytes) -> Response {
 pub struct LayAnh {
     /// Ảnh trên Google Drive
     drive: String,
+    /// Ảnh theo link có trong bảng
+    link: String,
     /// Ảnh trong file Excel đang giữ
     tep: String,
     phan: String,
 }
 
-/// `GET /tool/chen-anh/anh?drive=<ID>` hoặc `?tep=<mã>&phan=<tên phần>`: ảnh gốc, để trình duyệt nén lại.
+/// `GET /tool/chen-anh/anh?drive=<ID>`, `?link=<link>` hoặc `?tep=<mã>&phan=<tên phần>`: ảnh gốc, để trình duyệt nén lại.
 pub async fn anh_goc(Query(q): Query<LayAnh>, headers: HeaderMap) -> Response {
     let me = match nguoi_sua(&headers).await {
         Ok(m) => m,
         Err(r) => return r,
     };
-    let r = if q.drive.is_empty() {
+    let r = if !q.link.is_empty() {
+        super::link::tai(&q.link).await
+    } else if q.drive.is_empty() {
         viec::anh_trong_tep(pool(), me.id, &q.tep, q.phan).await.unwrap_or_else(|e| Err(loi_db(e).message))
     } else {
         async { drive::Drive::noi().await?.anh(&drive::doc_link(&q.drive)?).await }.await

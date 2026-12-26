@@ -152,13 +152,17 @@ async fn doi(main: &PgPool, me: &AuthUser, ds: &[Doi], tra_lai_cua: Option<Uuid>
 /// Các bước sau khi đã ghi lại lần đổi. Chạy lại bao nhiêu lần cũng ra một kết quả.
 async fn hoan_tat(main: &PgPool, kho: &[Writer; 3], lan: Uuid, nguoi: Uuid, ds: &[Doi]) -> Result<(), sqlx::Error> {
     let lo = Lo::moi(ds);
+    let buoc = |k| crate::server::tien_do::bao(["Đang đổi Danh sách thiết bị", "Đang đổi lịch sử bảo trì, sửa chữa", "Đang đổi ảnh, mã QR", "Đang ghi thay đổi chờ duyệt"][k], k, 4);
+    buoc(0);
     lo.chay(&mut *kho[0].pool.acquire().await?, DOI_THIET_BI).await?;
+    buoc(1);
     for (k, bang) in [(&kho[1], "maintenance_log_entries"), (&kho[2], "repair_log_entries")] {
         let sql = format!("UPDATE {bang} l SET equipment_code = t.ma_moi FROM {{t}} WHERE t.ma_cu <> t.ma_moi AND upper(l.equipment_code) = upper(t.ma_cu)");
         lo.chay(&mut *k.pool.acquire().await?, &sql).await?;
     }
     lookup::after_equipment_write(main).await;
 
+    buoc(2);
     let nguon = nguon(main).await?;
     let mut tx = main.begin().await?;
     lo.chay(&mut tx, "UPDATE anh_thiet_bi a SET ma = t.ma_moi FROM {t} WHERE t.ma_cu <> t.ma_moi AND upper(a.ma) = upper(t.ma_cu)").await?;
@@ -180,6 +184,7 @@ async fn hoan_tat(main: &PgPool, kho: &[Writer; 3], lan: Uuid, nguoi: Uuid, ds: 
          FROM {t} WHERE t.ma_cu <> t.ma_moi AND c.kind IN ('equipment', 'maintenance_log', 'repair_log') AND upper(c.ma) = upper(t.ma_cu) AND c.trang_thai IN ('CHO_GHI', 'CHO_DUYET', 'XUNG_DOT')",
     )
     .await?;
+    buoc(3);
     for (kind, id, _) in &nguon {
         cho_duyet(&mut tx, &lo, nguoi, kind, Some(*id), &format!("{MA}{id}"), "ma").await?;
         if kind == ghi_sheet::BAO_TRI {

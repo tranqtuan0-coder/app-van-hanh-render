@@ -1,0 +1,195 @@
+//! Link ảnh có sẵn trong bảng: tìm link ở từng ô, tải ảnh về (người dùng yêu cầu 26/12/2026).
+
+use std::collections::BTreeMap;
+use std::net::SocketAddr;
+use std::time::Duration;
+
+use super::drive::{doc_link, Drive};
+use super::xlsx::Tep;
+use crate::server::security::is_internal_ip;
+use crate::tool::kieu_chen_anh::LinkTrongO;
+
+/// Một ảnh tải về tối đa.
+const MB_ANH_GOC: usize = 25;
+const CHUYEN_TOI_DA: usize = 5;
+
+/// Các link http, https trong một đoạn chữ. Nhiều link cách nhau bằng khoảng trắng, xuống dòng, dấu phẩy, chấm phẩy.
+fn link_trong_chu(s: &str) -> Vec<String> {
+    let thuong = s.to_ascii_lowercase();
+    let dau: Vec<usize> = thuong.match_indices("http").map(|x| x.0).filter(|i| ["http://", "https://"].iter().any(|d| thuong[*i..].starts_with(d))).collect();
+    let mut ra: Vec<String> = Vec::new();
+    let mut het = 0;
+    for (k, i) in dau.iter().enumerate() {
+        // "https://a/?url=https://b": link thứ hai nằm trong link đầu
+        if *i < het {
+            continue;
+        }
+        let mut cuoi = s[*i..].find(|c: char| c.is_whitespace() || "\"<>|".contains(c)).map_or(s.len(), |n| i + n);
+        if let Some(n) = dau[k + 1..].iter().find(|n| **n < cuoi && s[..**n].ends_with([',', ';'])) {
+            cuoi = *n;
+        }
+        het = cuoi;
+        let l = s[*i..cuoi].trim_end_matches([',', ';', '.', ')', '\'']);
+        if l.len() > "https://".len() && !ra.iter().any(|x| x == l) {
+            ra.push(l.to_string());
+        }
+    }
+    ra
+}
+
+/// Link viết thẳng trong công thức IMAGE("…"), HYPERLINK("…"). Link ghép từ ô khác thì bỏ qua, không đoán.
+fn link_trong_cong_thuc(f: &str) -> Option<String> {
+    // Google Sheet xuất ra Excel: IFERROR(__xludf.DUMMYFUNCTION("IMAGE(""https://…"")"),"")
+    let f = if f.contains("DUMMYFUNCTION(") { f.replace("\"\"", "\"") } else { f.to_string() };
+    let hoa = f.to_ascii_uppercase();
+    ["IMAGE(", "HYPERLINK("].iter().find_map(|h| {
+        let sau = f[hoa.find(h)? + h.len()..].trim_start().strip_prefix('"')?;
+        let (l, con) = sau.split_once('"')?;
+        let dut = con.trim_start().starts_with([',', ';', ')']);
+        let l = l.trim();
+        (dut && (l.starts_with("http://") || l.starts_with("https://"))).then(|| l.to_string())
+    })
+}
+
+/// Các ô có link trong `max_rows` dòng, `max_cols` cột đầu của trang, theo thứ tự dòng.
+pub fn cac_link(nd: &[u8], trang: &str, max_rows: u32, max_cols: u32) -> Result<Vec<LinkTrongO>, String> {
+    let mut o: BTreeMap<(u32, u32), Vec<String>> = BTreeMap::new();
+    for (d, c, s, cong_thuc) in crate::server::doc_bang::o_co_link(nd, trang, max_rows, max_cols)? {
+        let l = if cong_thuc { link_trong_cong_thuc(&s).into_iter().collect() } else { link_trong_chu(&s) };
+        if !l.is_empty() {
+            o.entry((d, c)).or_insert(l);
+        }
+    }
+    let mut t = Tep::mo(nd)?;
+    let tr = t.trang(trang)?;
+    for (vt, l) in t.lien_ket(&tr)? {
+        if vt.0 < max_rows && vt.1 < max_cols && (l.starts_with("http://") || l.starts_with("https://")) {
+            o.entry(vt).or_insert_with(|| vec![l]);
+        }
+    }
+    Ok(o.into_iter().map(|((dong, cot), l)| LinkTrongO { dong, cot, so: l.len() as u32, link: l.into_iter().next().unwrap_or_default() }).collect())
+}
+
+fn cua_drive(u: &reqwest::Url) -> bool {
+    matches!(u.host_str(), Some("drive.google.com" | "docs.google.com" | "drive.usercontent.google.com"))
+}
+
+/// Tải ảnh theo link. Link Google Drive đọc bằng khóa của app; link khác tải thẳng, không cho trỏ vào mạng nội bộ.
+pub async fn tai(link: &str) -> Result<Vec<u8>, String> {
+    let mut u = reqwest::Url::parse(link.trim()).map_err(|_| "Link không hợp lệ.")?;
+    if cua_drive(&u) {
+        if u.path().contains("/folders/") {
+            return Err("Link này là thư mục, không phải ảnh.".into());
+        }
+        return Drive::noi().await?.anh(&doc_link(u.as_str())?).await;
+    }
+    for _ in 0..=CHUYEN_TOI_DA {
+        let mut r = goi(&u).await?;
+        let ma = r.status().as_u16();
+        if r.status().is_redirection() {
+            let toi = r.headers().get(reqwest::header::LOCATION).and_then(|l| l.to_str().ok()).ok_or("Link chuyển hướng sai.")?;
+            u = u.join(toi).map_err(|_| "Link chuyển hướng sai.")?;
+            continue;
+        }
+        match ma {
+            200..=299 => {}
+            401 | 403 => return Err("Link cần đăng nhập hoặc không cho tải.".into()),
+            404 | 410 => return Err("Link không còn ảnh.".into()),
+            m => return Err(format!("Trang chứa ảnh trả lỗi {m}.")),
+        }
+        let mut b = Vec::new();
+        while let Some(m) = r.chunk().await.map_err(|_| "Tải ảnh bị ngắt giữa chừng.")? {
+            b.extend_from_slice(&m);
+            if b.len() > MB_ANH_GOC * 1024 * 1024 {
+                return Err(crate::components::gui_tep::qua_lon(MB_ANH_GOC));
+            }
+        }
+        let dau = b.trim_ascii_start();
+        if dau.is_empty() || dau.starts_with(b"<") {
+            return Err("Link này mở ra trang web, không phải ảnh.".into());
+        }
+        return Ok(b);
+    }
+    Err("Link chuyển hướng quá nhiều lần.".into())
+}
+
+/// Gọi một địa chỉ, không tự chuyển hướng. Kết nối đúng địa chỉ IP đã kiểm.
+async fn goi(u: &reqwest::Url) -> Result<reqwest::Response, String> {
+    const KHONG_TOI: &str = "Không mở được link này.";
+    if !matches!(u.scheme(), "http" | "https") {
+        return Err("Link không hợp lệ.".into());
+    }
+    let ten = u.host_str().ok_or("Link không hợp lệ.")?;
+    let cong = u.port_or_known_default().ok_or("Link không hợp lệ.")?;
+    let ip: Vec<SocketAddr> = tokio::net::lookup_host((ten.trim_matches(['[', ']']), cong)).await.map_err(|_| KHONG_TOI)?.collect();
+    // Máy thử (bản debug) được dùng 127.0.0.1; bản phát hành thì mọi địa chỉ phải là địa chỉ ngoài
+    if ip.is_empty() || (!cfg!(debug_assertions) && ip.iter().any(|a| is_internal_ip(a.ip()))) {
+        return Err(KHONG_TOI.into());
+    }
+    let c = reqwest::Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .resolve_to_addrs(ten, &ip)
+        .connect_timeout(Duration::from_secs(10))
+        .timeout(Duration::from_secs(60))
+        .build()
+        .map_err(|_| KHONG_TOI)?;
+    c.get(u.clone()).send().await.map_err(|e| {
+        tracing::warn!("chèn ảnh: tải link lỗi: {}", e.without_url());
+        KHONG_TOI.to_string()
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::xlsx_tests::{tep, trang, TEN};
+    use super::*;
+
+    #[test]
+    fn tim_link_trong_chu() {
+        for (s, r) in [
+            ("https://a.vn/x.jpg", vec!["https://a.vn/x.jpg"]),
+            ("Ảnh: https://a.vn/x.jpg.", vec!["https://a.vn/x.jpg"]),
+            ("https://a.vn/1.jpg, https://a.vn/2.jpg", vec!["https://a.vn/1.jpg", "https://a.vn/2.jpg"]),
+            ("https://a.vn/1.jpg,https://a.vn/2.jpg;HTTPS://a.vn/3.jpg", vec!["https://a.vn/1.jpg", "https://a.vn/2.jpg", "HTTPS://a.vn/3.jpg"]),
+            ("https://a.vn/i?w=1,2&url=https://b.vn/x.png", vec!["https://a.vn/i?w=1,2&url=https://b.vn/x.png"]),
+            ("ftp://a.vn/x.jpg", vec![]),
+            ("https://", vec![]),
+        ] {
+            assert_eq!(link_trong_chu(s), r, "{s}");
+        }
+    }
+
+    #[test]
+    fn tim_link_trong_cong_thuc() {
+        for (s, r) in [
+            ("IMAGE(\"https://a.vn/x.jpg\")", Some("https://a.vn/x.jpg")),
+            ("_xlfn.IMAGE(\"https://a.vn/x.jpg\",\"\",1)", Some("https://a.vn/x.jpg")),
+            ("HYPERLINK(\"https://a.vn/x.jpg\",\"Xem ảnh\")", Some("https://a.vn/x.jpg")),
+            ("IFERROR(__xludf.DUMMYFUNCTION(\"IMAGE(\"\"https://a.vn/x.jpg\"\")\"),\"\")", Some("https://a.vn/x.jpg")),
+            ("IMAGE(\"https://a.vn/\"&A2&\".jpg\")", None),
+            ("HYPERLINK(A2,\"https://a.vn\")", None),
+        ] {
+            assert_eq!(link_trong_cong_thuc(s).as_deref(), r, "{s}");
+        }
+    }
+
+    #[test]
+    fn link_cua_tung_o() {
+        let ruot = "<sheetData><row r=\"2\"><c r=\"A2\" t=\"str\"><v>TB1</v></c><c r=\"B2\" t=\"str\"><v>https://a.vn/1.jpg https://a.vn/1b.jpg</v></c></row>\
+            <row r=\"3\"><c r=\"B3\" t=\"str\"><v>Xem ảnh</v></c></row><row r=\"4\"><c r=\"B4\"><f>IMAGE(\"https://a.vn/3.jpg\")</f><v>0</v></c></row></sheetData>\
+            <hyperlinks><hyperlink ref=\"B3:B3\" r:id=\"rId5\"/><hyperlink ref=\"A2\" location=\"Trang2!A1\"/></hyperlinks>";
+        let qh = "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId5\" Type=\"x/hyperlink\" Target=\"https://a.vn/2.jpg?a=1&amp;b=2\" TargetMode=\"External\"/></Relationships>";
+        let b = tep(&trang(ruot), &[("xl/worksheets/_rels/sheet1.xml.rels", qh.to_string())]);
+        let l: Vec<_> = cac_link(&b, TEN, 3000, 80).unwrap().into_iter().map(|x| (x.dong, x.cot, x.link, x.so)).collect();
+        assert_eq!(l, [(1, 1, "https://a.vn/1.jpg".to_string(), 2), (2, 1, "https://a.vn/2.jpg?a=1&b=2".into(), 1), (3, 1, "https://a.vn/3.jpg".into(), 1)]);
+        assert!(cac_link(&b, TEN, 2, 80).unwrap().len() == 1, "ngoài số dòng đọc được thì bỏ");
+    }
+
+    #[tokio::test]
+    async fn tu_choi_link_la() {
+        for s in ["", "abc", "file:///etc/passwd", "https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUv"] {
+            assert!(tai(s).await.is_err(), "{s}");
+        }
+    }
+}

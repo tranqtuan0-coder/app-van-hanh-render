@@ -14,14 +14,20 @@ pub(super) fn Ghep(ctx: Ctx) -> impl IntoView {
     let anh = Memo::new(move |_| ctx.anh_ghep());
     let kh = Memo::new(move |_| {
         let ds = anh.get();
-        let ma: Vec<Option<Option<u32>>> = ctx.anh.with(|a| ctx.tay.with(|t| a.iter().map(|x| t.get(&x.id).copied()).collect()));
+        let ma = ctx.dong_biet();
         ctx.bang.with(|b| match (b, ctx.cot.get()) {
             (Some(b), Some(c)) if ma.len() == ds.len() => chon.with(|k| ke_hoach(b, ctx.tieu_de.get(), c, &ds, &ma, k)),
             _ => vec![],
         })
     });
-    let so = Memo::new(move |_| kh.with(|k| k.iter().filter(|x| x.is_ok()).count()));
-    let con = Memo::new(move |_| kh.with(|k| k.len()) - so.get());
+    let khop = Memo::new(move |_| kh.with(|k| k.iter().filter(|x| x.is_ok()).count()));
+    let con = Memo::new(move |_| kh.with(|k| k.len()) - khop.get());
+    // Ảnh ghi trong lượt này: ảnh khớp, cộng dồn chưa quá dung lượng của một lượt
+    let se_ghi = move || {
+        let mut tong = 0;
+        ctx.anh.with(|a| kh.with(|k| a.iter().zip(k).filter_map(|(a, k)| Some((a, *k.as_ref().ok()?))).take_while(|(a, _)| { tong += a.dai; tong <= MB_ANH * 1024 * 1024 }).map(|(a, d)| (a.id.clone(), d)).collect::<Vec<_>>()))
+    };
+    let so = Memo::new(move |_| se_ghi().len());
     let xong = RwSignal::new(None::<Xong>);
     let hoi = RwSignal::new(false);
     let (mo_o, loi) = (RwSignal::new(None::<usize>), RwSignal::new(String::new()));
@@ -29,7 +35,7 @@ pub(super) fn Ghep(ctx: Ctx) -> impl IntoView {
         let y = YeuCau {
             tep: ctx.tep.with_untracked(|t| t.as_ref().map(|t| t.id.clone()).unwrap_or_default()),
             trang: ctx.trang.get_untracked(),
-            anh: ctx.anh.with_untracked(|a| kh.with_untracked(|k| a.iter().zip(k).filter_map(|(a, k)| Some(AnhVaoO { anh: a.id.clone(), dong: *k.as_ref().ok()?, cot: ctx.cot.get_untracked()? as u32 })).collect())),
+            anh: untrack(se_ghi).into_iter().filter_map(|(anh, dong)| Some(AnhVaoO { anh, dong, cot: ctx.cot.get_untracked()? as u32 })).collect(),
             thay: chon.with_untracked(|c| c.thay),
             cao: ctx.cao.get_untracked(),
         };
@@ -53,6 +59,10 @@ pub(super) fn Ghep(ctx: Ctx) -> impl IntoView {
         }
     });
     let ban = ghi.pending();
+    // Xếp lần lượt: app không có gì để biết ảnh đúng thiết bị, người dùng phải tự xem
+    let da_xem = RwSignal::new(false);
+    Effect::new(move |_| { chon.track(); ctx.anh.track(); da_xem.set(false); });
+    let can_xem = Memo::new(move |_| chon.with(|k| k.cach == Cach::LanLuot) && so.get() > 0);
     let the = move |c: Cach, ten: &'static str, mo_ta: &'static str| the_chon(ten, mo_ta, move || chon.with(|k| k.cach == c), move || { chon.update(|k| k.cach = c); ctx.tay.update(|t| t.clear()); });
     // Căn cứ: bấm bật, tắt; bật thì chọn cột
     let can_cu = move |ten: &'static str, lay: fn(&ChonGhep) -> Option<usize>, dat: fn(&mut ChonGhep, Option<usize>), tu: &'static [&'static str]| {
@@ -85,7 +95,7 @@ pub(super) fn Ghep(ctx: Ctx) -> impl IntoView {
             <h2 class=H2>"3. Ghép ảnh với ô"</h2>
             <div class="grid grid-cols-3 gap-3">
                 {the(Cach::CanCu, "Theo ID, tên, thời gian chụp", "Ví dụ ảnh TB-001.jpg vào dòng có mã TB-001")}
-                {the(Cach::LanLuot, "Lần lượt từ trên xuống", "Ảnh 1 vào ô trống đầu tiên, ảnh 2 vào ô kế")}
+                {the(Cach::LanLuot, "Lần lượt từ trên xuống", "App không biết ảnh nào của thiết bị nào, chỉ xếp theo thứ tự")}
                 {the(Cach::TuChon, "Tự chọn từng ô", "Bấm Chọn ô ở từng ảnh")}
             </div>
             {move || match chon.with(|k| k.cach) {
@@ -136,18 +146,25 @@ pub(super) fn Ghep(ctx: Ctx) -> impl IntoView {
         <section class=KHUNG data-testid="xem-truoc">
             <div class="flex flex-wrap items-center gap-2">
                 <h2 class=H2>"4. Xem trước"</h2>
-                <span class=format!("{NHAN} {XANH}") data-testid="se-chen">{move || format!("{} ảnh sẽ chèn", so.get())}</span>
+                <span class=format!("{NHAN} {XANH}") data-testid="se-chen">{move || format!("{} ảnh sẽ chèn", khop.get())}</span>
+                <Show when=move || so.get().lt(&khop.get())><span class="text-[0.8125rem] text-ui-muted">{move || format!("Lượt này ghi {} ảnh, phần còn lại ghi ở lượt sau.", so.get())}</span></Show>
                 <Show when=move || con.get().gt(&0)><span class=format!("{NHAN} {VANG}") data-testid="chua-khop">{move || format!("{} ảnh chưa khớp", con.get())}</span></Show>
             </div>
             <BangGhep ctx=ctx anh=anh kh=kh mo_o=mo_o />
         </section>
         {loi_view(loi)}
+        <Show when=move || can_xem.get()>
+            <label class="flex cursor-pointer items-center gap-2 rounded-xl border border-ui-line bg-ui-late-bg px-4 py-3 text-sm font-semibold text-ui-late-ink" data-testid="phai-xem">
+                <input type="checkbox" class="size-4" prop:checked=move || da_xem.get() on:change=move |ev| da_xem.set(event_target_checked(&ev)) />
+                "Ảnh đang xếp theo thứ tự, có thể sai thiết bị. Tôi đã xem từng dòng ở bảng trên, ảnh đúng với tên."
+            </label>
+        </Show>
         <div class="rounded-xl border border-ui-line bg-ui-warn-bg px-4 py-3 text-sm text-ui-warn-ink">
             <b>"Trước khi ghi, app giữ một bản file gốc trong 30 ngày."</b>" Chèn sai thì bấm “Trả lại như cũ” ở Lịch sử."
         </div>
         <div class="flex items-center justify-between">
             <button type="button" class=format!("{NUT_PHU} h-9!") disabled=move || ban.get() on:click=move |_| ctx.buoc.set(1)>"‹ Quay lại"</button>
-            <button type="button" class=NUT_CHINH data-testid="nut-chen" disabled=move || ban.get() || so.get() == 0
+            <button type="button" class=NUT_CHINH data-testid="nut-chen" disabled=move || ban.get() || so.get() == 0 || (can_xem.get() && !da_xem.get())
                 on:click=move |_| if ctx.tep.with_untracked(|t| t.as_ref().is_some_and(|t| !t.link.is_empty())) { hoi.set(true) } else { ghi.dispatch(()); }>
                 {move || if ban.get() { "Đang chèn…".to_string() } else { format!("Chèn {} ảnh vào file", so.get()) }}
             </button>
@@ -173,9 +190,20 @@ fn tom_tat(b: &BangXem, d: u32, cot: Option<usize>) -> String {
 
 #[component]
 fn BangGhep(ctx: Ctx, anh: Memo<Vec<Anh>>, kh: Memo<Vec<Result<u32, String>>>, mo_o: RwSignal<Option<usize>>) -> impl IntoView {
-    let cac = move || ctx.anh.get().into_iter().enumerate().collect::<Vec<(usize, AnhChon)>>();
+    const MOI_TRANG: usize = 100;
+    let (trang, chi_con) = (RwSignal::new(1usize), RwSignal::new(false));
+    let loc = Memo::new(move |_| kh.with(|k| (0..k.len()).filter(|i| !chi_con.get() || k[*i].is_err()).collect::<Vec<_>>()));
+    let tong = move || loc.with(Vec::len).div_ceil(MOI_TRANG).max(1);
+    let cac = move || {
+        let t = trang.get().min(tong());
+        ctx.anh.with(|a| loc.with(|l| l.iter().skip((t - 1) * MOI_TRANG).take(MOI_TRANG).filter_map(|i| Some((*i, a.get(*i)?.clone()))).collect::<Vec<(usize, AnhChon)>>()))
+    };
     view! {
-        <Show when=move || ctx.anh.with(|a| !a.is_empty()) fallback=|| view! { <p class="m-0 py-4 text-center text-sm text-ui-muted">"Không còn ảnh nào chờ chèn. Bấm Quay lại để lấy thêm ảnh."</p> }>
+        <Show when=move || ctx.anh.with(|a| !a.is_empty()) fallback=move || view! { <p class="m-0 py-4 text-center text-sm text-ui-muted">{move || match ctx.con.get() { 0 => "Không còn ảnh nào chờ chèn. Bấm Quay lại để lấy thêm ảnh.".to_string(), n => format!("Còn {n} ảnh chưa lấy. Bấm Quay lại, rồi bấm Lấy tiếp.") }}</p> }>
+            <label class="flex cursor-pointer items-center gap-2 text-[0.8125rem] font-semibold">
+                <input type="checkbox" class="size-4" prop:checked=move || chi_con.get() on:change=move |ev| { chi_con.set(event_target_checked(&ev)); trang.set(1); } />
+                "Chỉ xem ảnh chưa khớp"
+            </label>
             <div class="bang-cuon max-h-[70vh] overflow-auto"><table class=BANG data-testid="bang-ghep">
                 <thead><tr>{["Ô", "Nội dung dòng", "Ảnh", "Tên ảnh", "Giờ chụp", "Kết quả", ""].map(|c| view! { <th class=format!("{TH} sticky top-0 bg-ui-surface")>{c}</th> }).collect_view()}</tr></thead>
                 <tbody>
@@ -197,6 +225,7 @@ fn BangGhep(ctx: Ctx, anh: Memo<Vec<Anh>>, kh: Memo<Vec<Result<u32, String>>>, m
                     } />
                 </tbody>
             </table></div>
+            {move || view! { <PhanTrang trang=trang.get().min(tong()) as i64 tong=tong() as i64 on_toi=Callback::new(move |t: i64| trang.set(t.max(1) as usize)) /> }}
         </Show>
     }
 }

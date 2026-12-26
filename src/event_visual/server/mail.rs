@@ -64,50 +64,7 @@ pub(crate) fn to_config(c: super::mail_settings::MailConfig, password: String) -
     }
 }
 
-/// Địa chỉ nội bộ / đặc biệt mà máy chủ không được phép kết nối tới (chống SSRF: Admin nhập host/cổng tùy ý).
-pub(crate) fn is_internal_ip(ip: std::net::IpAddr) -> bool {
-    use std::net::IpAddr;
-    match ip {
-        IpAddr::V4(v) => {
-            let o = v.octets();
-            v.is_loopback()
-                || v.is_private()
-                || v.is_link_local() // 169.254.0.0/16 (gồm máy chủ metadata đám mây)
-                || v.is_unspecified()
-                || v.is_broadcast()
-                || v.is_multicast()
-                || v.is_documentation()
-                || o[0] == 0
-                || (o[0] == 100 && (64..=127).contains(&o[1])) // CGNAT 100.64.0.0/10
-                || (o[0] == 198 && (o[1] & 0xfe) == 18) // benchmarking 198.18.0.0/15
-                || o[0] >= 240 // reserved 240.0.0.0/4
-        }
-        IpAddr::V6(v) => {
-            if let Some(m) = v.to_ipv4_mapped() {
-                return is_internal_ip(IpAddr::V4(m));
-            }
-            let seg = v.segments();
-            let embedded = |hi: u16, lo: u16| IpAddr::V4(std::net::Ipv4Addr::new((hi >> 8) as u8, hi as u8, (lo >> 8) as u8, lo as u8));
-            // IPv4-compatible ::a.b.c.d (/96, deprecated, no legitimate use): block the whole range
-            if seg[..6].iter().all(|x| *x == 0) {
-                return true;
-            }
-            // NAT64 64:ff9b::/96 (RFC 6052): judge the IPv4 address in the last 32 bits; 64:ff9b:1::/48 (local-use NAT64) is blocked
-            if seg[0] == 0x64 && seg[1] == 0xff9b {
-                return seg[2] == 1 || (seg[2..6].iter().all(|x| *x == 0) && is_internal_ip(embedded(seg[6], seg[7])));
-            }
-            // 6to4 2002::/16: the IPv4 address sits in bits 16..48
-            if seg[0] == 0x2002 && is_internal_ip(embedded(seg[1], seg[2])) {
-                return true;
-            }
-            v.is_loopback()
-                || v.is_unspecified()
-                || v.is_multicast()
-                || (seg[0] & 0xfe00) == 0xfc00 // fc00::/7 unique local
-                || (seg[0] & 0xffc0) == 0xfe80 // fe80::/10 link local
-        }
-    }
-}
+pub(crate) use crate::server::security::is_internal_ip;
 
 // ------------------------------------------------------------ POP3 tối giản
 
@@ -416,7 +373,9 @@ fn read_mailbox(
         checked: Vec::new(),
         notes: Vec::new(),
     };
-    for (n, uidl) in list {
+    let tong = list.len();
+    for (k, (n, uidl)) in list.into_iter().enumerate() {
+        crate::server::tien_do::bao("Đang xem mail trong hộp thư", k, tong);
         if (forced_since.is_none() || only_new) && known.contains(&uidl) {
             continue;
         }
@@ -561,7 +520,8 @@ async fn luu_cac_mail(
     report: &mut ScanReport,
 ) -> Vec<String> {
     let mut xong = Vec::new();
-    for mail in mails {
+    for (k, mail) in mails.iter().enumerate() {
+        crate::server::tien_do::bao("Đang đọc và lưu phiếu của từng mail", k, mails.len());
         let mut da_luu = true;
         if mail.pdfs.is_empty() {
             report.messages.push(format!(
@@ -652,7 +612,9 @@ pub async fn scan(since: String, recent_days: Option<i64>) -> Result<ScanReport,
         .into_iter()
         .collect();
 
-    let fetched = tokio::task::spawn_blocking(move || fetch_blocking(&cfg, known, forced, only_new))
+    crate::server::tien_do::bao("Đang mở hộp thư", 0, 0);
+    let ma = crate::server::tien_do::ma();
+    let fetched = tokio::task::spawn_blocking(move || crate::server::tien_do::trong(ma, || fetch_blocking(&cfg, known, forced, only_new)))
         .await
         .map_err(internal)?
         .map_err(|e| {

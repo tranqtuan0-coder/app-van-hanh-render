@@ -1,6 +1,6 @@
 use axum::extract::Request;
 use axum::middleware::Next;
-use axum::http::StatusCode;
+use axum::http::{header, StatusCode};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 
 use super::{http, session};
@@ -25,11 +25,34 @@ fn is_public(path: &str) -> bool {
 
 /// Chưa đăng nhập vẫn đi tiếp: trang mở ra khi quét mã QR và chỗ nhận ảnh của form.
 fn mo_khi_chua_dang_nhap(path: &str) -> bool {
-    path == "/quet/anh" || path.strip_prefix("/q/").is_some_and(|m| !m.is_empty() && m.bytes().all(|b| b.is_ascii_alphanumeric()))
+    path == "/quet/anh" || path == "/tien-do" || path.strip_prefix("/q/").is_some_and(|m| !m.is_empty() && m.bytes().all(|b| b.is_ascii_alphanumeric()))
+}
+
+/// Yêu cầu này có tính là "đang dùng app" không: không tính file tĩnh và việc trang tự hỏi số thông báo khi để mở.
+fn la_dang_dung(path: &str) -> bool {
+    path.starts_with("/api/") && !path.starts_with("/api/bong_bong_so") || !is_public(path)
+}
+
+/// Như `chan`, thêm: phiên đang dùng thì tính lại 7 ngày và gửi lại cookie.
+pub async fn require_login(request: Request, next: Next) -> Response {
+    let dung = la_dang_dung(request.uri().path()).then(|| http::session_token(request.headers())).flatten();
+    let host = request.headers().get(header::HOST).and_then(|h| h.to_str().ok()).map(String::from);
+    let moi = match &dung {
+        Some(t) => session::gia_han(db::pool(), t).await,
+        None => false,
+    };
+    let mut r = chan(request, next).await;
+    // Đăng nhập, đăng xuất, đổi mật khẩu tự đặt cookie của mình: không ghi đè
+    if let (true, Some(t), false) = (moi, dung, r.headers().contains_key(header::SET_COOKIE)) {
+        if let Ok(v) = http::session_cookie(&t, host.as_deref()).parse() {
+            r.headers_mut().insert(header::SET_COOKIE, v);
+        }
+    }
+    r
 }
 
 /// Chặn mọi trang nếu chưa đăng nhập. Tài khoản còn mật khẩu tạm chỉ được vào /change-password.
-pub async fn require_login(mut request: Request, next: Next) -> Response {
+async fn chan(mut request: Request, next: Next) -> Response {
     let path = request.uri().path().to_string();
     if is_public(&path) {
         return next.run(request).await;
@@ -74,15 +97,25 @@ pub async fn require_login(mut request: Request, next: Next) -> Response {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_public, mo_khi_chua_dang_nhap};
+    use super::{is_public, la_dang_dung, mo_khi_chua_dang_nhap};
 
     #[test]
     fn chi_trang_quet_mo_khi_chua_dang_nhap() {
-        for p in ["/q/K7M2QX", "/quet/anh"] {
+        for p in ["/q/K7M2QX", "/quet/anh", "/tien-do"] {
             assert!(mo_khi_chua_dang_nhap(p), "{p}");
         }
         for p in ["/", "/q", "/q/", "/q/a/b", "/q/../settings", "/quet", "/quet/anh/1", "/tool/ma-qr", "/tool/ma-qr/anh-form/1"] {
             assert!(!mo_khi_chua_dang_nhap(p), "{p}");
+        }
+    }
+
+    #[test]
+    fn viec_nao_tinh_la_dang_dung() {
+        for p in ["/", "/nang-luong/dien", "/api/bao_tri123", "/export/equipment"] {
+            assert!(la_dang_dung(p), "{p}");
+        }
+        for p in ["/pkg/app.wasm", "/logo", "/healthz", "/login", "/api/bong_bong_so123"] {
+            assert!(!la_dang_dung(p), "{p}");
         }
     }
 

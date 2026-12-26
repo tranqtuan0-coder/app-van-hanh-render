@@ -102,6 +102,48 @@ pub async fn tra(pool: &PgPool, token: &str) -> Result<Option<AuthUser>, sqlx::E
     }
 }
 
+/// Mỗi phiên hỏi database để gia hạn nhiều nhất một lần trong khoảng này.
+const GIA_HAN_CACH: std::time::Duration = std::time::Duration::from_secs(3600);
+
+/// Lần gần nhất đã xét gia hạn của từng phiên. Trả `true` khi tới lượt xét.
+fn toi_luot(token: &str) -> bool {
+    static LUC: std::sync::Mutex<Option<std::collections::HashMap<String, std::time::Instant>>> = std::sync::Mutex::new(None);
+    let Ok(mut g) = LUC.lock() else { return false };
+    let m = g.get_or_insert_with(Default::default);
+    if m.get(token).is_some_and(|t| t.elapsed() < GIA_HAN_CACH) {
+        return false;
+    }
+    if m.len() >= CACHE_MAX {
+        m.retain(|_, t| t.elapsed() < GIA_HAN_CACH);
+    }
+    if m.len() >= CACHE_MAX {
+        m.clear();
+    }
+    m.insert(token.to_string(), std::time::Instant::now());
+    true
+}
+
+/// Phiên đang dùng thì tính lại đủ `SESSION_DAYS` ngày từ bây giờ (người dùng đồng ý 26/12/2026). Mỗi ngày ghi database nhiều
+/// nhất một lần. Trả `true` khi vừa gia hạn: phải đặt lại cookie. Phiên đã hết hạn, đã xóa thì không sống lại.
+pub async fn gia_han(pool: &PgPool, token: &str) -> bool {
+    toi_luot(token) && keo_dai(pool, token).await.unwrap_or_else(|e| {
+        tracing::warn!("gia hạn phiên: {e}");
+        false
+    })
+}
+
+pub(super) async fn keo_dai(pool: &PgPool, token: &str) -> Result<bool, sqlx::Error> {
+    let r = sqlx::query(
+        "UPDATE sessions SET expires_at = now() + make_interval(days => $2) \
+         WHERE token_hash = encode(sha256(convert_to($1, 'UTF8')), 'hex') AND expires_at > now() AND expires_at < now() + make_interval(days => $2 - 1)",
+    )
+    .bind(token)
+    .bind(SESSION_DAYS)
+    .execute(pool)
+    .await?;
+    Ok(r.rows_affected() > 0)
+}
+
 /// Đăng xuất: xóa phiên.
 pub async fn delete(pool: &PgPool, token: &str) -> Result<(), sqlx::Error> {
     sqlx::query("DELETE FROM sessions WHERE token_hash = encode(sha256(convert_to($1, 'UTF8')), 'hex')")

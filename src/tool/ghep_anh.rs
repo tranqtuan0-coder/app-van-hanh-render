@@ -639,7 +639,7 @@ mod tests {
         let b = BangXem {
             dong: ["KIỂM KÊ", "Mã|Tên|Hình|Ngày|Giờ", "A1|Tủ||21/12/2026|8:00", "A2|Kệ||21/12/2026|10:30", "A3|Ghế||22/12/2026|9:00", "||||", "A4|Bàn||24/12/2026|9:00", "A5|Đèn||23/12/2026|9:00", "|||23/12/2026|"].iter().map(|r| hang(r)).collect(),
             tieu_de: 1,
-            anh: vec![AnhTrongO { dong: 3, cot: 2, phan: "xl/media/a.png".into() }],
+            anh: vec![AnhTrongO { dong: 3, cot: 2, phan: "xl/media/a.png".into(), vat: false }],
             // C8:C9 gộp
             gop: vec![(7, 2, 8, 2)],
             dong_an: vec![6],

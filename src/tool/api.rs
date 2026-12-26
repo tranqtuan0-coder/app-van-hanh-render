@@ -430,7 +430,7 @@ pub async fn tool_qrf_da_gui(loc: LocGui) -> Result<Option<TrangGui>, ServerFnEr
 
 #[cfg(feature = "ssr")]
 use crate::server::chen_anh as ca;
-use super::kieu_chen_anh::{AnhDrive, BangXem, LanChen, TepMo, YeuCau};
+use super::kieu_chen_anh::{AnhDrive, BangXem, LanChen, LinkTrongO, TepMo, YeuCau};
 
 /// Email phải được chia sẻ file.
 #[server(prefix = "/api/tool")]
@@ -439,17 +439,24 @@ pub async fn tool_ca_email() -> Result<Option<String>, ServerFnError> {
     Ok(crate::server::sheets::service_account_email(cd::nguon::KHOA))
 }
 
-/// Mở file trên Google Drive theo link.
+/// Mở file trên Google Drive theo link. `de_ghi = false`: chỉ lấy ảnh trong file.
 #[server(prefix = "/api/tool")]
-pub async fn tool_ca_mo(link: String) -> Result<Result<TepMo, String>, ServerFnError> {
+pub async fn tool_ca_mo(link: String, de_ghi: bool) -> Result<Result<TepMo, String>, ServerFnError> {
     let me = crate::api::auth::require_editor().await?;
-    ca::viec::mo_drive(pool(), me.id, &link).await.map_err(loi_db)
+    ca::viec::mo_drive(pool(), me.id, &link, de_ghi).await.map_err(loi_db)
 }
 
 #[server(prefix = "/api/tool", output = leptos::server_fn::codec::Json)]
 pub async fn tool_ca_bang(tep: String, trang: String) -> Result<Result<BangXem, String>, ServerFnError> {
     let me = crate::api::auth::require_editor().await?;
     ca::viec::bang(pool(), me.id, &tep, trang).await.map_err(loi_db)
+}
+
+/// Các ô có link trong một trang của file đang mở.
+#[server(prefix = "/api/tool", output = leptos::server_fn::codec::Json)]
+pub async fn tool_ca_link(tep: String, trang: String) -> Result<Result<Vec<LinkTrongO>, String>, ServerFnError> {
+    let me = crate::api::auth::require_editor().await?;
+    ca::viec::cac_link(pool(), me.id, &tep, trang).await.map_err(loi_db)
 }
 
 /// Ảnh trong một thư mục Google Drive; `true` = còn ảnh chưa lấy.

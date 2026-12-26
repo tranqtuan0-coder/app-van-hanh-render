@@ -328,3 +328,25 @@ fn soat_bat_duoc_sai() {
         assert!(soat(&g, &m, TEN, &[v((1, 1), &j1)], false).unwrap_err().contains(&format!("dữ liệu ô {o}")));
     }
 }
+
+
+/// Ảnh trôi giữa hai dòng: không được nhận là của dòng nào (ảnh sai thiết bị).
+#[test]
+fn anh_nam_vat_hai_dong() {
+    let px = |n: i64| n * 9525;
+    // Mỗi dòng cao 60 pt = 80 px. (dòng, lệch, cao ảnh) → vắt hay không
+    let ca = [(1, 0, 80, false), (1, 5, 80, false), (1, 20, 80, false), (1, 40, 80, true), (1, 50, 80, true), (1, 0, 200, false), (1, 70, 80, false)];
+    let dong: String = (1..=9).map(|r| format!("<row r=\"{r}\" ht=\"60\" customHeight=\"1\"/>")).collect();
+    for (d, lech, cao, vat) in ca {
+        let ve = format!("<xdr:wsDr xmlns:xdr=\"x\" xmlns:a=\"a\" xmlns:r=\"r\"><xdr:oneCellAnchor><xdr:from><xdr:col>1</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>{d}</xdr:row><xdr:rowOff>{}</xdr:rowOff></xdr:from><xdr:ext cx=\"{}\" cy=\"{}\"/><xdr:pic><xdr:blipFill><a:blip r:embed=\"rId1\"/></xdr:blipFill></xdr:pic></xdr:oneCellAnchor></xdr:wsDr>", px(lech), px(50), px(cao));
+        let qh = |loai: &str, t: &str| format!("<Relationships xmlns=\"{NS}/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"{NS}/officeDocument/2006/relationships/{loai}\" Target=\"{t}\"/></Relationships>");
+        let b = tep(
+            &trang(&format!("<sheetData>{dong}</sheetData><drawing r:id=\"rId1\"/>")),
+            &[("xl/worksheets/_rels/sheet1.xml.rels", qh("drawing", "../drawings/drawing1.xml")), ("xl/drawings/drawing1.xml", ve), ("xl/drawings/_rels/drawing1.xml.rels", qh("image", "../media/image1.png")), ("xl/media/image1.png", "1".into())],
+        );
+        let mut t = Tep::mo(&b).unwrap();
+        let tr = t.trang(TEN).unwrap();
+        let a = t.anh_co(&tr).unwrap();
+        assert_eq!((a.len(), a[0].vat), (1, vat), "lệch {lech} px, cao {cao} px: ô {}", ten_o(a[0].o));
+    }
+}

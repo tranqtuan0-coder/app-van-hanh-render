@@ -47,7 +47,7 @@ pub(super) fn NoiChen(ctx: Ctx) -> impl IntoView {
         ban.set(true);
         let (l, muon) = (link.get_untracked(), noi.get_untracked());
         leptos::task::spawn_local(async move {
-            let r = match tool_ca_mo(l).await {
+            let r = match tool_ca_mo(l, true).await {
                 Ok(Ok(t)) if t.sheet && muon == Noi::Drive => Err("File này là Google Sheet, không có nhãn .XLSX, .XLSM. Chọn mục “Google Sheet” ở trên rồi mở lại.".to_string()),
                 Ok(Ok(t)) if !t.sheet && muon == Noi::Sheet => Err("File này là file Excel. Chọn mục “File Excel trên Google Drive” ở trên rồi mở lại.".to_string()),
                 Ok(r) => r,

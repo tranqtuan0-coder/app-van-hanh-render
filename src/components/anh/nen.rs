@@ -30,6 +30,14 @@ impl Picked {
         self.preview.0.clone()
     }
 
+    /// Dung lượng sau khi nén (byte).
+    pub fn dai(&self) -> usize {
+        #[cfg(feature = "hydrate")]
+        return self.blob.size() as usize;
+        #[cfg(not(feature = "hydrate"))]
+        0
+    }
+
     /// Địa chỉ xem trước dùng được cả khi đã bỏ `Picked` (tool Chèn ảnh gửi ảnh lên trước, xem sau). Bộ nhớ trả lại khi đóng trang.
     pub fn giu_xem(self) -> String {
         std::mem::forget(self.preview.clone());

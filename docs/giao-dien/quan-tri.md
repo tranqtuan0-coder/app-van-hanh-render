@@ -374,6 +374,7 @@ Khi viết code (cần hỏi kỹ từng phần):
 - **Bỏ chữ giải thích:** bỏ dòng "Quên mật khẩu hoặc cần đổi vai trò? Liên hệ quản trị viên." và dòng quy tắc mật khẩu; quy tắc chỉ hiện dưới dạng báo lỗi khi nhập sai.
 
 Khi viết code (cần hỏi kỹ):
+- **Hạn đăng nhập** (người dùng đồng ý 26/12/2026): 7 ngày tính từ **lần dùng gần nhất**, không phải từ lúc đăng nhập. Mở trang, bấm nút đều tính là dùng; trang để mở tự hỏi số thông báo thì không tính. Code: `session::gia_han`, `middleware::require_login`.
 - Trang `/change-password` vẫn cần cho người đang dùng mật khẩu tạm (bắt buộc đổi khi đăng nhập) — giữ trang đó hay dùng chung form này.
 - Đã chốt: tài khoản thường mở thẻ này trong Quản trị, menu Quản trị chỉ còn "Tài khoản của tôi".
 

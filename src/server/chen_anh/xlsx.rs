@@ -39,6 +39,8 @@ pub struct AnhCo {
     pub o: O,
     /// Tên phần chứa ảnh trong file (`xl/media/image1.png`)
     pub phan: String,
+    /// Ảnh nằm vắt qua hai dòng: không chắc thuộc dòng nào
+    pub vat: bool,
 }
 
 pub struct Khung {
@@ -180,6 +182,8 @@ struct QuanHe {
     loai: String,
     /// Đường dẫn trong gói; `None` = liên kết ra ngoài
     dich: Option<String>,
+    /// Địa chỉ của liên kết ra ngoài
+    ngoai: Option<String>,
 }
 
 fn tep_quan_he(phan: &str) -> String {
@@ -270,6 +274,7 @@ impl<'a> Tep<'a> {
                         id: t.lay("Id").unwrap_or_default().into(),
                         loai: t.lay("Type").unwrap_or_default().into(),
                         dich: t.lay("Target").filter(|_| !ngoai).map(|d| noi(phan, d)),
+                        ngoai: t.lay("Target").filter(|_| ngoai).map(String::from),
                     });
                 }
             }
@@ -323,6 +328,23 @@ impl<'a> Tep<'a> {
         self.cac_trang()?.into_iter().find(|t| t.ten == ten).ok_or_else(|| format!("Không thấy trang \"{ten}\" trong file."))
     }
 
+    /// Địa chỉ gắn vào ô (Chèn liên kết). Gắn cho cả vùng thì tính ô đầu.
+    pub fn lien_ket(&mut self, t: &Trang) -> Result<Vec<(O, String)>, String> {
+        let qh = self.quan_he(&t.phan)?;
+        let mut ra = Vec::new();
+        duyet(&self.xml(&t.phan)?, |e| {
+            if let Su::Mo(h) = e {
+                if ten_goc(&h.ten) == "hyperlink" {
+                    let o = h.lay("ref").and_then(|r| doc_o(r.split(':').next()?));
+                    let l = qh.iter().find(|q| Some(q.id.as_str()) == h.lay_co_tien_to("id")).and_then(|q| q.ngoai.clone());
+                    ra.extend(o.zip(l));
+                }
+            }
+            Ok(())
+        })?;
+        Ok(ra)
+    }
+
     /// Ô gộp, dòng ẩn, cột ẩn (trong `so_cot` cột đầu).
     pub fn khung(&mut self, t: &Trang, so_cot: u32) -> Result<Khung, String> {
         let ct = doc_trang(&self.xml(&t.phan)?, &HashSet::new())?;
@@ -358,14 +380,14 @@ impl<'a> Tep<'a> {
             for n in doc_ve(&self.xml(&ve)?)?.neo {
                 for a in &n.anh {
                     if let Some(phan) = qv.iter().find(|q| q.id == *a).and_then(|q| q.dich.clone()).filter(|p| self.co(p)) {
-                        ra.push(AnhCo { o: ct.o_cua(&n), phan });
+                        ra.push(AnhCo { o: ct.o_cua(&n), phan, vat: ct.vat_dong(&n) });
                     }
                 }
             }
         }
         if !ct.vm.is_empty() {
             let gia_tri = self.anh_place_in_cell()?;
-            ra.extend(ct.vm.iter().filter_map(|(o, vm)| Some(AnhCo { o: *o, phan: gia_tri.get(vm)?.clone() })));
+            ra.extend(ct.vm.iter().filter_map(|(o, vm)| Some(AnhCo { o: *o, phan: gia_tri.get(vm)?.clone(), vat: false })));
         }
         ra.sort_by(|a, b| (a.o, &a.phan).cmp(&(b.o, &b.phan)));
         Ok(ra)
@@ -661,6 +683,32 @@ impl ChiTiet {
         let (a, b) = self.gop.iter().find(|g| g.0 == o).copied().unwrap_or((o, o));
         // Gộp cả cột, cả trang: không cần cộng hết
         ((a.1..=b.1.min(a.1 + 200)).map(|c| self.rong_cot(c)).collect(), (a.0..=b.0.min(a.0 + 2000)).map(|d| self.cao_px(d, cao)).collect())
+    }
+
+    /// Ảnh bắt đầu giữa một dòng và lấn sang dòng khác gần bằng hoặc hơn dòng của nó (`o_cua`): không biết chắc là ảnh của dòng nào.
+    fn vat_dong(&self, n: &Neo) -> bool {
+        let khong = HashMap::new();
+        let cao = |d: u32| self.cao_px(d, &khong);
+        let (tu, lech) = (n.o.0, n.lech.0 as f64 / EMU as f64);
+        let dai = match (n.co, n.den) {
+            (Some(c), _) => c.0 as f64 / EMU as f64,
+            (_, Some(((d, l), _))) if d >= tu => (tu..d.min(tu + 500)).map(cao).sum::<f64>() + l as f64 / EMU as f64 - lech,
+            _ => return false,
+        };
+        if lech <= 0.1 * cao(tu) {
+            return false;
+        }
+        // Phần ảnh nằm trong từng dòng; dòng của cùng một ô gộp tính chung
+        let mut phu: BTreeMap<u32, f64> = BTreeMap::new();
+        let (mut d, mut tren) = (tu, -lech);
+        while tren < dai && d < tu + 500 {
+            let duoi = tren + cao(d);
+            *phu.entry(o_that(&self.gop, (d, n.o.1)).0).or_default() += duoi.min(dai) - tren.max(0.0);
+            (tren, d) = (duoi, d + 1);
+        }
+        let cua = self.o_cua(n).0;
+        let nay = phu.get(&cua).copied().unwrap_or(0.0);
+        phu.iter().any(|(k, v)| *k != cua && *v >= 0.7 * nay)
     }
 
     /// Ô của một ảnh: ô chứa góc trên trái, trừ khi ảnh chỉ lấn vào ô đó một chút thì là ô kế bên.

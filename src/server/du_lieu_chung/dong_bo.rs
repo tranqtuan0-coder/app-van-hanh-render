@@ -68,7 +68,8 @@ async fn vao_bang_tam(tx: &mut PgConnection, cot: &[Cot], dong: &[Dong]) -> Resu
     let cua = |k: &str| cot.iter().position(|c| c.key == k).expect("cột gốc luôn có");
     let (i_ngay, i_chu) = (cua("ngay"), COT_CHU.map(cua));
     let rieng: Vec<(usize, &str)> = cot.iter().enumerate().filter(|(_, c)| !c.goc).map(|(i, c)| (i, c.key.as_str())).collect();
-    for khuc in dong.chunks(KHUC_GHI) {
+    for (k, khuc) in dong.chunks(KHUC_GHI).enumerate() {
+        crate::server::tien_do::bao("Đang đưa dòng vào app", k * KHUC_GHI, dong.len());
         let them: Vec<String> = khuc
             .iter()
             .map(|d| {
@@ -90,6 +91,7 @@ async fn vao_bang_tam(tx: &mut PgConnection, cot: &[Cot], dong: &[Dong]) -> Resu
         }
         q.execute(&mut *tx).await?;
     }
+    crate::server::tien_do::bao("Đang so với dữ liệu đang có", 0, 0);
     sqlx::query("ANALYZE dlc_moi").execute(&mut *tx).await?;
     Ok(())
 }

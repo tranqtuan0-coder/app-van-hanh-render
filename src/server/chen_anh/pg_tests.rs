@@ -31,6 +31,8 @@ async fn chen_anh_file_trong_may() {
     let bang = viec::bang(&p, a.id, &t.id, TEN.into()).await.unwrap().unwrap();
     assert_eq!((bang.dong[1][0].as_str(), bang.gop.as_slice(), bang.dong_an.as_slice(), bang.anh.len()), ("1", &[(3, 1, 4, 2)][..], &[8][..], 0));
     assert!(bang.cot_an.contains(&3));
+    assert_eq!(viec::cac_link(&p, a.id, &t.id, TEN.into()).await.unwrap().unwrap(), []);
+    assert!(viec::cac_link(&p, b.id, &t.id, TEN.into()).await.unwrap().is_err());
     // Người khác không dùng được file, ảnh của người này
     assert!(viec::bang(&p, b.id, &t.id, TEN.into()).await.unwrap().is_err());
     assert!(viec::nhan_anh(&p, a.id, b"khong phai anh").await.unwrap().is_err());

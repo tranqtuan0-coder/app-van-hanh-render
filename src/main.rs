@@ -217,10 +217,10 @@ async fn main() {
         )
         .route("/tool/chuyen-doi/xuat", get(maintenance_dashboard::server::chuyen_doi::xuat::xuat))
         .route("/tool/doi-ma/xuat", get(maintenance_dashboard::server::doi_ma::tep::xuat))
-        // Chèn ảnh vào ô: nhận file Excel (tối đa 20 MB), ảnh đã nén ở trình duyệt; trả ảnh gốc, file đã chèn
+        // Chèn ảnh vào ô: nhận file Excel (tối đa 40 MB), ảnh đã nén ở trình duyệt; trả ảnh gốc, file đã chèn
         .route(
             "/tool/chen-anh/tep",
-            axum::routing::post(maintenance_dashboard::server::chen_anh::http::tep).layer(axum::extract::DefaultBodyLimit::max(21 * 1024 * 1024)),
+            axum::routing::post(maintenance_dashboard::server::chen_anh::http::tep).layer(axum::extract::DefaultBodyLimit::max(41 * 1024 * 1024)),
         )
         .route(
             "/tool/chen-anh/anh",
@@ -237,6 +237,7 @@ async fn main() {
         .route("/tool/ma-qr/tai", axum::routing::post(maintenance_dashboard::server::ma_qr::tai::tai))
         .route("/tool/du-lieu-chung/xuat", get(maintenance_dashboard::server::du_lieu_chung::xuat_file::xuat_so_sanh))
         .route("/settings/du-lieu-chung/xuat", get(maintenance_dashboard::server::du_lieu_chung::xuat_file::export_handler))
+        .route("/tien-do", get(maintenance_dashboard::server::tien_do::xem))
         .route("/sua-chua/xuat", get(maintenance_dashboard::sua_chua::http::export_handler))
         .route("/sua-chua/anh/{id}", get(maintenance_dashboard::sua_chua::http::photo_handler))
         .leptos_routes(&leptos_options, routes, {
@@ -244,6 +245,8 @@ async fn main() {
             move || shell(leptos_options.clone())
         })
         .fallback(leptos_axum::file_and_error_handler(shell))
+        // Trong cùng: tiến độ của việc chạy lâu
+        .layer(middleware::from_fn(maintenance_dashboard::server::tien_do::lop))
         // Chặn trang/hàm server của app đang tắt. Đặt TRONG lớp đăng nhập: người chưa đăng nhập vẫn về /login trước.
         .layer(middleware::from_fn(maintenance_dashboard::server::apps::guard))
         // Chưa đăng nhập thì mọi trang (trừ /login, /healthz và file tĩnh) đều bị chuyển về /login

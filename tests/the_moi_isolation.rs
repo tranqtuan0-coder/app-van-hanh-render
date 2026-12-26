@@ -12,7 +12,7 @@ const DOORS: [&str; 5] = ["api", "pages", "ui", "http", "sync"];
 
 /// Phần còn lại của ứng dụng mà gói thẻ tự tạo được phép dùng (đường dẫn `crate::<nhóm>::<module>`).
 /// Kết thúc bằng `::` = được dùng cả nhóm. Muốn bám thêm vào module khác phải thêm dòng ở đây, để việc đó là có chủ ý.
-const ALLOWED_OUTWARD: [&str; 35] = [
+const ALLOWED_OUTWARD: [&str; 36] = [
     "api::auth",
     "api::equipment", // gợi ý thiết bị cho ô kiểu Thiết bị
     "api::export",
@@ -35,6 +35,7 @@ const ALLOWED_OUTWARD: [&str; 35] = [
     "server::apps",
     "server::auth",
     "server::auto_plan",
+    "server::tien_do", // báo tiến độ khi chạy lâu
     "server::db",
     "server::doc_bang",
     "server::export",

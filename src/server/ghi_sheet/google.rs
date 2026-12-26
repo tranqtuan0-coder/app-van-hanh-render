@@ -74,6 +74,7 @@ impl Bang for SheetThat {
     }
 
     async fn gui(&self, lenh: Vec<Value>) -> Result<(), SheetError> {
+        crate::server::tien_do::bao(&format!("Đang ghi {} thay đổi lên Google Sheet", lenh.len()), 0, 0);
         let url = sheets::api_url(&[&format!("{}:batchUpdate", self.sheet_id)])?;
         let resp = self.client.post(url).bearer_auth(&self.token).json(&json!({ "requests": lenh })).send().await.map_err(|e| {
             tracing::warn!("ghi Sheet: không gửi được: {}", e.without_url());

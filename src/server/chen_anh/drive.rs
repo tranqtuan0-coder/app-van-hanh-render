@@ -7,11 +7,13 @@ use serde_json::Value;
 
 use crate::server::chuyen_doi::nguon::KHOA;
 use crate::server::sheets::{self, SheetError};
-use crate::tool::kieu_chen_anh::{AnhDrive, ANH_TOI_DA, MB_TOI_DA};
+use crate::tool::kieu_chen_anh::{AnhDrive, MB_TOI_DA};
 
 const QUYEN: &str = "https://www.googleapis.com/auth/drive";
 const MIME_SHEET: &str = "application/vnd.google-apps.spreadsheet";
 const MIME_XLSX: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+/// Số ảnh liệt kê trong một thư mục.
+const THU_MUC_TOI_DA: usize = 5000;
 const MIME_THU_MUC: &str = "application/vnd.google-apps.folder";
 
 pub struct Drive {
@@ -127,18 +129,19 @@ impl Drive {
         Ok(b)
     }
 
-    /// Mở file Excel để chèn ảnh: (thông tin, nội dung).
-    pub async fn mo(&self, id: &str) -> Result<(Tin, Vec<u8>), String> {
+    /// Mở file Excel: (thông tin, nội dung). `de_ghi`: file sẽ được chèn ảnh nên phải có quyền sửa.
+    pub async fn mo(&self, id: &str, de_ghi: bool) -> Result<(Tin, Vec<u8>), String> {
         let t = self.tin(id).await?;
         if t.mime == MIME_THU_MUC {
             return Err("Link này là thư mục, không phải file.".into());
         }
-        if !t.sua_duoc {
+        if de_ghi && !t.sua_duoc {
             return Err(loi(403, ""));
         }
         if t.dai > (MB_TOI_DA * 1024 * 1024) as u64 {
             return Err(crate::components::gui_tep::qua_lon(MB_TOI_DA));
         }
+        crate::server::tien_do::bao("Đang tải file từ Drive", 0, 0);
         // Google Sheet gốc: lấy bản Excel của nó, chèn xong ghi đè lại vào chính Sheet đó
         let b = if t.la_sheet() {
             self.doc_het(self.c.get(format!("{}/drive/v3/files/{id}/export", self.goc)).query(&[("mimeType", MIME_XLSX)]), MB_TOI_DA).await?
@@ -171,18 +174,26 @@ impl Drive {
             return Err("Link này không phải thư mục Google Drive.".into());
         }
         let q = format!("'{thu_muc}' in parents and trashed = false and mimeType contains 'image/'");
-        let v = self
-            .json(self.c.get(format!("{}/drive/v3/files", self.goc)).query(&[
+        let (mut ra, mut sau) = (Vec::new(), None::<String>);
+        let s = |x: &Value| x.as_str().unwrap_or_default().to_string();
+        loop {
+            let mut r = self.c.get(format!("{}/drive/v3/files", self.goc)).query(&[
                 ("q", q.as_str()),
                 ("fields", "nextPageToken,files(id,name,imageMediaMetadata(time))"),
                 ("orderBy", "name_natural"),
-                ("pageSize", &ANH_TOI_DA.to_string()),
+                ("pageSize", "1000"),
                 ("includeItemsFromAllDrives", "true"),
-            ]))
-            .await?;
-        let ds = v["files"].as_array().cloned().unwrap_or_default();
-        let s = |x: &Value| x.as_str().unwrap_or_default().to_string();
-        Ok((ds.iter().map(|f| AnhDrive { id: s(&f["id"]), ten: s(&f["name"]), chup: s(&f["imageMediaMetadata"]["time"]) }).collect(), v["nextPageToken"].is_string()))
+            ]);
+            if let Some(t) = &sau {
+                r = r.query(&[("pageToken", t)]);
+            }
+            let v = self.json(r).await?;
+            ra.extend(v["files"].as_array().into_iter().flatten().map(|f| AnhDrive { id: s(&f["id"]), ten: s(&f["name"]), chup: s(&f["imageMediaMetadata"]["time"]) }));
+            sau = v["nextPageToken"].as_str().map(String::from);
+            if sau.is_none() || ra.len() >= THU_MUC_TOI_DA {
+                return Ok((ra, sau.is_some()));
+            }
+        }
     }
 
     /// Nội dung một ảnh.

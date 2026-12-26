@@ -31,9 +31,22 @@ Chống chèn sai:
 - Giữ file gốc 30 ngày, có "Trả lại như cũ".
 - Google Sheet đang nối với app thì từ chối.
 
-Điểm tự chọn: ô đã có ảnh thì bỏ qua; ô được canh giữa; tối đa 200 ảnh mỗi lần, file 20 MB, cạnh dài của ảnh 1000 điểm ảnh; file và ảnh tạm giữ 1 ngày.
+Điểm tự chọn: ô đã có ảnh thì bỏ qua; ô được canh giữa; mỗi lượt ghi tối đa 1.000 ảnh, tổng ảnh 25 MB, file 40 MB; file và ảnh tạm giữ 1 ngày. Cạnh dài của ảnh theo số ảnh trong lượt: tới 100 ảnh 1.000 điểm ảnh, tới 200 ảnh 800, tới 500 ảnh 500, nhiều hơn 320.
 
 Đã kiểm (26/12/2026): 189 file Excel lấy từ bộ thử của 4 thư viện và file thử. Chèn được 185; 4 file báo lỗi và không ghi. Ghép theo mã 1.055 ảnh trên 156 trang, đọc lại bằng thư viện khác (openpyxl): không ảnh nào sai dòng, sai cột (51 chỗ chỉ khác cách viết giá trị: ngày, true/True, tên lỗi; và 1 ô gộp). Trên trình duyệt với máy Google giả: ghi, mất mạng, xung đột, trả lại, Google Sheet, thư mục ảnh, ảnh từ file Excel khác.
+
+## Hơn 200 ảnh, link ảnh có sẵn (người dùng, 26/12/2026)
+
+"ảnh chỉ lấy được 200 ảnh. nếu số lương thiết bị cần trên 200 ảnh thì sao. một số file có sẵn link ảnh thì lại không nhận được. phải là file ảnh. mà file ảnh không có tên thì làm sao biết ảnh nào thuộc tên nào"
+
+- **Hơn 200 ảnh:** một lượt ghi tới 1.000 ảnh. Nhiều hơn thì app nhớ phần còn lại: chèn xong lượt đầu, bấm Quay lại rồi **Lấy tiếp**. Thư mục Drive đọc tới 5.000 ảnh.
+- **Nguồn "Link ảnh có trong bảng":** chọn cột có link của chính file ở bước 1. Ảnh vào đúng dòng có link đó, không cần tên. Người dùng vẫn đổi ô được ở bước 3.
+- **Nguồn "Trong một file bảng khác":** file Excel trong máy, hoặc link file Excel, Google Sheet trên Drive (chỉ cần quyền Người xem). Lấy ảnh hoặc link ảnh; ảnh mang tên theo cột người dùng chọn (ID, tên), rồi ghép theo tên đó.
+- Link nhận được: chữ trong ô, liên kết gắn vào ô, công thức `IMAGE("…")`, `HYPERLINK("…")` viết link thẳng. Link ghép từ ô khác (`"https://…"&A2`) thì không lấy. Ô có nhiều link thì lấy link đầu và báo số ô như vậy.
+- Link Google Drive đọc bằng khóa của app, nên ảnh phải được chia sẻ cho email của khóa. Link web khác tải thẳng; trỏ vào mạng nội bộ thì từ chối (`security::is_internal_ip`).
+- Ảnh không lấy được: ghi rõ ô nào, vì sao.
+
+Code: `src/server/chen_anh/link.rs`, `doc_bang::o_co_link`, `giao_dien/chen_anh/lay_anh.rs` (`TuBang`), `migrations/0072_chen_anh_link.sql`.
 
 ## Nhật ký tìm cách làm (trước khi có code)
 
@@ -97,3 +110,12 @@ Lưu file `.xlsx` thành Google Sheet và dùng thêm Apps Script để đặt �
 - Macro của file `.xlsm` còn nguyên sau khi app ghi ảnh hay không (file thử không có macro).
 - Đưa file mới lên trong lúc có người đang mở file bằng Google Sheet thì sửa đổi của họ có mất hay không.
 - Mở bằng Excel, ảnh là ảnh đè lên ô.
+
+## Ảnh phải đúng thiết bị (người dùng, 26/12/2026)
+
+"ảnh chèn thì được rồi. nhưng tên loại này, ảnh loại kia"
+
+- Không thấy cột ID, tên trong bảng: mặc định là **Tự chọn từng ô**, không tự xếp lần lượt nữa.
+- **Lần lượt từ trên xuống** chỉ xếp theo thứ tự, app không biết ảnh của thiết bị nào. Muốn ghi phải tích ô xác nhận đã xem từng dòng; đổi lựa chọn hoặc thêm ảnh thì phải tích lại.
+- Ảnh trong file nguồn nằm vắt qua hai dòng: không đặt tên theo dòng nào, không tự ghép, người dùng chọn ô (`AnhCo::vat`).
+- [Chưa xác minh] trường hợp cụ thể người dùng gặp thuộc cách nào; ba điểm trên là các đường có thể gây sai tìm thấy trong code.

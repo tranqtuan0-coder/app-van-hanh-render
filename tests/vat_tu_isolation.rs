@@ -12,7 +12,7 @@ const DOORS: [&str; 3] = ["api", "pages", "http"];
 
 /// Phần còn lại của ứng dụng mà gói Vật tư được phép dùng (đường dẫn `crate::<nhóm>::<module>`).
 /// Muốn bám thêm vào module khác phải thêm dòng ở đây, để việc đó là có chủ ý.
-const ALLOWED_OUTWARD: [&str; 21] = [
+const ALLOWED_OUTWARD: [&str; 22] = [
     // Lấy nhiều file, nhiều tab: phần dùng chung của mọi nơi nhận dữ liệu dạng bảng
     "api::nhieu_bang",
     "components::nhieu_bang",
@@ -28,6 +28,7 @@ const ALLOWED_OUTWARD: [&str; 21] = [
     "server::auth",
     "server::auto_plan", // hôm nay theo giờ Việt Nam
     "server::databases", // nhóm dữ liệu nằm ở database nào + quyền ghi
+    "server::tien_do", // báo tiến độ khi chạy lâu
     "server::db",
     "server::export", // ghi file Excel, CSV
     "server::import", // làm sạch chữ

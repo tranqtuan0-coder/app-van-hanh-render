@@ -69,7 +69,7 @@ where
     F: std::future::Future<Output = Result<MutationResult, sqlx::Error>> + Send + 'static,
 {
     let loi = || ServerFnError::new("Lỗi hệ thống, vui lòng thử lại.");
-    match tokio::spawn(viec).await {
+    match tokio::spawn(crate::server::tien_do::mang(crate::server::tien_do::ma(), viec)).await {
         Ok(Ok(r)) => Ok(r),
         Ok(Err(e)) => {
             tracing::error!("chờ duyệt ghi Sheet: {e}");

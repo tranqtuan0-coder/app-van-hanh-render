@@ -118,6 +118,7 @@ async fn delete_keeps_history_and_hides_account() {
     let Some(w) = world().await else { return };
     let before = counts(&w.pool, w.x).await;
     assert!(session::lookup(&w.pool, &w.token).await.unwrap().is_some());
+    phien_dang_dung_tinh_lai_7_ngay(&w.pool, &w.token).await;
     let overrides_before: i64 = sqlx::query_scalar("SELECT count(*) FROM feature_user_overrides WHERE user_id = $1").bind(w.x).fetch_one(&w.pool).await.unwrap();
 
     // TC-01
@@ -238,4 +239,21 @@ async fn migration_keeps_existing_accounts_alive() {
     let Some(w) = world().await else { return };
     let n: i64 = sqlx::query_scalar("SELECT count(*) FROM users WHERE deleted_at IS NULL AND deleted_username IS NULL").fetch_one(&w.pool).await.unwrap();
     assert_eq!(n, 4);
+}
+
+async fn phien_dang_dung_tinh_lai_7_ngay(pool: &PgPool, token: &str) {
+    let dat = |gio: i32| sqlx::query("UPDATE sessions SET expires_at = now() + make_interval(hours => $1)").bind(gio).execute(pool);
+    let con = || async { sqlx::query_scalar::<_, f64>("SELECT extract(epoch FROM max(expires_at) - now())::float8 / 3600 FROM sessions").fetch_one(pool).await.unwrap().round() };
+    // Vừa đăng nhập hôm nay: chưa cần ghi
+    dat(150).await.unwrap();
+    assert_eq!((session::keo_dai(pool, token).await.unwrap(), con().await), (false, 150.0));
+    dat(3).await.unwrap();
+    assert_eq!((session::gia_han(pool, token).await, con().await), (true, 168.0));
+    // Hỏi lại ngay: không tới lượt, không đụng database
+    dat(3).await.unwrap();
+    assert_eq!((session::gia_han(pool, token).await, con().await), (false, 3.0));
+    // Hết hạn rồi thì không sống lại
+    dat(-1).await.unwrap();
+    assert!(!session::keo_dai(pool, token).await.unwrap());
+    dat(168).await.unwrap();
 }

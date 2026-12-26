@@ -741,6 +741,7 @@ async fn sync_maintenance(
 
     let mut inserted: u64 = 0;
     for chunk in plan.inserts.chunks(500) {
+        crate::server::tien_do::bao("Đang ghi dòng mới", inserted as usize, plan.inserts.len());
         let mut qb: QueryBuilder<Postgres> = QueryBuilder::new(
             "INSERT INTO maintenance_log_entries \
              (equipment_code, performed_on, sheet_group, sheet_type, sheet_name, sheet_location, \
@@ -890,6 +891,7 @@ async fn sync_repairs(
 
     let mut inserted: u64 = 0;
     for chunk in plan.inserts.chunks(500) {
+        crate::server::tien_do::bao("Đang ghi dòng mới", inserted as usize, plan.inserts.len());
         let mut qb: QueryBuilder<Postgres> = QueryBuilder::new(
             "INSERT INTO repair_log_entries \
              (equipment_code, recorded_on, started_on, completed_on, title, location, status, cause, solution, \

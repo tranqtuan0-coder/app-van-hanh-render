@@ -33,6 +33,20 @@ struct AnhChon {
     /// Giờ chụp ghi trong ảnh
     exif: Option<Luc>,
     xem: String,
+    /// Byte
+    dai: usize,
+    /// Thứ tự lúc chọn
+    stt: usize,
+    /// Ảnh lấy từ link của chính file đang chèn: ảnh thuộc dòng có link đó
+    dong: Option<DongCua>,
+}
+
+/// Dòng (đếm từ 0) của một trang trong file đang mở.
+#[derive(Clone, PartialEq)]
+struct DongCua {
+    tep: String,
+    trang: String,
+    dong: u32,
 }
 
 #[derive(Clone, Copy)]
@@ -44,6 +58,8 @@ struct Ctx {
     tieu_de: RwSignal<usize>,
     cot: RwSignal<Option<usize>>,
     anh: RwSignal<Vec<AnhChon>>,
+    /// Số ảnh còn chờ lấy ở lượt sau
+    con: RwSignal<usize>,
     /// Ảnh (theo mã) → dòng người dùng tự chọn; `None` = bỏ ảnh
     tay: RwSignal<std::collections::BTreeMap<String, Option<u32>>>,
     chon: RwSignal<ChonGhep>,
@@ -103,7 +119,7 @@ impl Ctx {
                 c.id = id;
                 c.ten = if id.is_none() { ten } else { None };
                 (c.ngay, c.gio) = (None, None);
-                c.cach = if id.is_some() || ten.is_some() { Cach::CanCu } else { Cach::LanLuot };
+                c.cach = if id.is_some() || ten.is_some() { Cach::CanCu } else { Cach::TuChon };
             });
         });
     }
@@ -121,6 +137,13 @@ impl Ctx {
             self.doan();
         }
         Ok(())
+    }
+
+    /// Dòng đã biết chắc của từng ảnh: người dùng tự chọn, không thì dòng có link của ảnh.
+    fn dong_biet(&self) -> Vec<Option<Option<u32>>> {
+        let (tep, trang) = (self.tep.with(|t| t.as_ref().map(|t| t.id.clone()).unwrap_or_default()), self.trang.get());
+        let theo_link = |a: &AnhChon| a.dong.as_ref().filter(|d| d.tep == tep && d.trang == trang).map(|d| Some(d.dong));
+        self.anh.with(|a| self.tay.with(|t| a.iter().map(|x| t.get(&x.id).copied().or_else(|| theo_link(x))).collect()))
     }
 
     /// Các ảnh kèm giờ chụp: ghi trong ảnh, không có thì đọc từ tên ảnh.
@@ -141,6 +164,7 @@ pub fn ChenAnhPage() -> impl IntoView {
         tieu_de: RwSignal::new(0),
         cot: RwSignal::new(None),
         anh: RwSignal::new(vec![]),
+        con: RwSignal::new(0),
         tay: RwSignal::new(Default::default()),
         chon: RwSignal::new(ChonGhep { cach: Cach::CanCu, id: None, ten: None, ngay: None, gio: None, lech_phut: 60, thu_tu: ThuTu::Ten, thay: false }),
         cao: RwSignal::new(0),

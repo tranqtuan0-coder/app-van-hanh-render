@@ -2,6 +2,7 @@
 
 pub mod drive;
 pub mod http;
+pub mod link;
 pub mod viec;
 pub mod xlsx;
 #[cfg(test)]

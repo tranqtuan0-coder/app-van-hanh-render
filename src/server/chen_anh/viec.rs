@@ -10,6 +10,7 @@ use tokio::sync::Mutex;
 use super::drive::{doc_link, Drive};
 use super::xlsx::{self, Tep, TuyChon, Viec};
 use crate::server::auth::users::AuthUser;
+use crate::server::tien_do;
 use crate::tool::kieu::KetQua;
 use crate::tool::kieu_chen_anh::*;
 
@@ -25,7 +26,8 @@ const LOI_NOI_BO: &str = "Lỗi hệ thống, vui lòng thử lại.";
 
 /// Chạy việc nặng ngoài luồng phục vụ web.
 async fn nang<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
-    tokio::task::spawn_blocking(f).await.unwrap_or_else(|_| Err(LOI_NOI_BO.into()))
+    let ma = tien_do::ma();
+    tokio::task::spawn_blocking(move || tien_do::trong(ma, f)).await.unwrap_or_else(|_| Err(LOI_NOI_BO.into()))
 }
 
 async fn don(p: &PgPool) -> Result<(), sqlx::Error> {
@@ -72,16 +74,18 @@ fn link_mo(id: &str) -> String {
     format!("https://docs.google.com/spreadsheets/d/{id}/edit")
 }
 
-pub async fn mo_drive(p: &PgPool, me: Uuid, link: &str) -> Result<Result<TepMo, String>, sqlx::Error> {
+/// `de_ghi = false`: chỉ lấy ảnh, link trong file; app không giữ ID nên không ghi được vào file đó.
+pub async fn mo_drive(p: &PgPool, me: Uuid, link: &str, de_ghi: bool) -> Result<Result<TepMo, String>, sqlx::Error> {
     let id = match doc_link(link) {
         Ok(i) => i,
         Err(e) => return Ok(Err(e)),
     };
     let doc = async {
-        let (t, nd) = Drive::noi().await?.mo(&id).await?;
+        let (t, nd) = Drive::noi().await?.mo(&id, de_ghi).await?;
         Ok::<_, String>((t, nd))
     };
     match doc.await {
+        Ok((t, nd)) if !de_ghi => nhan(p, me, &t.ten, nd, None).await,
         Ok((t, _)) if t.la_sheet() && noi_voi_app(p, &id).await? => {
             Ok(Err(format!("Google Sheet \"{}\" đang nối với app. Ghi đè có thể làm hỏng đồng bộ nên tool không ghi vào Sheet này.", t.ten)))
         }
@@ -120,7 +124,7 @@ pub async fn bang(p: &PgPool, me: Uuid, id: &str, trang: String) -> Result<Resul
 pub(super) fn doc_bang(nd: Vec<u8>, trang: &str) -> Result<BangXem, String> {
     let mut t = Tep::mo(&nd)?;
     let tr = t.trang(trang)?;
-    let anh = t.anh_co(&tr)?.into_iter().map(|a| AnhTrongO { dong: a.o.0, cot: a.o.1, phan: a.phan }).collect();
+    let anh = t.anh_co(&tr)?.into_iter().map(|a| AnhTrongO { dong: a.o.0, cot: a.o.1, phan: a.phan, vat: a.vat }).collect();
     let k = t.khung(&tr, COT_XEM as u32)?;
     drop(t);
     let b = crate::server::doc_bang::mot_trang(nd, trang, DONG_XEM, COT_XEM)?;
@@ -132,6 +136,12 @@ pub(super) fn doc_bang(nd: Vec<u8>, trang: &str) -> Result<BangXem, String> {
     }
     let tieu_de = dong_tieu_de(&dong);
     Ok(BangXem { dong, tieu_de, anh, gop: k.gop, dong_an: k.dong_an, cot_an: k.cot_an, cat_bot: b.cat_bot })
+}
+
+/// Các ô có link ảnh trong một trang của file đang giữ.
+pub async fn cac_link(p: &PgPool, me: Uuid, id: &str, trang: String) -> Result<Result<Vec<LinkTrongO>, String>, sqlx::Error> {
+    let Some(t) = lay(p, me, id).await? else { return Ok(Err(HET_HAN.into())) };
+    Ok(nang(move || super::link::cac_link(&t.nd, &trang, DONG_XEM as u32, COT_XEM as u32)).await)
 }
 
 /// Dòng tiêu đề đoán được: trong 30 dòng đầu, dòng nhiều ô chữ nhất.
@@ -159,7 +169,7 @@ pub async fn nhan_anh(p: &PgPool, me: Uuid, nd: &[u8]) -> Result<Result<String, 
         return Ok(Err("Ảnh không đọc được.".into()));
     }
     let n: i64 = sqlx::query_scalar("SELECT count(*) FROM chen_anh_anh WHERE nguoi_id = $1").bind(me).fetch_one(p).await?;
-    if n >= 3 * ANH_TOI_DA as i64 {
+    if n >= 2 * ANH_TOI_DA as i64 {
         // Ảnh của những lần bỏ dở trước đó
         sqlx::query("DELETE FROM chen_anh_anh WHERE id IN (SELECT id FROM chen_anh_anh WHERE nguoi_id = $1 ORDER BY luc LIMIT $2)").bind(me).bind(ANH_TOI_DA as i64).execute(p).await?;
     }
@@ -178,11 +188,17 @@ pub fn mime(ten: &str) -> &'static str {
 /// Ghi ảnh vào file. File trên Drive: ghi đè, link không đổi. File trong máy: giữ file mới để tải về (`ma` = mã lần chèn).
 pub async fn ghi(p: &PgPool, me: &AuthUser, y: YeuCau) -> Result<KetQua, sqlx::Error> {
     if y.anh.is_empty() || y.anh.len() > ANH_TOI_DA {
-        return Ok(KetQua::loi(if y.anh.is_empty() { "Chưa có ảnh nào để chèn.".to_string() } else { format!("Mỗi lần chèn tối đa {ANH_TOI_DA} ảnh.") }));
+        return Ok(KetQua::loi(if y.anh.is_empty() { "Chưa có ảnh nào để chèn.".to_string() } else { format!("Mỗi lượt chèn tối đa {ANH_TOI_DA} ảnh.") }));
     }
+    tien_do::bao("Đang chờ lượt chèn trước xong", 0, 0);
     let _mot = GHI.lock().await;
-    let Some(t) = lay(p, me.id, &y.tep).await? else { return Ok(KetQua::loi(HET_HAN)) };
+    tien_do::bao("Đang chuẩn bị ảnh", 0, 0);
     let ids: Vec<Uuid> = y.anh.iter().filter_map(|a| a.anh.parse().ok()).collect();
+    let dai: i64 = sqlx::query_scalar("SELECT coalesce(sum(octet_length(nd)), 0)::int8 FROM chen_anh_anh WHERE nguoi_id = $1 AND id = ANY($2)").bind(me.id).bind(&ids).fetch_one(p).await?;
+    if dai > (MB_ANH * 1024 * 1024) as i64 {
+        return Ok(KetQua::loi(format!("Tổng ảnh nặng hơn {MB_ANH} MB. Bỏ bớt ảnh, chèn làm nhiều lượt.")));
+    }
+    let Some(t) = lay(p, me.id, &y.tep).await? else { return Ok(KetQua::loi(HET_HAN)) };
     let anh: HashMap<Uuid, Vec<u8>> = sqlx::query_as::<_, (Uuid, Vec<u8>)>("SELECT id, nd FROM chen_anh_anh WHERE nguoi_id = $1 AND id = ANY($2)").bind(me.id).bind(&ids).fetch_all(p).await?.into_iter().collect();
     if ids.len() != y.anh.len() || ids.iter().any(|i| !anh.contains_key(i)) {
         return Ok(KetQua::loi("Có ảnh đã hết hạn. Hãy chọn lại ảnh."));
@@ -192,6 +208,7 @@ pub async fn ghi(p: &PgPool, me: &AuthUser, y: YeuCau) -> Result<KetQua, sqlx::E
     let drive = match &t.drive_id {
         None => None,
         Some(id) => {
+            tien_do::bao("Đang kiểm tra file trên Drive", 0, 0);
             let r = async {
                 let d = Drive::noi().await?;
                 let tin = d.tin(id).await?;
@@ -210,6 +227,7 @@ pub async fn ghi(p: &PgPool, me: &AuthUser, y: YeuCau) -> Result<KetQua, sqlx::E
     let (trang, o) = (y.trang.clone(), y.anh.clone());
     let tc = TuyChon { thay: y.thay, cao: (y.cao > 0).then_some(y.cao as f64) };
     let lam = nang(move || {
+        tien_do::bao(&format!("Đang chèn {} ảnh vào file", o.len()), 0, 0);
         let viec: Vec<Viec> = o.iter().zip(&ids).map(|(a, i)| Viec { o: (a.dong, a.cot), jpeg: &anh[i] }).collect();
         let moi = xlsx::chen(&t.nd, &trang, &viec, tc)?;
         soat(&t.nd, &moi, &trang, &viec, tc.cao.is_some())?;
@@ -221,6 +239,7 @@ pub async fn ghi(p: &PgPool, me: &AuthUser, y: YeuCau) -> Result<KetQua, sqlx::E
         Err(e) => return Ok(KetQua::loi(e)),
     };
 
+    tien_do::bao("Đang giữ lại file gốc", 0, 0);
     let lan: Uuid = sqlx::query_scalar("INSERT INTO chen_anh_lan (nguoi_id, nguoi, ten, trang, so_anh, drive_id, goc, moi, xong) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id")
         .bind(me.id)
         .bind(ten_nguoi(me))
@@ -235,6 +254,7 @@ pub async fn ghi(p: &PgPool, me: &AuthUser, y: YeuCau) -> Result<KetQua, sqlx::E
         .await?;
     let mut dau = String::new();
     if let Some((id, d, tin)) = drive {
+        tien_do::bao(&format!("Đang đưa file {} MB lên Drive", moi.len().div_ceil(1024 * 1024)), 0, 0);
         dau = match d.ghi(&id, &tin, moi.clone()).await {
             Ok(x) => x,
             // Mất mạng giữa chừng: hỏi lại Google xem file đã đổi chưa
@@ -266,7 +286,8 @@ pub(super) fn soat(goc: &[u8], moi: &[u8], trang: &str, viec: &[Viec], doi_cao: 
     let o: Vec<xlsx::O> = viec.iter().map(|v| v.o).collect();
     let dich: Vec<xlsx::O> = a.xem_o(&ta, &o)?.into_iter().map(|x| x.0).collect();
     let (cu, sau) = (a.anh_co(&ta)?, b.anh_co(&tb)?);
-    for (d, v) in dich.iter().zip(viec) {
+    for (k, (d, v)) in dich.iter().zip(viec).enumerate() {
+        tien_do::bao("Đang soát lại từng ảnh", k, viec.len());
         let tai_o: Vec<_> = sau.iter().filter(|c| c.o == *d).collect();
         if tai_o.len() != 1 || b.doc(&tai_o[0].phan)? != v.jpeg {
             return Err(sai(format!("ảnh ở ô {} không đúng", xlsx::ten_o(*d))));
@@ -281,6 +302,7 @@ pub(super) fn soat(goc: &[u8], moi: &[u8], trang: &str, viec: &[Viec], doi_cao: 
     if khac(&cu) != khac(&sau) {
         return Err(sai("ảnh cũ ở ô khác bị thay đổi".into()));
     }
+    tien_do::bao("Đang soát lại dữ liệu các ô", 0, 0);
     match crate::server::doc_bang::o_khac_nhau(goc, moi, trang)? {
         Some(o) => Err(sai(format!("dữ liệu ô {} bị thay đổi", xlsx::ten_o(o)))),
         None => Ok(()),

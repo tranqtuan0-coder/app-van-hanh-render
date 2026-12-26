@@ -12,7 +12,7 @@ const DOORS: [&str; 6] = ["api", "pages", "ui", "http", "sync", "khoi_dong"];
 
 /// Phần còn lại của ứng dụng mà gói Lịch tiệc được phép dùng (đường dẫn `crate::<nhóm>::<module>`).
 /// Muốn bám thêm vào module khác phải thêm dòng ở đây, để việc đó là có chủ ý.
-const ALLOWED_OUTWARD: [&str; 21] = [
+const ALLOWED_OUTWARD: [&str; 23] = [
     // Tên thẻ, tên mục do Admin đặt ở Cài đặt giao diện
     "giao_dien::ten_muc",
     "server::ma_thiet_bi", // cách viết tắt tên thành ID, đánh số tiếp
@@ -27,6 +27,8 @@ const ALLOWED_OUTWARD: [&str; 21] = [
     "api::export",       // định dạng file xuất dùng chung (Xuất Excel · CSV)
     "server::export",    // tạo file Excel / CSV và ghi nhật ký xuất
     "server::auth",      // đọc phiên đăng nhập cho đường dẫn PDF
+    "server::security", // chặn địa chỉ mạng nội bộ khi nối ra ngoài
+    "server::tien_do", // báo tiến độ khi chạy lâu
     "server::db",        // kết nối cơ sở dữ liệu
     "server::sheet_sources", // khai báo nguồn Google Sheet
     "server::sheet_sync",    // khung đồng bộ dùng chung

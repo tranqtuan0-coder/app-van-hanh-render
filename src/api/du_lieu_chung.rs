@@ -542,7 +542,7 @@ where
     T: Send + 'static,
     F: std::future::Future<Output = Result<T, sqlx::Error>> + Send + 'static,
 {
-    match tokio::spawn(viec).await {
+    match tokio::spawn(crate::server::tien_do::mang(crate::server::tien_do::ma(), viec)).await {
         Ok(r) => r.map_err(loi_db),
         Err(e) => {
             tracing::error!("Dữ liệu chung: tác vụ dừng: {e}");

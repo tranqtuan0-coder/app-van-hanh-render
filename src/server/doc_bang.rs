@@ -72,6 +72,25 @@ pub fn o_khac_nhau(a: &[u8], b: &[u8], ten: &str) -> Result<Option<(u32, u32)>, 
     Ok(khac.map(|(k, _)| (k.0, k.1)))
 }
 
+/// Chữ và công thức của các ô có địa chỉ web trong trang `ten`: (dòng, cột đếm từ 0, nội dung, là công thức).
+pub fn o_co_link(b: &[u8], ten: &str, max_rows: u32, max_cols: u32) -> Result<Vec<(u32, u32, String, bool)>, String> {
+    use calamine::Reader;
+    let loi = |_| "Không đọc được trang này.".to_string();
+    let mut wb = calamine::open_workbook_auto_from_rs(Cursor::new(b)).map_err(loi)?;
+    let gia_tri = wb.worksheet_range(ten).map_err(loi)?;
+    let cong_thuc = wb.worksheet_formula(ten).map_err(loi)?;
+    let co = |s: &str| s.contains("://");
+    let (r0, c0) = gia_tri.start().unwrap_or_default();
+    let mut ra: Vec<_> = gia_tri.used_cells().filter_map(|(r, c, d)| match d {
+        calamine::Data::String(s) if co(s) => Some((r as u32 + r0, c as u32 + c0, s.to_string(), false)),
+        _ => None,
+    }).collect();
+    let (r0, c0) = cong_thuc.start().unwrap_or_default();
+    ra.extend(cong_thuc.used_cells().filter(|x| co(x.2)).map(|(r, c, s)| (r as u32 + r0, c as u32 + c0, s.clone(), true)));
+    ra.retain(|x| x.0 < max_rows && x.1 < max_cols);
+    Ok(ra)
+}
+
 fn doc_loc(bytes: Vec<u8>, max_rows: usize, max_cols: usize, chi: Option<&str>) -> Result<BangTinh, String> {
     use calamine::Reader;
     let mut wb = calamine::open_workbook_auto_from_rs(Cursor::new(bytes))

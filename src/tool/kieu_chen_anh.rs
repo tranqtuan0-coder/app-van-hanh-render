@@ -2,10 +2,34 @@
 
 use serde::{Deserialize, Serialize};
 
-pub const ANH_TOI_DA: usize = 200;
-pub const MB_TOI_DA: usize = 20;
-/// Cạnh dài của ảnh ghi vào ô (px).
-pub const CANH_ANH: f64 = 1000.0;
+/// Số ảnh ghi trong một lượt; nhiều hơn thì ghi xong lấy tiếp.
+pub const ANH_TOI_DA: usize = 1000;
+/// File nhận ảnh, file có ảnh. File vừa chèn nhiều ảnh phải mở lại được.
+pub const MB_TOI_DA: usize = 40;
+/// Tổng dung lượng ảnh của một lượt ghi (MB): ảnh và file cùng nằm trong bộ nhớ máy chủ.
+pub const MB_ANH: usize = 25;
+
+/// Cạnh dài của ảnh ghi vào ô (px), nhỏ dần khi nhiều ảnh để file không quá nặng.
+pub fn canh_anh(so_anh: usize) -> f64 {
+    match so_anh {
+        0..=100 => 1000.0,
+        101..=200 => 800.0,
+        201..=500 => 500.0,
+        _ => 320.0,
+    }
+}
+
+/// Một ô có link: link trong chữ của ô, trong công thức IMAGE, HYPERLINK, hoặc gắn vào ô. Dòng, cột đếm từ 0.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct LinkTrongO {
+    pub dong: u32,
+    pub cot: u32,
+    /// Link đầu tiên của ô
+    pub link: String,
+    /// Số link trong ô
+    pub so: u32,
+}
+
 /// App giữ file gốc của mỗi lần chèn bấy nhiêu ngày.
 pub const GIU_NGAY: i64 = 30;
 
@@ -28,6 +52,9 @@ pub struct AnhTrongO {
     pub dong: u32,
     pub cot: u32,
     pub phan: String,
+    /// Ảnh nằm vắt qua hai dòng: không chắc thuộc dòng nào
+    #[serde(default)]
+    pub vat: bool,
 }
 
 /// Nội dung một trang để chọn cột và ghép ảnh. Dòng, cột đếm từ 0.

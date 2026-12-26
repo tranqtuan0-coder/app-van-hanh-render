@@ -247,7 +247,8 @@ pub async fn them_nhieu(p: &PgPool, ai: Uuid, so: i32, vao: Vec<Dong>, nay: Naiv
 }
 
 async fn chen_nhieu(tx: &mut Transaction<'_, Postgres>, ai: Option<Uuid>, so: i32, the: &TheTuTao, moi: &[Dong], nay: NaiveDate, da_len: bool) -> Result<(), sqlx::Error> {
-    for khuc in moi.chunks(1000) {
+    for (k, khuc) in moi.chunks(1000).enumerate() {
+        crate::server::tien_do::bao("Đang ghi dòng mới", k * 1000, moi.len());
         let (d, ngay): (Vec<Json<&Dong>>, Vec<NaiveDate>) = khuc.iter().map(|d| (Json(d), ngay_cua(the, d, nay))).unzip();
         sqlx::query("INSERT INTO the_tu_tao_dong (the_so, du_lieu, ngay, nguoi_id, len_sheet) SELECT $1, d, n, $4, CASE WHEN $5 THEN now() END FROM unnest($2::jsonb[], $3::date[]) WITH ORDINALITY t(d, n, i) ORDER BY i")
             .bind(so)

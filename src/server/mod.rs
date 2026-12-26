@@ -34,6 +34,7 @@ pub mod source_issues;
 pub mod sync_lock;
 pub mod sync_schedule;
 pub mod the_tu_tao;
+pub mod tien_do;
 pub mod timing;
 pub mod weeks;
 pub mod xem_tab_nguon;

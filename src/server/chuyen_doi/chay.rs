@@ -26,6 +26,7 @@ fn ten_nguoi(me: &AuthUser) -> &str {
 
 async fn cat_doi(c: &mut PgConnection, lan: Uuid, ten: &HashMap<Uuid, String>, doi: &[Doi], ket_qua: impl Fn(&Doi) -> &'static str) -> Result<(), sqlx::Error> {
     for (k, lo) in doi.chunks(2_000).enumerate() {
+        crate::server::tien_do::bao("Đang ghi lịch sử từng ô", k * 2_000, doi.len());
         let mut q = sqlx::QueryBuilder::new("INSERT INTO cd_doi (lan_id, stt, nguon_id, bang, dong, cot, ten_dong, ten_cot, truoc, sau, ca_dong, khoa, do_dau, ket_qua) ");
         q.push_values(lo.iter().enumerate(), |mut b, (i, d)| {
             b.push_bind(lan)
@@ -92,7 +93,9 @@ async fn ghi_het(pool: &PgPool, lan: Uuid, ds: &[Nguon], chinh: Uuid, doi: Vec<D
     for (i, d) in doi.into_iter().enumerate().filter(|(_, d)| !bo(d)) {
         theo.entry((d.nguon != chinh, d.nguon)).or_default().push(Viec { stt: i as i32, d });
     }
-    for ((_, id), viec) in theo {
+    let so_bang = theo.len();
+    for (k, ((_, id), viec)) in theo.into_iter().enumerate() {
+        crate::server::tien_do::bao("Đang ghi từng bảng", k, if so_bang > 1 { so_bang } else { 0 });
         let ra = match ds.iter().find(|n| n.id == id) {
             Some(n) => ghi_nguon(pool, n, &viec, xoa).await,
             None => viec.iter().map(|v| (v.stt, "Không còn thông tin của bảng này.".to_string(), v.d.dong)).collect(),
@@ -194,6 +197,7 @@ pub async fn chay(pool: &PgPool, me: &AuthUser, phien: &str, phien_ban: i32, duo
         let id: Uuid = sqlx::query_scalar("INSERT INTO cd_bang (ten, cot, cho_ghi, nguoi_id) VALUES ($1, $2, $3, $4) RETURNING id").bind(&ten_moi).bind(Json(khai)).bind(me.role.is_admin()).bind(me.id).fetch_one(&mut *tx).await?;
         so_dong = bang.len() - 1;
         for (k, lo) in bang[1..].chunks(5_000).enumerate() {
+            crate::server::tien_do::bao("Đang tạo bảng mới", k * 5_000, so_dong);
             let o: Vec<Json<Vec<&str>>> = lo.iter().map(|r| Json(cot.iter().map(|c| r[c.cot].as_str()).collect())).collect();
             sqlx::query("INSERT INTO cd_bang_dong (bang_id, stt, o) SELECT $1, $2 + n::int, o FROM unnest($3::jsonb[]) WITH ORDINALITY x(o, n)").bind(id).bind((k * 5_000) as i32).bind(o).execute(&mut *tx).await?;
         }
