@@ -46,7 +46,7 @@ Chọn theo loại, theo nhóm, hoặc riêng từng vật tư (riêng > nhóm >
 
 ## Lấy nhiều tab một lượt (người dùng hỏi và đồng ý 26/12/2026)
 
-"Nếu 1 file có nhiều sheet cần lấy thì làm như thế nào. Có gom về 1 database để tính toán được không???, gộp như như thế nào". Dán link một lần → app đọc 15 dòng đầu mỗi tab, tự nhận là Danh mục, Kiểm kê, Nhập, Xuất hay Nhập, xuất → tick các tab → xem trước chung → đưa vào trong một giao dịch, gộp theo mã vật tư. Điểm tự chọn, chờ duyệt:
+"Nếu 1 file có nhiều sheet cần lấy thì làm như thế nào. Có gom về 1 database để tính toán được không???, gộp như như thế nào". Dán link một lần → app đọc 15 dòng đầu mỗi tab, tự nhận là Danh mục, Kiểm kê, Nhập, Xuất hay Nhập, xuất → tick các tab → xem trước chung → đưa vào trong một giao dịch, gộp theo mã vật tư. Điểm tự chọn, người dùng đồng ý 26/12/2026:
 
 - Bảng nhập, xuất cần cột mã, ngày, kho, số lượng. Nhận nhập hay xuất theo cột "SL nhập", "SL xuất", cột việc, hoặc chữ Nhập, Xuất trong tên tab, tên cột ngày. Không rõ thì không cho tick và ghi lý do.
 - Dòng nhập, xuất chỉ có mã thì lấy tên ở danh mục; mã không có ở đâu thì không đưa vào.
