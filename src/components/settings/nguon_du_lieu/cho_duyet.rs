@@ -81,7 +81,7 @@ pub(super) fn ChoDuyetPanel(ds: Resource<Result<ChoDuyetData, ServerFnError>>, r
     view! {
         <div class="flex flex-col gap-2.5" data-testid="cho-duyet-ghi-sheet">
             <div>
-                <a href=VE class="text-[0.8125rem] text-ui-accent no-underline hover:underline">"← Nguồn dữ liệu"</a>
+                <a href=VE class="text-[0.8125rem] text-ui-accent no-underline hover:underline">"← Cài đặt dữ liệu"</a>
                 <h2 class="m-0 mt-0.5 text-2xl font-bold text-ui-ink">"Chờ duyệt ghi Sheet"</h2>
             </div>
             <Transition fallback=|| view! { <TableSkeleton /> }>

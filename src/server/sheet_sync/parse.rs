@@ -213,7 +213,7 @@ fn specs(kind: Kind) -> &'static [FieldSpec] {
 }
 
 /// Tiêu đề cột mà đồng bộ kỳ vọng cho từng loại: (tên tiêu đề, bắt buộc). Dùng để đối chiếu
-/// bảng hướng dẫn ở Quản trị › Nguồn dữ liệu (`huong_dan.rs`).
+/// bảng hướng dẫn ở Quản trị › Cài đặt dữ liệu (`huong_dan.rs`).
 pub fn expected_headers(kind: Kind) -> Vec<(&'static str, bool)> {
     specs(kind).iter().map(|s| (s.header, s.required)).collect()
 }

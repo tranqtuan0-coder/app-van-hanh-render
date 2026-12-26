@@ -87,7 +87,7 @@ pub struct Snapshot {
 
 static CACHE: RwLock<Option<(Instant, Snapshot)>> = RwLock::new(None);
 
-pub(crate) fn invalidate() {
+pub fn invalidate() {
     if let Ok(mut c) = CACHE.write() {
         *c = None;
     }
@@ -140,8 +140,8 @@ fn build_snapshot(
     override_rows: Vec<(String, Uuid, String)>,
 ) -> Snapshot {
     let mut snap = Snapshot {
-        apps: APPS.iter().map(|a| (a.key.to_string(), Setting::default_for(a))).collect(),
-        features: FEATURES.iter().map(|f| (f.key.to_string(), Setting::default_for_feature(f))).collect(),
+        apps: apps::tat_ca().into_iter().map(|a| (a.key.to_string(), Setting::default_for(a))).collect(),
+        features: apps::moi_tinh_nang().into_iter().map(|f| (f.key.to_string(), Setting::default_for_feature(f))).collect(),
         ..Snapshot::default()
     };
     for (key, ids) in department_rows {
@@ -231,8 +231,8 @@ pub fn evaluate(snap: &Snapshot, app_key: &str, feature: Option<&FeatureDef>, wh
 
 /// Khóa các tính năng một người được dùng (xem `evaluate`).
 pub fn allowed_feature_keys(snap: &Snapshot, who: &Who) -> Vec<String> {
-    FEATURES
-        .iter()
+    apps::moi_tinh_nang()
+        .into_iter()
         .filter(|f| evaluate(snap, f.app(), Some(f), Some(who)) == Verdict::Allowed)
         .map(|f| f.key.to_string())
         .collect()

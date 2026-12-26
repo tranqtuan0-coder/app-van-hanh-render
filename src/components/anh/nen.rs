@@ -13,6 +13,16 @@ pub struct Picked {
     blob: web_sys::Blob,
 }
 
+/// File giữ nguyên, không nén (PDF, Word…). `preview` rỗng: không phải ảnh.
+pub fn nguyen(a: AnhGoc) -> Picked {
+    Picked {
+        name: a.ten,
+        preview: String::new(),
+        #[cfg(feature = "hydrate")]
+        blob: a.blob,
+    }
+}
+
 const MAX_SIDE: f64 = 1600.0;
 
 #[cfg(feature = "hydrate")]

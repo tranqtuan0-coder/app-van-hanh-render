@@ -64,7 +64,7 @@ fn ListBody(v: ListView, add: RwSignal<Option<String>>, loc: Loc) -> impl IntoVi
             {plain_head()}
             <div class="hs-note info">
                 "Chưa khai báo nguồn dữ liệu cho Hồ sơ kỹ thuật. Admin vào "
-                <A href="/settings?tab=sources">"Cài đặt → Nguồn dữ liệu → Hồ sơ kỹ thuật"</A>
+                <A href="/settings?tab=sources">"Cài đặt → Cài đặt dữ liệu → Hồ sơ kỹ thuật"</A>
                 " để nhập link Google Sheet và thư mục Drive."
             </div>
         }

@@ -12,7 +12,7 @@ pub mod giao_dien;
 pub mod state;
 pub mod the_tu_tao;
 
-/// Danh sách file Sheet và cột của Năng Lượng: Nguồn dữ liệu và Khóa Google cũng cần.
+/// Danh sách file Sheet và cột của Năng Lượng: Cài đặt dữ liệu và Khóa Google cũng cần.
 pub mod nang_luong {
     pub mod cot;
 }

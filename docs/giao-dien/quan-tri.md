@@ -422,6 +422,21 @@ Cập nhật 16/12/2026 (F10):
 
 **Yêu cầu cho Thêm thẻ:** "việc hướng dẫn và gợi ý phải ghi rõ": gợi ý sẵn bảng dữ liệu; gợi ý nơi lưu (Google Sheet, Excel, database) và cách lưu; gợi ý phép tính; lấy số liệu từ nhiều trang. Bản vẽ 4 bước có gợi ý (theo dõi gì, các ô, nơi lưu, tính toán): **người dùng duyệt 25/12/2026**. Gợi ý lấy từ mẫu và quy tắc viết sẵn.
 
+**Thêm thẻ, bản đã viết (26/12/2026, chờ người dùng duyệt ảnh):**
+
+- 6 bước: Theo dõi gì, Các ô, Nơi lưu, Tính toán, File và ảnh, Trang chủ và quyền. Bước nào cũng có "Hướng dẫn bước này". Code: `src/the_moi/cai_dat/`.
+- Nơi lưu: trong app; trong app và ghi thêm dòng vào cuối Google Sheet (không thêm cột, không sửa dòng cũ); chỉ đọc từ Google Sheet. File Excel, CSV đưa vào một lần, nhiều file và nhiều tab cùng lúc được.
+- Điểm tự chọn:
+  1. Ô "Gọi mỗi dòng là" để đặt tên menu và nút.
+  2. Bảng "Gần đây" ở Tổng quan mở sẵn; bảng ở trang Danh sách thu gọn.
+  3. Màu nhãn tình trạng đoán theo chữ (Xong: xanh, Chưa xong: cam).
+  4. Số lấy từ thẻ khác tính theo tháng, chưa ghép theo từng người.
+  5. Ghi Sheet lỗi thì thử lại sau 5 phút.
+  6. File tối đa 10 MB.
+  7. Bản nháp chỉ lưu trên máy đang dùng.
+  8. Xóa thẻ, xóa dòng trong app không đụng Google Sheet.
+  9. Dữ liệu luôn lưu ở database chính.
+
 ## Thẻ Vật tư
 
 Xem `docs/giao-dien/vat-tu.md`.

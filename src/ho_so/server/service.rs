@@ -378,7 +378,7 @@ pub async fn detail(g: Option<&Google>, s: &Settings, loaded: &Loaded, key: &str
     let mut d = ItemDetail { row, files: vec![], folder_path: expected, folder: FolderState::Ok, notice: None, tree, can_add };
     if !s.has_folder() {
         d.folder = FolderState::NoRoot;
-        d.notice = Some("Chưa khai báo thư mục gốc Drive. Vào Cài đặt → Nguồn dữ liệu → Hồ sơ kỹ thuật để nhập.".into());
+        d.notice = Some("Chưa khai báo thư mục gốc Drive. Vào Cài đặt → Cài đặt dữ liệu → Hồ sơ kỹ thuật để nhập.".into());
         return Ok(d);
     }
     let Some(g) = g else {
@@ -544,7 +544,7 @@ fn canonical(list: Option<&Vec<String>>, value: &str) -> Result<String, String> 
 /// Kiểm các ô của form, không cần Google (chạy ngay lúc bấm Lưu). Trả về (tên file, bắt đầu, kết thúc, đơn giá).
 pub fn check_request(s: &Settings, req: &AddRequest, size: usize) -> Result<(String, Ymd, Ymd, Option<f64>), String> {
     if !s.has_sheet() || !s.has_folder() {
-        return Err("Chưa khai báo đủ Sheet và thư mục gốc Drive trong Cài đặt → Nguồn dữ liệu.".into());
+        return Err("Chưa khai báo đủ Sheet và thư mục gốc Drive trong Cài đặt → Cài đặt dữ liệu.".into());
     }
     if size == 0 {
         return Err("Chưa chọn file hoặc file trống.".into());

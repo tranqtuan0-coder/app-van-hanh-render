@@ -51,7 +51,7 @@ pub fn SettingsPage() -> impl IntoView {
 fn AdminSettings(user: CurrentUser) -> impl IntoView {
     let query = use_query_map();
     let warning = Resource::new(|| (), |_| db_schema_warning());
-    // Chỉ đổi khi `?tab=` đổi: các tham số con (như `?o=` của Nguồn dữ liệu) không dựng lại cả tab
+    // Chỉ đổi khi `?tab=` đổi: các tham số con (như `?o=` của Cài đặt dữ liệu) không dựng lại cả tab
     let tab_key = Memo::new(move |_| settings_tab_key(query.get().get("tab").as_deref()));
     view! {
         <Suspense fallback=|| ()>

@@ -1,4 +1,4 @@
-//! Cài đặt → Nguồn dữ liệu → Lịch tiệc, phần Mail và Ghép (ADMIN): tự quét, quét mail mới, lần gần nhất, ghép tay.
+//! Cài đặt → Cài đặt dữ liệu → Lịch tiệc, phần Mail và Ghép (ADMIN): tự quét, quét mail mới, lần gần nhất, ghép tay.
 //! Quyền vẫn do server kiểm (chỉ ADMIN).
 
 use leptos::form::ActionForm;
@@ -17,7 +17,7 @@ const ERROR_CLASS: &str = "rounded-xl border border-rose-400/30 bg-rose-400/10 p
 /// Chu kỳ tự quét (phút), khớp `server::quet_lich::CHU_KY`.
 const CHU_KY: i32 = 15;
 
-/// Số liệu của hai khung Mail và Ghép. Trang Nguồn dữ liệu tạo cùng chỗ với các Resource khác của trang rồi đưa qua
+/// Số liệu của hai khung Mail và Ghép. Trang Cài đặt dữ liệu tạo cùng chỗ với các Resource khác của trang rồi đưa qua
 /// context: tạo trong khung thì số thứ tự Resource giữa máy chủ và trình duyệt lệch nhau, trang không bấm được (L003, L004).
 #[derive(Clone, Copy)]
 pub struct LichTiecNguon {

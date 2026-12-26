@@ -264,7 +264,7 @@ Phần dùng chung (26/12/2026), chỗ mới nhận dữ liệu dạng bảng th
 | Tool › Đổi ID thiết bị | Sheet, Excel, CSV | Dồn vào bảng đang soạn |
 | Dữ liệu chung › + Thêm nhiều file, nhiều tab | Sheet | Mỗi tab một nguồn, cột tự ghép, xem trước rồi lưu. "+ Thêm nguồn" vẫn dùng khi phải tự ghép cột |
 | Nguồn của Bảo trì, Lịch tiệc, Năng Lượng | Sheet | Mỗi tab một nguồn, tự tìm hàng tiêu đề |
-| Thêm thẻ | | Chưa có code, dùng lại phần này |
+| Cài đặt dữ liệu › Thêm thẻ | Sheet, Excel, CSV | Các tab cùng cột gom vào một thẻ, cột tự nhận theo tên ô; dòng đã có thì bỏ qua. Khác cột thì báo, mỗi loại một thẻ |
 
 Chưa làm: Tool Chèn ảnh vào ô (mỗi lần một file, một tab), nơi lưu của form QR (ghi vào đúng một tab).
 

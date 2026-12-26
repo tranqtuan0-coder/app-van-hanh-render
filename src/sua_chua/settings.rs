@@ -1,4 +1,4 @@
-//! Cài đặt → Nguồn dữ liệu → Sửa chữa (ADMIN): link Sheet, tên tab, thư mục Drive chứa ảnh, chu kỳ tự đồng bộ, kiểm tra kết nối,
+//! Cài đặt → Cài đặt dữ liệu → Sửa chữa (ADMIN): link Sheet, tên tab, thư mục Drive chứa ảnh, chu kỳ tự đồng bộ, kiểm tra kết nối,
 //! kiểm tra dữ liệu + "Đồng bộ app" (Sheet → app) / "Đồng bộ sheet" (app → Sheet), và danh sách hạng mục dùng trong form báo sửa (S3: đã bỏ danh mục Khu vực; bảng `repair_areas` giữ nguyên dữ liệu cũ).
 
 use leptos::prelude::*;
@@ -29,7 +29,7 @@ fn interval_label(m: i32) -> String {
 #[derive(Clone, Copy)]
 struct DataCheckState(RwSignal<Option<DataCheck>>);
 
-/// `loaded` (và `reload` để nạp lại) do trang Nguồn dữ liệu tạo: tạo Resource ở đây (bên trong khối đổi theo tab) thì thứ tự
+/// `loaded` (và `reload` để nạp lại) do trang Cài đặt dữ liệu tạo: tạo Resource ở đây (bên trong khối đổi theo tab) thì thứ tự
 /// Resource giữa máy chủ và trình duyệt lệch nhau, mở thẳng / F5 trang này lỗi hydrate và mọi nút không bấm được (L032).
 #[component]
 pub fn SuaChuaSourcePanel(loaded: Resource<Result<SettingsView, ServerFnError>>, reload: RwSignal<u32>) -> impl IntoView {

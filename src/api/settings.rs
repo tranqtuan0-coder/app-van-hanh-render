@@ -84,6 +84,7 @@ pub fn entity_label(entity: &str) -> &'static str {
         "hoso" => crate::components::nav::card_name("hoso"),
         "energy" => crate::components::nav::card_name("nangluong"),
         "vat_tu" => crate::components::nav::card_name("vattu"),
+        "the_tu_tao" | "the_tu_tao_dong" => "Thẻ tự tạo",
         "google_key" | "app_google_key" | "database" | "data_group" | "mail_server" | "nhat_ky" | "giao_dien" => "Cài đặt",
         "dang_nhap" | "tai" => "—",
         _ => "Khác",

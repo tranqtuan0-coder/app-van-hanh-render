@@ -186,7 +186,7 @@ async fn stores_problems_streak_and_limits() {
     let d = source_issues::detail(&pool, id).await.unwrap();
     let whole = d.sync.issues.iter().find(|i| i.row_no == 0).expect("whole-source line");
     assert_eq!(whole.code, "key_error");
-    assert!(whole.hint.contains("tab Cài đặt"), "{}", whole.hint);
+    assert!(whole.hint.contains("tab Kết nối"), "{}", whole.hint);
     assert!(source_issues::summaries(&pool).await.unwrap()[&id].unreadable, "a key problem also means the sheet was not read");
     source_issues::record_unreadable(&pool, &src, false, true, "Không tìm thấy sheet có ID X.").await;
     let d = source_issues::detail(&pool, id).await.unwrap();

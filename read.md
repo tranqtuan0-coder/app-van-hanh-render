@@ -78,7 +78,7 @@ Nguồn duy nhất: `src/apps.rs` (`APPS`, `ROUTE_RULES`). Phần dưới là b�
 | `suachua` | MAINTENANCE REQUIRED (hằng số `SUACHUA_NAME` trong `src/apps.rs`, tên tạm; menu và hub cùng dùng) | `/sua-chua` | ADMIN, EDITOR, VIEWER |
 | `events` | Lịch tiệc | `/events` | ADMIN, EDITOR, VIEWER |
 | `hoso` | Hồ sơ kỹ thuật | `/ho-so` | ADMIN, EDITOR, VIEWER |
-| `mail` | Quét mail | `/events/admin` (chuyển hướng tới Cài đặt → Nguồn dữ liệu) | chỉ ADMIN |
+| `mail` | Quét mail | `/events/admin` (chuyển hướng tới Cài đặt → Cài đặt dữ liệu) | chỉ ADMIN |
 
 Đường dẫn → app (`ROUTE_RULES`, khớp theo đoạn đường dẫn, `/events` khớp `/events/12` nhưng không khớp `/eventsx`):
 `/events/admin`→mail, `/events`→events, `/ho-so`→hoso, `/sua-chua`→suachua, và `/bao-tri`, `/dashboard`, `/equipment`, `/maintenance`, `/import-export`, `/export` → maintenance.
@@ -162,7 +162,7 @@ App `banquet` đã bỏ (13/12/2026): trang `/events/banquet` bị xóa; thẻ l
 | `hoso.guide` | Hướng dẫn vận hành | Người theo dõi trở lên | `/ho-so/huong-dan…` | `hoso_hd_list`, `hoso_hd_file` |
 | `hoso.guide_add` | Thêm hướng dẫn | Người quản trị trở lên | `/ho-so/huong-dan/them` | `hoso_hd_options` |
 | `hoso.export` | Xuất file (CSV/Excel) | Người theo dõi trở lên | `/ho-so/xuat` (tự kiểm thêm Danh sách hồ sơ) | — |
-| `hoso.settings` | Nguồn dữ liệu Hồ sơ | Chỉ quản trị viên | — | `hoso_settings_get`, `hoso_settings_save`, `hoso_check` |
+| `hoso.settings` | Cài đặt dữ liệu Hồ sơ | Chỉ quản trị viên | — | `hoso_settings_get`, `hoso_settings_save`, `hoso_check` |
 
 #### Quét mail (`mail`)
 
@@ -306,11 +306,11 @@ Giá trị cột `model_code` (hiển thị ở bảng, thẻ điện thoại, f
 
 ## 9. Đồng bộ Google Sheet (TASK-105)
 
-Đồng bộ là một chiều **sheet → ứng dụng** đối với các nguồn trong `sheet_sources`. Từ 23/12/2026 hai nguồn thiết bị và lịch sử bảo trì có thêm phần **ghi ngược** riêng (mục 9o); sửa chữa (lịch sử) ghi ID, tên thiết bị từ 25/12/2026 (mục 9v); Banquet vẫn chỉ đọc; Năng Lượng ghi được từ 24/12/2026 (mục 9u). Ngoại lệ là hai gói riêng **Hồ sơ kỹ thuật** và **Sửa chữa**, có ghi vào Sheet/Drive (cần quyền Người chỉnh sửa; xem các mục gói bên dưới). Màn hình quản lý nằm ở QUẢN TRỊ → tab **Nguồn dữ liệu**.
+Đồng bộ là một chiều **sheet → ứng dụng** đối với các nguồn trong `sheet_sources`. Từ 23/12/2026 hai nguồn thiết bị và lịch sử bảo trì có thêm phần **ghi ngược** riêng (mục 9o); sửa chữa (lịch sử) ghi ID, tên thiết bị từ 25/12/2026 (mục 9v); Banquet vẫn chỉ đọc; Năng Lượng ghi được từ 24/12/2026 (mục 9u). Ngoại lệ là hai gói riêng **Hồ sơ kỹ thuật** và **Sửa chữa**, có ghi vào Sheet/Drive (cần quyền Người chỉnh sửa; xem các mục gói bên dưới). Màn hình quản lý nằm ở QUẢN TRỊ → tab **Cài đặt dữ liệu**.
 
 **Cấu hình**
-- Mỗi nguồn là một dòng `sheet_sources` (`kind`, `label`, `sheet_id`, `sheet_range` mặc định `A:Z` gồm cả tên tab nếu có, `header_row` mặc định 1, `is_active`; mỗi `label` và mỗi cặp `sheet_id`+`sheet_range` là duy nhất), quản lý ở Cài đặt → Nguồn dữ liệu (`src/server/sheet_sources.rs`).
-- Khóa Service Account: lưu trong database (bảng `google_keys`, nhập ở QUẢN TRỊ › Nguồn dữ liệu › Cài đặt › A. Khóa Google; nhiều khóa, mỗi ứng dụng chọn một, không chọn = khóa Mặc định). Không còn đọc biến môi trường (TASK-219). Phải là khóa dạng **JSON**, không phải P12. Sheet phải được chia sẻ cho email của Service Account. Tiến trình tự nạp lại khóa khi một nơi khác dùng chung database đổi khóa (kiểm tối đa mỗi 20 giây khi đang dùng khóa).
+- Mỗi nguồn là một dòng `sheet_sources` (`kind`, `label`, `sheet_id`, `sheet_range` mặc định `A:Z` gồm cả tên tab nếu có, `header_row` mặc định 1, `is_active`; mỗi `label` và mỗi cặp `sheet_id`+`sheet_range` là duy nhất), quản lý ở Cài đặt → Cài đặt dữ liệu (`src/server/sheet_sources.rs`).
+- Khóa Service Account: lưu trong database (bảng `google_keys`, nhập ở CÀI ĐẶT › Cài đặt dữ liệu › Kết nối › A. Khóa Google; nhiều khóa, mỗi ứng dụng chọn một, không chọn = khóa Mặc định). Không còn đọc biến môi trường (TASK-219). Phải là khóa dạng **JSON**, không phải P12. Sheet phải được chia sẻ cho email của Service Account. Tiến trình tự nạp lại khóa khi một nơi khác dùng chung database đổi khóa (kiểm tối đa mỗi 20 giây khi đang dùng khóa).
 - **Repo công khai**: không đưa ID sheet thật, `.env`, khóa vào code, SQL hay git. `.env`, `secrets/`, `data/` đã nằm trong `.gitignore`.
 - `GOOGLE_SHEETS_API_BASE` chỉ dùng cho test (máy chủ giả).
 
@@ -387,9 +387,9 @@ Toàn bộ Lịch tiệc nằm trong `src/event_visual/` và chỉ lộ ra ngoà
 ## Gói HỒ SƠ KỸ THUẬT (đóng kín, 13/12/2026, migration 0017)
 
 App `hoso`: danh mục hồ sơ đọc từ Google Sheet (tab "DANH MỤC HỒ SƠ"), file lưu ở Google Drive, thêm/gia hạn file ngay trong app rồi ghi ngược vào Sheet.
-Mã nằm hết trong `src/ho_so/`, lộ ra qua 4 cửa ở `src/ho_so/mod.rs`: `api` (hàm server `/api/hoso/...`), `pages` (`/ho-so`, `/ho-so/:key`), `ui` (panel Cài đặt → Nguồn dữ liệu → Hồ sơ kỹ thuật), `http` (`GET /ho-so/tep/{id}` xem/tải file, `POST /ho-so/them?meta=…` thêm/gia hạn, thân yêu cầu là chính file, tối đa 20 MB).
+Mã nằm hết trong `src/ho_so/`, lộ ra qua 4 cửa ở `src/ho_so/mod.rs`: `api` (hàm server `/api/hoso/...`), `pages` (`/ho-so`, `/ho-so/:key`), `ui` (panel Cài đặt → Cài đặt dữ liệu → Hồ sơ kỹ thuật), `http` (`GET /ho-so/tep/{id}` xem/tải file, `POST /ho-so/them?meta=…` thêm/gia hạn, thân yêu cầu là chính file, tối đa 20 MB).
 - Tính năng: xem bảng tính năng, mục Hồ sơ kỹ thuật (tách theo trang và form phụ, 23/12/2026). Vai trò tối thiểu của từng hàm do chính hàm kiểm (`server/auth.rs`).
-- Thiết lập (ADMIN, Cài đặt → Nguồn dữ liệu): dán link/ID Sheet, tên tab, link/ID thư mục Drive gốc, ngưỡng "sắp hết hạn" (mặc định 60 ngày). Lưu trong bảng `ho_so_settings` (một dòng) — KHÔNG đưa ID thật vào code/test/git. Chia sẻ cả Sheet và thư mục gốc cho email Service Account (hiện ngay trong panel) với quyền Người chỉnh sửa; bật Google Drive API cho dự án chứa Service Account. Nút KIỂM TRA KẾT NỐI báo từng bước.
+- Thiết lập (ADMIN, Cài đặt → Cài đặt dữ liệu): dán link/ID Sheet, tên tab, link/ID thư mục Drive gốc, ngưỡng "sắp hết hạn" (mặc định 60 ngày). Lưu trong bảng `ho_so_settings` (một dòng) — KHÔNG đưa ID thật vào code/test/git. Chia sẻ cả Sheet và thư mục gốc cho email Service Account (hiện ngay trong panel) với quyền Người chỉnh sửa; bật Google Drive API cho dự án chứa Service Account. Nút KIỂM TRA KẾT NỐI báo từng bước.
 - Cấu trúc Drive: thư mục gốc → thư mục theo Loại hồ sơ → thư mục theo tên Danh mục (so tên không phân biệt hoa thường và dấu). File ở ô "File" của Sheet = HIỆN HÀNH, các file khác trong thư mục = BẢN CŨ.
 - Ghi ngược Sheet: chỉ ghi các ô cần (Ngày bắt đầu, Ngày kết thúc, Đơn giá nếu nhập, File dạng chip Drive; dòng mới: STT, Danh mục, Loại, Mức độ, Tần suất, ngày, đơn giá, File, Ghi chú). **Không bao giờ ghi cột Tình trạng** (công thức mảng đầu cột của Sheet). Ghi nhật ký ở bảng `ho_so_log` (chỉ thêm, có trigger chặn sửa/xóa).
 - `server/google.rs`: Sheets/Drive REST bằng Service Account (scope `spreadsheets` + `drive`); địa chỉ gốc đổi được bằng `GOOGLE_SHEETS_API_BASE`, `GOOGLE_DRIVE_API_BASE` (chỉ để thử với máy giả).
@@ -412,7 +412,7 @@ Quy tắc đã chốt với người dùng (không tự đổi):
 
 ## Gói SỬA CHỮA (đóng kín, migration 0020 và 0022)
 
-App `suachua`: yêu cầu sửa thiết bị và cơ sở vật chất (cửa, bàn…), từ lúc báo đến lúc có kết quả. Mã nằm hết trong `src/sua_chua/`, lộ ra qua 5 cửa ở `src/sua_chua/mod.rs`: `api` (hàm server `/api/suachua/...`), `pages` (`/sua-chua`), `ui` (panel Cài đặt → Nguồn dữ liệu → Sửa chữa), `http` (`POST /sua-chua/anh` gửi ảnh, tối đa 10 MB; `GET /sua-chua/anh/{id}` xem ảnh; `GET /sua-chua/xuat` tải Excel / CSV), `sync` (việc nền do `scheduler.rs` gọi). `tests/sua_chua_isolation.rs` canh ranh giới như các gói khác.
+App `suachua`: yêu cầu sửa thiết bị và cơ sở vật chất (cửa, bàn…), từ lúc báo đến lúc có kết quả. Mã nằm hết trong `src/sua_chua/`, lộ ra qua 5 cửa ở `src/sua_chua/mod.rs`: `api` (hàm server `/api/suachua/...`), `pages` (`/sua-chua`), `ui` (panel Cài đặt → Cài đặt dữ liệu → Sửa chữa), `http` (`POST /sua-chua/anh` gửi ảnh, tối đa 10 MB; `GET /sua-chua/anh/{id}` xem ảnh; `GET /sua-chua/xuat` tải Excel / CSV), `sync` (việc nền do `scheduler.rs` gọi). `tests/sua_chua_isolation.rs` canh ranh giới như các gói khác.
 - Tính năng: `suachua.view`, `suachua.report` và `suachua.export` (VIEWER), `suachua.detail`, 7 khóa `suachua.result_*` (VIEWER), `suachua.claim` (EDITOR), `suachua.approve` và `suachua.settings` (ADMIN). Người theo dõi chỉ thấy yêu cầu của mình và của bộ phận mình; kỹ thuật thấy tất cả (`src/sua_chua/server/auth.rs`).
 - Luồng (22/12/2026, `sua-chua.md` mục 4): báo (không còn ô Khu vực) → nhận sửa (một người, không còn bước xác nhận) → kết quả: hoạt động bình thường (Cách xử lý \*), đang theo dõi (thời hạn; chỉ kỹ thuật thấy; hết hạn việc nền tự chuyển Hoàn thành), thiếu vật tư, chờ nhà thầu phản hồi, cần bổ sung thông tin (phiếu về Chờ xử lý, người báo gửi "Bổ sung thông tin"), không nhận phiếu này (về Chờ xử lý), đề xuất hủy (ADMIN duyệt, thiết bị chuyển Ngưng sử dụng). Thao tác nằm ở nút chính trên thẻ phiếu; Chi tiết chỉ có nút Đóng. Mỗi thiết bị chỉ có một yêu cầu đang xử lý. Cột KẾT QUẢ của Sheet giữ chữ cũ (`result_label`). Cập nhật cấu trúc: `migrations_nhom/phieu_yeu_cau/0003`, `0004`.
 - Bộ phận kỹ thuật chọn ở Cài đặt ứng dụng (`migrations/0036`); quyền xem / cập nhật tính một chỗ ở `Actor` (`server/repo.rs`). Người quản trị kỹ thuật tự sửa hoặc giao cho Người theo dõi kỹ thuật, kết quả của người được giao phải Duyệt / Trả lại (`PENDING_APPROVAL`). Lỗi mới khi đang theo dõi mở lại phiếu cũ. Hạng mục có `source`, `exact_name`. Cấu trúc: `phieu_yeu_cau/0005`, `0006`. Không thêm cột Sheet. Gói được dùng thêm `crate::apps::SUACHUA_NAME` (tên ứng dụng khai một chỗ). Mức quyền `worker` = người đang giữ phiếu. Chi tiết và điểm tự chọn: `docs/giao-dien/sua-chua.md` mục 4.
@@ -453,7 +453,7 @@ Database (Neon) ở xa server nên MỖI truy vấn nối tiếp cộng thêm đ
 ## 9f. Admin gốc: tab Cài đặt chỉ một người thấy (người dùng duyệt 19/12/2026)
 
 - **Admin gốc** = tài khoản vai trò Admin có tên đăng nhập trùng biến `ADMIN_USERNAME` (không phân biệt hoa thường). Biến trống hoặc không có thì không ai là admin gốc, tab Cài đặt khóa với tất cả.
-- Chỉ admin gốc thấy nút **Cài đặt** (Quản trị › Nguồn dữ liệu) và tab Cài đặt A–E. Admin khác mở thẳng `?o=cai-dat` chỉ thấy "Chỉ admin gốc xem được mục này."
+- Chỉ admin gốc thấy nút **Kết nối** (Cài đặt › Cài đặt dữ liệu) và tab Kết nối A–E. Admin khác mở thẳng `?o=cai-dat` chỉ thấy "Chỉ admin gốc xem được mục này."
 - Admin khác vẫn thấy chấm màu trên nút ứng dụng và dòng "Khóa của ứng dụng bị lỗi" ở nguồn Sheet; các link sang tab Cài đặt đổi thành chữ "báo admin gốc sửa ở tab Cài đặt".
 - Máy chủ tự chặn: `require_root_admin()` (`src/api/auth.rs`) ở mọi thao tác của tab (khóa Google trừ 2 danh sách chỉ đọc, database, mail). Danh sách hàm: `ROOT` trong `tests/security_audit.rs`.
 - Code giao diện: `src/components/settings/nguon_du_lieu/admin_goc.rs` (`RootAdmin`, `LinkCaiDat`, `ChanAdminGoc`).
@@ -709,6 +709,13 @@ Câu trả lời chốt ở `docs/giao-dien/quan-tri.md` mục D ("Phần 2 – 
 - **Ghi Sheet Lịch sử sửa chữa** (migration 0063, nhánh `sua-chua-ghi-sheet`): `src/server/ghi_sheet/dong_sua.rs`. Mỗi dòng một việc `SUA`, khóa `dong|<dấu vân tay>`. Dấu tính theo ID, tên nên ghi xong thì đổi: dự định lưu ở `sheet_doi_dau` trước khi gửi lệnh, đọc lại Sheet (hoặc lượt đồng bộ sau) thấy đã ghi thì đổi dấu trong app. Bỏ bước này là lặp dòng.
 - **RAM khi dựng bản chính thức** (đo 25/12/2026 trên `f04d11f`, giới hạn cứng 4 GB, 48 phút, không bị ngắt): `khoi_the` 2.484 MB, ứng dụng 2.422 MB, `khoi_ho_tro` 2.178 MB, `khoi_nen` 2.087 MB, giao diện cao nhất 1.579 MB.
 - **RAM sau khi thêm ghi Sheet Lịch sử sửa chữa** (đo 25/12/2026, giới hạn cứng 4 GB, 43 phút, không bị ngắt): `khoi_the` 2.476 MB, ứng dụng 2.418 MB, `khoi_ho_tro` 2.186 MB, `khoi_nen` 2.094 MB. Bản `dc1031c` (cột tên ở Sheet Lịch sử bảo trì) chưa đo riêng.
+
+## 9x. Thẻ tự tạo: Cài đặt dữ liệu › + Thêm thẻ (migration 0070, 26/12/2026, nhánh `cai-dat-du-lieu`)
+
+- Khóa thẻ `tt<số>`, trang `/the/<khóa>/tong-quan`, `/the/<khóa>`, `/the/<khóa>/nhap`. Bảng: `the_tu_tao`, `the_tu_tao_dong`, `the_tu_tao_tep`.
+- `src/the_tu_tao/`: kiểu ô, mẫu, phép tính (khối nền). `src/server/the_tu_tao.rs`: đọc, ghi database. `src/the_moi/`: gói đóng kín, cửa ghi ở đầu `mod.rs`; test ranh giới `tests/the_moi_isolation.rs`, test quyền và xóa thật `tests/the_moi_pg.rs`.
+- Hàm server `/api/the_moi_*` không có tiền tố app vì một hàm dùng cho mọi thẻ: hàm tự kiểm quyền theo số thẻ. Tên thẻ không lộ ra trước khi đăng nhập (`giao_dien::nhung`).
+- Ghi Google Sheet: `src/server/ghi_sheet/them_cuoi.rs`, chỉ thêm dòng ở cuối.
 
 ## 10. Chạy test
 
@@ -1271,3 +1278,11 @@ Ghi mọi lỗi từ lúc build đến lúc deploy tính năng. Quy tắc ghi: `
   - Hai cột ảnh lấy từ ảnh gửi qua app (`facility_repair_photos`). Phiếu nhập từ Sheet, chưa có ảnh trong app thì hai ô này bị ghi thành trống. Link ảnh tình trạng cũ vẫn còn trong app (`legacy_links`, lưu lúc nhập phiếu).
   - App đọc Sheet dạng chữ hiển thị (`FORMATTED_VALUE`) rồi ghi lại dạng `RAW`, nên ô công thức trong dòng, kể cả cột riêng của người dùng, thành chữ.
 - **Cách sửa:** chỉ gửi ô có thay đổi; hai cột ảnh chỉ thêm link, không làm trống; ô công thức để nguyên và báo số ô bỏ qua (`ef14e44`, `3be9e9c`). Giới hạn: ảnh đặt thẳng trong ô đọc ra như ô trống.
+
+### L058. Máy chủ dựng form có ảnh đang chọn thì có lúc trang không trả về: Đã sửa, chờ người dùng xác nhận
+
+- **Ngày ghi:** 26/12/2026, thấy khi chạy thử Thêm thẻ; sau đó đo lại trang điền form quét mã QR đang có trên `main`: 120 lượt mở, máy chủ báo lỗi 3 lần, 1 lượt không trả trang.
+- **Hiện tượng:** log `Dereferenced/Dropped SendWrapper<T> variable from a thread different to the one it has been created with`; trang chờ mãi.
+- **Nguyên nhân (đọc code):** `RwSignal::new_local`, `StoredValue::new_local`, `Action::new_local` chỉ dùng được ở đúng luồng đã tạo. Máy chủ chạy nhiều luồng, dựng trang ở luồng này và dọn ở luồng khác.
+- **Cách sửa:** form chỉ dựng ở trình duyệt (`co_form` bật trong `Effect`): `src/the_moi/giao_dien/nhap.rs`, `src/tool/giao_dien/ma_qr/dien.rs`.
+- **Bài học:** dùng `*_local` trong một phần mà máy chủ cũng dựng thì phải chặn bằng `Effect`. Hộp thoại chỉ mở khi bấm thì không sao. Mở một lần thấy được chưa đủ: gọi trang ít nhất 40 lượt cùng lúc rồi xem log.

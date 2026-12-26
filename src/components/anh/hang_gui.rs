@@ -46,9 +46,10 @@ impl HangGuiAnh {
         hang.danh_dau(true);
         spawn_local(async move {
             let tong = picks.len();
+            let vat = if picks[0].preview.is_empty() { "file" } else { "ảnh" };
             let (mut hong, mut loi) = (0, None::<String>);
             for (i, p) in picks.iter().enumerate() {
-                let dong = toasts.giu(format!("Đang gửi ảnh {}/{tong}…", i + 1));
+                let dong = toasts.giu(format!("Đang gửi {vat} {}/{tong}…", i + 1));
                 // Cùng một mã cho mọi lần gửi lại: máy chủ nhận rồi mà trả lời bị mất thì không lưu ảnh 2 lần
                 let dia_chi = format!("{url}&lan={}", tham_so(&ma_lan()));
                 let mut kq = gui(&dia_chi, p).await;
@@ -68,7 +69,7 @@ impl HangGuiAnh {
             hang.danh_dau(false);
             hang.xong.update(|n| *n += 1);
             if hong > 0 {
-                toasts.push(false, format!("{ten}: {hong} ảnh chưa gửi được ({}). Mở phiếu và bấm “Thêm ảnh”.", loi.unwrap_or_default().trim_end_matches('.')));
+                toasts.push(false, format!("{ten}: {hong} {vat} chưa gửi được ({}). Mở lại rồi thêm {vat}.", loi.unwrap_or_default().trim_end_matches('.')));
             }
         });
     }

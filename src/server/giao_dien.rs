@@ -5,7 +5,7 @@ use axum::response::{IntoResponse, Response};
 use sqlx::types::{Json, Uuid};
 use sqlx::PgPool;
 
-use crate::giao_dien::{dat, GiaoDien};
+use crate::giao_dien::{dat, GiaoDien, TheMoi};
 
 /// Đọc vào bộ nhớ: lúc khởi động và sau mỗi lần lưu.
 pub async fn nap(pool: &PgPool) -> Result<(), sqlx::Error> {
@@ -14,7 +14,9 @@ pub async fn nap(pool: &PgPool) -> Result<(), sqlx::Error> {
     )
     .fetch_one(pool)
     .await?;
-    dat(GiaoDien { logo, ..serde_json::from_value(v).unwrap_or_default() });
+    let the_moi: Vec<(i32, String, String)> = sqlx::query_as("SELECT so, cau_hinh->>'ten', coalesce(cau_hinh->>'goi', '') FROM the_tu_tao ORDER BY so").fetch_all(pool).await?;
+    let the_moi = the_moi.into_iter().map(|(so, ten, goi)| TheMoi { khoa: crate::the_tu_tao::khoa(so), ten, goi }).collect();
+    dat(GiaoDien { logo, the_moi, ..serde_json::from_value(v).unwrap_or_default() });
     Ok(())
 }
 

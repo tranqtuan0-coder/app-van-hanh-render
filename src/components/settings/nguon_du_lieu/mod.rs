@@ -1,4 +1,4 @@
-//! Quản trị › Nguồn dữ liệu (chỉ Admin): hàng nút ứng dụng (chọn bằng `?o=`) + nội dung từng ô.
+//! Quản trị › Cài đặt dữ liệu (chỉ Admin): hàng nút ứng dụng (chọn bằng `?o=`) + nội dung từng ô.
 //! Ô Bảo trì dùng 3 nhóm nguồn Google Sheet; các ô khác tạm dùng panel của từng gói (xem TASK-146/147/149).
 //! Mỗi lượt xem gọi `list_sheet_sources`, `list_google_keys` và `google_app_keys` một lần, dùng chung cho hàng nút và các ô.
 
@@ -50,6 +50,7 @@ use self::o_du_lieu_chung::{xem_muc::XemMucPanel, CuaSoDlc, DlcCtx, ODuLieuChung
 use self::o_lich_tiec::{KhungMail, OLichTiec};
 use self::o_nang_luong::ONangLuong;
 use self::xoa_nguon::DeleteSourceModal;
+use crate::the_moi::ui::{the_mo, CaiDatThe, HangThe};
 
 #[component]
 pub fn DataSourcesPanel() -> impl IntoView {
@@ -69,7 +70,7 @@ pub fn DataSourcesPanel() -> impl IntoView {
     let keys = Resource::new(move || keys_rev.get(), |_| list_google_keys());
     let app_keys = Resource::new(move || keys_rev.get(), |_| google_app_keys());
     provide_context(KeysCtx { keys, app_keys, keys_rev });
-    // Admin gốc: chỉ người này thấy nút và tab Cài đặt (đọc một lần, cùng chỗ với các Resource khác của trang)
+    // Admin gốc: chỉ người này thấy nút và tab Kết nối (đọc một lần, cùng chỗ với các Resource khác của trang)
     let root = Resource::new(|| (), |_| am_root_admin());
     provide_context(RootAdmin(root));
     let form_open = RwSignal::new(None::<FormTarget>);
@@ -113,12 +114,21 @@ pub fn DataSourcesPanel() -> impl IntoView {
     // Ô Dữ liệu chung: danh sách và trang mục đang xem
     let dlc = DlcCtx::new(search, current, refresh);
 
+    // Thẻ tự tạo: `?the=moi` (Thêm thẻ), `?the=tt3` (quản lý thẻ), `&sua=1` (sửa thẻ)
+    let the = Memo::new(move |_| the_mo(&search.get()));
+    let the_dang = Signal::derive(move || the.get().is_some());
+    let the_rev = RwSignal::new(0u32);
+    let the_ds = Resource::new(move || (the_rev.get(), the.get().is_some()), |(_, on)| async move { if on { crate::the_moi::api::the_moi_ds().await } else { Ok(Vec::new()) } });
+
     view! {
         <div class:hidden=move || xem_cho_duyet.get() || dlc.dang_xem.with(|d| d.is_some())>
-            <HangNutApp current=current list=list mr=mr hoso=hoso keys=keys root=root />
+            <HangThe dang_mo=the />
+            <HangNutApp current=current an=the_dang list=list mr=mr hoso=hoso keys=keys root=root />
         </div>
 
+        <CaiDatThe dang_mo=the ds=the_ds reload=Callback::new(move |_| the_rev.update(|n| *n += 1)) />
         {reactive_view(move || match current.get() {
+            _ if the.get().is_some() => ().into_any(),
             _ if xem_cho_duyet.get() => view! { <ChoDuyetPanel ds=ghi rev=ghi_rev /> }.into_any(),
             AppTab::DuLieuChung if dlc.dang_xem.with(|d| d.is_some()) => view! { <XemMucPanel ctx=dlc /> }.into_any(),
             // Panel của gói đóng kín có Transition riêng (Resource tạo ở trên): dựng thẳng, không bọc trong Transition của trang này

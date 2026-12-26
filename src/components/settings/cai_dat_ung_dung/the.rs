@@ -10,7 +10,7 @@ use crate::api::giao_dien::{giao_dien_logo, giao_dien_luu};
 use crate::browser::hard_navigate;
 use crate::components::anh::nen::chon_png;
 use crate::components::app_header::Logo;
-use crate::components::nav::{card_name_goc, card_order, muc_cua, CARD_KEYS};
+use crate::components::nav::{card_name_goc, card_order, card_keys, muc_cua};
 use crate::components::toast::Toasts;
 use crate::components::ui::{err_text, Dialog, DialogActions};
 use crate::giao_dien::{dang, mau_goc, GiaoDien, MAU_GOC, TEN_DAI};
@@ -33,10 +33,15 @@ fn dat(m: &mut std::collections::BTreeMap<String, String>, khoa: &str, v: String
     }
 }
 
+/// Thứ tự đang soạn; chưa đặt thì là thứ tự gốc (không phải thứ tự chung đang lưu).
+fn xep(thu_tu: &[String]) -> Vec<&'static str> {
+    if thu_tu.is_empty() { card_keys() } else { card_order(thu_tu) }
+}
+
 /// Các tên thẻ sẽ đổi khi lưu: (tên đang dùng, tên mới).
 fn doi_ten(cu: &GiaoDien, moi: &GiaoDien) -> Vec<(String, String)> {
     let ten = |g: &GiaoDien, k: &'static str| g.ten.get(k).cloned().unwrap_or_else(|| card_name_goc(k).to_string());
-    CARD_KEYS.into_iter().map(|k| (ten(cu, k), ten(moi, k))).filter(|(a, b)| a != b).collect()
+    card_keys().into_iter().map(|k| (ten(cu, k), ten(moi, k))).filter(|(a, b)| a != b).collect()
 }
 
 #[component]
@@ -46,7 +51,7 @@ pub(super) fn GiaoDienChung(
     actions: Actions,
 ) -> impl IntoView {
     let toasts = expect_context::<Toasts>();
-    let goc = StoredValue::new(GiaoDien { logo: 0, ..(*dang()).clone() });
+    let goc = StoredValue::new(GiaoDien { logo: 0, the_moi: Vec::new(), ..(*dang()).clone() });
     let nhap = RwSignal::new(goc.get_value());
     let ban = RwSignal::new(false);
     let hoi = RwSignal::new(None::<Vec<(String, String)>>);
@@ -89,7 +94,7 @@ pub(super) fn GiaoDienChung(
         });
     };
     let co_logo = dang().logo != 0;
-    let thu_tu = Memo::new(move |_| card_order(&nhap.with(|g| if g.thu_tu.is_empty() { CARD_KEYS.map(String::from).to_vec() } else { g.thu_tu.clone() })));
+    let thu_tu = Memo::new(move |_| xep(&nhap.with(|g| g.thu_tu.clone())));
 
     view! {
         <section class="flex flex-wrap items-end gap-x-5 gap-y-3 rounded-xl border border-ui-line bg-ui-surface px-4 py-3">
@@ -158,7 +163,7 @@ pub(super) fn GiaoDienChung(
             <Dialog title="Đổi tên thẻ" on_close=Callback::new(move |_| hoi.set(None))>
                 <div class="flex flex-col gap-3 px-4 pb-4 pt-3.5 text-sm">
                     {ds.into_iter().map(|(a, b)| view! { <p class="m-0">{a}" → "<b>{b}</b></p> }).collect_view()}
-                    <p class="m-0 text-ui-ink-3">"Tên mới hiện ở menu, Trang chủ, tiêu đề trang, Nguồn dữ liệu, Nhật ký. Tên tab Google Sheet và thư mục Drive giữ nguyên."</p>
+                    <p class="m-0 text-ui-ink-3">"Tên mới hiện ở menu, Trang chủ, tiêu đề trang, Cài đặt dữ liệu, Nhật ký. Tên tab Google Sheet và thư mục Drive giữ nguyên."</p>
                     <DialogActions>
                         <button type="button" class=NUT on:click=move |_| hoi.set(None)>"Hủy"</button>
                         <button type="button" data-main="" class=NUT_CHINH disabled=move || ban.get() on:click=move |_| luu()>"Đổi tên"</button>
@@ -190,10 +195,10 @@ fn DongThe(
     };
     let chuyen = move |len: bool| {
         nhap.update(|g| {
-            let mut ds: Vec<String> = card_order(&if g.thu_tu.is_empty() { CARD_KEYS.map(String::from).to_vec() } else { g.thu_tu.clone() }).into_iter().map(String::from).collect();
+            let mut ds: Vec<String> = xep(&g.thu_tu).into_iter().map(String::from).collect();
             ds.swap(i, if len { i - 1 } else { i + 1 });
             // Đúng thứ tự gốc thì không lưu gì
-            g.thu_tu = if ds == CARD_KEYS { Vec::new() } else { ds };
+            g.thu_tu = if ds == card_keys() { Vec::new() } else { ds };
         });
     };
     view! {

@@ -14,7 +14,7 @@ pub(super) fn muc_from_search(search: &str) -> Option<char> {
 
 pub(super) type Loaded<T> = Resource<Result<T, ServerFnError>>;
 
-/// The two key lists of the tab, read once per view of Nguồn dữ liệu (created in `DataSourcesPanel`) and shared by
+/// The two key lists of the tab, read once per view of Cài đặt dữ liệu (created in `DataSourcesPanel`) and shared by
 /// the button dot, section A, section B and TASK-217. `keys_rev` += 1 reloads both.
 #[derive(Clone, Copy)]
 pub(in crate::components::settings::nguon_du_lieu) struct KeysCtx {

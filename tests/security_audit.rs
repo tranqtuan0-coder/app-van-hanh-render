@@ -14,6 +14,14 @@ const SELF_CHECKED: &[&str] = &["current_user", "xem_thu_thoat", "login", "logou
 
 /// Mọi người dùng đã đăng nhập (kể cả Viewer): chỉ ĐỌC dữ liệu.
 const USER: &[&str] = &[
+    // Thẻ tự tạo: phần sau tự kiểm quyền xem, nhập của từng thẻ (`the_moi/server/tests.rs`)
+    "the_moi_tong_quan",
+    "the_moi_danh_sach",
+    "the_moi_mau_nhap",
+    "the_moi_trang_chu",
+    "the_moi_luu_dong",
+    "the_moi_xoa_dong",
+    "the_moi_xoa_tep",
     "list_equipment",
     "equipment_filter_options",
     "get_equipment_detail",
@@ -144,6 +152,13 @@ const EDITOR_FEATURE: &[(&str, &str)] = &[("delete_repair_entry", "maintenance.r
 
 /// Chỉ Admin: người dùng, nhập dữ liệu, nhật ký.
 const ADMIN: &[&str] = &[
+    "the_moi_ds",
+    "the_moi_luu",
+    "the_moi_xoa",
+    "the_moi_xem_tab",
+    "the_moi_doc_tab",
+    "the_moi_dua_vao",
+    "the_moi_dong_bo",
     "tool_dm_chay",
     "tool_dm_lam_tiep",
     "tool_dm_tra_lai",
@@ -219,7 +234,7 @@ const ADMIN: &[&str] = &[
     "xem_thu_bat",
 ];
 
-/// Chỉ admin gốc (tài khoản trùng ADMIN_USERNAME): tab Quản trị › Nguồn dữ liệu › Cài đặt (A–E).
+/// Chỉ admin gốc (tài khoản trùng ADMIN_USERNAME): tab Quản trị › Cài đặt dữ liệu › Kết nối (A–E).
 const ROOT: &[&str] = &[
     "preview_google_key",
     "add_google_key",
@@ -269,6 +284,7 @@ fn read_server_functions() -> Vec<ServerFn> {
         .filter(|p| p.extension().map(|e| e == "rs").unwrap_or(false))
         .collect();
     files.push(manifest_dir().join("src/tool/api.rs"));
+    files.push(manifest_dir().join("src/the_moi/api.rs"));
     files.push(manifest_dir().join("src/tool/quet.rs"));
     files.sort();
 

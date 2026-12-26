@@ -47,7 +47,7 @@ impl GErr {
             GErr::BadRange => "Tên tab không đúng. Kiểm tra lại tên tab trong Cài đặt.".to_string(),
             GErr::TabMissing { wanted, tabs } if tabs.is_empty() => format!("Không thấy tab “{wanted}” (file chưa có tab nào đọc được)."),
             GErr::TabMissing { wanted, tabs } => format!("Không thấy tab “{wanted}” trong file. Các tab hiện có: {}. Chép đúng tên tab vào Cài đặt.", tabs.iter().map(|t| format!("“{t}”")).collect::<Vec<_>>().join(", ")),
-            GErr::NoKey => "Chưa có khóa Service Account dùng được. Admin vào Cài đặt › Nguồn dữ liệu › Cài đặt để thêm hoặc thay khóa.".to_string(),
+            GErr::NoKey => "Chưa có khóa Service Account dùng được. Admin vào Cài đặt › Cài đặt dữ liệu › Kết nối để thêm hoặc thay khóa.".to_string(),
             GErr::Network => "Không kết nối được Google. Sẽ tự thử lại.".to_string(),
             GErr::RateLimited => "Google đang giới hạn tần suất gọi. Sẽ tự thử lại.".to_string(),
             GErr::HetDungLuong => "Google từ chối vì hết dung lượng Drive: tài khoản máy của app không có dung lượng riêng, nên không tải file vào Drive cá nhân được dù đã được chia sẻ. Ảnh vẫn được giữ trong app.".to_string(),
@@ -363,7 +363,7 @@ mod tests {
     fn messages_never_leak_secrets_and_say_what_to_do() {
         let m = GErr::NotShared(Api::Sheets).message(Some("sa@proj.iam.gserviceaccount.com"));
         assert!(m.contains("sa@proj.iam.gserviceaccount.com") && m.contains("Chia sẻ"));
-        assert!(GErr::NoKey.message(None).contains("Nguồn dữ liệu › Cài đặt"));
+        assert!(GErr::NoKey.message(None).contains("Cài đặt dữ liệu › Kết nối"));
     }
 
     #[test]

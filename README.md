@@ -49,7 +49,7 @@ Tài liệu này viết cho người **không chuyên lập trình**, máy **Win
   - [D6. Lịch tiệc](#d6-lịch-tiệc)
   - [D7. Hồ sơ kỹ thuật](#d7-hồ-sơ-kỹ-thuật)
   - [D8. Quản trị (Cài đặt): từng tab](#d8-quản-trị-cài-đặt-từng-tab)
-  - [D9. Nguồn dữ liệu và đồng bộ Google Sheet](#d9-nguồn-dữ-liệu-và-đồng-bộ-google-sheet)
+  - [D9. Cài đặt dữ liệu và đồng bộ Google Sheet](#d9-cài-đặt-dữ-liệu-và-đồng-bộ-google-sheet)
   - [D10. Bật/tắt ứng dụng và tính năng; phân quyền theo bộ phận](#d10-bậttắt-ứng-dụng-và-tính-năng-phân-quyền-theo-bộ-phận)
   - [D11. Cách thay đổi giao diện](#d11-cách-thay-đổi-giao-diện)
 - [E. Sửa lỗi](#e-sửa-lỗi)
@@ -71,7 +71,7 @@ Tài liệu này viết cho người **không chuyên lập trình**, máy **Win
 | Chạy ứng dụng trên máy mình để xem/thử | [B1](#b1-cài-công-cụ) đến [B4](#b4-chạy-và-mở-app) |
 | Đưa bản mới lên web cho mọi người dùng | [C1](#c1-đường-đi-của-một-lần-cập-nhật), [C4](#c4-auto-deploy-manual-deploy-xem-events-và-logs), [C5](#c5-phút-build-giới-hạn-mỗi-tháng) |
 | Biết một menu/thẻ làm gì, ai thấy, dữ liệu lấy từ đâu | [D3](#d3-từng-màn-hình-làm-gì-ai-thấy-dữ-liệu-lấy-từ-đâu) |
-| Thêm một Google Sheet làm nguồn dữ liệu | [D9](#d9-nguồn-dữ-liệu-và-đồng-bộ-google-sheet) |
+| Thêm một Google Sheet làm nguồn dữ liệu | [D9](#d9-cài-đặt-dữ-liệu-và-đồng-bộ-google-sheet) |
 | Đổi chữ, màu, tên app, thứ tự menu | [D11](#d11-cách-thay-đổi-giao-diện) |
 | Web không vào được / chậm / deploy lỗi | [E3](#e3-lỗi-khi-triển-khai-và-chạy-trên-render-bước-c) |
 | Đồng bộ Google Sheet báo lỗi | [E4](#e4-lỗi-khi-sử-dụng-bước-d) |
@@ -133,8 +133,8 @@ Service Account là "tài khoản robot" của Google. Ứng dụng dùng nó đ
 3. **IAM & Admin → Service Accounts → Create service account** → đặt tên → bỏ qua phần cấp vai trò → **Done**.
 4. Bấm vào Service Account vừa tạo → thẻ **Keys** → **Add key → Create new key** → chọn **JSON** → file `.json` được tải về.
 5. > ⚠ File này **là mật khẩu**: không gửi qua chat/email, không đưa vào repo.
-6. **Thêm khóa vào app:** đăng nhập Admin → **QUẢN TRỊ › Nguồn dữ liệu › Cài đặt › A. Khóa Google › + Thêm khóa** → chọn file `.json` vừa tải (hoặc dán nội dung). Khóa lưu trong database (không nằm trong `.env`, không nằm trong repo). Máy mình và Render dùng database khác nhau thì thêm khóa ở mỗi nơi.
-7. Email của Service Account (dạng `…@….iam.gserviceaccount.com`) hiện ở tab **Cài đặt** (mục A) và ở từng nguồn trong **QUẢN TRỊ → Nguồn dữ liệu**. Dùng email này để chia sẻ file ([A5](#a5-chuẩn-bị-google-sheet-và-thư-mục-drive)).
+6. **Thêm khóa vào app:** đăng nhập Admin → **CÀI ĐẶT › Cài đặt dữ liệu › Kết nối › A. Khóa Google › + Thêm khóa** → chọn file `.json` vừa tải (hoặc dán nội dung). Khóa lưu trong database (không nằm trong `.env`, không nằm trong repo). Máy mình và Render dùng database khác nhau thì thêm khóa ở mỗi nơi.
+7. Email của Service Account (dạng `…@….iam.gserviceaccount.com`) hiện ở tab **Kết nối** (mục A) và ở từng nguồn trong **CÀI ĐẶT → Cài đặt dữ liệu**. Dùng email này để chia sẻ file ([A5](#a5-chuẩn-bị-google-sheet-và-thư-mục-drive)).
 
 ### A5. Chuẩn bị Google Sheet và thư mục Drive
 
@@ -142,24 +142,24 @@ Mỗi loại dữ liệu cần một file Google Sheet (hoặc thư mục Drive)
 
 | Dữ liệu | File cần | Quyền chia sẻ | Cột cần có | Khai báo ở đâu |
 |---|---|---|---|---|
-| Danh sách thiết bị | Google Sheet | **Người chỉnh sửa** (app ghi ngược) | Bắt buộc `ID THIẾT BỊ`, `NHÓM THIẾT BỊ`, `TÊN THIẾT BỊ`; thêm `LOẠI`, `MÃ THIẾT BỊ`, `VỊ TRÍ`, `MODEL`, `TẦN SUẤT BẢO TRÌ` | Nguồn dữ liệu → Google Sheet, loại "Danh sách thiết bị" |
+| Danh sách thiết bị | Google Sheet | **Người chỉnh sửa** (app ghi ngược) | Bắt buộc `ID THIẾT BỊ`, `NHÓM THIẾT BỊ`, `TÊN THIẾT BỊ`; thêm `LOẠI`, `MÃ THIẾT BỊ`, `VỊ TRÍ`, `MODEL`, `TẦN SUẤT BẢO TRÌ` | Cài đặt dữ liệu → Google Sheet, loại "Danh sách thiết bị" |
 | Lịch sử bảo trì | Google Sheet | **Người chỉnh sửa** (app ghi ngược) | Bắt buộc `NGÀY BẢO TRÌ`, `ID THIẾT BỊ`; thêm `HÌNH THỨC`, `NỘI DUNG BẢO TRÌ`, `NGƯỜI THỰC HIỆN`, `NGƯỜI HỖ TRỢ`, `GHI CHÚ`… | loại "Lịch sử bảo trì" |
 | Sửa chữa (lịch sử, ở app Bảo trì) | Google Sheet | **Người chỉnh sửa** (app ghi ngược ID, tên thiết bị) | Bắt buộc `NGÀY GHI NHẬN`, `ID THIẾT BỊ`, `TÊN THIẾT BỊ`, `TÌNH TRẠNG/ MÃ LỖI` | loại "Sửa chữa" |
 | Lịch Banquet | Google Sheet | **Người xem** | Theo **vị trí cột**: C ngày, D giờ, E sự kiện, F số khách, G sảnh | loại "Lịch Banquet" |
-| Hồ sơ kỹ thuật | Google Sheet (tab `DANH MỤC HỒ SƠ`) + thư mục Drive gốc | **Người chỉnh sửa** (app ghi ngược) | `STT`, `Danh mục`, `Loại hồ sơ`, `Mức độ ưu tiên`, `Tần suất`, `Tình trạng`, `Ngày bắt đầu`, `Ngày kết thúc`, `Đơn giá`, `File`, `Ghi chú` | Nguồn dữ liệu → nhóm "Hồ sơ kỹ thuật" |
-| Sửa chữa (app SỬA CHỮA) | Google Sheet + thư mục Drive chứa ảnh | **Người chỉnh sửa** | Cột nhận theo tiêu đề; thiếu cột bắt buộc thì app dừng đồng bộ và báo tên cột, **không tự thêm cột** (`read.md` L034) | Nguồn dữ liệu → nhóm "Sửa chữa" |
+| Hồ sơ kỹ thuật | Google Sheet (tab `DANH MỤC HỒ SƠ`) + thư mục Drive gốc | **Người chỉnh sửa** (app ghi ngược) | `STT`, `Danh mục`, `Loại hồ sơ`, `Mức độ ưu tiên`, `Tần suất`, `Tình trạng`, `Ngày bắt đầu`, `Ngày kết thúc`, `Đơn giá`, `File`, `Ghi chú` | Cài đặt dữ liệu → nhóm "Hồ sơ kỹ thuật" |
+| Sửa chữa (app SỬA CHỮA) | Google Sheet + thư mục Drive chứa ảnh | **Người chỉnh sửa** | Cột nhận theo tiêu đề; thiếu cột bắt buộc thì app dừng đồng bộ và báo tên cột, **không tự thêm cột** (`read.md` L034) | Cài đặt dữ liệu → nhóm "Sửa chữa" |
 
 Ghi chú:
 - Tên cột so **không phân biệt hoa/thường và bỏ khoảng trắng** (riêng Lịch Banquet theo vị trí cột, không theo tên).
 - File phải là **Google Sheet gốc**. File Excel (.xlsx) tải lên Drive thì mở ra → **Tệp → Lưu dưới dạng Google Trang tính** rồi dùng file mới.
-- ⚠ Không ghi Sheet ID thật vào code/README/SQL (repo công khai). Chỉ nhập ID trên màn hình **Nguồn dữ liệu**.
+- ⚠ Không ghi Sheet ID thật vào code/README/SQL (repo công khai). Chỉ nhập ID trên màn hình **Cài đặt dữ liệu**.
 - Service Account không có dung lượng Drive riêng. Nếu tải file/ảnh lên báo lỗi dung lượng (quota), hãy dùng thư mục nằm trong **Drive dùng chung (Shared drive)** và thêm Service Account làm thành viên. App đã hỗ trợ Drive dùng chung (`supportsAllDrives`). **Chưa kiểm chứng** với Google thật.
 
 ### A6. Hộp thư nhận phiếu BEO (tuỳ chọn)
 
-Chỉ cần nếu dùng **Lịch tuần** của Lịch tiệc. App đọc hộp thư POP3 theo cấu hình ở **QUẢN TRỊ › Nguồn dữ liệu › Cài đặt › E. Cài đặt server** (máy chủ, cổng, bảo mật, tài khoản, mật khẩu, tiền tố tiêu đề, số ngày lấy mail lần đầu; có nút **Kiểm tra kết nối**). Chỉ lấy mail có tiêu đề bắt đầu bằng tiền tố đã cấu hình (mặc định `[beo.np.vvk]`) và đọc file PDF phiếu.
+Chỉ cần nếu dùng **Lịch tuần** của Lịch tiệc. App đọc hộp thư POP3 theo cấu hình ở **CÀI ĐẶT › Cài đặt dữ liệu › Kết nối › E. Cài đặt server** (máy chủ, cổng, bảo mật, tài khoản, mật khẩu, tiền tố tiêu đề, số ngày lấy mail lần đầu; có nút **Kiểm tra kết nối**). Chỉ lấy mail có tiêu đề bắt đầu bằng tiền tố đã cấu hình (mặc định `[beo.np.vvk]`) và đọc file PDF phiếu.
 
-- Tự quét theo lịch: Admin vào **QUẢN TRỊ → Nguồn dữ liệu → Lịch tiệc**, khung **Mail phiếu BEO**, ô **Tự quét** chọn **Chỉ khi bấm** (mặc định) hoặc **Mỗi 15 phút**. Phải có cấu hình mail thì mới chọn được. Hộp thư từ chối đăng nhập thì app ngừng tự quét tới khi sửa cấu hình mail.
+- Tự quét theo lịch: Admin vào **CÀI ĐẶT → Cài đặt dữ liệu → Lịch tiệc**, khung **Mail phiếu BEO**, ô **Tự quét** chọn **Chỉ khi bấm** (mặc định) hoặc **Mỗi 15 phút**. Phải có cấu hình mail thì mới chọn được. Hộp thư từ chối đăng nhập thì app ngừng tự quét tới khi sửa cấu hình mail.
 - Quét bằng tay: cùng khung đó, bấm **Quét mail mới**, hoặc mở **Quét lại từ ngày** → chọn ngày → **Quét lại**.
 - Lần quét đầu lấy mail trong số ngày gần nhất đã đặt ở mục E (mặc định 7).
 - Không dùng mail thì không cần cấu hình gì ở mục E.
@@ -235,7 +235,7 @@ Luật khi viết migration mới (người phát triển):
 - [ ] Đã chia sẻ đủ file/thư mục cho email Service Account, đúng quyền ([A5](#a5-chuẩn-bị-google-sheet-và-thư-mục-drive)).
 - [ ] `.env` đủ biến bắt buộc; Render đủ biến ([C3](#c3-biến-môi-trường-trên-render)).
 - [ ] Đăng nhập Admin được.
-- [ ] **QUẢN TRỊ → Nguồn dữ liệu** thấy email Service Account và bấm **Kiểm tra kết nối** ra màu xanh.
+- [ ] **CÀI ĐẶT → Cài đặt dữ liệu** thấy email Service Account và bấm **Kiểm tra kết nối** ra màu xanh.
 
 ## B. Chạy ứng dụng trên máy cá nhân
 
@@ -308,7 +308,7 @@ Về sau, khi có bản code mới trên GitHub và muốn xem trên máy mình,
    Cách Neon `dev` đơn giản hơn nên được khuyên.
 3. `ADMIN_USERNAME`, `ADMIN_PASSWORD`: theo quy tắc ở [A7](#a7-file-env-và-các-biến-môi-trường).
 4. Không cần biến nào khác: cookie, HSTS, IP và mức log đã cố định trong code (máy mình chạy http ở `localhost`/`127.0.0.1` thì app tự bỏ cờ Secure và HSTS).
-5. Khoá Google và cấu hình mail: thêm trên giao diện, ở **QUẢN TRỊ › Nguồn dữ liệu › Cài đặt** của database máy mình ([A4](#a4-lấy-khóa-google-service-account)). Không cần file `secrets/` hay biến nào trong `.env`.
+5. Khoá Google và cấu hình mail: thêm trên giao diện, ở **CÀI ĐẶT › Cài đặt dữ liệu › Kết nối** của database máy mình ([A4](#a4-lấy-khóa-google-service-account)). Không cần file `secrets/` hay biến nào trong `.env`.
 6. Lưu file đúng tên `.env` (Notepad có thể tự thêm `.txt` — xem [E2](#e2-lỗi-khi-chạy-trên-máy-mình-bước-b)).
 
 ### B4. Chạy và mở app
@@ -400,7 +400,7 @@ Vào service → **Environment**. Đổi biến xong lưu lại; Render tự kh�
 | `DATABASE_URL` | Chuỗi Neon của branch **web** ([A3](#a3-tạo-database-neon)) |
 | `ADMIN_USERNAME`, `ADMIN_PASSWORD` | Admin đầu tiên ([A8](#a8-tài-khoản-admin-đầu-tiên-và-người-dùng)); chỉ dùng khi bảng `users` trống |
 
-`PORT` do Render tự đặt, không nhập. Khóa Google, cấu hình mail nhập ở **QUẢN TRỊ › Nguồn dữ liệu › Cài đặt**.
+`PORT` do Render tự đặt, không nhập. Khóa Google, cấu hình mail nhập ở **CÀI ĐẶT › Cài đặt dữ liệu › Kết nối**.
 
 #### Dọn các biến cũ trên service đã chạy (làm đúng THỨ TỰ này)
 
@@ -501,7 +501,7 @@ Công tắc chỉ **thu hẹp** quyền, không cấp quá mức tối thiểu c
 - **Thanh trên** (mọi trang sau đăng nhập): logo tròn, tên app, phụ đề, giờ (chỉ màn rộng), tên người dùng (bấm để mở Cài đặt), **Đăng xuất**. Trang **Đăng nhập** và **Đổi mật khẩu** không có thanh này.
 - **Menu chính (6 mục):** TRANG CHỦ · BẢO TRÌ · SỬA CHỮA · LỊCH TIỆC · HỒ SƠ · QUẢN TRỊ. Mục của ứng dụng bị tắt hoặc người dùng không có quyền thì **ẩn**. QUẢN TRỊ chỉ hiện với Admin.
 - **Menu con của BẢO TRÌ (7 mục):** Tổng quan, Thiết bị, Kế hoạch năm, Lịch tháng, Lịch sử, Sửa chữa, Nhập / Xuất.
-- **Menu con của CÀI ĐẶT:** Tài khoản của tôi (gồm Người dùng, Bộ phận), Nhật ký hoạt động, Nguồn dữ liệu, Cài đặt ứng dụng.
+- **Menu con của CÀI ĐẶT:** Tài khoản của tôi (gồm Người dùng, Bộ phận), Nhật ký hoạt động, Cài đặt dữ liệu, Cài đặt ứng dụng.
 - **Đổi ứng dụng:**
   1. **Máy tính:** bấm mục ở menu chính.
   2. **Điện thoại** (màn hình hẹp hơn 768 px): hai hàng menu ẩn đi, thay bằng một **thanh nằm ngang ở dòng cuối màn hình**. Nút bên trái ghi tên ứng dụng đang mở (kèm mũi tên): bấm để mở danh sách ứng dụng, chọn một ứng dụng để chuyển; bấm ra ngoài hoặc chọn xong thì đóng. Cuối danh sách có **"Tất cả ứng dụng"** (đi tới `/apps`).
@@ -550,7 +550,7 @@ Quy tắc tính (code: `src/server/auto_plan.rs`, mọi quy tắc có test):
 7. "Quá hạn" = ngày dự kiến nhỏ hơn hôm nay (giờ Việt Nam). **Mọi dòng Lịch sử có ngày đều được tính là đã bảo trì, kể cả ngày sau hôm nay** (gõ nhầm năm sẽ làm lệch kỳ — sửa ngay trong sheet). Riêng **Thêm tay** và **Nhập CSV** từ chối ngày sau hôm nay.
 8. Lịch tháng chia theo tuần thứ Hai đến Chủ nhật (số tuần ISO 8601). Tuần vắt qua hai tháng hiện ở cả hai tháng, mỗi tháng chỉ tính các ngày thuộc tháng đó (02/01/2027 chỉ nằm ở tháng 1/2027, tuần 53).
 
-**Cách dùng:** để kế hoạch đúng cần (a) đặt tần suất cho thiết bị (trang Thiết bị → Sửa, hoặc cột `TẦN SUẤT BẢO TRÌ` trong sheet danh sách thiết bị), (b) đồng bộ sheet Lịch sử bảo trì ở **QUẢN TRỊ → Nguồn dữ liệu** ([D9](#d9-nguồn-dữ-liệu-và-đồng-bộ-google-sheet)).
+**Cách dùng:** để kế hoạch đúng cần (a) đặt tần suất cho thiết bị (trang Thiết bị → Sửa, hoặc cột `TẦN SUẤT BẢO TRÌ` trong sheet danh sách thiết bị), (b) đồng bộ sheet Lịch sử bảo trì ở **CÀI ĐẶT → Cài đặt dữ liệu** ([D9](#d9-cài-đặt-dữ-liệu-và-đồng-bộ-google-sheet)).
 Bộ lọc ở hai trang **áp dụng ngay** khi chọn (không có nút "Xem kết quả"): ô Tháng, ô Nhóm thiết bị, nút **Xóa bộ lọc** và 4 nút trạng thái **Tất cả / Đã lên kế hoạch / Quá hạn / Hoàn thành** kèm số lượt.
 
 **Lịch sử bảo trì** (`/maintenance/history`) liệt kê các lần bảo trì đã làm. Mỗi dòng có **Nguồn**: *Google Sheet* (đồng bộ), *File nhập* (CSV ở Nhập / Xuất) hoặc *Nhập tay* (nút "Thêm lần bảo trì"). Cả ba nguồn đổ vào một bảng nên Kế hoạch năm, Lịch tháng và Tổng quan tự cập nhật.
@@ -578,21 +578,21 @@ Muốn đổi cách tính hoặc giao diện phần này, xem bảng "Muốn đ�
 5. **Admin** duyệt đề xuất hủy: **Duyệt hủy thiết bị** (thiết bị chuyển sang Ngưng sử dụng) hoặc **Từ chối hủy**.
 
 Ai thấy gì: Người theo dõi chỉ thấy yêu cầu của mình và của bộ phận mình; Người quản trị/Admin thấy tất cả. Nhóm lọc: **Chờ xử lý / Đang sửa / Đang chờ / Đã đóng / Tất cả**, có ô tìm kiếm và lọc theo hạng mục. Mỗi yêu cầu luôn lưu trong app và được ghi ra Google Sheet theo mẫu tiêu đề của bộ phận.
-Cài đặt (Sheet, tab, thư mục ảnh, chu kỳ tự đồng bộ, hạng mục, khu vực): **Nguồn dữ liệu → nhóm "Sửa chữa"** (Admin).
+Cài đặt (Sheet, tab, thư mục ảnh, chu kỳ tự đồng bộ, hạng mục, khu vực): **Cài đặt dữ liệu → nhóm "Sửa chữa"** (Admin).
 
 ### D6. Lịch tiệc
 
 - Hai thẻ ở đầu trang: **LỊCH THÁNG** (từ Google Sheet "Lịch Banquet") và **LỊCH TUẦN** (phiếu BEO lấy từ mail, xem được mọi tuần; file BEO và layout của tiệc đã qua hơn 30 ngày thì tự xoá, thông tin vẫn giữ). Mục HÔM NAY luôn hiện đầu; Lịch tuần thu gọn các ngày đã qua (bấm mới mở).
 - Tiệc trong Sheet **tự ghép** với phiếu BEO cùng ngày khi điểm khớp trên 80 % (giờ 20 + sảnh 30 + tên 50). Chưa ghép được thì hiện nhãn **"Tiệc chưa gửi beo"**. Admin bấm chip "khớp %" của tiệc để xem điểm, xác nhận hoặc đổi phiếu thủ công.
 - Trang chi tiết có **CHI TIẾT BEO ▸**, **XEM LAYOUT ▸**, **MÔ PHỎNG SÂN KHẤU ▸**. Sân khấu lệch có dòng đỏ "Sân khấu lệch, xem kỹ layout sân khấu."
-- Dữ liệu vào bằng **quét mail** ([A6](#a6-hộp-thư-nhận-phiếu-beo-tuỳ-chọn)) và **đồng bộ Sheet Banquet** ([D9](#d9-nguồn-dữ-liệu-và-đồng-bộ-google-sheet)); mỗi lần đồng bộ **thay toàn bộ** lịch Banquet (hộp xem trước liệt kê dòng sẽ bị xoá).
+- Dữ liệu vào bằng **quét mail** ([A6](#a6-hộp-thư-nhận-phiếu-beo-tuỳ-chọn)) và **đồng bộ Sheet Banquet** ([D9](#d9-cài-đặt-dữ-liệu-và-đồng-bộ-google-sheet)); mỗi lần đồng bộ **thay toàn bộ** lịch Banquet (hộp xem trước liệt kê dòng sẽ bị xoá).
 - Chỉ Admin quét mail/đồng bộ. Các trang Lịch chỉ để xem.
 
 ### D7. Hồ sơ kỹ thuật
 
 - Trang **HỒ SƠ KỸ THUẬT** (`/ho-so`) liệt kê hồ sơ (giấy phép, kiểm định, hợp đồng, bảo hành) theo hạn, có 4 nhóm: **ĐÃ HẾT HẠN**, **SẮP HẾT HẠN (≤ N ngày)**, **CÒN HIỆU LỰC**, **CHƯA CÓ HẠN**, cùng **TỔNG HỒ SƠ**; có ô tìm theo tên và lọc **Loại hồ sơ**. Bấm **XEM HỒ SƠ ▸** để xem file lưu trên Drive.
 - Nút **＋ THÊM FILE / HỒ SƠ** (Người quản trị trở lên): chọn hạng mục cần gia hạn hoặc tạo hạng mục mới, chọn file (tối đa 20 MB), ngày bắt đầu/kết thúc. App lưu file vào Drive (file cũ giữ lại thành BẢN CŨ) và ghi ngược vào Sheet. **App không bao giờ ghi cột Tình trạng** (là công thức của Sheet).
-- Cài đặt (Admin): **QUẢN TRỊ → Nguồn dữ liệu → nhóm "Hồ sơ kỹ thuật"**: link Sheet (tab `DANH MỤC HỒ SƠ`), thư mục Drive gốc, ngưỡng "sắp hết hạn" (mặc định 60 ngày), nút kiểm tra kết nối. Cần quyền **Người chỉnh sửa** trên cả Sheet và thư mục ([A5](#a5-chuẩn-bị-google-sheet-và-thư-mục-drive)).
+- Cài đặt (Admin): **CÀI ĐẶT → Cài đặt dữ liệu → nhóm "Hồ sơ kỹ thuật"**: link Sheet (tab `DANH MỤC HỒ SƠ`), thư mục Drive gốc, ngưỡng "sắp hết hạn" (mặc định 60 ngày), nút kiểm tra kết nối. Cần quyền **Người chỉnh sửa** trên cả Sheet và thư mục ([A5](#a5-chuẩn-bị-google-sheet-và-thư-mục-drive)).
 
 ### D8. Quản trị (Cài đặt): từng tab
 
@@ -604,21 +604,21 @@ Chọn tab bằng `?tab=` trên đường dẫn (vd `/settings?tab=sources`). Ng
 | Người dùng (mặc định) | `users` | Thêm tài khoản; sửa họ tên/vai trò/bộ phận/trưởng bộ phận; khoá/mở khoá; đặt lại mật khẩu; xoá (chỉ tài khoản chưa có lịch sử thao tác) | `users` |
 | Bộ phận | `departments` | Thêm/sửa/ngừng/xoá bộ phận; xem trưởng và thành viên | `departments` |
 | Nhật ký hoạt động | `audit` | Ai đăng nhập, đăng xuất, sai mật khẩu; ai đổi gì, lúc nào; ai tải file. Xóa theo khoảng ngày, tự xóa sau 12 tháng (chỉnh được) | `maintenance_history`, `login_attempts`, `dang_xuat`, `export_logs` |
-| Nguồn dữ liệu | `sources` | Khai báo Google Sheet, Hồ sơ, Sửa chữa, Mail; đồng bộ ([D9](#d9-nguồn-dữ-liệu-và-đồng-bộ-google-sheet)) | `sheet_sources` và các bảng cài đặt riêng |
+| Cài đặt dữ liệu | `sources` | Khai báo Google Sheet, Hồ sơ, Sửa chữa, Mail; đồng bộ ([D9](#d9-cài-đặt-dữ-liệu-và-đồng-bộ-google-sheet)) | `sheet_sources` và các bảng cài đặt riêng |
 | Ứng dụng | `apps` | Bật/tắt ứng dụng, tính năng; vai trò, bộ phận, ngoại lệ ([D10](#d10-bậttắt-ứng-dụng-và-tính-năng-phân-quyền-theo-bộ-phận)) | `app_settings`, `feature_settings`, `feature_user_overrides` |
 
 Đầu trang Cài đặt có thể hiện **băng vàng** "Database mới hơn bản app đang chạy (migration …). Cần deploy bản code mới nhất; một số chức năng mới có thể chưa dùng được." — xem [E3](#e3-lỗi-khi-triển-khai-và-chạy-trên-render-bước-c).
 
-### D9. Nguồn dữ liệu và đồng bộ Google Sheet
+### D9. Cài đặt dữ liệu và đồng bộ Google Sheet
 
-Tab **Nguồn dữ liệu** là nơi duy nhất lấy dữ liệu vào ứng dụng. Chỉ Admin thấy. Có 4 nhóm: **Google Sheet** (thiết bị, lịch sử bảo trì, sửa chữa và lịch Banquet), **Hồ sơ kỹ thuật**, **Sửa chữa**, **Mail** (kèm "Ghép Banquet ↔ phiếu BEO"). Các trang Lịch tiệc chỉ để xem, không có nút đồng bộ.
+Tab **Cài đặt dữ liệu** là nơi duy nhất lấy dữ liệu vào ứng dụng. Chỉ Admin thấy. Có 4 nhóm: **Google Sheet** (thiết bị, lịch sử bảo trì, sửa chữa và lịch Banquet), **Hồ sơ kỹ thuật**, **Sửa chữa**, **Mail** (kèm "Ghép Banquet ↔ phiếu BEO"). Các trang Lịch tiệc chỉ để xem, không có nút đồng bộ.
 
 Trong nhóm **Google Sheet**, chỉ Lịch Banquet là **chỉ đọc**. Thiết bị, lịch sử bảo trì, sửa chữa có **ghi ngược**: thiết bị mới, lần bảo trì mới tự thêm một dòng cuối Sheet; sửa, xóa phải chờ Admin duyệt từng dòng. Hồ sơ kỹ thuật và Sửa chữa cũng **ghi** vào Sheet/Drive. Nguồn nào có ghi thì cần quyền **Người chỉnh sửa**.
 
 **Chuẩn bị một lần:** khoá Google đã cấu hình; đã bật Google Sheets API; mỗi file là Google Sheet gốc ([A4](#a4-lấy-khóa-google-service-account), [A5](#a5-chuẩn-bị-google-sheet-và-thư-mục-drive)).
 
 **Cách thêm một nguồn:**
-1. **QUẢN TRỊ → Nguồn dữ liệu**. Đầu tab có khung ghi **email Service Account** (bôi đen để chép).
+1. **CÀI ĐẶT → Cài đặt dữ liệu**. Đầu tab có khung ghi **email Service Account** (bôi đen để chép).
 2. Mở file Google Sheet → **Chia sẻ** → thêm email đó với quyền **Người chỉnh sửa** (Lịch Banquet: **Người xem** là đủ).
 3. Bấm **+ Thêm nguồn** và điền:
    - **Loại dữ liệu:** Danh sách thiết bị / Lịch sử bảo trì / Sửa chữa / Lịch Banquet. Lịch Banquet đọc theo **vị trí cột** (C = ngày, D = giờ, E = sự kiện, F = số khách, G = sảnh).
@@ -646,7 +646,7 @@ Lượt tự động **không bao giờ tự xác nhận** thay đổi lớn: n�
 - **An toàn:** nếu nguồn "Danh sách thiết bị" trỏ nhầm sang sheet khác loại (vd có cột `NGÀY BẢO TRÌ`), app chặn: "Sheet này có cột … không phải Danh sách thiết bị…". Nếu chỉ dưới 50 % dòng hợp lệ: "Chỉ X/Y dòng hợp lệ (dưới 50 %)…". Nếu sheet đổi giữa lúc xem trước và lúc bấm Đồng bộ: "Sheet đã thay đổi sau khi xem trước. Đóng hộp thoại và mở lại…".
   Hai lượt đồng bộ cùng loại dữ liệu không chạy chồng nhau ("Đang có một lượt đồng bộ khác…").
 
-**Nhóm Hồ sơ kỹ thuật, Sửa chữa, Mail:** xem [D7](#d7-hồ-sơ-kỹ-thuật), [D5](#d5-sửa-chữa), [A6](#a6-hộp-thư-nhận-phiếu-beo-tuỳ-chọn). Quét mail nằm ở **Nguồn dữ liệu → Lịch tiệc**.
+**Nhóm Hồ sơ kỹ thuật, Sửa chữa, Mail:** xem [D7](#d7-hồ-sơ-kỹ-thuật), [D5](#d5-sửa-chữa), [A6](#a6-hộp-thư-nhận-phiếu-beo-tuỳ-chọn). Quét mail nằm ở **Cài đặt dữ liệu → Lịch tiệc**.
 
 **Lưu ý an toàn:** repo công khai nên **không ghi Sheet ID thật vào code hay file SQL**; chỉ nhập ID trên màn hình này. Mỗi lần thêm/sửa/bật-tắt/xoá nguồn ghi vào **Nhật ký thay đổi** (đối tượng "Nguồn Google Sheet"). Có thể quản lý nguồn bằng SQL trên Neon qua `docs/sql/sheet_sources.sql`, nhưng cách này **không ghi nhật ký** nên nên ưu tiên giao diện.
 
@@ -667,7 +667,7 @@ Danh mục ứng dụng và tính năng (tên + vai trò tối thiểu) nằm �
 | Bảo trì thiết bị | Tổng quan, Xem thiết bị, Xem kế hoạch năm, Xem lịch tháng, Xem lịch sử bảo trì, Sửa chữa, Tải file CSV/Excel (Người theo dõi); Thêm/sửa/ẩn thiết bị, Thêm/xóa lịch sử bảo trì (Người quản trị); Nhập dữ liệu CSV, Đồng bộ Google Sheet (Admin) |
 | Sửa chữa | Xem yêu cầu, Báo sửa chữa (Người theo dõi); Xử lý yêu cầu (Người quản trị); Duyệt hủy thiết bị, Cài đặt Sửa chữa (Admin) |
 | Lịch tiệc | Lịch tháng và Lịch tuần, Chi tiết sự kiện, Màn hình sân khấu, Xuất PDF (Người theo dõi); Ghép tiệc với phiếu BEO, Đồng bộ lịch tiệc (Admin) |
-| Hồ sơ kỹ thuật | Xem hồ sơ (Người theo dõi); Thêm / gia hạn file hồ sơ (Người quản trị); Nguồn dữ liệu Hồ sơ (Admin) |
+| Hồ sơ kỹ thuật | Xem hồ sơ (Người theo dõi); Thêm / gia hạn file hồ sơ (Người quản trị); Cài đặt dữ liệu Hồ sơ (Admin) |
 | Quét mail | Quét mail theo ngày, Làm mới kết quả quét (Admin) |
 
 ### D11. Cách thay đổi giao diện
@@ -849,7 +849,7 @@ Cách dùng: tìm **bước** bạn đang làm (A khởi tạo, B máy mình, C 
    ```
    > ⚠ Không chạy `UPDATE`/`DELETE`/`DROP` trên Neon nếu chưa sao lưu ([C9](#c9-sao-lưu-và-khôi-phục-database-neon)) và chưa hỏi nhóm.
 5. **Terminal máy mình:** log của `cargo leptos watch`.
-6. **QUẢN TRỊ → Nguồn dữ liệu:** dòng "Kiểm tra kết nối" và "Lần gần nhất" của từng nguồn.
+6. **CÀI ĐẶT → Cài đặt dữ liệu:** dòng "Kiểm tra kết nối" và "Lần gần nhất" của từng nguồn.
 
 ### E1. Lỗi khi khởi tạo (bước A)
 
@@ -860,7 +860,7 @@ Cách dùng: tìm **bước** bạn đang làm (A khởi tạo, B máy mình, C 
 | "Không thể khởi tạo ADMIN: Database chưa có tài khoản. Cần cấu hình ADMIN_USERNAME." (hoặc "… ADMIN_PASSWORD.") | Database trống mà thiếu biến | Xem `.env` / Environment | Thêm biến theo [A8](#a8-tài-khoản-admin-đầu-tiên-và-người-dùng) |
 | "Không thể khởi tạo ADMIN: Mật khẩu không được chứa tên đăng nhập" (hoặc "…chỉ gồm chữ số", "…toàn ký tự giống nhau", "Mật khẩu chứa mẫu quá dễ đoán…", "…ít nhất 10 ký tự") | Mật khẩu vi phạm quy tắc | Đối chiếu bảng [A7](#a7-file-env-và-các-biến-môi-trường) | Đặt `ADMIN_PASSWORD` mạnh hơn |
 | Đã đổi `ADMIN_PASSWORD` nhưng mật khẩu cũ vẫn dùng / mật khẩu mới không vào được | Biến chỉ dùng khi bảng `users` **trống** | SQL: `SELECT username, role FROM users;` | Đặt lại bằng lệnh `reset` ([B6](#b6-quản-lý-tài-khoản-bằng-dòng-lệnh)) hoặc ở QUẢN TRỊ → Người dùng |
-| QUẢN TRỊ → Nguồn dữ liệu báo khóa Google lỗi (✖ "Khóa của ứng dụng bị lỗi") hoặc chưa có khóa | Chưa thêm khóa, khóa bị xóa/vô hiệu, hoặc JSON hỏng | **Cài đặt › A. Khóa Google**: khóa có trạng thái lỗi không; bấm **Kiểm tra** | Thêm/đổi khóa ở tab Cài đặt ([A4](#a4-lấy-khóa-google-service-account)); không cần khởi động lại app |
+| CÀI ĐẶT → Cài đặt dữ liệu báo khóa Google lỗi (✖ "Khóa của ứng dụng bị lỗi") hoặc chưa có khóa | Chưa thêm khóa, khóa bị xóa/vô hiệu, hoặc JSON hỏng | **Cài đặt › A. Khóa Google**: khóa có trạng thái lỗi không; bấm **Kiểm tra** | Thêm/đổi khóa ở tab Cài đặt ([A4](#a4-lấy-khóa-google-service-account)); không cần khởi động lại app |
 | "Dự án Google Cloud của khóa này chưa bật Google Sheets API…" (hoặc "…Google Drive API") | API chưa bật trong **đúng project** của khoá | Mở file JSON, xem `project_id`; vào Google Cloud project đó → Library | Bật API. Chia sẻ lại sheet **không** hết lỗi này |
 | "Sheet chưa được chia sẻ cho Service Account. Mở sheet, bấm Chia sẻ, thêm email … với quyền Người chỉnh sửa (Lịch tiệc: Người xem là đủ)." (Hồ sơ/Sửa chữa: "Chưa có quyền với Google Sheet… Người chỉnh sửa") | Chưa chia sẻ, hoặc quyền thấp hơn cần | Mở Sheet → Chia sẻ: có email Service Account không, quyền gì | Chia sẻ đúng email, đúng quyền ([A5](#a5-chuẩn-bị-google-sheet-và-thư-mục-drive)) |
 | "File này là Excel (.xlsx) lưu trên Drive, không phải Google Sheet gốc…" | File tải lên là Excel | Mở file trên Drive: có đuôi .xlsx | Tệp → Lưu dưới dạng Google Trang tính, dùng ID file mới |
@@ -905,7 +905,7 @@ Render chỉ chuyển người dùng sang bản mới khi app đã in `listening
 | Deploy treo ở "Finalizing startup" rồi Failed | App không in `listening on` hoặc `/healthz` không đạt | Logs: tìm dòng "Không…"/"LỖI" ở trên | Xử lý theo dòng lỗi; thử Manual Deploy → Deploy latest commit |
 | Mở web rất chậm lần đầu (30 giây đến vài phút) | Web ngủ và/hoặc Neon ngủ ([C6](#c6-gói-miễn-phí-tự-ngủ-và-cách-giữ-thức)) | Mở lại lần 2 có nhanh không | Chờ; hoặc dùng UptimeRobot |
 | Web báo 502 / "Service unavailable" kéo dài trên 5 phút | App đang khởi động lại hoặc sập | Events/Logs | Manual Deploy → Deploy latest commit; gửi nhóm nếu vẫn lỗi |
-| Đồng bộ tự động không chạy đúng giờ | Web đang ngủ ([C6](#c6-gói-miễn-phí-tự-ngủ-và-cách-giữ-thức)); hoặc nguồn đang Tắt/chu kỳ "Tắt" | Nguồn dữ liệu → "Lần tới" và "Lần gần nhất" | Chờ web thức (chạy bù) hoặc đặt UptimeRobot |
+| Đồng bộ tự động không chạy đúng giờ | Web đang ngủ ([C6](#c6-gói-miễn-phí-tự-ngủ-và-cách-giữ-thức)); hoặc nguồn đang Tắt/chu kỳ "Tắt" | Cài đặt dữ liệu → "Lần tới" và "Lần gần nhất" | Chờ web thức (chạy bù) hoặc đặt UptimeRobot |
 | Đổi biến môi trường mà không thấy tác dụng | Chưa lưu/chưa khởi động lại; `ADMIN_*` chỉ dùng khi `users` trống | Events có deploy mới sau khi lưu không | Lưu lại và chờ khởi động |
 | Đăng nhập sai vài lần là cả công ty bị khoá / sai địa chỉ IP | Proxy không gửi tiêu đề `cf-connecting-ip` (app tin đúng tiêu đề này khi kết nối không phải từ chính máy) | QUẢN TRỊ → Nhật ký đăng nhập: cột IP có giống nhau cho mọi người / là "unknown" không | Kiểm tra service đứng sau Cloudflare/Render như thường lệ; báo nhóm Code Together nếu đổi nhà cung cấp (hằng số trong code `CLIENT_IP_HEADER`) |
 
@@ -934,15 +934,15 @@ Render chỉ chuyển người dùng sang bản mới khi app đã in `listening
 | "Sheet đã thay đổi sau khi xem trước. Đóng hộp thoại và mở lại để xem trước bản mới. Chưa ghi gì." | Có người sửa sheet giữa lúc xem trước và lúc bấm | — | Đóng hộp, mở lại, xem trước và đồng bộ lại |
 | Nguồn ghi "Lượt tự động dừng: … Hãy đồng bộ tay và xác nhận." | Lượt tự động gặp thay đổi lớn nên dừng | "Lần gần nhất" của nguồn | Bấm Đồng bộ tay, xem và tick xác nhận |
 | Đồng bộ Banquet xoá dòng ngoài ý muốn | Mỗi lần **thay toàn bộ** lịch theo sheet | Hộp xem trước "SẼ BỊ XÓA" | Sửa sheet đủ dòng rồi đồng bộ lại |
-| Lịch tuần "Chưa có phiếu trong tuần này" | Tuần đó chưa có phiếu BEO, hoặc chưa quét mail | Admin xem Nguồn dữ liệu → Lịch tiệc, khung Mail phiếu BEO | Bấm **Quét mail mới** |
+| Lịch tuần "Chưa có phiếu trong tuần này" | Tuần đó chưa có phiếu BEO, hoặc chưa quét mail | Admin xem Cài đặt dữ liệu → Lịch tiệc, khung Mail phiếu BEO | Bấm **Quét mail mới** |
 | Quét mail: "Chưa cấu hình mail — mở tab Cài đặt → E. Cài đặt server." hoặc lỗi đăng nhập POP3/chứng chỉ | Chưa có/sai cấu hình mail | **Cài đặt › E. Cài đặt server**, bấm **Kiểm tra kết nối** | Điền đủ máy chủ, tài khoản, mật khẩu; chứng chỉ nội bộ: bật "chấp nhận chứng chỉ không hợp lệ" |
-| "Chưa có PDF cho tiệc này. Admin quét lại từ ngày cần xem (trang Quản trị) để lưu PDF." | Phiếu quét trước khi có tính năng lưu PDF | — | Nguồn dữ liệu → Lịch tiệc → **Quét lại từ ngày** |
-| Hồ sơ: "Chưa khai báo nguồn dữ liệu cho Hồ sơ kỹ thuật. Admin vào Cài đặt → Nguồn dữ liệu → Hồ sơ kỹ thuật…" | Chưa nhập Sheet/Drive | — | Admin khai báo ([D7](#d7-hồ-sơ-kỹ-thuật)) |
+| "Chưa có PDF cho tiệc này. Admin quét lại từ ngày cần xem (trang Quản trị) để lưu PDF." | Phiếu quét trước khi có tính năng lưu PDF | — | Cài đặt dữ liệu → Lịch tiệc → **Quét lại từ ngày** |
+| Hồ sơ: "Chưa khai báo nguồn dữ liệu cho Hồ sơ kỹ thuật. Admin vào Cài đặt → Cài đặt dữ liệu → Hồ sơ kỹ thuật…" | Chưa nhập Sheet/Drive | — | Admin khai báo ([D7](#d7-hồ-sơ-kỹ-thuật)) |
 | Hồ sơ: "Dòng này trong Sheet vừa bị đổi … Tải lại trang rồi thử lại, chưa có gì bị ghi." | Sheet đổi giữa lúc mở và lúc lưu | — | Tải lại trang, làm lại |
 | Hồ sơ: "Cần bật Google Drive API cho dự án chứa tài khoản dịch vụ." | Drive API chưa bật | — | Bật Drive API ([A4](#a4-lấy-khóa-google-service-account)) |
 | Sửa chữa: "Không kết nối được máy chủ. Vui lòng thử lại." | Mạng, web đang ngủ, hoặc tab cũ sau deploy | Mở `/healthz` | F5; chờ web thức |
 | Sửa chữa: "Chỉ Admin hoặc Editor (bộ phận kỹ thuật) được thực hiện thao tác này." | Vai trò không đủ | Vai trò ở Người dùng | Nhờ Admin cấp vai trò Người quản trị |
-| Ảnh sửa chữa có nhãn "chờ tải lên Drive" | Chưa tải lên Drive được (Drive API/quyền/dung lượng) | Nguồn dữ liệu → Sửa chữa → Kiểm tra kết nối | Sửa theo [E1](#e1-lỗi-khi-khởi-tạo-bước-a); mở yêu cầu và bấm "Thêm ảnh" nếu ảnh chưa gửi |
+| Ảnh sửa chữa có nhãn "chờ tải lên Drive" | Chưa tải lên Drive được (Drive API/quyền/dung lượng) | Cài đặt dữ liệu → Sửa chữa → Kiểm tra kết nối | Sửa theo [E1](#e1-lỗi-khi-khởi-tạo-bước-a); mở yêu cầu và bấm "Thêm ảnh" nếu ảnh chưa gửi |
 | Kế hoạch năm/Lịch tháng không có X cho một thiết bị | Chưa có tần suất, hoặc ghi chú "Chưa bảo trì" (chưa có dòng Lịch sử) | Trang chi tiết thiết bị | Đặt tần suất / thêm Lịch sử ([D4](#d4-bảo-trì-kế-hoạch-tự-tính-lịch-sử-nhậpxuất)) |
 | Thêm tay/nhập CSV báo ngày sau hôm nay ("Ngày bảo trì (…) không được sau hôm nay (…).") | Quy tắc chặn ngày tương lai | — | Sửa ngày (Thêm tay/CSV). Dòng từ Google Sheet có ngày tương lai vẫn được tính |
 | Băng vàng "Database mới hơn bản app đang chạy (migration …)…" ở Cài đặt | Xem [E3](#e3-lỗi-khi-triển-khai-và-chạy-trên-render-bước-c) | SQL `_sqlx_migrations` | Như [E3](#e3-lỗi-khi-triển-khai-và-chạy-trên-render-bước-c) |

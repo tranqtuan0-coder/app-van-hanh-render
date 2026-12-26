@@ -96,7 +96,7 @@ async fn main() {
     maintenance_dashboard::server::databases::checks::check_links(&pool).await;
     maintenance_dashboard::server::databases::lookup::spawn_retry(pool.clone());
 
-    // Khóa Google nằm trong database (tab Cài đặt): nạp vào bộ nhớ.
+    // Khóa Google nằm trong database (tab Kết nối): nạp vào bộ nhớ.
     if let Err(e) = maintenance_dashboard::server::google_keys::load_all(&pool).await {
         tracing::error!("Nạp khóa Google thất bại: {e}");
     }
@@ -203,6 +203,12 @@ async fn main() {
             axum::routing::post(maintenance_dashboard::vat_tu::http::gui_len).layer(axum::extract::DefaultBodyLimit::max(3 * 1024 * 1024)),
         )
         .route("/vat-tu/anh/{id}", get(maintenance_dashboard::vat_tu::http::xem))
+        .route("/the/{khoa}/xuat", get(maintenance_dashboard::the_moi::http::export_handler))
+        .route(
+            "/the/{khoa}/tep",
+            axum::routing::post(maintenance_dashboard::the_moi::http::gui_len).layer(axum::extract::DefaultBodyLimit::max(11 * 1024 * 1024)),
+        )
+        .route("/the/{khoa}/tep/{id}", get(maintenance_dashboard::the_moi::http::xem))
         .route("/nang-luong/xuat", get(maintenance_dashboard::nang_luong::http::export_handler))
         // File Excel, CSV để lấy nhiều tab một lượt: giữ tạm, chỉ người gửi đọc lại được
         .route(

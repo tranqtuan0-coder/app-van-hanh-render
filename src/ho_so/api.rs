@@ -60,7 +60,7 @@ pub struct Counts {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ListView {
-    /// false: chưa khai báo nguồn trong Cài đặt → Nguồn dữ liệu.
+    /// false: chưa khai báo nguồn trong Cài đặt → Cài đặt dữ liệu.
     pub configured: bool,
     /// Lý do không đọc được (thiếu quyền, sai tab...), kèm cách sửa.
     pub problem: Option<String>,
@@ -192,7 +192,7 @@ pub struct AddOutcome {
 /// Numbers of the home card "Hồ sơ": the same 3 counts as the list page (`counts_of`).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct RecordsSummary {
-    /// false: no Google Sheet declared yet (Cài đặt -> Nguồn dữ liệu)
+    /// false: no Google Sheet declared yet (Cài đặt -> Cài đặt dữ liệu)
     pub configured: bool,
     /// true: Google could not be read in time (or at all); the card says "Không tải được"
     pub failed: bool,

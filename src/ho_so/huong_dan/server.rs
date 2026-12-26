@@ -191,7 +191,7 @@ pub async fn ensure_folder(g: &Google, root: &str) -> Result<String, String> {
 /// Kiểm các ô của form, không cần Google (chạy ngay lúc bấm Lưu). Trả về (tên file, phiên bản).
 pub fn check_request(s: &Settings, req: &AddRequest, size: usize) -> Result<(String, String), String> {
     if !s.has_sheet() || !s.has_folder() {
-        return Err("Chưa khai báo đủ Sheet và thư mục gốc Drive của Hồ sơ trong Cài đặt → Nguồn dữ liệu.".into());
+        return Err("Chưa khai báo đủ Sheet và thư mục gốc Drive của Hồ sơ trong Cài đặt → Cài đặt dữ liệu.".into());
     }
     if size == 0 {
         return Err("Chưa chọn file hoặc file trống.".into());

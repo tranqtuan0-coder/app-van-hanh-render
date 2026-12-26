@@ -177,7 +177,7 @@ pub fn classify(status: u16, body: &str) -> SheetError {
 }
 
 /// Message of `SheetError::BadKey`. `source_issues::unreadable_code` recognises a key problem by this text.
-pub const BAD_KEY_MESSAGE: &str = "Chưa có khóa Service Account dùng được. Admin vào Cài đặt › Nguồn dữ liệu › Cài đặt để thêm hoặc thay khóa.";
+pub const BAD_KEY_MESSAGE: &str = "Chưa có khóa Service Account dùng được. Admin vào Cài đặt › Cài đặt dữ liệu › Kết nối để thêm hoặc thay khóa.";
 
 /// Vietnamese message for the user. Never contains tokens or keys.
 pub fn user_message(e: &SheetError, sheet_id: &str, range: &str, sa_email: Option<&str>) -> String {
@@ -570,7 +570,7 @@ mod tests {
         assert!(m.contains("chưa đọc được email"));
         assert!(user_message(&SheetError::NotFound, ID, "A:Z", None).contains(ID));
         assert!(user_message(&SheetError::BadRange, ID, "Tab!A:Z", None).contains("Tên tab hoặc vùng đọc không đúng"));
-        assert!(user_message(&SheetError::BadKey, ID, "A:Z", None).contains("Nguồn dữ liệu › Cài đặt"));
+        assert!(user_message(&SheetError::BadKey, ID, "A:Z", None).contains("Cài đặt dữ liệu › Kết nối"));
         assert!(user_message(&SheetError::Network, ID, "A:Z", None).contains("Không kết nối được Google"));
         assert!(user_message(&SheetError::Empty, ID, "A:Z", None).contains("Sheet không có dữ liệu trong vùng A:Z"));
     }

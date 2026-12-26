@@ -5,7 +5,7 @@ use leptos_router::hooks::use_location;
 
 use super::bong_bong::{BongBong, ChamDo};
 use super::icons::{Icon, IconKind};
-use super::nav::{active_section, CHI_MAY_TINH, order_sections, effective_tab, settings_href, sub_item_active, sub_item_exact, sub_items, sub_items_for, SECTIONS, SETTINGS_SECTION};
+use super::nav::{active_section, CHI_MAY_TINH, order_sections, effective_tab, settings_href, sub_item_active, sub_item_exact, sub_items, sub_items_for, sections, SETTINGS_SECTION};
 use crate::api::auth::logout;
 use crate::browser::hard_navigate;
 use crate::giao_dien::ten_app;
@@ -95,7 +95,7 @@ fn MobileTopBar(logout_action: Action<(), Result<(), ServerFnError>>) -> impl In
 
 /// Mục chính hiện khi app còn ít nhất một tính năng dùng được và ít nhất một mục con dùng được.
 fn section_has_items(index: usize, apps: AppsContext, features: FeaturesContext) -> bool {
-    match SECTIONS[index].app {
+    match sections()[index].app {
         // Mục chính của một app chỉ hiện khi người dùng còn dùng được ít nhất một tính năng của app đó
         Some(app) if !app_has_feature(features, app) => false,
         Some(_) => sub_items(Some(index)).iter().any(|it| nav_item_visible(apps, features, it.href)),
@@ -122,7 +122,7 @@ fn is_admin_user(user: UserContext) -> bool {
 fn visible_sections(user: UserContext, apps: AppsContext, features: FeaturesContext) -> Vec<usize> {
     let me = user.0.get().and_then(|r| r.ok()).flatten();
     let admin = me.as_ref().is_some_and(|u| u.is_admin());
-    let list = SECTIONS
+    let list = sections()
         .iter()
         .enumerate()
         .filter(|(_, s)| !s.admin_only || admin)
@@ -182,10 +182,11 @@ fn SideNav(logout_action: Action<(), Result<(), ServerFnError>>) -> impl IntoVie
                         let admin = is_admin_user(user);
                         let tab = effective_tab(tab_from_search(&search.get()), admin);
                         let current = active_section(&p);
+                        let muc = sections();
                         visible_sections(user, apps, features)
                             .into_iter()
                             .map(|i| {
-                                let s = &SECTIONS[i];
+                                let s = muc[i];
                                 let open = Some(i) == current;
                                 let cls = if open {
                                     "bg-ui-accent-bg font-bold text-ui-accent"
@@ -304,9 +305,10 @@ fn BottomNav() -> impl IntoView {
                         let admin = is_admin_user(user);
                         let tab = effective_tab(tab_from_search(&search.get()), admin);
                         let current = active_section(&p);
-                        let sections = visible_sections(user, apps, features);
+                        let muc = sections();
+                        let hien = visible_sections(user, apps, features);
                         let (label, icon) = match current {
-                            Some(i) => (SECTIONS[i].ten(), SECTIONS[i].icon),
+                            Some(i) => (sections()[i].ten(), sections()[i].icon),
                             None => ("ỨNG DỤNG", IconKind::Apps),
                         };
                         // Mục con của ứng dụng đang mở (CÀI ĐẶT: theo vai trò)
@@ -332,18 +334,18 @@ fn BottomNav() -> impl IntoView {
                             })
                             .collect_view();
                         let has_tabs = !subs.is_empty();
-                        let current_off = current.is_some_and(|i| app_disabled(apps, SECTIONS[i].app));
+                        let current_off = current.is_some_and(|i| app_disabled(apps, sections()[i].app));
                         view! {
                             {move || open.get().then(|| view! {
                                 <div
                                     class="absolute bottom-full left-2 right-2 mb-2 max-h-[70vh] overflow-y-auto rounded-2xl border border-ui-line bg-ui-surface p-1.5 shadow-[0_10px_30px_rgba(22,32,42,0.15)]"
                                     role="menu"
                                 >
-                                    {sections
+                                    {hien
                                         .iter()
                                         .map(|i| {
-                                            // Sao chép sang biến cục bộ: view không được giữ tham chiếu tới `sections`
-                                            let s = &SECTIONS[*i];
+                                            // Sao chép sang biến cục bộ: view không được giữ tham chiếu tới `hien`
+                                            let s = muc[*i];
                                             let (href, label, icon) = (section_href(*i, s.href, apps, features, admin), s.ten(), s.icon);
                                             let off = app_disabled(apps, s.app);
                                             let cls = if Some(*i) == current {

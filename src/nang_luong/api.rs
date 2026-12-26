@@ -83,7 +83,7 @@ pub struct BatThuong {
     pub nguoi_nhap: String,
 }
 
-/// Điều kiện kiểm tra (Cài đặt › Nguồn dữ liệu › Năng Lượng).
+/// Điều kiện kiểm tra (Cài đặt › Cài đặt dữ liệu › Năng Lượng).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct KiemCaiDat {
     pub luu: KiemLuu,

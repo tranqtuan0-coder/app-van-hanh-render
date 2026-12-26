@@ -55,8 +55,8 @@ pub(super) fn KhungMail() -> impl IntoView {
                 <span class="text-xs text-slate-300">
                     <LinkCaiDat
                         href="/settings?tab=sources&o=cai-dat&muc=e"
-                        label="Cấu hình mail ở tab Cài đặt → E. Cài đặt server ↗"
-                        other="Cấu hình mail: báo admin gốc sửa ở tab Cài đặt → E. Cài đặt server"
+                        label="Cấu hình mail ở tab Kết nối → E. Cài đặt server ↗"
+                        other="Cấu hình mail: báo admin gốc sửa ở tab Kết nối → E. Cài đặt server"
                         class="text-xs text-cyan-300 underline transition hover:text-cyan-200"
                         testid="link-cau-hinh-mail"
                     />

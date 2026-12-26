@@ -257,3 +257,57 @@ pub fn goi_y_tinh(t: &TheTuTao) -> Vec<GoiYTinh> {
 pub fn goi_y_trang_khac(t: &TheTuTao) -> Vec<TrangKhac> {
     TrangKhac::HET.into_iter().filter(|k| !t.so.iter().any(|s| s.trang_khac == Some(*k))).collect()
 }
+
+/// Vài dòng ví dụ theo các ô của thẻ, để xem trước bảng và phép tính khi chưa có dữ liệu.
+pub fn dong_mau(t: &TheTuTao) -> Vec<super::Dong> {
+    const CHU: [&str; 3] = ["Kiểm tra máy lạnh sảnh A", "Thay bóng đèn hành lang", "Vệ sinh tủ điện"];
+    const GIO: [[&str; 2]; 3] = [["08:00", "11:30"], ["13:00", "14:00"], ["09:00", "11:00"]];
+    (0..3)
+        .map(|i| {
+            let (mut gio, mut ngay) = (0, 0);
+            t.o.iter()
+                .filter(|o| o.khi.as_ref().is_none_or(|k| t.o(&k.o).and_then(|c| c.chon.get(i % c.chon.len().max(1))).is_some_and(|v| *v == k.la)))
+                .map(|o| {
+                    let v = match o.loai {
+                        LoaiO::Chu if o.bat_buoc => CHU[i].to_string(),
+                        LoaiO::Chu => format!("Nội dung {}", i + 1),
+                        LoaiO::So => ["12.5", "8", "20"][i].to_string(),
+                        LoaiO::Ngay => {
+                            ngay += 1;
+                            format!("2026-12-{:02}", [20, 20, 19][i] + 5 * (ngay - 1))
+                        }
+                        LoaiO::Gio => {
+                            gio += 1;
+                            GIO[i][(gio + 1) % 2].to_string()
+                        }
+                        LoaiO::Chon => o.chon.get(i % o.chon.len().max(1)).cloned().unwrap_or_default(),
+                        LoaiO::Tick => "1".to_string(),
+                        LoaiO::Nguoi => ["Người Dùng B", "Người Dùng C", "Người Dùng B"][i].to_string(),
+                        LoaiO::ThietBi => ["DEN-01 · Đèn hành lang", "ML-02 · Máy lạnh sảnh A", "TD-01 · Tủ điện"][i].to_string(),
+                        LoaiO::Anh | LoaiO::Tep => ["a,b", "a", "a"][i].to_string(),
+                    };
+                    (o.ma.clone(), v)
+                })
+                .filter(|(_, v)| !v.is_empty())
+                .collect()
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dong_mau_hop_le_va_tinh_duoc() {
+        for m in MAU {
+            let t = (m.tao)();
+            for d in dong_mau(&t) {
+                let sach = t.doc_dong(&d).unwrap_or_else(|e| panic!("{}: {e}", m.ten));
+                for x in &t.tinh_dong {
+                    assert!(super::super::tinh::tinh_dong(&t, x, &sach).is_some_and(|v| v >= 0.0), "{}: {}", m.ten, x.ten);
+                }
+            }
+        }
+    }
+}

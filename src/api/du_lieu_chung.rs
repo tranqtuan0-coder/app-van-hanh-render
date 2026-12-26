@@ -1,4 +1,4 @@
-//! Dữ liệu chung (Cài đặt › Nguồn dữ liệu › Dữ liệu chung): danh sách do Admin đặt, nguồn Google Sheet Chỉ đọc hoặc Hai chiều,
+//! Dữ liệu chung (Cài đặt › Cài đặt dữ liệu › Dữ liệu chung): danh sách do Admin đặt, nguồn Google Sheet Chỉ đọc hoặc Hai chiều,
 //! đồng bộ vào app, xem, tìm, thêm, sửa, xóa mục, xử lý mã trùng. Mọi hàm chỉ dành cho Admin. Đã chốt: `docs/giao-dien/quan-tri.md`, "Ô Dữ liệu chung".
 //! So sánh nguồn, lịch sử, khôi phục: hàm máy chủ ở `src/tool/api.rs`, kiểu dữ liệu ở đây. Ghi ngược Sheet qua Chờ duyệt ghi Sheet.
 

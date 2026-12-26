@@ -92,7 +92,7 @@ fn Body(v: HdView, open: RwSignal<Option<Mo>>, loc: Loc) -> impl IntoView {
             {head}
             <div class="hs-note info">
                 "Chưa khai báo nguồn dữ liệu cho Hồ sơ. Admin vào "
-                <A href="/settings?tab=sources">"Cài đặt → Nguồn dữ liệu → Hồ sơ kỹ thuật"</A>
+                <A href="/settings?tab=sources">"Cài đặt → Cài đặt dữ liệu → Hồ sơ kỹ thuật"</A>
                 "."
             </div>
         }

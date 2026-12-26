@@ -1,4 +1,4 @@
-//! Quản trị › Nguồn dữ liệu › Cài đặt › C. Database (đợt 1 của mục C, D).
+//! Quản trị › Cài đặt dữ liệu › Kết nối › C. Database (đợt 1 của mục C, D).
 //!
 //! Extra Postgres databases kept in `data_databases` (migration 0030). The main database is `DATABASE_URL` and is
 //! never a row. A database URL is a SECRET (it holds the password): it is only read in `store.rs`, never returned to a

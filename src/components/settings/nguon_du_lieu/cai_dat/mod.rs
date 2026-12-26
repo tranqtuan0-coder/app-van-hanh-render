@@ -1,4 +1,4 @@
-//! Tab "Cài đặt" of Quản trị › Nguồn dữ liệu (`?o=cai-dat`, admin gốc only: see `admin_goc.rs`): lettered sections A–E, all closed on open.
+//! Tab "Kết nối" of Cài đặt › Cài đặt dữ liệu (`?o=cai-dat`, admin gốc only: see `admin_goc.rs`): lettered sections A–E, all closed on open.
 //! A (Google keys) and B (key per app) are TASK-216, C (databases) is in `database/`, D (data groups) in `nhom_du_lieu/`, E (servers: Mail) is TASK-218.
 //! `?muc=a..e` opens that section on load.
 

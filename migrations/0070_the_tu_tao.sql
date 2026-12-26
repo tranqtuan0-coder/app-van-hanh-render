@@ -7,7 +7,14 @@ CREATE TABLE the_tu_tao (
     nguoi_id   UUID        REFERENCES users (id) ON DELETE SET NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     -- Tăng mỗi lần sửa: hai Admin cùng sửa thì người lưu sau được báo, không ghi đè
-    ban        INT         NOT NULL DEFAULT 1
+    ban        INT         NOT NULL DEFAULT 1,
+    -- Lần gần nhất đọc hoặc ghi Google Sheet của thẻ, và câu báo khi lỗi
+    sheet_luc  TIMESTAMPTZ,
+    -- Lần thử gần nhất, kể cả lần lỗi
+    sheet_thu  TIMESTAMPTZ,
+    -- Dòng cuối của Sheet trước lần gửi chưa rõ kết quả: lần sau tìm từ đây xem đã ghi chưa. NULL = không có lần nào dở dang
+    sheet_tu   INT,
+    sheet_loi  TEXT        NOT NULL DEFAULT ''
 );
 
 CREATE TABLE the_tu_tao_dong (
@@ -19,7 +26,9 @@ CREATE TABLE the_tu_tao_dong (
     ngay       DATE        NOT NULL,
     nguoi_id   UUID        REFERENCES users (id) ON DELETE SET NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    ban        INT         NOT NULL DEFAULT 1
+    ban        INT         NOT NULL DEFAULT 1,
+    -- Lúc đã ghi dòng này lên Google Sheet (thẻ chọn "Lưu trong app + ghi ra Google Sheet"); NULL = chưa ghi
+    len_sheet  TIMESTAMPTZ
 );
 CREATE INDEX the_tu_tao_dong_ngay_idx ON the_tu_tao_dong (the_so, ngay DESC, id DESC);
 

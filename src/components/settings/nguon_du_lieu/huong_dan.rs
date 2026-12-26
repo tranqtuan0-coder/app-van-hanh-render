@@ -114,7 +114,7 @@ pub(super) fn HuongDan(kind: &'static str) -> impl IntoView {
     let (role, role_note) = share_step(kind);
     let share = view! {
         <span>
-            "Mở sheet → Chia sẻ → thêm email ghi ở dòng nguồn (email của khóa mà ứng dụng đang dùng, đổi khóa ở tab Cài đặt thì email đổi theo), quyền "
+            "Mở sheet → Chia sẻ → thêm email ghi ở dòng nguồn (email của khóa mà ứng dụng đang dùng, đổi khóa ở tab Kết nối thì email đổi theo), quyền "
             <b class="text-white">{role}</b>{role_note}"."
         </span>
     };

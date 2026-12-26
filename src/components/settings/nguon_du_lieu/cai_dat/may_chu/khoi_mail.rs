@@ -148,7 +148,7 @@ pub(super) fn KhoiMail(
                                 </div>
                                 <div class="text-xs text-ui-muted">
                                     "Dùng cho: " <b class="text-ui-ink">"Quét mail phiếu BEO"</b>
-                                    " (Nguồn dữ liệu → Lịch tiệc). Hộp thư đọc qua POP3."
+                                    " (Cài đặt dữ liệu → Lịch tiệc). Hộp thư đọc qua POP3."
                                     <span class="hidden md:inline">" \"Sửa cấu hình\" mở cửa sổ Sửa cấu hình hộp thư."</span>
                                 </div>
                                 <div class="flex items-center gap-1.5 md:hidden">{mobile_buttons}</div>

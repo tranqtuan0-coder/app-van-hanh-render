@@ -31,7 +31,7 @@ fn app_of_event_fn(name: &str) -> Option<Option<&'static str>> {
         }
         "refresh_mail" | "scan_mail" | "mail_quet_xem" | "mail_quet_dat" => Some("mail"),
         "current_user" => None,
-        // TASK-218: cấu hình mail nằm ở tab Cài đặt (phần lõi, chỉ Admin), không thuộc app nào
+        // TASK-218: cấu hình mail nằm ở tab Kết nối (phần lõi, chỉ Admin), không thuộc app nào
         "mail_settings_get" | "mail_settings_save" | "mail_settings_check" => None,
         _ => return None,
     })
@@ -81,6 +81,7 @@ fn all_server_functions() -> Vec<Found> {
     files.push(root.join("sua_chua").join("api.rs"));
     files.push(root.join("nang_luong").join("api.rs"));
     files.push(root.join("vat_tu").join("api.rs"));
+    files.push(root.join("the_moi").join("api.rs"));
     files.push(root.join("tool").join("api.rs"));
     files.push(root.join("tool").join("quet.rs"));
     let mut out = Vec::new();
@@ -104,6 +105,9 @@ fn every_server_function_has_the_prefix_of_its_app() {
             Some("suachua")
         } else if f.file.ends_with("src/tool/api.rs") {
             Some("tool")
+        } else if f.file.ends_with("the_moi/api.rs") {
+            // Hàm dùng chung cho mọi thẻ tự tạo: không nằm dưới khóa app nào, tự kiểm quyền theo số của thẻ
+            None
         } else if f.file.ends_with("vat_tu/api.rs") {
             Some("vattu")
         } else if f.file.ends_with("nang_luong/api.rs") {

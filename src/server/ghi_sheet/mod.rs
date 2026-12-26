@@ -10,6 +10,7 @@ pub mod ghi;
 pub mod google;
 pub mod hang_cho;
 pub mod logic;
+pub mod them_cuoi;
 pub mod dong_sua;
 
 use std::future::Future;

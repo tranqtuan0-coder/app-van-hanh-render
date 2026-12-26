@@ -96,14 +96,63 @@ pub const APPS: &[AppDef] = &[
         name: "Quét mail",
         description: "Quét hộp thư để tạo sự kiện.",
         icon: "✉",
-        // Đường dẫn cũ vẫn thuộc app "mail" (luật chặn theo app); trang này chuyển hướng tới Cài đặt → Nguồn dữ liệu.
+        // Đường dẫn cũ vẫn thuộc app "mail" (luật chặn theo app); trang này chuyển hướng tới Cài đặt → Cài đặt dữ liệu.
         href: "/events/admin",
         default_roles: &["ADMIN"],
     },
 ];
 
 pub fn find(key: &str) -> Option<&'static AppDef> {
-    APPS.iter().find(|a| a.key == key)
+    APPS.iter().find(|a| a.key == key).or_else(|| crate::giao_dien::dang().the_moi.iter().find(|t| t.khoa == key).map(app_moi))
+}
+
+/// Mọi app: các app trong code rồi đến các thẻ tự tạo.
+pub fn tat_ca() -> Vec<&'static AppDef> {
+    let moi = crate::giao_dien::dang().the_moi.iter().map(app_moi).collect::<Vec<_>>();
+    APPS.iter().chain(moi).collect()
+}
+
+/// Thẻ tự tạo dưới dạng một app. Giữ một bản cho mỗi khóa + tên để trả về `&'static` như app trong code.
+fn app_moi(t: &crate::giao_dien::TheMoi) -> &'static AppDef {
+    use std::sync::{LazyLock, Mutex};
+    static DA_CO: LazyLock<Mutex<Vec<&'static AppDef>>> = LazyLock::new(Default::default);
+    let mut ds = DA_CO.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(a) = ds.iter().find(|a| a.key == t.khoa && a.name == t.ten) {
+        return a;
+    }
+    let giu = crate::giao_dien::giu;
+    let a: &'static AppDef = Box::leak(Box::new(AppDef {
+        key: giu(&t.khoa),
+        name: giu(&t.ten),
+        description: "Thẻ tự tạo ở Cài đặt dữ liệu.",
+        icon: "🗂",
+        href: giu(&format!("/the/{}/tong-quan", t.khoa)),
+        default_roles: &["ADMIN", "EDITOR", "VIEWER"],
+    }));
+    ds.push(a);
+    a
+}
+
+/// Tính năng của mỗi thẻ tự tạo: (đuôi khóa, tên, mô tả, vai trò thấp nhất).
+const TINH_NANG_MOI: [(&str, &str, &str, &str); 5] = [
+    ("overview", "Tổng quan", "Các số đã tính, bảng gom theo người hoặc theo mục.", "VIEWER"),
+    ("view", "Danh sách", "Bảng dữ liệu, chi tiết từng dòng, ảnh và file.", "VIEWER"),
+    ("nhap", "Nhập", "Nhập dòng mới; sửa, xóa dòng của chính mình.", "VIEWER"),
+    ("sua", "Sửa, xóa của người khác", "Sửa, xóa mọi dòng; đưa dữ liệu từ Google Sheet, Excel vào.", "EDITOR"),
+    ("export", "Xuất file", "Tải bảng dữ liệu về Excel, CSV.", "VIEWER"),
+];
+
+fn tinh_nang_moi(app: &str) -> Vec<&'static FeatureDef> {
+    use std::sync::{LazyLock, Mutex};
+    static DA_CO: LazyLock<Mutex<Vec<&'static FeatureDef>>> = LazyLock::new(Default::default);
+    let mut ds = DA_CO.lock().unwrap_or_else(|e| e.into_inner());
+    let co = |ds: &Vec<&'static FeatureDef>| ds.iter().copied().filter(|f| f.app() == app).collect::<Vec<_>>();
+    if co(&ds).is_empty() {
+        for (duoi, name, description, min_role) in TINH_NANG_MOI {
+            ds.push(Box::leak(Box::new(FeatureDef { key: crate::giao_dien::giu(&format!("{app}.{duoi}")), name, description, min_role })));
+        }
+    }
+    co(&ds)
 }
 
 /// Đường dẫn trang thuộc app nào. Luật cụ thể hơn đứng trước. Chỉ khớp theo đoạn đường dẫn
@@ -128,13 +177,22 @@ fn under(path: &str, prefix: &str) -> bool {
     path == prefix || path.strip_prefix(prefix).is_some_and(|rest| rest.starts_with('/'))
 }
 
+/// Khóa thẻ tự tạo trong đường dẫn `/the/<khóa>/…`.
+pub fn the_moi_cua(path: &str) -> Option<&str> {
+    path.strip_prefix("/the/").and_then(|r| r.split('/').next()).filter(|k| crate::the_tu_tao::la_khoa(k))
+}
+
 /// App sở hữu một đường dẫn (trang, tải file, hoặc hàm server `/api/<khóa>/...`). `None` = phần lõi.
 pub fn app_for_path(path: &str) -> Option<&'static str> {
     let path = if path.len() > 1 { path.trim_end_matches('/') } else { path };
     if let Some(rest) = path.strip_prefix("/api/") {
         let key = rest.split('/').next().unwrap_or("");
         // Chỉ nhận khi có thêm một đoạn sau khóa app (đó mới là tên hàm).
+        // Hàm của thẻ tự tạo dùng chung cho mọi thẻ nên không nằm dưới khóa app: tự kiểm quyền theo số của thẻ
         return APPS.iter().find(|a| a.key == key && rest.len() > key.len()).map(|a| a.key);
+    }
+    if let Some(khoa) = the_moi_cua(path) {
+        return find(khoa).map(|a| a.key);
     }
     ROUTE_RULES.iter().find(|(prefix, _)| under(path, prefix)).map(|(_, key)| *key)
 }
@@ -238,7 +296,7 @@ pub const FEATURES: &[FeatureDef] = &[
     FeatureDef { key: "hoso.guide", name: "Hướng dẫn vận hành", description: "Danh sách hướng dẫn vận hành và xem file.", min_role: "VIEWER" },
     FeatureDef { key: "hoso.guide_add", name: "Thêm hướng dẫn", description: "Thêm hướng dẫn, thêm file mới cho hướng dẫn có sẵn.", min_role: "EDITOR" },
     FeatureDef { key: "hoso.export", name: "Xuất file (CSV/Excel)", description: "Tải danh sách hồ sơ đang xem (chỉ khi người tải được xem danh sách).", min_role: "VIEWER" },
-    FeatureDef { key: "hoso.settings", name: "Nguồn dữ liệu Hồ sơ", description: "Khai báo Google Sheet, thư mục Drive, ngưỡng sắp hết hạn và kiểm tra kết nối.", min_role: "ADMIN" },
+    FeatureDef { key: "hoso.settings", name: "Cài đặt dữ liệu Hồ sơ", description: "Khai báo Google Sheet, thư mục Drive, ngưỡng sắp hết hạn và kiểm tra kết nối.", min_role: "ADMIN" },
     FeatureDef { key: "nangluong.overview", name: "Tổng quan", description: "Trang Tổng quan Năng Lượng và thẻ ở Trang chủ.", min_role: "VIEWER" },
     FeatureDef { key: "nangluong.dien", name: "Điện", description: "Bảng số liệu điện theo ngày.", min_role: "VIEWER" },
     FeatureDef { key: "nangluong.nuoc_cap", name: "Nước thủy cục", description: "Bảng số liệu nước thủy cục theo ngày.", min_role: "VIEWER" },
@@ -280,11 +338,23 @@ pub const UNMANAGED_FEATURES: &[&str] =
 pub const UNMANAGED_APPS: &[&str] = &["mail"];
 
 pub fn find_feature(key: &str) -> Option<&'static FeatureDef> {
-    FEATURES.iter().find(|f| f.key == key)
+    FEATURES.iter().find(|f| f.key == key).or_else(|| {
+        let app = find(key.split('.').next()?).filter(|a| crate::the_tu_tao::la_khoa(a.key))?;
+        tinh_nang_moi(app.key).into_iter().find(|f| f.key == key)
+    })
 }
 
 pub fn features_of(app: &str) -> impl Iterator<Item = &'static FeatureDef> + '_ {
-    FEATURES.iter().filter(move |f| f.app() == app)
+    let moi = find(app).filter(|a| crate::the_tu_tao::la_khoa(a.key)).map(|a| tinh_nang_moi(a.key)).unwrap_or_default();
+    FEATURES.iter().filter(move |f| f.app() == app).chain(moi)
+}
+
+/// Tính năng của mọi app, kể cả thẻ tự tạo.
+pub fn moi_tinh_nang() -> Vec<&'static FeatureDef> {
+    tat_ca().into_iter().filter(|a| crate::the_tu_tao::la_khoa(a.key)).fold(FEATURES.iter().collect(), |mut ra, a| {
+        ra.extend(tinh_nang_moi(a.key));
+        ra
+    })
 }
 
 /// Tên hàm server -> tính năng. Mọi hàm server của một app đều phải có mặt ở đây
@@ -594,6 +664,15 @@ pub fn feature_for_path(path: &str) -> Option<&'static str> {
     if path.starts_with("/api/") {
         let name = server_fn_name(path)?;
         return FEATURE_FNS.iter().find(|(f, _)| *f == name).map(|(_, k)| *k);
+    }
+    if let Some(khoa) = the_moi_cua(path) {
+        let duoi = match path.split('/').nth(3).unwrap_or("") {
+            "tong-quan" => "overview",
+            "nhap" => "nhap",
+            "xuat" => "export",
+            _ => "view",
+        };
+        return find_feature(&format!("{khoa}.{duoi}")).map(|f| f.key);
     }
     FEATURE_ROUTES.iter().find(|(pat, prefix, _)| pattern_matches(pat, *prefix, path)).and_then(|(_, _, f)| *f)
 }

@@ -5,6 +5,7 @@
 
 pub mod mau;
 pub mod tinh;
+pub mod tu_bang;
 
 use std::collections::{BTreeMap, HashSet};
 
@@ -21,6 +22,16 @@ pub const CHON_TOI_DA: usize = 50;
 pub const CHU_TOI_DA: usize = 2000;
 /// Số ảnh, file nhiều nhất của một ô.
 pub const TEP_TOI_DA: usize = 4;
+
+/// Khóa thẻ của số `so` trong bảng `the_tu_tao`.
+pub fn khoa(so: i32) -> String {
+    format!("{DAU_KHOA}{so}")
+}
+
+/// Số của thẻ từ khóa `tt<số>`.
+pub fn so_cua(khoa: &str) -> Option<i32> {
+    la_khoa(khoa).then(|| khoa[DAU_KHOA.len()..].parse().ok()).flatten()
+}
 
 pub fn la_khoa(khoa: &str) -> bool {
     khoa.strip_prefix(DAU_KHOA).is_some_and(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()))
@@ -216,10 +227,10 @@ impl TrangKhac {
     /// Thẻ lấy số và quyền phải có mới được xem số đó.
     pub fn the(self) -> (&'static str, &'static str) {
         match self {
-            TrangKhac::BaoTri => ("maintenance", "maintenance.history_view"),
+            TrangKhac::BaoTri => ("maintenance", "maintenance.overview"),
             TrangKhac::SuaXong => ("suachua", "suachua.overview"),
-            TrangKhac::Tiec => ("events", "events.month"),
-            TrangKhac::Dien => ("nangluong", "nangluong.dien"),
+            TrangKhac::Tiec => ("events", "events.overview"),
+            TrangKhac::Dien => ("nangluong", "nangluong.overview"),
         }
     }
 }
@@ -243,6 +254,40 @@ pub struct TinhSo {
 /// Số ô nhiều nhất ở thẻ trên Trang chủ.
 pub const TRANG_CHU_TOI_DA: usize = 3;
 
+/// Dữ liệu của thẻ nằm ở đâu.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum KieuNoi {
+    #[default]
+    App,
+    /// App là bản chính, mỗi dòng mới ghi thêm vào Sheet
+    GhiSheet,
+    /// Mọi người nhập trên Sheet, app chỉ đọc
+    DocSheet,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Noi {
+    pub kieu: KieuNoi,
+    /// ID Google Sheet
+    pub link: String,
+    pub tab: String,
+    /// Mã ô → tiêu đề cột trên Sheet. App chỉ dùng cột đang có, không thêm cột
+    pub ghep: BTreeMap<String, String>,
+    /// Đọc Sheet: bao nhiêu phút một lần (`CHU_KY`)
+    pub phut: i32,
+}
+
+/// Chu kỳ đọc Google Sheet: (phút, tên).
+pub const CHU_KY: [(i32, &str); 4] = [(15, "15 phút một lần"), (60, "Mỗi giờ"), (360, "6 giờ một lần"), (1440, "Mỗi ngày")];
+
+impl Noi {
+    pub fn co_sheet(&self) -> bool {
+        self.kieu != KieuNoi::App
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct TheTuTao {
@@ -254,6 +299,7 @@ pub struct TheTuTao {
     pub so: Vec<TinhSo>,
     /// Bảng "mỗi … một dòng" ở Tổng quan: mã ô để gom; rỗng = không có bảng này
     pub gom: String,
+    pub noi: Noi,
 }
 
 /// Mã ô → giá trị ở dạng chuẩn. Ô ảnh, file: các mã file cách nhau bằng dấu phẩy.
@@ -311,6 +357,7 @@ impl TheTuTao {
         if !con.contains(&self.gom) {
             self.gom.clear();
         }
+        self.noi.ghep.remove(ma);
     }
 
     /// Dọn khoảng trắng rồi kiểm. Lỗi viết cho người tạo thẻ đọc và sửa được.
@@ -336,6 +383,8 @@ impl TheTuTao {
         let (mut ma, mut ten) = (HashSet::new(), HashSet::new());
         for o in &mut self.o {
             o.ten = gon(&o.ten);
+            // Ảnh, file gửi sau khi dòng đã lưu nên không bắt buộc được
+            o.bat_buoc &= !o.loai.la_tep();
             o.chon = o.chon.iter().map(|c| gon(c)).filter(|c| !c.is_empty()).collect();
             let mut da = HashSet::new();
             o.chon.retain(|c| da.insert(c.to_lowercase()));
@@ -417,6 +466,25 @@ impl TheTuTao {
         if !self.gom.is_empty() && !self.o(&self.gom).is_some_and(|o| matches!(o.loai, LoaiO::Nguoi | LoaiO::Chon | LoaiO::ThietBi)) {
             return Err("Bảng gom theo ô Người, Chọn danh sách hoặc Thiết bị.".into());
         }
+        if !self.noi.co_sheet() {
+            self.noi = Noi::default();
+        } else {
+            if self.noi.link.is_empty() || self.noi.tab.is_empty() {
+                return Err("Chưa chọn tab của Google Sheet.".into());
+            }
+            if !CHU_KY.iter().any(|c| c.0 == self.noi.phut) {
+                self.noi.phut = 60;
+            }
+            let ghep = std::mem::take(&mut self.noi.ghep);
+            self.noi.ghep = ghep.into_iter().map(|(o, c)| (o, gon(&c))).filter(|(o, c)| !c.is_empty() && self.o(o).is_some_and(|o| !o.loai.la_tep())).collect();
+            if self.noi.ghep.is_empty() {
+                return Err("Chưa ghép ô nào với cột của Google Sheet.".into());
+            }
+            let mut da = HashSet::new();
+            if let Some(c) = self.noi.ghep.values().find(|c| !da.insert(c.to_lowercase())) {
+                return Err(format!("Hai ô cùng ghép vào cột \"{c}\"."));
+            }
+        }
         Ok(self)
     }
 
@@ -450,6 +518,41 @@ impl TheTuTao {
             return Err("Chưa nhập gì.".into());
         }
         Ok(ra)
+    }
+
+    /// Đổi một hàng của bảng ngoài (Sheet, Excel) thành dòng của thẻ. `cot`: (mã ô, vị trí cột). Chữ không đúng kiểu ô thì
+    /// để trống và ghi tên ô vào `sai`, không bỏ cả dòng. `None` = hàng trống.
+    pub fn tu_hang(&self, cot: &[(String, usize)], hang: &[String], sai: &mut BTreeMap<String, usize>) -> Option<Dong> {
+        let mut d = Dong::new();
+        for (ma, i) in cot {
+            let (Some(o), Some(v)) = (self.o(ma), hang.get(*i).map(|v| v.trim()).filter(|v| !v.is_empty())) else { continue };
+            // "24/12/2026 08:15:00", "08:15:00": Sheet hay kèm phần không cần
+            let dau = v.split_whitespace().next().unwrap_or(v);
+            let chuan = match o.loai {
+                LoaiO::So => tinh::doc_so(v.trim_end_matches(['đ', '%']).trim()).map(|s| s.to_string()),
+                LoaiO::Ngay => parse_iso(dau).or_else(|| parse_dmy(dau)).map(|d| d.iso()),
+                LoaiO::Gio => {
+                    let gio = v.split_whitespace().last().unwrap_or(v);
+                    tinh::doc_gio(&gio.split(':').take(2).collect::<Vec<_>>().join(":")).map(|p| format!("{:02}:{:02}", p / 60, p % 60))
+                }
+                LoaiO::Chon => o.chon.iter().find(|c| c.to_lowercase() == v.to_lowercase()).cloned(),
+                LoaiO::Tick => {
+                    if matches!(v.to_lowercase().as_str(), "false" | "0" | "không" | "-") {
+                        continue;
+                    }
+                    Some("1".into())
+                }
+                LoaiO::Anh | LoaiO::Tep => None,
+                _ => Some(v.chars().take(CHU_TOI_DA).collect()),
+            };
+            match chuan {
+                Some(c) => {
+                    d.insert(ma.clone(), c);
+                }
+                None => *sai.entry(o.ten.clone()).or_default() += 1,
+            }
+        }
+        (!d.is_empty()).then_some(d)
     }
 
     /// Giá trị của một ô (nhập hoặc tự tính) theo cách viết Việt Nam.

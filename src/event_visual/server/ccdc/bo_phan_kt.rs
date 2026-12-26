@@ -7,7 +7,7 @@
 //! chọn khi viết code). Chạy lúc khởi động, ngay sau bản cập nhật theo nhóm (`main.rs`), mỗi lần khởi động đều kiểm
 //! lại (không còn dòng "KT" thì không làm gì).
 //! - Đúng một bộ phận tên "Kỹ thuật": đổi `bo_phan` của 4 dòng (chỉ dòng còn "KT"), ghi Nhật ký thay đổi.
-//! - Không có hoặc có từ 2 bộ phận như vậy: không đổi, mục D (Quản trị › Nguồn dữ liệu › Nhóm dữ liệu) báo ở dòng nhóm.
+//! - Không có hoặc có từ 2 bộ phận như vậy: không đổi, mục D (Quản trị › Cài đặt dữ liệu › Nhóm dữ liệu) báo ở dòng nhóm.
 
 use sqlx::PgPool;
 

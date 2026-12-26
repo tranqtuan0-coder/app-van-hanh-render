@@ -92,11 +92,15 @@ pub struct DongNgay<'a> {
     pub d: &'a Dong,
 }
 
-/// Một số ở Tổng quan. `thang` = `YYYY-MM`, `nay` = `YYYY-MM-DD`. `None` = chưa có dòng nào để tính (hiện "–").
-pub fn tinh_so<'a>(the: &TheTuTao, s: &TinhSo, dong: impl Iterator<Item = &'a DongNgay<'a>>, thang: &str, nay: &str) -> Option<f64> {
+fn trong(ngay: &str, ky: (&str, &str)) -> bool {
+    ngay >= ky.0 && ngay <= ky.1
+}
+
+/// Một số ở Tổng quan. `ky` = [ngày đầu, ngày cuối], `nay` = hôm nay, đều `YYYY-MM-DD`. `None` = chưa có dòng nào để tính (hiện "–").
+pub fn tinh_so<'a>(the: &TheTuTao, s: &TinhSo, dong: impl Iterator<Item = &'a DongNgay<'a>>, ky: (&str, &str), nay: &str) -> Option<f64> {
     let trong_ky: Vec<&Dong> = dong
         .filter(|x| match s.ky {
-            Ky::Thang => x.ngay.starts_with(thang),
+            Ky::Thang => trong(x.ngay, ky),
             Ky::HomNay => x.ngay == nay,
             Ky::TatCa => true,
         })
@@ -129,9 +133,9 @@ pub fn viet_ket_qua(s: &TinhSo, v: Option<f64>) -> String {
 }
 
 /// Bảng "mỗi … một dòng": (tên nhóm, các số theo thứ tự `the.so`, bỏ số của thẻ khác). Nhóm nhiều dòng đứng trước.
-pub fn bang_gom(the: &TheTuTao, dong: &[DongNgay], thang: &str, nay: &str) -> Vec<(String, Vec<Option<f64>>)> {
+pub fn bang_gom(the: &TheTuTao, dong: &[DongNgay], ky: (&str, &str), nay: &str) -> Vec<(String, Vec<Option<f64>>)> {
     let mut nhom: Vec<(String, Vec<&DongNgay>)> = Vec::new();
-    for x in dong.iter().filter(|x| x.ngay.starts_with(thang)) {
+    for x in dong.iter().filter(|x| trong(x.ngay, ky)) {
         let ten = x.d.get(&the.gom).cloned().unwrap_or_default();
         match nhom.iter_mut().find(|n| n.0 == ten) {
             Some(n) => n.1.push(x),
@@ -139,7 +143,7 @@ pub fn bang_gom(the: &TheTuTao, dong: &[DongNgay], thang: &str, nay: &str) -> Ve
         }
     }
     nhom.sort_by(|a, b| b.1.len().cmp(&a.1.len()).then(a.0.cmp(&b.0)));
-    nhom.into_iter().map(|(ten, v)| (ten, the.so.iter().filter(|s| s.trang_khac.is_none()).map(|s| tinh_so(the, s, v.iter().copied(), thang, nay)).collect())).collect()
+    nhom.into_iter().map(|(ten, v)| (ten, the.so.iter().filter(|s| s.trang_khac.is_none()).map(|s| tinh_so(the, s, v.iter().copied(), ky, nay)).collect())).collect()
 }
 
 #[cfg(test)]
@@ -174,7 +178,7 @@ mod tests {
         assert_eq!(tinh_dong(&t, &t.tinh_dong[0], &ds[0]), Some(3.5));
         assert_eq!(tinh_dong(&t, &t.tinh_dong[0], &ds[1]), Some(4.0), "qua đêm");
         assert_eq!(tinh_dong(&t, &t.tinh_dong[0], &dong(&[(&bd, "08:00")])), None);
-        let so = |s: TinhSo| tinh_so(&t, &s, v.iter(), "2026-12", "2026-12-25");
+        let so = |s: TinhSo| tinh_so(&t, &s, v.iter(), ("2026-12-01", "2026-12-31"), "2026-12-25");
         let gio = t.tinh_dong[0].ma.clone();
         assert_eq!(so(TinhSo::default()), Some(3.0));
         assert_eq!(so(TinhSo { ky: Ky::HomNay, ..Default::default() }), Some(2.0));
@@ -183,8 +187,8 @@ mod tests {
         assert_eq!(so(TinhSo { cach: Cach::LonNhat, o: gio, ..Default::default() }), Some(4.0));
         let ty = TinhSo { cach: Cach::TyLe, khi: Some(Khi { o: tt, la: "Xong".into() }), ..Default::default() };
         assert_eq!(viet_ket_qua(&ty, so(ty.clone())), "67%");
-        assert_eq!(tinh_so(&t, &ty, [].iter(), "2026-12", "2026-12-25"), None, "chưa có dòng thì không chia cho 0");
-        let gom = bang_gom(&t, &v, "2026-12", "2026-12-25");
+        assert_eq!(tinh_so(&t, &ty, [].iter(), ("2026-12-01", "2026-12-31"), "2026-12-25"), None, "chưa có dòng thì không chia cho 0");
+        let gom = bang_gom(&t, &v, ("2026-12-01", "2026-12-31"), "2026-12-25");
         assert_eq!(gom.iter().map(|g| g.0.as_str()).collect::<Vec<_>>(), ["B", "C"]);
     }
 

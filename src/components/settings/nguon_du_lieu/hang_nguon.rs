@@ -140,7 +140,7 @@ pub(super) fn HangNguon(
         view! { <span class="rounded-full bg-slate-400/15 px-2.5 py-1 text-xs font-medium text-slate-300">"Đã tắt"</span> }.into_any()
     };
 
-    // Dòng "Đồng bộ": thời điểm · tự động/bấm tay + ✔/✖ + câu kết quả (lỗi do khóa của ứng dụng: link sang tab Cài đặt)
+    // Dòng "Đồng bộ": thời điểm · tự động/bấm tay + ✔/✖ + câu kết quả (lỗi do khóa của ứng dụng: link sang tab Kết nối)
     let sync_line = if item.last_sync_at.is_empty() {
         view! { <p class="text-slate-500"><span class="font-medium text-slate-300">"Đồng bộ "</span>"chưa lần nào"</p> }.into_any()
     } else {
@@ -300,7 +300,7 @@ fn key_error_link() -> impl IntoView {
     }
 }
 
-/// Dòng "Chia sẻ cho (<tên khóa>) ⧉" + email của khóa mà ứng dụng của ô đang dùng (đổi khóa ở tab Cài đặt thì email đổi theo).
+/// Dòng "Chia sẻ cho (<tên khóa>) ⧉" + email của khóa mà ứng dụng của ô đang dùng (đổi khóa ở tab Kết nối thì email đổi theo).
 fn share_block_view(share: Option<ShareInfo>, keys_failed: bool) -> impl IntoView {
     let inner = match share {
         Some(s) => {
@@ -336,7 +336,7 @@ fn share_block_view(share: Option<ShareInfo>, keys_failed: bool) -> impl IntoVie
         None => view! {
             <div data-testid="chia-se-chua-co-khoa">
                 "Chia sẻ cho: chưa có khóa — "
-                <LinkCaiDat href=KEYS_TAB_HREF label="thêm ở tab Cài đặt" other="báo admin gốc thêm ở tab Cài đặt" class="text-ui-accent underline" testid="them-khoa" />
+                <LinkCaiDat href=KEYS_TAB_HREF label="thêm ở tab Kết nối" other="báo admin gốc thêm ở tab Kết nối" class="text-ui-accent underline" testid="them-khoa" />
             </div>
         }
         .into_any(),

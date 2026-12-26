@@ -135,7 +135,7 @@ pub const HIDDEN: &[&str] = &[
     "suachua.handle",
 ];
 
-/// Apps that never appear (mail scanning lives under Nguồn dữ liệu).
+/// Apps that never appear (mail scanning lives under Cài đặt dữ liệu).
 pub const HIDDEN_APPS: &[&str] = &["mail"];
 
 /// The app tabs: (value of `o` in the URL, app key). The first one is the default.

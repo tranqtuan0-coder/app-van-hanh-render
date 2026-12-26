@@ -19,6 +19,7 @@ pub fn mau_goc(khoa: &str) -> &'static str {
         "hoso" => "#1d5fa3",
         "nangluong" => "#1d7a46",
         "vattu" => "#8a5a1f",
+        k if crate::the_tu_tao::la_khoa(k) => MAU_THE_MOI[k[2..].parse::<usize>().unwrap_or(1).wrapping_sub(1) % MAU_THE_MOI.len()],
         _ => MAU_GOC,
     }
 }
@@ -37,7 +38,23 @@ pub struct GiaoDien {
     /// Khóa thẻ → màu "#rrggbb"
     pub mau_the: BTreeMap<String, String>,
     pub thu_tu: Vec<String>,
+    /// Các thẻ tự tạo đang có (Cài đặt dữ liệu › Thêm thẻ), lấy từ bảng `the_tu_tao`. Không lưu trong cấu hình.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub the_moi: Vec<TheMoi>,
 }
+
+/// Phần của một thẻ tự tạo mà menu, Trang chủ và quyền cần biết ngay.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct TheMoi {
+    /// `tt` + số
+    pub khoa: String,
+    pub ten: String,
+    /// Chữ trên nút và mục con: "báo cáo"
+    pub goi: String,
+}
+
+/// Màu lúc mới tạo của thẻ tự tạo: khác màu các thẻ có sẵn, xoay vòng theo số của thẻ.
+pub const MAU_THE_MOI: [&str; 6] = ["#6b3fa0", "#9d2463", "#0b6b8a", "#7a4a12", "#4d6b1f", "#8a2f2f"];
 
 static DANG: LazyLock<RwLock<Arc<GiaoDien>>> = LazyLock::new(Default::default);
 
@@ -50,7 +67,7 @@ pub fn dat(g: GiaoDien) {
 }
 
 /// Giữ một bản của mỗi tên đã dùng để trả về `&'static str` như các hằng tên trong code. Số tên chỉ tăng khi Admin đổi tên.
-fn giu(s: &str) -> &'static str {
+pub fn giu(s: &str) -> &'static str {
     static TEN: LazyLock<Mutex<HashSet<&'static str>>> = LazyLock::new(Default::default);
     let mut t = TEN.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(c) = t.get(s) {
@@ -122,6 +139,12 @@ fn du_dam(mut m: [u8; 3]) -> [u8; 3] {
     m
 }
 
+/// Ba biến màu của một thẻ, đã chỉnh cho đọc được chữ.
+pub fn bien_mau(mau: &str) -> Option<String> {
+    let m = du_dam(doc_mau(mau)?);
+    Some(format!("--app:{};--app-bg:{};--app-on:#ffffff", viet_mau(m), viet_mau(tron(m, TRANG, 7))))
+}
+
 impl GiaoDien {
     /// CSS thay các biến màu trong `style/tailwind.css`. Rỗng khi chưa đổi màu nào.
     pub fn css(&self) -> String {
@@ -136,10 +159,11 @@ impl GiaoDien {
                  --color-cyan-400:{chinh};--color-cyan-500:{chinh}}}"
             );
         }
-        for (khoa, mau) in &self.mau_the {
-            if let Some(m) = doc_mau(mau).filter(|_| khoa.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')) {
-                let m = du_dam(m);
-                css += &format!(".mau-{khoa}{{--app:{};--app-bg:{};--app-on:#ffffff}}", viet_mau(m), viet_mau(tron(m, TRANG, 7)));
+        // Thẻ tự tạo không có màu trong `style/tailwind.css`: chưa đặt màu thì dùng màu lúc mới tạo
+        let moi = self.the_moi.iter().filter(|t| !self.mau_the.contains_key(&t.khoa)).map(|t| (t.khoa.as_str(), mau_goc(&t.khoa)));
+        for (khoa, mau) in self.mau_the.iter().map(|(k, m)| (k.as_str(), m.as_str())).chain(moi) {
+            if let Some(bien) = bien_mau(mau).filter(|_| khoa.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')) {
+                css += &format!(".mau-{khoa}{{{bien}}}");
             }
         }
         css
@@ -147,9 +171,11 @@ impl GiaoDien {
 
     /// Kiểm và dọn trước khi lưu: cắt khoảng trắng, bỏ tên trùng mặc định, báo lỗi tên trùng nhau và màu sai.
     pub fn sach(mut self) -> Result<Self, String> {
-        use crate::components::nav::{card_name_goc, muc_goc, CARD_KEYS};
+        use crate::components::nav::{card_keys, card_name_goc, muc_goc};
+        let the = card_keys();
         let gon = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
         self.logo = 0;
+        self.the_moi.clear();
         self.ten_app = gon(&self.ten_app);
         if self.ten_app == crate::home::config::APP_NAME {
             self.ten_app.clear();
@@ -157,7 +183,7 @@ impl GiaoDien {
         let mut ten = BTreeMap::new();
         for (k, v) in &self.ten {
             let v = gon(v);
-            let goc = if k.starts_with('/') { muc_goc(k) } else { CARD_KEYS.iter().find(|c| *c == k).map(|c| card_name_goc(c)) };
+            let goc = if k.starts_with('/') { muc_goc(k) } else { the.iter().find(|c| *c == k).map(|c| card_name_goc(c)) };
             let Some(goc) = goc else { return Err("Có mục không còn trong app. Hãy tải lại trang.".into()) };
             if !v.is_empty() && v != goc {
                 ten.insert(k.clone(), v);
@@ -168,14 +194,14 @@ impl GiaoDien {
             return Err(format!("Tên tối đa {TEN_DAI} ký tự."));
         }
         let mut da = HashSet::new();
-        for k in CARD_KEYS {
+        for k in the.iter().copied() {
             let t = self.ten.get(k).map_or(card_name_goc(k), |t| t.as_str());
             if !da.insert(t.to_lowercase()) {
                 return Err(format!("Hai thẻ cùng tên \"{t}\"."));
             }
         }
         self.mau_the.retain(|_, m| !m.is_empty());
-        if self.mau_the.keys().any(|k| !CARD_KEYS.contains(&k.as_str())) || self.thu_tu.iter().any(|k| !CARD_KEYS.contains(&k.as_str())) {
+        if self.mau_the.keys().any(|k| !the.contains(&k.as_str())) || self.thu_tu.iter().any(|k| !the.contains(&k.as_str())) {
             return Err("Có thẻ không còn trong app. Hãy tải lại trang.".into());
         }
         if self.mau_the.values().chain((!self.mau.is_empty()).then_some(&self.mau)).any(|m| doc_mau(m).is_none()) {
@@ -185,7 +211,16 @@ impl GiaoDien {
     }
 
     /// Nội dung thẻ `<script id="giao-dien">`. Dấu `<` viết thoát để tên không đóng được thẻ script.
-    pub fn nhung(&self) -> String {
+    ///
+    /// `da_vao`: người mở trang đã đăng nhập. Chưa thì bỏ thẻ tự tạo, tên thẻ là việc nội bộ.
+    pub fn nhung(&self, da_vao: bool) -> String {
+        if !da_vao {
+            let mut g = self.clone();
+            g.the_moi.clear();
+            g.mau_the.retain(|k, _| !crate::the_tu_tao::la_khoa(k));
+            g.thu_tu.retain(|k| !crate::the_tu_tao::la_khoa(k));
+            return g.nhung(true);
+        }
         leptos::serde_json::to_string(self).unwrap_or_default().replace('<', "\\u003c")
     }
 }
@@ -246,7 +281,7 @@ mod tests {
     #[test]
     fn ten_khong_dong_duoc_the_script() {
         let g = GiaoDien { ten_app: "</script><b>".into(), ..Default::default() };
-        assert!(!g.nhung().contains('<'));
-        assert_eq!(serde_json::from_str::<GiaoDien>(&g.nhung()).unwrap(), g);
+        assert!(!g.nhung(true).contains('<'));
+        assert_eq!(serde_json::from_str::<GiaoDien>(&g.nhung(true)).unwrap(), g);
     }
 }
