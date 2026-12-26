@@ -29,7 +29,7 @@
 
 | Việc | Ở đâu | Trạng thái |
 |---|---|---|
-| **Năng Lượng: trung bình theo kỳ đang lọc, tính theo line; bảng cố định hàng, cột** (`nang-luong.md`, đầu file; migration 0071) | nhánh `nang-luong-trung-binh` | Người dùng 26/12/2026 yêu cầu 7 điểm. Đã bấm thử trình duyệt, chờ người dùng xem ảnh rồi merge |
+| **Năng Lượng: trung bình theo kỳ đang lọc, tính theo line; bảng cố định hàng, cột; sửa 2 lỗi quét mail (L060)** (`nang-luong.md`; migration 0071) | đã merge vào `main` 26/12/2026 | Người dùng đồng ý merge với điều kiện RAM build dưới 4 GB: đo tại `303bc05` (chưa gồm phần sửa quét mail) cao nhất 3.397 MB, mã thoát 0. Quét mail chưa thử với hộp thư thật; ghi Sheet chưa thử với Google thật. Chưa đẩy lên Render |
 | **Lấy nhiều file, nhiều tab cho mọi dữ liệu dạng bảng** (`quy-trinh-repo.md` 5.2, người dùng 26/12/2026: "điều kiện đầu tiên của tất cả file dạng bảng") | đã merge vào `main` 26/12/2026 | Phần dùng chung và 6 chỗ ở bảng 5.2. Đã thử bằng Google giả và file thử; chưa thử với Google thật, chưa đo RAM build |
 | **Thẻ Vật tư** (`docs/giao-dien/vat-tu.md`), gồm ba cách tính tồn | đã merge vào `main` 26/12/2026 | Người dùng 26/12/2026 đồng ý merge. Lấy nhiều tab một lượt từ Google Sheet, đọc tab nhập, xuất: người dùng đồng ý merge 26/12/2026; tab nhập, xuất mới thử bằng dữ liệu giả. Chưa đẩy lên Render, chưa đo RAM build |
 | **Tool Chèn ảnh vào ô** (`tool-chep-anh.md`) | đã merge vào `main` 26/12/2026 | Người dùng 26/12/2026: "kiểm tra 1 lần nữa ca tool đã làm có hoạt động tốt hay không. làm xong kiểm tra tự merge lại". Kiểm lại Chuyển đổi dữ liệu, Đổi ID, Tạo mã QR, Dữ liệu chung trên trình duyệt: chạy được. Còn chờ người dùng thử trên file nháp Google thật |
