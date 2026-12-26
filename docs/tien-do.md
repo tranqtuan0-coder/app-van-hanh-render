@@ -21,9 +21,9 @@
 | Mục | Trạng thái |
 |---|---|
 | Repo dev `techvvk2025/technical-dev`, nhánh `main` | Mới nhất, mọi việc đã xong đều ở đây |
-| Repo deploy `tranqtuan0-coder/app-van-hanh-render`, nhánh `main` | `dc1031c` (đẩy 25/12/2026, người dùng: "ok. đẩy code để a xem local trên máy"; trước đó `e01de56`). Chỉ đẩy khi người dùng yêu cầu |
+| Repo deploy `tranqtuan0-coder/app-van-hanh-render`, nhánh `main` | `e57f2a2` (đẩy 26/12/2026, người dùng: "đẩy qua code app vận hành đi"; trước đó `dc1031c`). Chỉ đẩy khi người dùng yêu cầu |
 | Repo deploy cũ `techvvk2025/technical` | `c8fc477`, không đẩy nữa |
-| Render | Lần cuối người dùng báo: đang chạy `d9cd1dc` (23/12/2026), hết phút build (L045). Bản `dc1031c` có build hay không: [Chưa xác minh], Claude không xem được Render, người dùng xem ở tab Events |
+| Render | Lần cuối người dùng báo: đang chạy `d9cd1dc` (23/12/2026), hết phút build (L045). Bản `e57f2a2` có build hay không: [Chưa xác minh], Claude không xem được Render, người dùng xem ở tab Events |
 
 ## 2. Đang làm
 
