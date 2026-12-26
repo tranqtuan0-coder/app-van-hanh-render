@@ -13,9 +13,6 @@ pub enum LoaiNgay {
 
 pub const LOAI_NGAY: [LoaiNgay; 3] = [LoaiNgay::Event, LoaiNgay::Setup, LoaiNgay::NoEvent];
 
-/// Loại ngày có ít ngày mẫu trong kỳ hơn số này thì không báo bất thường (vẫn hiện trung bình).
-pub const MAU_IT_NHAT: usize = 5;
-
 impl LoaiNgay {
     pub fn ten(self) -> &'static str {
         match self {
@@ -126,10 +123,8 @@ impl TrungBinh {
 
     /// `Some(true)` = cao bất thường, `Some(false)` = thấp bất thường.
     pub fn bat_thuong(&self, l: LoaiNgay, line: Option<f64>, v: f64, n: Nguong) -> Option<bool> {
-        let m = self.cua(l);
-        let mau = if m.mot_line.is_some() && co_line(line).is_some() { m.ngay_line } else { m.ngay };
         let tb = self.muc(l, line).filter(|t| *t > 0.0)?;
-        if !n.bat || mau < MAU_IT_NHAT {
+        if !n.bat {
             return None;
         }
         let phan_tram = v * 100.0 / tb;
@@ -173,8 +168,14 @@ mod tests {
         // đúng ngưỡng thì chưa báo
         assert_eq!((t.bat_thuong(NoEvent, None, 150.0, n), t.bat_thuong(NoEvent, None, 50.0, n)), (None, None));
         assert_eq!(t.bat_thuong(NoEvent, None, 49.9, n), Some(false));
-        // ít mẫu, tắt kiểm, trung bình 0
-        assert_eq!(t.bat_thuong(Setup, None, 900.0, n), None);
+        // kỳ có 1 ngày: trung bình chính là số của ngày đó, có line hay không cũng vậy
+        for line in [None, Some(7.0)] {
+            let mot = TrungBinh::tinh([(Event, line, 320.0)].into_iter());
+            assert!((mot.muc(Event, line).unwrap() - 320.0).abs() < 1e-9);
+            assert_eq!(mot.bat_thuong(Event, line, 320.0, n), None);
+        }
+        // ít ngày vẫn báo; tắt kiểm, trung bình 0 thì không
+        assert_eq!(t.bat_thuong(Setup, None, 900.0, n), Some(true));
         assert_eq!(t.bat_thuong(NoEvent, None, 900.0, Nguong { bat: false, ..n }), None);
         assert_eq!(TrungBinh::tinh([(Event, None, 0.0); 6].into_iter()).bat_thuong(Event, None, 5.0, n), None);
     }
