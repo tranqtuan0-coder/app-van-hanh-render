@@ -29,6 +29,7 @@
 
 | Việc | Ở đâu | Trạng thái |
 |---|---|---|
+| **Chèn ảnh: ảnh AppSheet theo tên file ghi ở từng dòng, bắt chọn sheet** (`tool-chep-anh.md`) | nhánh `anh-appsheet-chon-tab` | Người dùng 26/12/2026 yêu cầu. 970 test đạt, đã thử trình duyệt với Google giả. Chưa biết link AppSheet thật có tải thẳng được không. Chờ người dùng đồng ý merge |
 | **Tiến độ khi lưu lâu (chỉ Admin thấy); Chèn ảnh trên 200 ảnh, lấy ảnh từ link, ảnh đúng thiết bị; đăng nhập tính 7 ngày từ lần dùng cuối** (`tieu-chuan-thiet-ke.md`, `tool-chep-anh.md`, `quan-tri.md`; migration 0072) | đã merge vào `main` 26/12/2026 | Người dùng đồng ý merge với điều kiện RAM dưới 4 GB: đo tại `7bebd3a` cao nhất 3.379 MB, mã thoát 0; 969 test đạt. Thử với Google giả, chưa thử với Google thật. Chưa đẩy lên Render |
 | **Năng Lượng: trung bình theo kỳ đang lọc, tính theo line; bảng cố định hàng, cột; sửa 2 lỗi quét mail (L060)** (`nang-luong.md`; migration 0071) | đã merge vào `main` 26/12/2026 | Người dùng đồng ý merge với điều kiện RAM build dưới 4 GB: đo tại `303bc05` (chưa gồm phần sửa quét mail) cao nhất 3.397 MB, mã thoát 0. Quét mail chưa thử với hộp thư thật; ghi Sheet chưa thử với Google thật. Chưa đẩy lên Render |
 | **Lấy nhiều file, nhiều tab cho mọi dữ liệu dạng bảng** (`quy-trinh-repo.md` 5.2, người dùng 26/12/2026: "điều kiện đầu tiên của tất cả file dạng bảng") | đã merge vào `main` 26/12/2026 | Phần dùng chung và 6 chỗ ở bảng 5.2. Đã thử bằng Google giả và file thử; chưa thử với Google thật, chưa đo RAM build |
