@@ -200,8 +200,8 @@ File `.env` ở gốc repo chứa cấu hình **cho máy mình**. Trên Render t
 
 1. Lần chạy đầu với database **trống**, app tạo ADMIN từ `ADMIN_USERNAME` / `ADMIN_PASSWORD` (không bắt đổi mật khẩu lần đầu).
 2. Tên và mật khẩu phải đúng quy tắc ở bảng [A7](#a7-file-env-và-các-biến-môi-trường). Sai thì app **không khởi động** và in "Không thể khởi tạo ADMIN: …" (xem [E1](#e1-lỗi-khi-khởi-tạo-bước-a)).
-3. Đã có người dùng thì hai biến này **không còn tác dụng**. Muốn đổi mật khẩu: **QUẢN TRỊ → Tài khoản của tôi**, hoặc lệnh `reset` ở [B6](#b6-quản-lý-tài-khoản-bằng-dòng-lệnh). Sau khi đăng nhập được, nên xoá `ADMIN_PASSWORD` khỏi Render (tuỳ chọn).
-4. Tạo người khác: **QUẢN TRỊ → Người dùng → Thêm tài khoản** → nhập tên đăng nhập, họ tên, vai trò → **Tạo tài khoản**. Admin **không** nhập mật khẩu. Người đó mở trang đăng nhập, gõ tên đăng nhập, bấm **Đăng nhập** rồi tự **đặt mật khẩu lần đầu** (nhập hai lần) và vào luôn app. Bảng Người dùng hiện nhãn **"Chưa đặt mật khẩu"** cho tới khi họ đặt.
+3. Đã có người dùng thì hai biến này **không còn tác dụng**. Muốn đổi mật khẩu: **CÀI ĐẶT → Tài khoản của tôi**, hoặc lệnh `reset` ở [B6](#b6-quản-lý-tài-khoản-bằng-dòng-lệnh). Sau khi đăng nhập được, nên xoá `ADMIN_PASSWORD` khỏi Render (tuỳ chọn).
+4. Tạo người khác: **CÀI ĐẶT → Tài khoản của tôi → Người dùng → Thêm tài khoản** → nhập tên đăng nhập, họ tên, vai trò → **Tạo tài khoản**. Admin **không** nhập mật khẩu. Người đó mở trang đăng nhập, gõ tên đăng nhập, bấm **Đăng nhập** rồi tự **đặt mật khẩu lần đầu** (nhập hai lần) và vào luôn app. Bảng Người dùng hiện nhãn **"Chưa đặt mật khẩu"** cho tới khi họ đặt.
    - **Đặt lại mật khẩu** (menu ⋯ của người dùng) = đưa tài khoản về "chưa đặt" và đăng xuất mọi thiết bị; người dùng tự đặt lại ở lần đăng nhập tới.
    - Áp cho mọi vai trò tạo trong app (kể cả Admin). Tài khoản cũ còn mật khẩu tạm chưa đổi vẫn đăng nhập bằng mật khẩu tạm đó và bị đưa tới trang Đổi mật khẩu.
    - ⚠ Không có mã kích hoạt (Tuấn chọn, 2026-12-17): **ai biết tên đăng nhập của tài khoản "chưa đặt mật khẩu" có thể đặt mật khẩu trước người đó.** Giảm nhẹ: đặt thử sai bị giới hạn theo địa chỉ IP (30 lần trong 15 phút, tính chung với đăng nhập sai); tên đã bị khóa vì đăng nhập sai thì không đặt được, việc đặt được ghi nhật ký, Admin thấy nhãn "Chưa đặt mật khẩu" và đặt lại được bất cứ lúc nào. Khuyến nghị: chỉ tạo tài khoản khi người dùng sẵn sàng đăng nhập ngay.
@@ -214,7 +214,7 @@ Thư mục `migrations/` có các file `0001_…sql` đến `0022_…sql`. Mỗi
 | Tình huống | App làm gì |
 |---|---|
 | Database thiếu migration | Tự chạy |
-| Database có migration **mới hơn** code (vd máy mình chạy bản mới trên database chung) | Vẫn chạy; ghi WARN vào log; Admin thấy **băng vàng** ở QUẢN TRỊ |
+| Database có migration **mới hơn** code (vd máy mình chạy bản mới trên database chung) | Vẫn chạy; ghi WARN vào log; Admin thấy **băng vàng** ở CÀI ĐẶT |
 | File migration đã chạy bị **sửa** (checksum lệch), hoặc migration chạy dở | **Dừng**, in "Chạy migration thất bại: …" |
 
 Luật khi viết migration mới (người phát triển):
@@ -230,7 +230,7 @@ Luật khi viết migration mới (người phát triển):
 ### A10. Danh sách kiểm tra sau khi khởi tạo
 
 - [ ] Neon có 2 branch: một cho web, một (`dev`) cho máy mình.
-- [ ] Khoá JSON đã thêm ở **Cài đặt › A. Khóa Google** (mỗi database một lần: máy mình và Render).
+- [ ] Khoá JSON đã thêm ở **Cài đặt dữ liệu › Kết nối › A. Khóa Google** (mỗi database một lần: máy mình và Render).
 - [ ] Đã bật **Google Sheets API** và **Google Drive API** trong đúng project của khoá.
 - [ ] Đã chia sẻ đủ file/thư mục cho email Service Account, đúng quyền ([A5](#a5-chuẩn-bị-google-sheet-và-thư-mục-drive)).
 - [ ] `.env` đủ biến bắt buộc; Render đủ biến ([C3](#c3-biến-môi-trường-trên-render)).
@@ -465,7 +465,7 @@ Giữ thức (tuỳ chọn, cách làm thường dùng, **chưa kiểm chứng**
 
 1. Mở `https://ten-app-cua-ban.onrender.com/healthz` → thấy `ok`.
 2. Mở trang chủ → bị đưa về `/login`; đăng nhập Admin được.
-3. QUẢN TRỊ → không có băng vàng về migration.
+3. CÀI ĐẶT → không có băng vàng về migration.
 4. Xem nguồn trang `/login` (Ctrl+U) có file dạng `maintenance_dashboard.<chuỗi>.wasm` (tên có hash).
 5. Ai đang mở sẵn tab từ trước deploy: bấm F5 một lần. Thanh xanh mảnh ở đầu trang nghĩa là đang tải; băng "Ứng dụng gặp lỗi hoặc vừa được cập nhật. Tải lại trang" ⇒ bấm **Tải lại trang**.
 
@@ -482,7 +482,7 @@ Giữ thức (tuỳ chọn, cách làm thường dùng, **chưa kiểm chứng**
 
 | Mã trong database | Tên trên màn hình | Làm được gì (chung) |
 |---|---|---|
-| `ADMIN` | **Admin** | Mọi thứ, kể cả ứng dụng/tính năng đang tắt; vào được QUẢN TRỊ |
+| `ADMIN` | **Admin** | Mọi thứ, kể cả ứng dụng/tính năng đang tắt; vào được CÀI ĐẶT |
 | `EDITOR` | **Người quản trị** | Thêm/sửa/xử lý (thiết bị, lịch sử, xử lý sửa chữa, thêm hồ sơ…) |
 | `VIEWER` | **Người theo dõi** | Xem; báo sửa chữa |
 
@@ -499,9 +499,9 @@ Công tắc chỉ **thu hẹp** quyền, không cấp quá mức tối thiểu c
 ### D2. Khung chung: thanh trên, menu, đổi ứng dụng, điện thoại
 
 - **Thanh trên** (mọi trang sau đăng nhập): logo tròn, tên app, phụ đề, giờ (chỉ màn rộng), tên người dùng (bấm để mở Cài đặt), **Đăng xuất**. Trang **Đăng nhập** và **Đổi mật khẩu** không có thanh này.
-- **Menu chính (6 mục):** TRANG CHỦ · BẢO TRÌ · SỬA CHỮA · LỊCH TIỆC · HỒ SƠ · QUẢN TRỊ. Mục của ứng dụng bị tắt hoặc người dùng không có quyền thì **ẩn**. QUẢN TRỊ chỉ hiện với Admin.
-- **Menu con của BẢO TRÌ (7 mục):** Tổng quan, Thiết bị, Kế hoạch năm, Lịch tháng, Lịch sử, Sửa chữa, Nhập / Xuất.
-- **Menu con của CÀI ĐẶT:** Tài khoản của tôi (gồm Người dùng, Bộ phận), Nhật ký hoạt động, Cài đặt dữ liệu, Cài đặt ứng dụng.
+- **Menu chính:** TRANG CHỦ · BẢO TRÌ · MAINTENANCE REQUIRED · LỊCH TIỆC · HỒ SƠ · NĂNG LƯỢNG · VẬT TƯ · TOOL HỖ TRỢ (chỉ máy tính) · CÀI ĐẶT, và các thẻ Admin tự thêm. Mục của ứng dụng bị tắt hoặc người dùng không có quyền thì **ẩn**. Người không phải Admin vào CÀI ĐẶT chỉ thấy "Tài khoản của tôi".
+- **Menu con của BẢO TRÌ (6 mục):** Tổng quan, Danh sách thiết bị, Kế hoạch năm, Lịch bảo trì tháng, Lịch sử bảo trì, Lịch sử sửa chữa.
+- **Menu con của CÀI ĐẶT:** Tài khoản của tôi (gồm Người dùng, Bộ phận), Nhật ký hoạt động, Cài đặt dữ liệu, Cài đặt giao diện.
 - **Đổi ứng dụng:**
   1. **Máy tính:** bấm mục ở menu chính.
   2. **Điện thoại** (màn hình hẹp hơn 768 px): hai hàng menu ẩn đi, thay bằng một **thanh nằm ngang ở dòng cuối màn hình**. Nút bên trái ghi tên ứng dụng đang mở (kèm mũi tên): bấm để mở danh sách ứng dụng, chọn một ứng dụng để chuyển; bấm ra ngoài hoặc chọn xong thì đóng. Cuối danh sách có **"Tất cả ứng dụng"** (đi tới `/apps`).
@@ -532,7 +532,7 @@ Cột "Ai thấy" ghi tên tính năng và vai trò tối thiểu mặc định 
 | Chi tiết tiệc | `/events/<số>`, `/events/<số>/stage`, `/events/<số>/xem-beo`, `/events/<số>/xem-layout`, `/events/<số>/pdf` | Người theo dõi | Phiếu BEO, mô phỏng sân khấu, xem PDF | `events`, `event_layouts`; ghép: `banquet_event_links` |
 | **HỒ SƠ** | `/ho-so`, `/ho-so/<khoá>` | Xem — Người theo dõi; thêm/gia hạn — Người quản trị | Hồ sơ theo hạn ([D7](#d7-hồ-sơ-kỹ-thuật)) | Google Sheet + Drive trực tiếp; cài đặt `ho_so_settings`, nhật ký `ho_so_log` |
 | Bộ phận của tôi | `/my-department` | Trưởng bộ phận | Xem/thêm/gỡ thành viên | `departments`, `users` |
-| **QUẢN TRỊ** | `/settings?tab=<khoá>` | Admin | 8 tab ([D8](#d8-quản-trị-cài-đặt-từng-tab)) | Theo từng tab |
+| **CÀI ĐẶT** | `/settings?tab=<khoá>` | Admin; người khác chỉ "Tài khoản của tôi" | 4 mục ([D8](#d8-quản-trị-cài-đặt-từng-tab)) | Theo từng tab |
 
 Các đường dẫn cũ vẫn mở được nhưng chuyển hướng: `/events/admin` → `/settings?tab=sources`; `/maintenance/facility-repairs` → `/sua-chua`.
 
@@ -600,12 +600,10 @@ Chọn tab bằng `?tab=` trên đường dẫn (vd `/settings?tab=sources`). Ng
 
 | Tab | `?tab=` | Làm gì | Dữ liệu |
 |---|---|---|---|
-| Tài khoản của tôi | `account` | Đổi mật khẩu của chính mình | `users` |
-| Người dùng (mặc định) | `users` | Thêm tài khoản; sửa họ tên/vai trò/bộ phận/trưởng bộ phận; khoá/mở khoá; đặt lại mật khẩu; xoá (chỉ tài khoản chưa có lịch sử thao tác) | `users` |
-| Bộ phận | `departments` | Thêm/sửa/ngừng/xoá bộ phận; xem trưởng và thành viên | `departments` |
+| Tài khoản của tôi (mặc định) | `account` | Đổi mật khẩu của mình. Admin: Người dùng (thêm, sửa, khoá, đặt lại mật khẩu, xoá), Bộ phận (thêm, sửa, ngừng, xoá), cùng một trang | `users`, `departments` |
 | Nhật ký hoạt động | `audit` | Ai đăng nhập, đăng xuất, sai mật khẩu; ai đổi gì, lúc nào; ai tải file. Xóa theo khoảng ngày, tự xóa sau 12 tháng (chỉnh được) | `maintenance_history`, `login_attempts`, `dang_xuat`, `export_logs` |
-| Cài đặt dữ liệu | `sources` | Khai báo Google Sheet, Hồ sơ, Sửa chữa, Mail; đồng bộ ([D9](#d9-cài-đặt-dữ-liệu-và-đồng-bộ-google-sheet)) | `sheet_sources` và các bảng cài đặt riêng |
-| Ứng dụng | `apps` | Bật/tắt ứng dụng, tính năng; vai trò, bộ phận, ngoại lệ ([D10](#d10-bậttắt-ứng-dụng-và-tính-năng-phân-quyền-theo-bộ-phận)) | `app_settings`, `feature_settings`, `feature_user_overrides` |
+| Cài đặt dữ liệu | `sources` | **+ Thêm thẻ** (tự tạo thẻ mới); khai báo Google Sheet, Hồ sơ, Sửa chữa, Mail; đồng bộ ([D9](#d9-cài-đặt-dữ-liệu-và-đồng-bộ-google-sheet)) | `sheet_sources` và các bảng cài đặt riêng |
+| Cài đặt giao diện | `apps` | Tên app, logo, màu, tên và thứ tự thẻ; bật/tắt ứng dụng, tính năng; vai trò, bộ phận, ngoại lệ ([D10](#d10-bậttắt-ứng-dụng-và-tính-năng-phân-quyền-theo-bộ-phận)) | `app_settings`, `feature_settings`, `feature_user_overrides` |
 
 Đầu trang Cài đặt có thể hiện **băng vàng** "Database mới hơn bản app đang chạy (migration …). Cần deploy bản code mới nhất; một số chức năng mới có thể chưa dùng được." — xem [E3](#e3-lỗi-khi-triển-khai-và-chạy-trên-render-bước-c).
 
@@ -652,7 +650,7 @@ Lượt tự động **không bao giờ tự xác nhận** thay đổi lớn: n�
 
 ### D10. Bật/tắt ứng dụng và tính năng; phân quyền theo bộ phận
 
-Tab **QUẢN TRỊ → Ứng dụng** (Admin):
+Mục **CÀI ĐẶT → Cài đặt giao diện** (Admin):
 - Mỗi **ứng dụng** có công tắc "Đang bật · Bấm để tắt" và ô **"Được dùng"** (Người quản trị / Người theo dõi). Tắt một ứng dụng thì mọi người trừ Admin không vào được; ứng dụng khác vẫn chạy.
 - Mỗi **tính năng** trong ứng dụng có công tắc và ô vai trò riêng; ô thấp hơn mức tối thiểu của code bị khoá.
 - **Bộ phận được dùng:** giới hạn một tính năng cho một số bộ phận.
@@ -756,7 +754,7 @@ pub const APP_NAME: &str = "Kỹ Thuật Khách Sạn";
 
 Chỉ sửa chữ **bên trong** ngoặc kép `"…"`; giữ nguyên ngoặc, dấu phẩy và dấu `;` cuối dòng. Các khối của trang chủ (6 thẻ số, biểu đồ tuần, Sắp đến hạn, Quá hạn, Theo nhóm, Lịch tiệc, Hoạt động gần đây) nằm ở `src/home/blocks.rs`; mỗi khối gắn với một tính năng và tự ẩn khi tính năng bị tắt — thêm/bớt khối là việc cho bot.
 
-**Đổi mục menu.** Chữ và đường dẫn: `src/components/nav.rs` — `SECTIONS` (6 mục chính), `MAINTENANCE_SUB` (7 mục con), `SETTINGS_TABS` (8 tab Cài đặt). Chỉ đổi `label`, **không đổi `href`**. Muốn thêm/xoá mục: nhờ bot, vì mảng có ghi sẵn số mục (`[Section; 6]`, `[SubItem; 7]`, `[SubItem; 8]`) và bộ kiểm tra tự động đếm.
+**Đổi mục menu.** Chữ và đường dẫn: `src/components/nav.rs` — `SECTIONS` (mục chính), `MAINTENANCE_SUB` (mục con của Bảo trì), `SETTINGS_TABS` (mục con của Cài đặt). Chỉ đổi `label`, **không đổi `href`**. Muốn thêm/xoá mục: nhờ bot, vì mảng có ghi sẵn số mục và bộ kiểm tra tự động đếm.
 Giao diện menu (màu, cỡ chữ, khối xiên) ở `src/components/app_header.rs`: `MainMenu`, `SubMenu`, `TopRow`, `BottomNav` (điện thoại).
 
 **Đổi tiêu đề lớn của trang** (chữ `title="…"`):
@@ -783,13 +781,12 @@ Chữ khác trên trang: mở file của trang, **Ctrl+F** gõ đúng chữ đan
 |---|---|---|
 | Thanh ứng dụng dưới cùng + danh sách chọn ứng dụng | `src/components/app_header.rs`, hàm `BottomNav` | Chỉ hiện dưới 768 px (`md:hidden`) |
 | Tên, biểu tượng, thứ tự các ứng dụng | `src/components/nav.rs`, mảng `SECTIONS` (`label`, `icon`) | Không đổi `href`; thanh trên máy tính dùng chung mảng này |
-| Tab Cài đặt (= menu con QUẢN TRỊ) | `src/components/nav.rs`: `SETTINGS_TABS`; `src/pages/settings.rs`: khối `match` theo khoá | Đổi chữ: sửa `label`. Thêm tab: thêm một dòng vào `SETTINGS_TABS` (đổi số phần tử `[SubItem; 8]`) và một nhánh `match` cùng khoá |
+| Tab Cài đặt (= menu con CÀI ĐẶT) | `src/components/nav.rs`: `SETTINGS_TABS`; `src/pages/settings.rs`: khối `match` theo khoá | Đổi chữ: sửa `label`. Thêm tab: thêm một dòng vào `SETTINGS_TABS` (đổi số phần tử của mảng) và một nhánh `match` cùng khoá |
 | Biểu tượng | `src/components/icons.rs`, `IconKind` | Thêm biểu tượng: thêm một dòng vào `IconKind` và đường vẽ |
 | Khung trang (lề, bo góc) | `src/components/layout.rs`, `Frame` | Điện thoại tràn hết bề ngang; từ 640 px khung bo tròn |
 | Tiêu đề trang gọn | `src/components/page.rs`, `PageHeader` | Điện thoại: chữ nhỏ hơn, ẩn dòng mô tả |
 | Ô chọn **Năm** | `src/components/year_select.rs`, `YearSelect` | Ở Trang chủ, Tổng quan, Kế hoạch năm, Lịch sử |
 | Danh sách năm, năm mặc định | `src/state.rs`: `YEARS`, `current_year()` | Mặc định = năm hiện tại giờ Việt Nam |
-| Thanh tab Cài đặt kéo ngang được | `src/components/segmented.rs` | Quá bề ngang thì vuốt ngang |
 | Bảng thiết bị ↔ thẻ trên điện thoại | `src/components/equipment_table.rs` | |
 | Vòng tròn tải chậm | `src/components/slow_hint.rs`: `SlowSpinner` | Hiện khi phần tử `data-slow-hint` nằm đó liên tục ≥ 2 giây; kiểu dáng `.slow-spinner` trong `style/tailwind.css` |
 
@@ -859,8 +856,8 @@ Cách dùng: tìm **bước** bạn đang làm (A khởi tạo, B máy mình, C 
 | "…Thiếu biến môi trường DATABASE_URL" | `.env` chưa có/không nằm ở gốc repo, hoặc chạy lệnh ở thư mục khác | Mở thư mục có `Cargo.toml`: có file `.env` không? | Tạo `.env` ở gốc repo ([A7](#a7-file-env-và-các-biến-môi-trường)), chạy lệnh trong thư mục đó |
 | "Không thể khởi tạo ADMIN: Database chưa có tài khoản. Cần cấu hình ADMIN_USERNAME." (hoặc "… ADMIN_PASSWORD.") | Database trống mà thiếu biến | Xem `.env` / Environment | Thêm biến theo [A8](#a8-tài-khoản-admin-đầu-tiên-và-người-dùng) |
 | "Không thể khởi tạo ADMIN: Mật khẩu không được chứa tên đăng nhập" (hoặc "…chỉ gồm chữ số", "…toàn ký tự giống nhau", "Mật khẩu chứa mẫu quá dễ đoán…", "…ít nhất 10 ký tự") | Mật khẩu vi phạm quy tắc | Đối chiếu bảng [A7](#a7-file-env-và-các-biến-môi-trường) | Đặt `ADMIN_PASSWORD` mạnh hơn |
-| Đã đổi `ADMIN_PASSWORD` nhưng mật khẩu cũ vẫn dùng / mật khẩu mới không vào được | Biến chỉ dùng khi bảng `users` **trống** | SQL: `SELECT username, role FROM users;` | Đặt lại bằng lệnh `reset` ([B6](#b6-quản-lý-tài-khoản-bằng-dòng-lệnh)) hoặc ở QUẢN TRỊ → Người dùng |
-| CÀI ĐẶT → Cài đặt dữ liệu báo khóa Google lỗi (✖ "Khóa của ứng dụng bị lỗi") hoặc chưa có khóa | Chưa thêm khóa, khóa bị xóa/vô hiệu, hoặc JSON hỏng | **Cài đặt › A. Khóa Google**: khóa có trạng thái lỗi không; bấm **Kiểm tra** | Thêm/đổi khóa ở tab Cài đặt ([A4](#a4-lấy-khóa-google-service-account)); không cần khởi động lại app |
+| Đã đổi `ADMIN_PASSWORD` nhưng mật khẩu cũ vẫn dùng / mật khẩu mới không vào được | Biến chỉ dùng khi bảng `users` **trống** | SQL: `SELECT username, role FROM users;` | Đặt lại bằng lệnh `reset` ([B6](#b6-quản-lý-tài-khoản-bằng-dòng-lệnh)) hoặc ở CÀI ĐẶT → Tài khoản của tôi → Người dùng |
+| CÀI ĐẶT → Cài đặt dữ liệu báo khóa Google lỗi (✖ "Khóa của ứng dụng bị lỗi") hoặc chưa có khóa | Chưa thêm khóa, khóa bị xóa/vô hiệu, hoặc JSON hỏng | **Cài đặt dữ liệu › Kết nối › A. Khóa Google**: khóa có trạng thái lỗi không; bấm **Kiểm tra** | Thêm/đổi khóa ở tab Cài đặt ([A4](#a4-lấy-khóa-google-service-account)); không cần khởi động lại app |
 | "Dự án Google Cloud của khóa này chưa bật Google Sheets API…" (hoặc "…Google Drive API") | API chưa bật trong **đúng project** của khoá | Mở file JSON, xem `project_id`; vào Google Cloud project đó → Library | Bật API. Chia sẻ lại sheet **không** hết lỗi này |
 | "Sheet chưa được chia sẻ cho Service Account. Mở sheet, bấm Chia sẻ, thêm email … với quyền Người chỉnh sửa (Lịch tiệc: Người xem là đủ)." (Hồ sơ/Sửa chữa: "Chưa có quyền với Google Sheet… Người chỉnh sửa") | Chưa chia sẻ, hoặc quyền thấp hơn cần | Mở Sheet → Chia sẻ: có email Service Account không, quyền gì | Chia sẻ đúng email, đúng quyền ([A5](#a5-chuẩn-bị-google-sheet-và-thư-mục-drive)) |
 | "File này là Excel (.xlsx) lưu trên Drive, không phải Google Sheet gốc…" | File tải lên là Excel | Mở file trên Drive: có đuôi .xlsx | Tệp → Lưu dưới dạng Google Trang tính, dùng ID file mới |
@@ -899,7 +896,7 @@ Render chỉ chuyển người dùng sang bản mới khi app đã in `listening
 | Log "Chạy migration thất bại: … dirty" | Migration chạy dở | SQL: `SELECT version, success FROM _sqlx_migrations ORDER BY version DESC LIMIT 5;` | **Nhờ nhóm/bot**, không tự xoá |
 | Log "Không thể khởi tạo ADMIN: …" / "Không thể khởi tạo cài đặt ứng dụng: …" | Thiếu/sai `ADMIN_*` khi `users` trống; hoặc lỗi database | Log dòng đó | Theo [E1](#e1-lỗi-khi-khởi-tạo-bước-a); lỗi database thì kiểm Neon |
 | Log "LỖI: …" về file giao diện / hash | Build thiếu `hash.txt` hoặc file giao diện | Log dòng "LỖI:" | Manual Deploy → **Clear build cache & deploy** |
-| Log WARN "Database có migration mới hơn bản app đang chạy (version: …)…" và băng vàng ở QUẢN TRỊ | Một bản code mới hơn (thường máy cá nhân dùng chung database) đã chạy migration | SQL xem `_sqlx_migrations`; so với thư mục `migrations/` | Deploy bản mới nhất; về lâu dài tách branch Neon ([A3](#a3-tạo-database-neon)). ⚠ Không xoá dòng `_sqlx_migrations`. Câu cũ "migration N was previously applied but is missing" + app tắt nghĩa là Render đang chạy bản **cũ hơn 14/12/2026** ⇒ deploy bản mới |
+| Log WARN "Database có migration mới hơn bản app đang chạy (version: …)…" và băng vàng ở CÀI ĐẶT | Một bản code mới hơn (thường máy cá nhân dùng chung database) đã chạy migration | SQL xem `_sqlx_migrations`; so với thư mục `migrations/` | Deploy bản mới nhất; về lâu dài tách branch Neon ([A3](#a3-tạo-database-neon)). ⚠ Không xoá dòng `_sqlx_migrations`. Câu cũ "migration N was previously applied but is missing" + app tắt nghĩa là Render đang chạy bản **cũ hơn 14/12/2026** ⇒ deploy bản mới |
 | Events: "Build blocked … run out of pipeline minutes" | Hết 500 phút build tháng này | Render → Billing | Chờ tháng sau hoặc nâng gói ([C5](#c5-phút-build-giới-hạn-mỗi-tháng)); bản cũ vẫn chạy; kiểm bản mới ở máy mình |
 | Build Failed (lỗi biên dịch) | Code lỗi ở commit đó | Events → deploy lỗi → xem log build | Chạy `cargo leptos build --release` ở máy mình đúng commit; gửi nhóm |
 | Deploy treo ở "Finalizing startup" rồi Failed | App không in `listening on` hoặc `/healthz` không đạt | Logs: tìm dòng "Không…"/"LỖI" ở trên | Xử lý theo dòng lỗi; thử Manual Deploy → Deploy latest commit |
@@ -907,22 +904,22 @@ Render chỉ chuyển người dùng sang bản mới khi app đã in `listening
 | Web báo 502 / "Service unavailable" kéo dài trên 5 phút | App đang khởi động lại hoặc sập | Events/Logs | Manual Deploy → Deploy latest commit; gửi nhóm nếu vẫn lỗi |
 | Đồng bộ tự động không chạy đúng giờ | Web đang ngủ ([C6](#c6-gói-miễn-phí-tự-ngủ-và-cách-giữ-thức)); hoặc nguồn đang Tắt/chu kỳ "Tắt" | Cài đặt dữ liệu → "Lần tới" và "Lần gần nhất" | Chờ web thức (chạy bù) hoặc đặt UptimeRobot |
 | Đổi biến môi trường mà không thấy tác dụng | Chưa lưu/chưa khởi động lại; `ADMIN_*` chỉ dùng khi `users` trống | Events có deploy mới sau khi lưu không | Lưu lại và chờ khởi động |
-| Đăng nhập sai vài lần là cả công ty bị khoá / sai địa chỉ IP | Proxy không gửi tiêu đề `cf-connecting-ip` (app tin đúng tiêu đề này khi kết nối không phải từ chính máy) | QUẢN TRỊ → Nhật ký đăng nhập: cột IP có giống nhau cho mọi người / là "unknown" không | Kiểm tra service đứng sau Cloudflare/Render như thường lệ; báo nhóm Code Together nếu đổi nhà cung cấp (hằng số trong code `CLIENT_IP_HEADER`) |
+| Đăng nhập sai vài lần là cả công ty bị khoá / sai địa chỉ IP | Proxy không gửi tiêu đề `cf-connecting-ip` (app tin đúng tiêu đề này khi kết nối không phải từ chính máy) | CÀI ĐẶT → Nhật ký hoạt động: cột IP có giống nhau cho mọi người / là "unknown" không | Kiểm tra service đứng sau Cloudflare/Render như thường lệ; báo nhóm Code Together nếu đổi nhà cung cấp (hằng số trong code `CLIENT_IP_HEADER`) |
 
 ### E4. Lỗi khi sử dụng (bước D)
 
 | Bạn thấy gì | Vì sao | Kiểm tra thế nào | Làm gì |
 |---|---|---|---|
 | Trang hiện ra nhưng bấm không được; sau deploy trang đơ; băng "Ứng dụng gặp lỗi hoặc vừa được cập nhật. Tải lại trang" | Trình duyệt giữ bản cũ sau khi deploy, hoặc lỗi hydrate | F12 → Console có `hydration`/`panicked` không | Bấm **Tải lại trang** / F5 (Ctrl+Shift+R). Vẫn lỗi ở **một trang cụ thể** sau F5: chụp Console + đường dẫn gửi nhóm |
-| Bị đưa về `/apps` kèm `"…" đang tắt. Liên hệ quản trị viên…` hoặc `Bạn không có quyền dùng "…"` | Ứng dụng/tính năng bị tắt hoặc không đủ vai trò/bộ phận | Admin: QUẢN TRỊ → Ứng dụng → "Xem thử như…" người đó | Admin bật lại hoặc cấp vai trò/bộ phận/ngoại lệ ([D10](#d10-bậttắt-ứng-dụng-và-tính-năng-phân-quyền-theo-bộ-phận)) |
+| Bị đưa về `/apps` kèm `"…" đang tắt. Liên hệ quản trị viên…` hoặc `Bạn không có quyền dùng "…"` | Ứng dụng/tính năng bị tắt hoặc không đủ vai trò/bộ phận | Admin: CÀI ĐẶT → Cài đặt giao diện → "Xem thử như…" người đó | Admin bật lại hoặc cấp vai trò/bộ phận/ngoại lệ ([D10](#d10-bậttắt-ứng-dụng-và-tính-năng-phân-quyền-theo-bộ-phận)) |
 | Menu/nút biến mất | Tính năng bị tắt hoặc không đủ quyền ([D1](#d1-vai-trò-bộ-phận-và-quyền)) | Như dòng trên | Như dòng trên |
 | "Đăng nhập sai quá nhiều lần. Vui lòng thử lại sau … phút." | Khoá tạm (5 lần sai/tên, 30 lần/IP trong 15 phút) | Nhật ký đăng nhập; SQL `login_attempts` | Chờ hết thời gian; Admin khác có thể mở khoá ở Người dùng; Admin duy nhất: lệnh `unlock` ([B6](#b6-quản-lý-tài-khoản-bằng-dòng-lệnh)) |
 | "Sai tên đăng nhập hoặc mật khẩu." | Gõ sai hoặc tài khoản bị khoá | SQL `users`: `is_active` | Gõ lại; Admin đặt lại mật khẩu |
-| Quên mật khẩu | — | — | Admin đặt lại: QUẢN TRỊ → Người dùng → **Đặt lại mật khẩu**. Admin duy nhất quên: lệnh `reset` ([B6](#b6-quản-lý-tài-khoản-bằng-dòng-lệnh)), cần máy có code và chuỗi Neon của web |
+| Quên mật khẩu | — | — | Admin đặt lại: CÀI ĐẶT → Tài khoản của tôi → Người dùng → **Đặt lại mật khẩu**. Admin duy nhất quên: lệnh `reset` ([B6](#b6-quản-lý-tài-khoản-bằng-dòng-lệnh)), cần máy có code và chuỗi Neon của web |
 | Đồng bộ: "Sheet chưa được chia sẻ…", "…chưa bật Google Sheets API…", "File này là Excel (.xlsx)…" | Xem [E1](#e1-lỗi-khi-khởi-tạo-bước-a) | Nút **Kiểm tra kết nối** trên thẻ nguồn | Làm theo [E1](#e1-lỗi-khi-khởi-tạo-bước-a) |
 | "Không tìm thấy sheet có ID …. Kiểm tra lại link hoặc ID." | Sai ID/link | So với thanh địa chỉ của Sheet | Dán lại nguyên link |
 | "Tên tab hoặc vùng đọc không đúng: …" | Tên tab sai chính tả/đã đổi (app đã tự tìm tab gần đúng, không phân biệt hoa/thường, dấu) | Mở Sheet xem tên tab thật | Sửa ô "Tên tab / vùng đọc" |
-| "Khóa Service Account thiếu hoặc sai." | Khoá hỏng/hết hiệu lực | E1 dòng khung vàng | Thêm khóa mới ở **Cài đặt › A. Khóa Google** ([A4](#a4-lấy-khóa-google-service-account)) |
+| "Khóa Service Account thiếu hoặc sai." | Khoá hỏng/hết hiệu lực | E1 dòng khung vàng | Thêm khóa mới ở **Cài đặt dữ liệu › Kết nối › A. Khóa Google** ([A4](#a4-lấy-khóa-google-service-account)) |
 | "Sheet không có dữ liệu trong vùng …" | Vùng đọc trống | Mở tab/vùng đó | Sửa tab/vùng |
 | Đồng bộ thiết bị báo thiếu cột bắt buộc | Tiêu đề thiếu `ID THIẾT BỊ`, `NHÓM THIẾT BỊ` hoặc `TÊN THIẾT BỊ`, hoặc "Hàng tiêu đề" sai | Xem ô "Hàng tiêu đề" và dòng tiêu đề thật | Sửa tiêu đề/ô hàng tiêu đề |
 | "Đang có một lượt đồng bộ khác cho loại dữ liệu này (tự động hoặc người khác vừa bấm). Vui lòng thử lại sau ít phút." | Có lượt khác đang chạy cùng loại dữ liệu | Nhật ký thay đổi / "Lần gần nhất" | Chờ 1–3 phút rồi bấm lại |
@@ -935,7 +932,7 @@ Render chỉ chuyển người dùng sang bản mới khi app đã in `listening
 | Nguồn ghi "Lượt tự động dừng: … Hãy đồng bộ tay và xác nhận." | Lượt tự động gặp thay đổi lớn nên dừng | "Lần gần nhất" của nguồn | Bấm Đồng bộ tay, xem và tick xác nhận |
 | Đồng bộ Banquet xoá dòng ngoài ý muốn | Mỗi lần **thay toàn bộ** lịch theo sheet | Hộp xem trước "SẼ BỊ XÓA" | Sửa sheet đủ dòng rồi đồng bộ lại |
 | Lịch tuần "Chưa có phiếu trong tuần này" | Tuần đó chưa có phiếu BEO, hoặc chưa quét mail | Admin xem Cài đặt dữ liệu → Lịch tiệc, khung Mail phiếu BEO | Bấm **Quét mail mới** |
-| Quét mail: "Chưa cấu hình mail — mở tab Cài đặt → E. Cài đặt server." hoặc lỗi đăng nhập POP3/chứng chỉ | Chưa có/sai cấu hình mail | **Cài đặt › E. Cài đặt server**, bấm **Kiểm tra kết nối** | Điền đủ máy chủ, tài khoản, mật khẩu; chứng chỉ nội bộ: bật "chấp nhận chứng chỉ không hợp lệ" |
+| Quét mail: "Chưa cấu hình mail — mở tab Cài đặt → E. Cài đặt server." hoặc lỗi đăng nhập POP3/chứng chỉ | Chưa có/sai cấu hình mail | **Cài đặt dữ liệu › Kết nối › E. Cài đặt server**, bấm **Kiểm tra kết nối** | Điền đủ máy chủ, tài khoản, mật khẩu; chứng chỉ nội bộ: bật "chấp nhận chứng chỉ không hợp lệ" |
 | "Chưa có PDF cho tiệc này. Admin quét lại từ ngày cần xem (trang Quản trị) để lưu PDF." | Phiếu quét trước khi có tính năng lưu PDF | — | Cài đặt dữ liệu → Lịch tiệc → **Quét lại từ ngày** |
 | Hồ sơ: "Chưa khai báo nguồn dữ liệu cho Hồ sơ kỹ thuật. Admin vào Cài đặt → Cài đặt dữ liệu → Hồ sơ kỹ thuật…" | Chưa nhập Sheet/Drive | — | Admin khai báo ([D7](#d7-hồ-sơ-kỹ-thuật)) |
 | Hồ sơ: "Dòng này trong Sheet vừa bị đổi … Tải lại trang rồi thử lại, chưa có gì bị ghi." | Sheet đổi giữa lúc mở và lúc lưu | — | Tải lại trang, làm lại |

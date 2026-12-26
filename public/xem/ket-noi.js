@@ -83,8 +83,19 @@
       return u.origin === location.origin && u.pathname.indexOf('/api/') === 0;
     } catch (e) { return false; }
   }
+  // Hết phiên khi đang dùng: báo cho app hiện ô đăng nhập lại (components/het_phien.rs), trang giữ nguyên.
+  // Bỏ qua hàm tự hỏi theo giờ (bong bóng): người dùng không bấm gì thì không bật ô này
+  function xemHetPhien(vao, r) {
+    if (r.status !== 401 && r.status !== 500) return;
+    var u = new URL(typeof vao === 'string' ? vao : vao.url || String(vao), location.href);
+    if (u.origin !== location.origin || u.pathname.indexOf('/api/bong_bong') === 0) return;
+    r.clone().text().then(function (chuoi) {
+      if (/phiên (đăng nhập )?đã hết/i.test(chuoi)) window.dispatchEvent(new Event('het-phien'));
+    }).catch(function () {});
+  }
   window.fetch = function (vao, tuyChon) {
     var kq = goc.call(window, vao, tuyChon);
+    kq.then(function (r) { xemHetPhien(vao, r); }).catch(function () {});
     if (!laHamMayChu(vao)) return kq;
     return kq.then(function (r) {
       // 502 / 503 / 504: máy chủ đang khởi động lại

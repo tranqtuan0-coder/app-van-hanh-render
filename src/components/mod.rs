@@ -9,6 +9,7 @@ pub mod export_links;
 pub mod form;
 pub mod format;
 pub mod gui_tep;
+pub mod het_phien;
 pub mod icons;
 pub mod layout;
 pub mod modal;

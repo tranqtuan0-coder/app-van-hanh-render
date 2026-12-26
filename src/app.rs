@@ -187,6 +187,8 @@ pub fn App() -> impl IntoView {
                 <Route path=path!("/events/:id/xem-layout") view=crate::event_visual::pages::LayoutViewerPage/>
                 <Route path=path!("/events/:id") view=crate::event_visual::pages::EventPage/>
             </Routes>
+            // Đứng sau trang: ô này nằm trên hộp thoại đang mở của trang
+            <crate::components::het_phien::HetPhien />
         </Router>
     }
 }

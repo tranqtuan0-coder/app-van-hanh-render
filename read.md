@@ -1286,3 +1286,10 @@ Ghi mọi lỗi từ lúc build đến lúc deploy tính năng. Quy tắc ghi: `
 - **Nguyên nhân (đọc code):** `RwSignal::new_local`, `StoredValue::new_local`, `Action::new_local` chỉ dùng được ở đúng luồng đã tạo. Máy chủ chạy nhiều luồng, dựng trang ở luồng này và dọn ở luồng khác.
 - **Cách sửa:** form chỉ dựng ở trình duyệt (`co_form` bật trong `Effect`): `src/the_moi/giao_dien/nhap.rs`, `src/tool/giao_dien/ma_qr/dien.rs`.
 - **Bài học:** dùng `*_local` trong một phần mà máy chủ cũng dựng thì phải chặn bằng `Effect`. Hộp thoại chỉ mở khi bấm thì không sao. Mở một lần thấy được chưa đủ: gọi trang ít nhất 40 lượt cùng lúc rồi xem log.
+
+### L059. Ba lỗi nhỏ khi lưu ở Bảo trì và khi hết phiên: Đã sửa, chờ người dùng xác nhận
+
+- **Ngày ghi:** 26/12/2026 (tìm ra lúc rà soát 25/12/2026).
+- **Báo lỗi hai lần:** 4 form Thêm / Xóa lần bảo trì, lần sửa chữa báo cả trong form lẫn góc màn hình. Nay chỉ báo trong form, ghi đúng câu lỗi của máy chủ.
+- **Hết phiên khi đang nhập:** trước chỉ báo lỗi, tải lại trang thì mất chữ. Nay hiện ô đăng nhập ngay trên trang (`components/het_phien.rs`, sự kiện `het-phien` từ `public/xem/ket-noi.js`), đăng nhập xong bấm Lưu lần nữa. Người khác đăng nhập thì trang tải lại. Yêu cầu POST khi chưa đăng nhập nhận 401, không bị chuyển sang trang đăng nhập (`server/auth/middleware.rs`).
+- **Ẩn thiết bị:** đã ẩn xong mà ghi nhật ký hỏng thì app báo thất bại. Nay chỉ ghi log (`server/equipment.rs::hide`).

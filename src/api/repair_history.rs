@@ -214,9 +214,7 @@ pub async fn add_repair_entry(
     use crate::server::repair_history::{self, NewRepair, RepairError};
     use crate::server::{auto_plan, db};
 
-    let Ok(user) = require_user().await else {
-        return Ok(MutationResult::failure("Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại."));
-    };
+    let user = require_user().await?;
     if !feature_allowed(&user, "maintenance.repair_add").await? {
         return Ok(MutationResult::failure("Bạn không có quyền thêm lần sửa chữa."));
     }

@@ -237,9 +237,7 @@ pub async fn add_history_entry(
     use crate::server::{auto_plan, db};
 
     // Theo dòng "Thêm lần bảo trì" ở Cài đặt giao diện, gồm cả Người theo dõi (L041); Xóa vẫn chỉ Người quản trị trở lên.
-    let Ok(user) = require_user().await else {
-        return Ok(MutationResult::failure("Phiên đăng nhập đã hết hạn."));
-    };
+    let user = require_user().await?;
     if !feature_allowed(&user, "maintenance.history_add").await? {
         return Ok(MutationResult::failure("Bạn không có quyền thêm lịch sử bảo trì."));
     }
