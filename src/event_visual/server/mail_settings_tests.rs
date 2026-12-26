@@ -158,7 +158,7 @@ fn check_blocking_against_fake_server() {
     assert_eq!(check_blocking(&fake_cfg(port, FAKE_PASSWORD)).unwrap(), "2 thư");
     let err = check_blocking(&fake_cfg(port, "wrong")).unwrap_err();
     assert!(err.starts_with("Đăng nhập mail thất bại (server trả lời: invalid password)"), "{err}");
-    assert!(err.contains("Cài đặt → E. Cài đặt server"));
+    assert!(err.contains("Kết nối → E. Cài đặt server"));
     assert!(!err.contains("wrong"), "lỗi không được chứa mật khẩu đã gửi");
     let err = check_blocking(&fake_cfg(closed_port(), "x")).unwrap_err();
     assert!(err.starts_with("Không kết nối được mail server (127.0.0.1:"), "{err}");
@@ -291,7 +291,7 @@ async fn scan_and_check_use_the_database_config() {
     let msg = |r: Result<crate::event_visual::api::ScanReport, leptos::prelude::ServerFnError>| r.err().map(|e| e.to_string()).unwrap_or_default();
     // no row => friendly error, no panic
     let e = msg(super::super::mail::scan(String::new(), None).await);
-    assert!(e.contains("Chưa cấu hình mail — mở tab Cài đặt → E. Cài đặt server."), "{e}");
+    assert!(e.contains("Chưa cấu hình mail — mở tab Kết nối → E. Cài đặt server."), "{e}");
     assert_eq!(super::super::mail::check_connection().await, (false, "Chưa cấu hình mail.".to_string()));
 
     let (port, log) = fake_pop3(FAKE_PASSWORD);

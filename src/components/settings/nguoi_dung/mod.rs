@@ -19,6 +19,7 @@ use leptos_router::hooks::use_location;
 use crate::components::equipment_table::{ErrorNotice, TableSkeleton};
 use crate::components::toast::Toasts;
 use crate::api::settings::{list_accounts, AccountItem, unlock_account_login};
+use super::tai_khoan::khung::tai_lai;
 use self::chung::NETWORK_ERROR;
 use self::them::CreateAccountModal;
 use self::sua::EditAccountModal;
@@ -49,7 +50,7 @@ fn GiuBoPhan(accounts: Resource<Result<Vec<AccountItem>, ServerFnError>>, dept: 
 
 #[component]
 pub fn AccountsPanel() -> impl IntoView {
-    let refresh = RwSignal::new(0u32);
+    let refresh = tai_lai();
     let accounts = Resource::new(move || refresh.get(), |_| list_accounts());
 
     // Filters live in the browser; they are panel-level signals so a reload after an action keeps them.

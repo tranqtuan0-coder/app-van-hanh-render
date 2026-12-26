@@ -138,11 +138,17 @@ pub fn DienForm(mau: String, ma: String, form: String, ve: String) -> impl IntoV
     let khoa = StoredValue::new((mau, ma, form));
     let mo = Resource::new_blocking(|| (), move |_| { let (a, b, c) = khoa.get_value(); quet_mo_form(a, b, c) });
     let ve = StoredValue::new(ve);
+    // Form giữ ảnh đang chọn, chỉ trình duyệt giữ được: máy chủ dựng form thì có lúc hỏng luồng, trang không trả về
+    let co_form = RwSignal::new(false);
+    Effect::new(move |_| co_form.set(true));
     view! {
         <Suspense fallback=|| view! { <p class="m-0 text-sm text-ui-muted">"Đang mở form…"</p> }>
             {move || Suspend::new(async move {
                 match mo.await {
-                    Ok(m) if m.loi.is_empty() => view! { <Khung m=m khoa=khoa ve=ve /> }.into_any(),
+                    Ok(m) if m.loi.is_empty() => {
+                        let m = StoredValue::new(m);
+                        view! { {move || if co_form.get() { view! { <Khung m=m.get_value() khoa=khoa ve=ve /> }.into_any() } else { view! { <p class="m-0 text-sm text-ui-muted">"Đang mở form…"</p> }.into_any() }} }.into_any()
+                    }
                     Ok(m) => view! {
                         <p class=LOI role="alert" data-testid="loi-form">{m.loi}</p>
                         {m.can_dang_nhap.then(|| khoa.with_value(|k| view! { <a class=NUT href=dang_nhap(&k.0, &k.1) rel="external">"Đăng nhập"</a> }))}

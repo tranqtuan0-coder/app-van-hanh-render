@@ -17,7 +17,17 @@ use crate::pages::{
 };
 use crate::state::{AppState, AppsContext, FeaturesContext, UserContext};
 use crate::components::toast::Toasts;
-use crate::home::config::APP_NAME;
+use crate::giao_dien::ten_app;
+
+/// Người mở trang đã đăng nhập (lớp `require_login` gắn vào yêu cầu).
+fn da_vao() -> bool {
+    #[cfg(feature = "ssr")]
+    {
+        use_context::<axum::http::request::Parts>().is_some_and(|p| p.extensions.get::<crate::server::auth::session::RequestUser>().is_some())
+    }
+    #[cfg(not(feature = "ssr"))]
+    true
+}
 
 pub fn shell(options: LeptosOptions) -> impl IntoView {
     view! {
@@ -27,8 +37,8 @@ pub fn shell(options: LeptosOptions) -> impl IntoView {
                 <meta charset="utf-8"/>
                 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
                 // Tên biểu tượng khi thêm app vào màn hình chính (iPhone, Android)
-                <meta name="apple-mobile-web-app-title" content=APP_NAME/>
-                <meta name="application-name" content=APP_NAME/>
+                <meta name="apple-mobile-web-app-title" content=ten_app()/>
+                <meta name="application-name" content=ten_app()/>
                 // Đứng trước wasm: bọc fetch để báo mất kết nối
                 <script src="/xem/ket-noi.js"></script>
                 <script src="/xem/tai-file.js" defer=""></script>
@@ -43,6 +53,9 @@ pub fn shell(options: LeptosOptions) -> impl IntoView {
                 <link rel="stylesheet" href="/ho-so.css"/>
                 // Trình xem file trong app (PDF, ảnh, Word, bảng tính); thư viện nạp khi cần
                 <link rel="stylesheet" href="/xem/xem.css"/>
+                // Tên, logo, màu Admin đặt ở Cài đặt giao diện: trình duyệt đọc trước khi dựng trang (`giao_dien::nap_tu_trang`)
+                <style inner_html=crate::giao_dien::dang().css()></style>
+                <script type="application/json" id="giao-dien" inner_html=crate::giao_dien::dang().nhung(da_vao())></script>
                 <script src="/xem/xem.js" defer=""></script>
             </head>
             <body>
@@ -77,7 +90,7 @@ pub fn App() -> impl IntoView {
     let (is_routing, set_is_routing) = signal(false);
 
     view! {
-        <Title text=APP_NAME/>
+        <Title text=ten_app()/>
 
         <Router set_is_routing>
             // Thanh tiến trình mảnh ở mép trên + vòng tròn xoay ở góc phải dưới khi chờ lâu
@@ -119,6 +132,15 @@ pub fn App() -> impl IntoView {
                     <Route path=path!("/sua-chua/tong-quan") view=crate::sua_chua::pages::TongQuanPage/>
                     <Route path=path!("/events/tong-quan") view=crate::event_visual::pages::TongQuanPage/>
                     <Route path=path!("/ho-so/tong-quan") view=crate::ho_so::pages::TongQuanPage/>
+                    <Route path=path!("/vat-tu/tong-quan") view=crate::vat_tu::pages::TongQuanPage/>
+                    <Route path=path!("/vat-tu/nhap-xuat") view=crate::vat_tu::pages::NhapXuatPage/>
+                    <Route path=path!("/vat-tu/kiem-ke") view=crate::vat_tu::pages::KiemKePage/>
+                    <Route path=path!("/vat-tu/:id") view=crate::vat_tu::pages::ChiTietPage/>
+                    <Route path=path!("/vat-tu") view=crate::vat_tu::pages::DanhSachPage/>
+                    // Thẻ Admin tự thêm ở Cài đặt dữ liệu
+                    <Route path=path!("/the/:khoa/tong-quan") view=crate::the_moi::pages::TongQuanPage/>
+                    <Route path=path!("/the/:khoa/nhap") view=crate::the_moi::pages::NhapPage/>
+                    <Route path=path!("/the/:khoa") view=crate::the_moi::pages::DanhSachPage/>
                     <Route path=path!("/nang-luong/tong-quan") view=crate::nang_luong::pages::TongQuanPage/>
                     <Route path=path!("/nang-luong/dien") view=crate::nang_luong::pages::DienPage/>
                     <Route path=path!("/nang-luong/nuoc-thuy-cuc") view=crate::nang_luong::pages::NuocThuyCucPage/>
@@ -127,6 +149,7 @@ pub fn App() -> impl IntoView {
                     <Route path=path!("/nang-luong/chi-so-dien-toa-nha") view=crate::nang_luong::pages::ChiSoToaNhaPage/>
                     <Route path=path!("/sua-chua") view=crate::sua_chua::pages::SuaChuaPage/>
                     <Route path=path!("/tool/chuyen-doi") view=crate::tool::pages::ChuyenDoiPage/>
+                    <Route path=path!("/tool/chen-anh") view=crate::tool::pages::ChenAnhPage/>
                     <Route path=path!("/tool/doi-ma") view=crate::tool::pages::DoiMaPage/>
                     <Route path=path!("/tool/ma-qr") view=crate::tool::pages::MaQrPage/>
                     <Route path=path!("/tool/lich-su-ma-qr") view=crate::tool::pages::LichSuMaQrPage/>
@@ -135,7 +158,8 @@ pub fn App() -> impl IntoView {
                     <Route path=path!("/settings") view=SettingsPage/>
                     // Mở từ nút ⚙ ở Trang chủ, không có mục trên menu
                     <Route path=path!("/settings/can-xu-ly") view=crate::home::CanXuLyCaiDatPage/>
-                    <Route path=path!("/my-department") view=crate::pages::my_department::MyDepartmentPage/>
+                    // Trang cũ, nay là một phần của "Tài khoản của tôi"
+                    <Route path=path!("/my-department") view=|| view! { <leptos_router::components::Redirect path="/settings?tab=account" /> }/>
                     // Admin-only preview of the shared UI building blocks (not on the menu)
                     <Route path=path!("/mau-giao-dien") view=crate::pages::mau_giao_dien::MauGiaoDienPage/>
                 </ParentRoute>
@@ -150,12 +174,12 @@ pub fn App() -> impl IntoView {
                 <Route path=path!("/events") view=crate::event_visual::pages::LichThangPage/>
                 <Route path=path!("/events/week") view=crate::event_visual::pages::LichTuanPage/>
                 <Route path=path!("/events/checks-cc-dc") view=crate::event_visual::pages::ChecksCcdcPage/>
-                // Quét mail đã chuyển vào Cài đặt → Nguồn dữ liệu; giữ đường dẫn cũ để liên kết cũ vẫn dùng được
+                // Quét mail đã chuyển vào Cài đặt → Cài đặt dữ liệu; giữ đường dẫn cũ để liên kết cũ vẫn dùng được
                 <Route path=path!("/events/admin") view=|| view! {
                     <leptos_router::components::Redirect path="/settings?tab=sources" />
                     <p class="p-6 text-sm text-slate-400">
                         "Quét mail đã chuyển vào "
-                        <a class="text-cyan-300 underline" href="/settings?tab=sources">"Cài đặt → Nguồn dữ liệu"</a>"."
+                        <a class="text-cyan-300 underline" href="/settings?tab=sources">"Cài đặt → Cài đặt dữ liệu"</a>"."
                     </p>
                 } />
                 <Route path=path!("/events/:id/stage") view=crate::event_visual::pages::StageScreen/>
@@ -163,6 +187,8 @@ pub fn App() -> impl IntoView {
                 <Route path=path!("/events/:id/xem-layout") view=crate::event_visual::pages::LayoutViewerPage/>
                 <Route path=path!("/events/:id") view=crate::event_visual::pages::EventPage/>
             </Routes>
+            // Đứng sau trang: ô này nằm trên hộp thoại đang mở của trang
+            <crate::components::het_phien::HetPhien />
         </Router>
     }
 }

@@ -5,7 +5,6 @@ pub mod an_thiet_bi;
 mod bang;
 mod bo_loc;
 pub mod form_thiet_bi;
-mod xem_nhanh;
 
 use leptos::prelude::*;
 use leptos_router::hooks::{use_location, use_navigate};
@@ -128,7 +127,7 @@ pub fn ThietBiPage() -> impl IntoView {
         <div class="flex flex-col gap-2 text-ui-ink md:gap-2.5">
             // Phone: [title | Add] / filter grid / [Clear | Export]. Desktop: one wrapping row, `order-*` puts Export and Add last.
             <header class="dau-co-dinh grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2 md:flex md:flex-wrap md:justify-between md:gap-x-3">
-                <h1 class="m-0 whitespace-nowrap text-xl font-bold md:order-1 md:text-[1.75rem]">"Danh sách thiết bị"</h1>
+                <h1 class="m-0 whitespace-nowrap text-xl font-bold md:order-1 md:text-[1.75rem]">{crate::giao_dien::ten_muc("/equipment", "Danh sách thiết bị")}</h1>
                 // Desktop: Export + Add stay together (like the sample's right group); phone: only Add shows here (row 1).
                 <div class="contents md:order-3 md:flex md:flex-wrap md:items-center md:gap-2">
                     <div class="hidden md:block">

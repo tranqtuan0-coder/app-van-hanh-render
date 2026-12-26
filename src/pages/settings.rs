@@ -4,11 +4,9 @@ use leptos_router::hooks::use_query_map;
 use crate::api::auth::CurrentUser;
 use crate::api::settings::db_schema_warning;
 use crate::components::equipment_table::TableSkeleton;
-use crate::components::settings::nguoi_dung::AccountsPanel;
-use crate::components::settings::bo_phan::DepartmentsPanel;
 use crate::components::settings::cai_dat_ung_dung::AppsPanel;
 use crate::components::settings::nhat_ky_thay_doi::AuditPanel;
-use crate::components::settings::tai_khoan::TaiKhoanCuaToi;
+use crate::components::settings::tai_khoan::khung::{TaiKhoanAdmin, TaiKhoanThuong};
 use crate::components::nav::settings_tab_key;
 use crate::components::ssr_once::reactive_view;
 use crate::components::settings::nguon_du_lieu::DataSourcesPanel;
@@ -30,7 +28,7 @@ pub fn SettingsPage() -> impl IntoView {
                         if u.is_admin() {
                             view! { <AdminSettings user=u /> }.into_any()
                         } else {
-                            view! { <TaiKhoanCuaToi user=u /> }.into_any()
+                            view! { <TaiKhoanThuong user=u /> }.into_any()
                         }
                     }
                     // Role unknown (cannot be an Admin): a generic sentence only, no internal detail. Same
@@ -53,7 +51,7 @@ pub fn SettingsPage() -> impl IntoView {
 fn AdminSettings(user: CurrentUser) -> impl IntoView {
     let query = use_query_map();
     let warning = Resource::new(|| (), |_| db_schema_warning());
-    // Chỉ đổi khi `?tab=` đổi: các tham số con (như `?o=` của Nguồn dữ liệu) không dựng lại cả tab
+    // Chỉ đổi khi `?tab=` đổi: các tham số con (như `?o=` của Cài đặt dữ liệu) không dựng lại cả tab
     let tab_key = Memo::new(move |_| settings_tab_key(query.get().get("tab").as_deref()));
     view! {
         <Suspense fallback=|| ()>
@@ -69,11 +67,10 @@ fn AdminSettings(user: CurrentUser) -> impl IntoView {
 
 fn panel_for(key: &'static str, user: CurrentUser) -> AnyView {
     match key {
-        "account" => view! { <TaiKhoanCuaToi user=user /> }.into_any(),
         "audit" => view! { <AuditPanel /> }.into_any(),
         "sources" => view! { <DataSourcesPanel /> }.into_any(),
         "apps" => view! { <AppsPanel /> }.into_any(),
-        "departments" => view! { <DepartmentsPanel /> }.into_any(),
-        _ => view! { <AccountsPanel /> }.into_any(),
+        // "account", "users", "departments": một trang
+        _ => view! { <TaiKhoanAdmin mo_bo_phan={key == "departments"} user=user /> }.into_any(),
     }
 }

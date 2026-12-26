@@ -1,6 +1,6 @@
 //! Quét hộp thư MDaemon qua POP3 (Admin bấm nút, hoặc tự chạy theo lịch: `quet_lich.rs`).
 //!
-//! - Chỉ tải mail có tiêu đề chứa tiền tố đã cấu hình (mặc định `[beo.np.vvk]`, lưu ở tab Cài đặt → E. Cài đặt server).
+//! - Chỉ tải mail có tiêu đề chứa tiền tố đã cấu hình (mặc định `[beo.np.vvk]`, lưu ở tab Kết nối → E. Cài đặt server).
 //! - Chỉ lấy file PDF đính kèm có tên chứa "WP.VVK" hoặc "W.VVK" (bỏ khoảng trắng, không phân biệt hoa thường).
 //! - Không bao giờ gửi lệnh DELE, nên mail vẫn còn trên server.
 //! - POP3 không có cờ "đã đọc": ta nhớ UIDL các mail đã kiểm tra trong bảng `processed_mails`,
@@ -38,11 +38,11 @@ pub(crate) struct Config {
     initial_days: i64,
 }
 
-/// Đọc cấu hình mail từ database . Chưa cấu hình ⇒ lỗi nhắc mở tab Cài đặt.
+/// Đọc cấu hình mail từ database . Chưa cấu hình ⇒ lỗi nhắc mở tab Kết nối.
 async fn config() -> Result<Config, ServerFnError> {
     let loaded = super::mail_settings::load(&super::main_pool()).await.map_err(internal)?;
     let Some((c, password)) = loaded else {
-        return Err(ServerFnError::new("Chưa cấu hình mail — mở tab Cài đặt → E. Cài đặt server."));
+        return Err(ServerFnError::new("Chưa cấu hình mail — mở tab Kết nối → E. Cài đặt server."));
     };
     Ok(to_config(c, password))
 }
@@ -200,7 +200,7 @@ impl Pop3 {
         p.cmd(&format!("USER {}", cfg.user))
             .map_err(|e| format!("Đăng nhập mail thất bại: {e}"))?;
         p.cmd(&format!("PASS {}", cfg.password))
-            .map_err(|e| format!("Đăng nhập mail thất bại (server trả lời: {e}). Kiểm tra Tên đăng nhập, Mật khẩu ở tab Cài đặt → E. Cài đặt server và quyền POP3 của tài khoản."))?;
+            .map_err(|e| format!("Đăng nhập mail thất bại (server trả lời: {e}). Kiểm tra Tên đăng nhập, Mật khẩu ở tab Kết nối → E. Cài đặt server và quyền POP3 của tài khoản."))?;
         Ok(p)
     }
 
@@ -789,7 +789,7 @@ mod dev_tools {
     #[ignore]
     fn download_samples() {
         let _ = dotenvy::dotenv();
-        // Mail settings come from the database (tab Cài đặt): needs DATABASE_URL of a database that has them saved.
+        // Mail settings come from the database (tab Kết nối): needs DATABASE_URL of a database that has them saved.
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
         let (c, password) = rt
             .block_on(async {

@@ -1,4 +1,4 @@
-//! Home page ("/"): one card per app the user may use (Bảo trì, MAINTENANCE REQUIRED, Lịch tiệc, Hồ sơ, Năng Lượng).
+//! Home page ("/"): one card per app the user may use (Bảo trì, MAINTENANCE REQUIRED, Lịch tiệc, Hồ sơ, Năng Lượng, Vật tư).
 //! Each card lives in its own file (`card_*.rs`) and loads its own numbers; this file only assembles them.
 pub use khoi_nen::home::config;
 
@@ -8,6 +8,8 @@ mod card_ho_so;
 mod card_lich_tiec;
 mod card_nang_luong;
 mod card_sua_chua;
+mod card_the_moi;
+mod card_vat_tu;
 
 use leptos::prelude::*;
 
@@ -23,6 +25,7 @@ use card_ho_so::RecordsCard;
 use card_lich_tiec::EventsCard;
 use card_nang_luong::EnergyCard;
 use card_sua_chua::RepairsCard;
+use card_vat_tu::SuppliesCard;
 
 #[component]
 pub fn HomePage() -> impl IntoView {
@@ -43,6 +46,8 @@ pub fn HomePage() -> impl IntoView {
     let events = card_lich_tiec::resource(features);
     let records = card_ho_so::resource(features);
     let energy = card_nang_luong::resource(features);
+    let supplies = card_vat_tu::resource(features);
+    let cards_moi = card_the_moi::resource();
     let todo = can_xu_ly::resource();
 
     view! {
@@ -69,6 +74,8 @@ pub fn HomePage() -> impl IntoView {
                                         "events" if has(card_lich_tiec::FEATURE) => cards.push(view! { <EventsCard data=events /> }.into_any()),
                                         "hoso" if has(card_ho_so::FEATURE) => cards.push(view! { <RecordsCard data=records /> }.into_any()),
                                         "nangluong" if has(card_nang_luong::FEATURE) => cards.push(view! { <EnergyCard data=energy /> }.into_any()),
+                                        "vattu" if has(card_vat_tu::FEATURE) => cards.push(view! { <SuppliesCard data=supplies /> }.into_any()),
+                                        k if crate::the_tu_tao::la_khoa(k) && has(&format!("{k}.overview")) => cards.push(view! { <card_the_moi::TheMoiCard khoa=k data=cards_moi /> }.into_any()),
                                         _ => {}
                                     }
                                 }
@@ -88,7 +95,7 @@ pub fn HomePage() -> impl IntoView {
 }
 
 /// Lưới thẻ, luôn kín hàng: điện thoại 1 cột, màn hình vừa 2 cột (thẻ lẻ cuối chiếm cả hàng), màn hình rộng xếp theo số
-/// thẻ được xem (5 thẻ = 3 trên, 2 dưới). Thẻ không được xem thì không để hở ô (T9).
+/// thẻ được xem (5 thẻ = 3 trên, 2 dưới; 7 thẻ = 3, 2, 2). Thẻ không được xem thì không để hở ô (T9).
 fn card_grid(cards: Vec<AnyView>) -> Option<AnyView> {
     let n = cards.len();
     let cells = cards.into_iter().enumerate().map(|(i, c)| view! { <div class=cell_class(i, n)>{c}</div> }).collect_view();
@@ -98,7 +105,13 @@ fn card_grid(cards: Vec<AnyView>) -> Option<AnyView> {
 /// Bề ngang của thẻ thứ `i` trong `n` thẻ (lưới 6 phần ở màn hình rộng).
 fn cell_class(i: usize, n: usize) -> &'static str {
     let last_odd = n % 2 == 1 && i + 1 == n;
-    let third = n == 3 || (n >= 5 && i < 3);
+    // Hàng 3 thẻ đứng trước; còn dư thì cuối cùng là một hoặc hai hàng 2 thẻ
+    let hai = match n % 3 {
+        0 => 0,
+        1 => 4,
+        _ => 2,
+    };
+    let third = i + hai < n;
     match (third, last_odd) {
         (true, true) => "min-w-0 md:col-span-2 xl:col-span-2",
         (true, false) => "min-w-0 xl:col-span-2",
@@ -114,7 +127,7 @@ mod tests {
 
     #[test]
     fn hang_the_luon_kin() {
-        for n in 1..=5 {
+        for n in 1..=16 {
             let rong = |c: &str| c.rsplit("xl:col-span-").next().unwrap().parse::<usize>().unwrap();
             let tong: usize = (0..n).map(|i| rong(cell_class(i, n))).sum();
             assert_eq!(tong % 6, 0, "{n} thẻ phải kín hàng ở màn hình rộng");

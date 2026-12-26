@@ -410,3 +410,33 @@ Cập nhật 16/12/2026 (F10):
   - Người mới được chọn đếm từ lúc được chọn.
   - Số cập nhật khi chuyển trang hoặc quay lại tab, không tự nhảy khi để yên.
 - **Chưa có:** dòng lịch tiệc đổi trong Google Sheet (mỗi lần đồng bộ ghi lại cả bảng nên không biết dòng nào mới), hồ sơ sắp hết hạn (đã có ở "Cần xử lý hôm nay").
+
+## Cài đặt mới (25/12/2026)
+
+> 🔒 **CHỐT (người dùng đồng ý 25/12/2026):** Cài đặt còn 4 mục.
+
+1. **Tài khoản của tôi**: một trang liền, **không có tab con** (người dùng sửa 25/12/2026): thông tin của mình, rồi Người dùng, Bộ phận (Admin) hoặc người trong bộ phận (trưởng bộ phận). Thêm tài khoản phải chọn bộ phận: bộ phận có sẵn, tạo mới ngay trong cửa sổ, hoặc "Không cần bộ phận".
+2. **Nhật ký hoạt động**: đăng nhập, đăng xuất, sai mật khẩu, thao tác, tải file; xóa theo khoảng ngày; tự xóa sau 12 tháng (chỉnh được); luôn giữ dòng ghi ai đã xóa.
+3. **Cài đặt dữ liệu** (tên cũ Nguồn dữ liệu): nút "+ Thêm thẻ" ở đầu trang, danh sách các thẻ cũ và mới như nhau. Thẻ tự tạo ngang hàng Bảo trì, Năng Lượng: có ở Trang chủ, menu chính, có trang con, phân quyền, đổi tên, đổi màu. Chỉ Admin thêm, sửa thẻ. Ảnh, file: chọn nơi lưu theo từng thẻ. Xóa thẻ, dòng, ảnh, file, hoặc bỏ ô đang có dữ liệu: hộp xác nhận ghi rõ sắp xóa bao nhiêu, đồng ý là **xóa thật**, không có ẩn hay khôi phục (người dùng 25/12/2026: "xóa mà dc xác nhận là xóa thật chứ ẩn gì"; thay điều chốt cũ "xóa = ẩn"). Tab "Cài đặt" bên trong đổi tên "Kết nối".
+4. **Cài đặt giao diện** (tên cũ Cài đặt ứng dụng): tên app, logo, màu chung, màu và tên từng thẻ, bật/tắt theo từng người. Đổi tên thẻ thì các chỗ liên quan đổi theo; tab Google Sheet và thư mục Drive giữ tên. Màn hình là một trang liền: Chung, Các thẻ (thứ tự chung, tên, màu, tên mục con, bật), Giao diện theo mùa, "Quyền dùng từng thẻ, từng người" (thu gọn khi mở). Điểm tự chọn: không chia 4 tab nhỏ như bản vẽ 5; bấm Lưu mới đổi; đổi tên thẻ thì hỏi lại; logo thu về PNG 256 px; người đã tự xếp thứ tự thẻ thì giữ thứ tự của mình.
+
+**Yêu cầu cho Thêm thẻ:** "việc hướng dẫn và gợi ý phải ghi rõ": gợi ý sẵn bảng dữ liệu; gợi ý nơi lưu (Google Sheet, Excel, database) và cách lưu; gợi ý phép tính; lấy số liệu từ nhiều trang. Bản vẽ 4 bước có gợi ý (theo dõi gì, các ô, nơi lưu, tính toán): **người dùng duyệt 25/12/2026**. Gợi ý lấy từ mẫu và quy tắc viết sẵn.
+
+> 🔒 **CHỐT (người dùng đồng ý 26/12/2026 sau khi xem ảnh):** Thêm thẻ và các điểm tự chọn dưới đây · `src/the_moi/`, commit `fba6976`.
+
+- 6 bước: Theo dõi gì, Các ô, Nơi lưu, Tính toán, File và ảnh, Trang chủ và quyền. Bước nào cũng có "Hướng dẫn bước này". Code: `src/the_moi/cai_dat/`.
+- Nơi lưu: trong app; trong app và ghi thêm dòng vào cuối Google Sheet (không thêm cột, không sửa dòng cũ); chỉ đọc từ Google Sheet. File Excel, CSV đưa vào một lần, nhiều file và nhiều tab cùng lúc được.
+- Điểm tự chọn:
+  1. Ô "Gọi mỗi dòng là" để đặt tên menu và nút.
+  2. Bảng "Gần đây" ở Tổng quan mở sẵn; bảng ở trang Danh sách thu gọn.
+  3. Màu nhãn tình trạng đoán theo chữ (Xong: xanh, Chưa xong: cam).
+  4. Số lấy từ thẻ khác tính theo tháng, chưa ghép theo từng người.
+  5. Ghi Sheet lỗi thì thử lại sau 5 phút.
+  6. File tối đa 10 MB.
+  7. Bản nháp chỉ lưu trên máy đang dùng.
+  8. Xóa thẻ, xóa dòng trong app không đụng Google Sheet.
+  9. Dữ liệu luôn lưu ở database chính.
+
+## Thẻ Vật tư
+
+Xem `docs/giao-dien/vat-tu.md`.

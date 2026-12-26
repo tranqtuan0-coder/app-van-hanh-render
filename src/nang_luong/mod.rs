@@ -7,9 +7,9 @@
 //! | Cửa | Nội dung | Ai dùng |
 //! |---|---|---|
 //! | `api` | hàm server (`/api/nangluong/...`) và kiểu dữ liệu | thẻ Trang chủ, hộp thoại đồng bộ, giao diện |
-//! | `cot` | danh sách 4 file Sheet và cột của từng file (một chỗ duy nhất) | Nguồn dữ liệu, kiểm tra kết nối |
+//! | `cot` | danh sách 4 file Sheet và cột của từng file (một chỗ duy nhất) | Cài đặt dữ liệu, kiểm tra kết nối |
 //! | `pages` | các trang `/nang-luong/...` | `src/app.rs` |
-//! | `ui` | 2 dòng so sánh với kỳ trước, cùng kỳ năm trước; khung Điều kiện kiểm tra | thẻ Trang chủ, Nguồn dữ liệu |
+//! | `ui` | 2 dòng so sánh với kỳ trước, cùng kỳ năm trước; khung Điều kiện kiểm tra | thẻ Trang chủ, Cài đặt dữ liệu |
 //! | `http` | `GET /nang-luong/xuat` (Excel, CSV) | `src/main.rs` |
 //! | `sync` | đồng bộ một nguồn, so tiêu đề cột, ghi lên Sheet | bộ lập lịch, Kiểm tra kết nối, hàng chờ ghi Sheet (nối ở `main.rs`) |
 //!

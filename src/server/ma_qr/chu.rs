@@ -120,6 +120,61 @@ impl OutlineBuilder for Pdf {
     }
 }
 
+/// Nét cong chia thành đoạn thẳng, để tô vào ảnh.
+struct Thang {
+    ra: Vec<[f64; 4]>,
+    goc: (f64, f64),
+    tl: f64,
+    dau: (f64, f64),
+    nay: (f64, f64),
+}
+impl Thang {
+    /// Đổi sang điểm ảnh; trục y của phông hướng lên, của ảnh hướng xuống.
+    fn doi(&self, x: f32, y: f32) -> (f64, f64) {
+        (self.goc.0 + x as f64 * self.tl, self.goc.1 - y as f64 * self.tl)
+    }
+    fn toi(&mut self, d: (f64, f64)) {
+        self.ra.push([self.nay.0, self.nay.1, d.0, d.1]);
+        self.nay = d;
+    }
+}
+impl OutlineBuilder for Thang {
+    fn move_to(&mut self, x: f32, y: f32) {
+        self.nay = self.doi(x, y);
+        self.dau = self.nay;
+    }
+    fn line_to(&mut self, x: f32, y: f32) {
+        self.toi(self.doi(x, y));
+    }
+    fn quad_to(&mut self, a: f32, b: f32, x: f32, y: f32) {
+        let (p, q, r) = (self.nay, self.doi(a, b), self.doi(x, y));
+        for i in 1..=8 {
+            let t = i as f64 / 8.0;
+            let f = |p: f64, q: f64, r: f64| (1.0 - t) * (1.0 - t) * p + 2.0 * t * (1.0 - t) * q + t * t * r;
+            self.toi((f(p.0, q.0, r.0), f(p.1, q.1, r.1)));
+        }
+    }
+    fn curve_to(&mut self, a: f32, b: f32, c: f32, d: f32, x: f32, y: f32) {
+        let (p, q, r, s) = (self.nay, self.doi(a, b), self.doi(c, d), self.doi(x, y));
+        for i in 1..=8 {
+            let t = i as f64 / 8.0;
+            let u = 1.0 - t;
+            let f = |p: f64, q: f64, r: f64, s: f64| u * u * u * p + 3.0 * u * u * t * q + 3.0 * u * t * t * r + t * t * t * s;
+            self.toi((f(p.0, q.0, r.0, s.0), f(p.1, q.1, r.1, s.1)));
+        }
+    }
+    fn close(&mut self) {
+        self.toi(self.dau);
+    }
+}
+
+/// Các cạnh `[x0, y0, x1, y1]` của một nét, chân chữ đặt ở `goc`.
+pub fn canh(g: u16, goc: (f64, f64), tl: f64) -> Vec<[f64; 4]> {
+    let mut b = Thang { ra: Vec::new(), goc, tl, dau: goc, nay: goc };
+    PHONG.outline_glyph(GlyphId(g), &mut b);
+    b.ra
+}
+
 pub fn net_svg(g: u16) -> String {
     let mut b = Svg(String::new());
     PHONG.outline_glyph(GlyphId(g), &mut b);

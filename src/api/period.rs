@@ -30,7 +30,8 @@ pub async fn period_years(app: String) -> Result<PeriodYears, ServerFnError> {
     use crate::server::db;
 
     let user = require_user().await?;
-    if !["maintenance", "suachua", "events", "hoso", "nangluong"].contains(&app.as_str()) {
+    let the_moi = crate::the_tu_tao::so_cua(&app);
+    if the_moi.is_none() && !["maintenance", "suachua", "events", "hoso", "nangluong", "vattu"].contains(&app.as_str()) {
         return Err(ServerFnError::new("Ứng dụng không hợp lệ"));
     }
     let pool = db::pool();
@@ -52,6 +53,7 @@ pub async fn period_years(app: String) -> Result<PeriodYears, ServerFnError> {
             "SELECT EXTRACT(YEAR FROM LEAST((SELECT min(event_date) FROM events), \
              (SELECT min(event_date) FROM banquet_events)))::int",
         ),
+        "vattu" => Some("SELECT EXTRACT(YEAR FROM min(luc) AT TIME ZONE 'Asia/Ho_Chi_Minh')::int FROM vat_tu_phieu"),
         "nangluong" => Some("SELECT EXTRACT(YEAR FROM min(ngay))::int FROM nang_luong_ngay"),
         // Technical records live in Google Drive; the database has no record dates.
         _ => None,
@@ -60,14 +62,17 @@ pub async fn period_years(app: String) -> Result<PeriodYears, ServerFnError> {
     let events_pool = crate::server::databases::routing::pool_or("tiec", pool);
     let repairs_pool = crate::server::databases::routing::pool_or("phieu_yeu_cau", pool);
     let energy_pool = crate::server::databases::routing::pool_or("so_lieu_nang_luong", pool);
+    let supplies_pool = crate::server::databases::routing::pool_or("vat_tu", pool);
     let read_pool = match app.as_str() {
         "events" => &events_pool,
         "suachua" => &repairs_pool,
         "nangluong" => &energy_pool,
+        "vattu" => &supplies_pool,
         _ => pool,
     };
     let earliest = match earliest_sql {
         Some(sql) => sqlx::query_scalar::<_, Option<i32>>(sql).fetch_one(read_pool).await.map_err(db_error)?,
+        None if the_moi.is_some() => sqlx::query_scalar("SELECT EXTRACT(YEAR FROM min(ngay))::int FROM the_tu_tao_dong WHERE the_so = $1").bind(the_moi).fetch_one(pool).await.map_err(db_error)?,
         None if app == "maintenance" => crate::server::plan_page::earliest_year(pool).await.map_err(db_error)?,
         None => None,
     };

@@ -91,7 +91,7 @@ pub(super) fn TaoMau(id: String, goc: MauChiTiet, tu_ban: Option<i32>, gan: Stri
                 </div>
             }
         };
-        view! { <div class="flex flex-wrap gap-3">{o("Cột làm mã", "cot-ma", true, &k.cot)} {o("Cột tên in trên tem", "cot-ten", false, &k.cot)}</div> }
+        view! { <div class="flex flex-wrap gap-3">{o("Cột làm mã", "cot-ma", true, &k.cot)} {o("Cột tên in dưới mã", "cot-ten", false, &k.cot)}</div> }
     });
     let dat = move || kiem_kq.with(|k| k.as_ref().is_some_and(|k| k.dat));
 

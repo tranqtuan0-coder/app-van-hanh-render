@@ -79,7 +79,7 @@ type DongApp = (NaiveDate, String, Vec<Option<f64>>);
 pub async fn luu(pool: &PgPool, f: &'static FileNangLuong, nguoi: Uuid, ten_nguoi: &str, n: &NhapNgay) -> Result<(MutationResult, bool), sqlx::Error> {
     let hong = |m: String| Ok((MutationResult::failure(m), false));
     let Some(source) = nguon_nhap(pool, f).await? else {
-        return hong(format!("Cần đúng một nguồn {} đang bật ở Cài đặt › Nguồn dữ liệu.", f.ten));
+        return hong(format!("Cần đúng một nguồn {} đang bật ở Cài đặt › Cài đặt dữ liệu.", f.ten));
     };
     let Some(ngay) = n.ngay.parse::<NaiveDate>().ok().filter(|d| d.year() >= 2000) else { return hong("Ngày không hợp lệ.".into()) };
     if ngay > today_vn() {

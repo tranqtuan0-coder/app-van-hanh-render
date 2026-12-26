@@ -25,20 +25,35 @@ pub struct Picked {
 }
 
 impl Picked {
-    /// Địa chỉ xem trước.
+    /// Địa chỉ xem trước (rỗng: file khác, không phải ảnh).
     pub fn xem(&self) -> String {
         self.preview.0.clone()
+    }
+
+    /// Địa chỉ xem trước dùng được cả khi đã bỏ `Picked` (tool Chèn ảnh gửi ảnh lên trước, xem sau). Bộ nhớ trả lại khi đóng trang.
+    pub fn giu_xem(self) -> String {
+        std::mem::forget(self.preview.clone());
+        self.xem()
     }
 }
 
 /// Cạnh dài tối đa của ảnh gửi đi (px).
 pub const CANH: f64 = 1600.0;
 
+/// File giữ nguyên, không nén (PDF, Word…), không có bản xem trước.
+pub fn nguyen(a: AnhGoc) -> Picked {
+    Picked {
+        name: a.ten,
+        preview: Rc::new(DiaChiTam(String::new())),
+        #[cfg(feature = "hydrate")]
+        blob: a.blob,
+    }
+}
+
 #[cfg(feature = "hydrate")]
-async fn compress(file: &web_sys::File, canh: f64) -> Result<web_sys::Blob, String> {
-    use wasm_bindgen::{closure::Closure, JsCast, JsValue};
+async fn ve(file: &web_sys::Blob, canh: f64) -> Result<web_sys::HtmlCanvasElement, String> {
+    use wasm_bindgen::JsCast;
     use wasm_bindgen_futures::JsFuture;
-    use web_sys::js_sys::Promise;
 
     let window = web_sys::window().ok_or("Không mở được trình duyệt.")?;
     let bmp: web_sys::ImageBitmap = JsFuture::from(window.create_image_bitmap_with_blob(file).map_err(|_| "Không đọc được ảnh.".to_string())?)
@@ -69,6 +84,34 @@ async fn compress(file: &web_sys::File, canh: f64) -> Result<web_sys::Blob, Stri
     ctx.fill_rect(0.0, 0.0, cw, ch);
     ctx.draw_image_with_image_bitmap_and_dw_and_dh(&bmp, 0.0, 0.0, cw, ch).map_err(|_| "Không vẽ được ảnh.".to_string())?;
     bmp.close();
+    Ok(canvas)
+}
+
+/// Ảnh vừa chọn, thu nhỏ còn cạnh dài `canh` px, dạng PNG viết bằng base64. `None` = chưa chọn ảnh.
+pub async fn chon_png(ev: leptos::ev::Event, canh: f64) -> Result<Option<String>, String> {
+    #[cfg(feature = "hydrate")]
+    {
+        let input = leptos::prelude::event_target::<web_sys::HtmlInputElement>(&ev);
+        let file = input.files().and_then(|l| l.get(0));
+        input.set_value("");
+        let Some(file) = file else { return Ok(None) };
+        let url = ve(&file, canh).await?.to_data_url().map_err(|_| "Không đọc được ảnh.".to_string())?;
+        Ok(url.split_once(',').map(|(_, d)| d.to_string()))
+    }
+    #[cfg(not(feature = "hydrate"))]
+    {
+        let _ = (ev, canh);
+        Err("Chỉ chọn được ảnh từ trình duyệt.".to_string())
+    }
+}
+
+#[cfg(feature = "hydrate")]
+async fn compress(file: &web_sys::Blob, canh: f64) -> Result<web_sys::Blob, String> {
+    use wasm_bindgen::{closure::Closure, JsCast, JsValue};
+    use wasm_bindgen_futures::JsFuture;
+    use web_sys::js_sys::Promise;
+
+    let canvas = ve(file, canh).await?;
     let promise = Promise::new(&mut |resolve, _reject| {
         let cb = Closure::once_into_js(move |b: JsValue| {
             let _ = resolve.call1(&JsValue::NULL, &b);
@@ -157,6 +200,79 @@ pub async fn cho(ms: i32) {
     }
     #[cfg(not(feature = "hydrate"))]
     let _ = ms;
+}
+
+/// Một ảnh gốc chưa nén: file người dùng chọn, hoặc ảnh tải từ một địa chỉ của app.
+#[derive(Clone)]
+pub struct AnhGoc {
+    pub ten: String,
+    #[cfg(feature = "hydrate")]
+    blob: web_sys::Blob,
+}
+
+/// Gộp dấu tiếng Việt rời (tên file từ iPhone, máy Mac) thành chữ liền để so tên đúng dấu.
+#[cfg(feature = "hydrate")]
+fn ten_gon(s: &str) -> String {
+    js_sys::JsString::from(s).normalize("NFC").into()
+}
+
+/// Các file vừa chọn, chưa đọc gì (dùng khi chọn nhiều ảnh, nén từng ảnh để báo tiến độ).
+pub fn cac_tep(ev: leptos::ev::Event) -> Vec<AnhGoc> {
+    #[cfg(feature = "hydrate")]
+    {
+        let input = leptos::prelude::event_target::<web_sys::HtmlInputElement>(&ev);
+        let ds = input.files().map(|l| (0..l.length()).filter_map(|i| l.get(i)).map(|f| AnhGoc { ten: ten_gon(&f.name()), blob: f.into() }).collect()).unwrap_or_default();
+        input.set_value("");
+        ds
+    }
+    #[cfg(not(feature = "hydrate"))]
+    {
+        let _ = ev;
+        vec![]
+    }
+}
+
+/// Tải một ảnh từ địa chỉ của app.
+pub async fn tai_ve(url: &str, ten: String) -> Result<AnhGoc, String> {
+    #[cfg(feature = "hydrate")]
+    {
+        use wasm_bindgen::JsCast;
+        use wasm_bindgen_futures::JsFuture;
+        const LOI: &str = "Không tải được ảnh.";
+        let r: web_sys::Response = JsFuture::from(leptos::prelude::window().fetch_with_str(url)).await.map_err(|_| "Không tải được ảnh. Kiểm tra kết nối mạng.")?.dyn_into().map_err(|_| LOI)?;
+        if !r.ok() {
+            let chu = JsFuture::from(r.text().map_err(|_| LOI)?).await.ok().and_then(|t| t.as_string()).filter(|t| t.len() < 300 && !t.contains('<'));
+            return Err(chu.unwrap_or_else(|| LOI.into()));
+        }
+        let blob = JsFuture::from(r.blob().map_err(|_| LOI)?).await.map_err(|_| LOI)?.dyn_into().map_err(|_| LOI)?;
+        Ok(AnhGoc { ten: ten_gon(&ten), blob })
+    }
+    #[cfg(not(feature = "hydrate"))]
+    {
+        let _ = (url, ten);
+        Err("Chỉ tải được từ trình duyệt.".to_string())
+    }
+}
+
+/// Nén một ảnh gốc. Trả về ảnh đã nén và giờ chụp ghi trong ảnh gốc (`gio_chup::doc`).
+pub async fn nen_mot(a: &AnhGoc, canh: f64) -> Result<(Picked, Option<String>), String> {
+    #[cfg(feature = "hydrate")]
+    {
+        use wasm_bindgen_futures::JsFuture;
+        // Thông tin chụp nằm ở đầu file
+        let gio = match a.blob.slice_with_i32_and_i32(0, 256 * 1024) {
+            Ok(d) => JsFuture::from(d.array_buffer()).await.ok().and_then(|b| super::gio_chup::doc(&web_sys::js_sys::Uint8Array::new(&b).to_vec())),
+            Err(_) => None,
+        };
+        let blob = compress(&a.blob, canh).await?;
+        let dia_chi = web_sys::Url::create_object_url_with_blob(&blob).unwrap_or_default();
+        Ok((Picked { name: a.ten.clone(), preview: Rc::new(DiaChiTam(dia_chi)), blob }, gio))
+    }
+    #[cfg(not(feature = "hydrate"))]
+    {
+        let _ = (a, canh);
+        Err("Chỉ nén được ảnh từ trình duyệt.".to_string())
+    }
 }
 
 /// Mã hóa một giá trị để ghép vào địa chỉ (`?ma=...`): giữ chữ, số và `-_.~`, còn lại thành `%XX`.

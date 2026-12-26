@@ -1,6 +1,7 @@
 //! Thẻ "Tài khoản của tôi" (mọi vai trò): thông tin tài khoản + đổi mật khẩu ngay trong thẻ + thứ tự thẻ.
 
 pub mod doi_mat_khau;
+pub mod khung;
 mod theo_mua;
 mod thu_tu_the;
 
@@ -25,8 +26,8 @@ pub fn TaiKhoanCuaToi(user: CurrentUser) -> impl IntoView {
     });
     let on_cancel = Callback::new(move |_| editing.set(false));
     view! {
-        <h1 class="m-0 mb-4 text-xl font-bold md:text-[1.75rem]">"Tài khoản của tôi"</h1>
-        <div class="flex max-w-[35rem] flex-col rounded-[14px] border border-ui-line bg-ui-surface px-4 py-4 md:px-[1.125rem]">
+        <div class="grid items-start gap-3 xl:grid-cols-2">
+        <div class="flex flex-col rounded-[14px] border border-ui-line bg-ui-surface px-4 py-4 md:px-[1.125rem]">
             <div class="flex items-center gap-3 pb-3">
                 <div class="flex size-[3.25rem] shrink-0 items-center justify-center rounded-full bg-ui-accent-2 text-lg font-bold text-ui-surface">
                     {user.initials()}
@@ -44,7 +45,7 @@ pub fn TaiKhoanCuaToi(user: CurrentUser) -> impl IntoView {
             </div>
             <div class="flex items-center justify-between gap-3 border-t border-ui-line-soft py-2.5 text-sm">
                 <span class="shrink-0 whitespace-nowrap text-ui-muted">"Bộ phận"</span>
-                // One Suspense for the whole line (name, head mark, link): the link does not depend on `editing`
+                // One Suspense for the whole line (name, head mark)
                 <span class="flex min-h-5 flex-wrap items-center justify-end gap-x-3 gap-y-1">
                     <Suspense fallback=|| view! { <span class="invisible">"."</span> }>
                         {move || match mine.get().and_then(|r| r.ok()) {
@@ -55,10 +56,9 @@ pub fn TaiKhoanCuaToi(user: CurrentUser) -> impl IntoView {
                                         "★ "<span class="hidden md:inline">"Trưởng bộ phận"</span><span class="md:hidden">"Trưởng"</span>
                                     </span>
                                 })}
-                                <a href="/my-department" class="font-semibold text-ui-accent no-underline">"Bộ phận của tôi ▸"</a>
                             }
                             .into_any(),
-                            Some(None) => view! { <span class="text-ui-ink-3">"Chưa phân bộ phận"</span> }.into_any(),
+                            Some(None) => view! { <span class="text-ui-ink-3">"Không có"</span> }.into_any(),
                             None => view! { <span class="invisible">"."</span> }.into_any(),
                         }}
                     </Suspense>
@@ -78,7 +78,10 @@ pub fn TaiKhoanCuaToi(user: CurrentUser) -> impl IntoView {
                 {move || editing.get().then(|| view! { <DoiMatKhauForm on_done=on_done on_cancel=on_cancel /> })}
             </div>
         </div>
-        <theo_mua::TheoMua off=me.season_off />
-        <thu_tu_the::ThuTuThe user=me />
+        <div class="flex flex-col gap-3">
+            <theo_mua::TheoMua off=me.season_off />
+            <thu_tu_the::ThuTuThe user=me />
+        </div>
+        </div>
     }
 }

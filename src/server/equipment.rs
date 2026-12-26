@@ -406,7 +406,8 @@ pub async fn hide(main: &PgPool, actor: Uuid, id: Uuid, version: i64) -> Result<
         .await?;
 
     tx.commit().await?;
-    log_history(
+    // Đã ẩn xong: nhật ký hỏng thì chỉ ghi log, không báo thất bại
+    let nk = log_history(
         main,
         actor,
         id,
@@ -415,7 +416,10 @@ pub async fn hide(main: &PgPool, actor: Uuid, id: Uuid, version: i64) -> Result<
         Some(before.json(&code)),
         None,
     )
-    .await?;
+    .await;
+    if let Err(e) = nk {
+        tracing::error!("ẩn thiết bị: ghi nhật ký: {e}");
+    }
     lookup::after_equipment_write(main).await;
     Ok(code)
 }

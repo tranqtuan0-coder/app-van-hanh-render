@@ -317,7 +317,7 @@ async fn tat_ma_roi_bat_lai() {
 async fn file_thanh_bang_roi_thanh_ma() {
     let Some((p, a)) = dung().await else { return };
     let r = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-    let n = crate::server::chuyen_doi::nguon::tu_luoi("Kho", vec![r(&["Tên", "Chỗ"]), r(&["Bơm", "A"]), r(&["Bơm", "B"])]).unwrap();
+    let n = crate::server::chuyen_doi::nguon::tu_luoi("Kho", serde_json::json!({}), vec![r(&["Tên", "Chỗ"]), r(&["Bơm", "A"]), r(&["Bơm", "B"])]).unwrap();
     let k = super::tep::tao_bang(&p, &a, &n, true).await.unwrap();
     assert!(k.ok, "{}", k.message);
     let ch = CauHinh { nguon: NguonQr { loai: Loai::Db, bang: k.ma, ..Default::default() }, cot_ma: "Mã app cấp".into(), cot_ten: "Tên".into(), form: vec![], ..cau_hinh() };

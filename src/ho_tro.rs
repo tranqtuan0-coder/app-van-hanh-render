@@ -1,7 +1,7 @@
 //! KHỐI HỖ TRỢ (`khoi_ho_tro`): Tool hỗ trợ. Dùng khối nền, không gọi lên khối ứng dụng, không gọi sang khối thẻ.
 #![recursion_limit = "256"]
 
-pub use khoi_nen::{api, apps, browser, components, state};
+pub use khoi_nen::{api, apps, browser, giao_dien, components, state};
 
 pub mod tool;
 
@@ -9,6 +9,7 @@ pub mod tool;
 pub mod server {
     pub use khoi_nen::server::*;
 
+    pub mod chen_anh;
     pub mod chuyen_doi;
     pub mod doi_ma;
     pub mod ma_qr;

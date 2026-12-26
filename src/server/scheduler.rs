@@ -1,4 +1,4 @@
-//! Bộ lập lịch nền: chạy các nguồn Google Sheet đã đến hạn theo chu kỳ Admin đặt (Cài đặt → Nguồn dữ liệu).
+//! Bộ lập lịch nền: chạy các nguồn Google Sheet đã đến hạn theo chu kỳ Admin đặt (Cài đặt → Cài đặt dữ liệu).
 //!
 //! Cách chạy: vòng lặp một luồng; mỗi lượt lấy khóa tư vấn của Postgres (để nhiều bản cùng chạy không đồng bộ chồng nhau),
 //! chạy lần lượt các nguồn đến hạn, rồi ngủ đến lần đến hạn sớm nhất (15 giây đến 10 phút). Khi Admin đổi chu kỳ thì `wake()`
@@ -50,8 +50,10 @@ pub async fn tick(pool: &PgPool) -> Duration {
     run_due_sources(pool).await;
     crate::sua_chua::sync::tick(pool).await;
     crate::ho_so::sync::tick(pool).await;
+    crate::the_moi::sync::tick(pool).await;
     crate::server::ma_qr::form_ghi::tick(pool).await;
     crate::event_visual::sync::tu_quet_mail(pool).await;
+    crate::server::nhat_ky::tick(pool).await;
     let wait = next_wait(pool).await;
 
     let _ = sqlx::query("SELECT pg_advisory_unlock($1)").bind(LOCK_KEY).execute(&mut *conn).await;
@@ -64,7 +66,8 @@ async fn next_wait(pool: &PgPool) -> Duration {
     let c = crate::ho_so::sync::secs_until_next(pool).await;
     let d = crate::server::ma_qr::form_ghi::secs_until_next(pool).await;
     let e = crate::event_visual::sync::cho_quet_mail(pool).await;
-    clamp_wait([a, b, c, d, e].into_iter().flatten().reduce(f64::min))
+    let f = crate::the_moi::sync::secs_until_next(pool).await;
+    clamp_wait([a, b, c, d, e, f].into_iter().flatten().reduce(f64::min))
 }
 
 async fn run_due_sources(pool: &PgPool) {

@@ -5,6 +5,7 @@ use leptos_router::components::A;
 use crate::ho_so::api::*;
 use crate::ho_so::giao_dien::cho_ghi::DaiChoGhi;
 use crate::ho_so::giao_dien::khung::{err_text, Protected};
+use crate::components::ui::{giu_loc, loc_dau};
 use crate::ho_so::huong_dan::logic::{filter, OTHER};
 use crate::state::{feature_visible, FeaturesContext};
 use super::hang::row_view;
@@ -25,14 +26,15 @@ fn Inner() -> impl IntoView {
     let open = RwSignal::new(None::<Mo>);
     let da_luu = RwSignal::new(0u32);
     // Bộ lọc nằm ngoài danh sách để đọc lại danh sách không mất
-    let loc = Loc { group: RwSignal::new(String::new()), device: RwSignal::new(String::new()), q: RwSignal::new(String::new()) };
+    let loc = Loc { group: RwSignal::new(loc_dau("nhom")), device: RwSignal::new(loc_dau("thiet-bi")), q: RwSignal::new(loc_dau("tim")) };
+    giu_loc(vec![("nhom", loc.group.into()), ("thiet-bi", loc.device.into()), ("tim", loc.q.into())]);
     view! {
         <div class="hd">
             <DaiChoGhi huong_dan=true moi=da_luu on_xong=Callback::new(move |_| version.update(|n| *n += 1)) />
-            <Transition fallback=|| view! { <h1 class="hd-h1">"Hướng dẫn vận hành"</h1><p class="hs-loading">"Đang tải…"</p> }>
+            <Transition fallback=|| view! { <h1 class="hd-h1">{crate::giao_dien::ten_muc("/ho-so/huong-dan", "Hướng dẫn vận hành")}</h1><p class="hs-loading">"Đang tải…"</p> }>
                 {move || list.get().map(|r| match r {
                     Ok(v) => view! { <Body v=v open=open loc=loc /> }.into_any(),
-                    Err(e) => view! { <h1 class="hd-h1">"Hướng dẫn vận hành"</h1><p class="hs-note err" role="alert">{err_text(&e)}</p> }.into_any(),
+                    Err(e) => view! { <h1 class="hd-h1">{crate::giao_dien::ten_muc("/ho-so/huong-dan", "Hướng dẫn vận hành")}</h1><p class="hs-note err" role="alert">{err_text(&e)}</p> }.into_any(),
                 })}
             </Transition>
             {move || open.get().map(|m| view! {
@@ -64,7 +66,7 @@ fn Body(v: HdView, open: RwSignal<Option<Mo>>, loc: Loc) -> impl IntoView {
 
     let head = view! {
         <div class="hd-head">
-            <h1 class="hd-h1">"Hướng dẫn vận hành"</h1>
+            <h1 class="hd-h1">{crate::giao_dien::ten_muc("/ho-so/huong-dan", "Hướng dẫn vận hành")}</h1>
             <input
                 class="hd-in hd-q"
                 type="search"
@@ -90,7 +92,7 @@ fn Body(v: HdView, open: RwSignal<Option<Mo>>, loc: Loc) -> impl IntoView {
             {head}
             <div class="hs-note info">
                 "Chưa khai báo nguồn dữ liệu cho Hồ sơ. Admin vào "
-                <A href="/settings?tab=sources">"Cài đặt → Nguồn dữ liệu → Hồ sơ kỹ thuật"</A>
+                <A href="/settings?tab=sources">"Cài đặt → Cài đặt dữ liệu → Hồ sơ kỹ thuật"</A>
                 "."
             </div>
         }

@@ -7,7 +7,6 @@ use crate::components::ui::{errors_visible, CardLoadError, CardFrame, CardLoadin
 use crate::ho_so::api::{hoso_summary, RecordsSummary};
 use crate::state::{FeaturesContext, UserContext};
 
-const TITLE: &str = "Hồ sơ";
 /// Scope text (top right), also shown while loading and on error.
 const SCOPE: &str = "Hiện tại";
 
@@ -39,23 +38,23 @@ pub fn RecordsCard(data: Data) -> impl IntoView {
     let user = expect_context::<UserContext>();
     let href = crate::apps::find("hoso").map(|a| a.href).unwrap_or("/");
     view! {
-        <Suspense fallback=move || view! { <CardFrame title=TITLE scope=SCOPE href=href app="hoso"><CardLoading /></CardFrame> }>
+        <Suspense fallback=move || view! { <CardFrame title=crate::components::nav::card_name("hoso") scope=SCOPE href=href app="hoso"><CardLoading /></CardFrame> }>
             // Direct `Suspend` (not `move || Suspend`): see home/mod.rs.
             {Suspend::new(async move {
                 match data.await {
                     Ok(Some(s)) if !s.configured => {
                         let show = errors_visible(user).await;
                         view! {
-                            <CardFrame title=TITLE scope=SCOPE href=href app="hoso"><CardLoadError show=show message="Chưa khai báo nguồn dữ liệu" /></CardFrame>
+                            <CardFrame title=crate::components::nav::card_name("hoso") scope=SCOPE href=href app="hoso"><CardLoadError show=show message="Chưa khai báo nguồn dữ liệu" /></CardFrame>
                         }
                         .into_any()
                     }
                     Ok(Some(s)) if s.failed => {
                         let show = errors_visible(user).await;
-                        view! { <CardFrame title=TITLE scope=SCOPE href=href app="hoso"><CardLoadError show=show /></CardFrame> }.into_any()
+                        view! { <CardFrame title=crate::components::nav::card_name("hoso") scope=SCOPE href=href app="hoso"><CardLoadError show=show /></CardFrame> }.into_any()
                     }
                     Ok(Some(s)) => view! {
-                        <CardFrame title=TITLE scope=SCOPE href=href app="hoso">
+                        <CardFrame title=crate::components::nav::card_name("hoso") scope=SCOPE href=href app="hoso">
                             <CardStats stats=vec![
                                 CardStat { label: "Hết hạn".into(), value: s.expired as i64, warn: s.expired > 0 },
                                 CardStat { label: "Sắp hết hạn".into(), value: s.soon as i64, warn: false },
@@ -68,7 +67,7 @@ pub fn RecordsCard(data: Data) -> impl IntoView {
                     Ok(None) => ().into_any(),
                     Err(_) => {
                         let show = errors_visible(user).await;
-                        view! { <CardFrame title=TITLE scope=SCOPE href=href app="hoso"><CardLoadError show=show /></CardFrame> }.into_any()
+                        view! { <CardFrame title=crate::components::nav::card_name("hoso") scope=SCOPE href=href app="hoso"><CardLoadError show=show /></CardFrame> }.into_any()
                     }
                 }
             })}

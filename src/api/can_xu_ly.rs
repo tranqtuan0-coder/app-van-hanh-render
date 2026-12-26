@@ -14,6 +14,12 @@ pub struct TodoApp {
     pub kinds: &'static [(&'static str, &'static str, bool)],
 }
 
+impl TodoApp {
+    pub fn ten(&self) -> &'static str {
+        crate::components::nav::card_name(self.key)
+    }
+}
+
 pub const TODO_APPS: &[TodoApp] = &[
     TodoApp {
         key: "maintenance",

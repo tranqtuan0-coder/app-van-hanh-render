@@ -1,6 +1,7 @@
 use super::icons::IconKind;
 
 /// A main menu entry (top row under the header).
+#[derive(Clone, Copy)]
 pub struct Section {
     pub label: &'static str,
     pub href: &'static str,
@@ -13,7 +14,7 @@ pub struct Section {
 
 /// Main menu. Edit labels here; do not change `href`.
 /// Ứng dụng có mục "Tổng quan" thì luôn mở Tổng quan trước (người dùng chốt 24/12/2026).
-pub const SECTIONS: [Section; 8] = [
+pub const SECTIONS: [Section; 9] = [
     Section { label: "TRANG CHỦ", href: "/", admin_only: false, app: None, icon: IconKind::Home },
     Section { label: "BẢO TRÌ", href: "/bao-tri/tong-quan", admin_only: false, app: Some("maintenance"), icon: IconKind::Equipment },
     // Thẻ chính riêng (báo sửa thiết bị/cơ sở vật chất, xử lý, kết quả), trang riêng /sua-chua; tên hiển thị = hằng số SUACHUA_NAME.
@@ -22,6 +23,7 @@ pub const SECTIONS: [Section; 8] = [
     Section { label: "LỊCH TIỆC", href: "/events/tong-quan", admin_only: false, app: Some("events"), icon: IconKind::CalendarMonth },
     Section { label: "HỒ SƠ", href: "/ho-so/tong-quan", admin_only: false, app: Some("hoso"), icon: IconKind::Folder },
     Section { label: "NĂNG LƯỢNG", href: "/nang-luong/tong-quan", admin_only: false, app: Some("nangluong"), icon: IconKind::Energy },
+    Section { label: "VẬT TƯ", href: "/vat-tu/tong-quan", admin_only: false, app: Some("vattu"), icon: IconKind::Box },
     // Không có thẻ ở Trang chủ, chỉ hiện trên máy tính (xem `CHI_MAY_TINH`)
     Section { label: "TOOL HỖ TRỢ", href: "/tool/chuyen-doi", admin_only: false, app: Some("tool"), icon: IconKind::Dashboard },
     // Cài đặt (phần lõi, luôn có). Mọi người thấy mục này; mục con theo vai trò (xem `sub_items_for`).
@@ -32,10 +34,45 @@ pub const SECTIONS: [Section; 8] = [
 pub const CHI_MAY_TINH: &str = "tool";
 
 /// Khóa các ứng dụng có thẻ, theo thứ tự mặc định. Mỗi người đổi được thứ tự của mình (Tài khoản của tôi › Thứ tự thẻ).
-pub const CARD_KEYS: [&str; 5] = ["maintenance", "suachua", "events", "hoso", "nangluong"];
+pub const CARD_KEYS: [&str; 6] = ["maintenance", "suachua", "events", "hoso", "nangluong", "vattu"];
 
-/// Tên thẻ như trên Trang chủ và menu (tên trong `apps.rs` dài hơn: "Bảo trì thiết bị", "Hồ sơ kỹ thuật").
+/// Khóa mọi thẻ: thẻ trong code rồi đến thẻ tự tạo (Cài đặt dữ liệu › Thêm thẻ).
+pub fn card_keys() -> Vec<&'static str> {
+    CARD_KEYS.into_iter().chain(crate::giao_dien::dang().the_moi.iter().filter_map(|t| crate::apps::find(&t.khoa)).map(|a| a.key)).collect()
+}
+
+/// Mọi mục chính: `SECTIONS` rồi đến các thẻ tự tạo (vị trí từ `SECTIONS.len()`). Thứ tự hiện do `order_sections` xếp.
+pub fn sections() -> Vec<Section> {
+    let moi = crate::giao_dien::dang().the_moi.iter().filter_map(|t| crate::apps::find(&t.khoa)).collect::<Vec<_>>();
+    let moi = moi.into_iter().map(|a| Section { label: crate::giao_dien::hoa(a.name), href: a.href, admin_only: false, app: Some(a.key), icon: IconKind::Dashboard });
+    SECTIONS.into_iter().chain(moi).collect()
+}
+
+/// Mục con của một thẻ tự tạo.
+fn muc_moi(khoa: &str) -> &'static [SubItem] {
+    use std::sync::{LazyLock, Mutex};
+    static DA_CO: LazyLock<Mutex<Vec<&'static [SubItem]>>> = LazyLock::new(Default::default);
+    let g = crate::giao_dien::dang();
+    let Some(t) = g.the_moi.iter().find(|t| t.khoa == khoa) else { return &[] };
+    let giu = crate::giao_dien::giu;
+    let muc = [("Tổng quan".to_string(), "/tong-quan"), (format!("Danh sách {}", t.goi), ""), (format!("Nhập {}", t.goi), "/nhap")]
+        .map(|(ten, duoi)| SubItem { label: giu(&ten), href: giu(&format!("/the/{khoa}{duoi}")) });
+    let mut ds = DA_CO.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(c) = ds.iter().find(|c| c.iter().zip(&muc).all(|(a, b)| a.href == b.href && a.label == b.label)) {
+        return c;
+    }
+    let c: &'static [SubItem] = Box::leak(Box::new(muc));
+    ds.push(c);
+    c
+}
+
+/// Tên thẻ như trên Trang chủ và menu, theo tên Admin đã đặt ở Cài đặt giao diện.
 pub fn card_name(key: &'static str) -> &'static str {
+    crate::giao_dien::ten_rieng(key).unwrap_or_else(|| card_name_goc(key))
+}
+
+/// Tên thẻ mặc định (tên trong `apps.rs` dài hơn: "Bảo trì thiết bị", "Hồ sơ kỹ thuật").
+pub fn card_name_goc(key: &'static str) -> &'static str {
     match key {
         "maintenance" => "Bảo trì",
         "hoso" => "Hồ sơ",
@@ -45,25 +82,63 @@ pub fn card_name(key: &'static str) -> &'static str {
 
 /// Thứ tự thẻ của một người: các khóa đã lưu còn dùng, rồi đến các khóa chưa có trong bản lưu (ứng dụng mới thêm).
 pub fn card_order(saved: &[String]) -> Vec<&'static str> {
-    let mut out: Vec<&'static str> = Vec::with_capacity(CARD_KEYS.len());
+    // Người chưa xếp thứ tự riêng thì theo thứ tự chung Admin đặt
+    let chung = crate::giao_dien::dang();
+    let saved = if saved.is_empty() { &chung.thu_tu } else { saved };
+    let khoa = card_keys();
+    let mut out: Vec<&'static str> = Vec::with_capacity(khoa.len());
     for s in saved {
-        if let Some(k) = CARD_KEYS.iter().find(|k| *k == s).filter(|k| !out.contains(k)) {
+        if let Some(k) = khoa.iter().find(|k| *k == s).filter(|k| !out.contains(k)) {
             out.push(k);
         }
     }
-    out.extend(CARD_KEYS.iter().filter(|k| !saved.iter().any(|s| s == *k)));
+    out.extend(khoa.iter().filter(|k| !saved.iter().any(|s| s == *k)));
     out
 }
 
 /// Xếp các mục chính (vị trí trong `SECTIONS`) theo thứ tự thẻ: TRANG CHỦ luôn đầu, CÀI ĐẶT luôn cuối.
 pub fn order_sections(mut sections: Vec<usize>, saved: &[String]) -> Vec<usize> {
     let order = card_order(saved);
-    sections.sort_by_key(|i| match SECTIONS[*i].app {
+    let muc = self::sections();
+    sections.sort_by_key(|i| match muc[*i].app {
         Some(app) => 1 + order.iter().position(|k| *k == app).unwrap_or(order.len()),
         None if *i == SETTINGS_SECTION => usize::MAX,
         None => 0,
     });
     sections
+}
+
+impl Section {
+    /// Chữ trên menu.
+    pub fn ten(&self) -> &'static str {
+        self.app.and_then(crate::giao_dien::ten_rieng).map_or(self.label, crate::giao_dien::hoa)
+    }
+}
+
+/// Mục con của một thẻ (khóa trong `apps::APPS`).
+pub fn muc_cua(app: &str) -> &'static [SubItem] {
+    sub_items(sections().iter().position(|s| s.app == Some(app)))
+}
+
+/// Tên mặc định của một mục đổi tên được: mục con của các thẻ (không gồm Cài đặt).
+pub fn muc_goc(href: &str) -> Option<&'static str> {
+    card_keys().into_iter().flat_map(muc_cua).find(|m| m.href == href).map(|m| m.label)
+}
+
+/// Tiêu đề trang = tên mục trên menu, theo tên Admin đã đặt.
+pub fn ten_trang(href: &str) -> &'static str {
+    card_keys().into_iter().flat_map(muc_cua).find(|m| m.href == href).map(|m| m.ten()).unwrap_or_default()
+}
+
+impl SubItem {
+    pub fn ten(&self) -> &'static str {
+        crate::giao_dien::ten_muc(self.href, self.ten_chua_doi())
+    }
+
+    /// Tên khi mục chưa có tên riêng. Mục mang đúng tên thẻ thì đổi theo tên thẻ.
+    pub fn ten_chua_doi(&self) -> &'static str {
+        if self.href == "/sua-chua" { card_name("suachua") } else { self.label }
+    }
 }
 
 pub struct SubItem {
@@ -72,7 +147,7 @@ pub struct SubItem {
 }
 
 /// Vị trí mục CÀI ĐẶT trong `SECTIONS` (mục cuối).
-pub const SETTINGS_SECTION: usize = 7;
+pub const SETTINGS_SECTION: usize = 8;
 
 /// Sub menu shown under BẢO TRÌ.
 pub const MAINTENANCE_SUB: [SubItem; 6] = [
@@ -115,14 +190,24 @@ pub const NANGLUONG_SUB: [SubItem; 6] = [
     SubItem { label: "Chỉ số điện tòa nhà", href: "/nang-luong/chi-so-dien-toa-nha" },
 ];
 
+/// Sub menu shown under VẬT TƯ.
+pub const VATTU_SUB: [SubItem; 4] = [
+    SubItem { label: "Tổng quan", href: "/vat-tu/tong-quan" },
+    SubItem { label: "Danh sách vật tư", href: "/vat-tu" },
+    SubItem { label: "Nhập, xuất", href: "/vat-tu/nhap-xuat" },
+    SubItem { label: "Kiểm kê", href: "/vat-tu/kiem-ke" },
+];
+
 /// Sub menu shown under TOOL HỖ TRỢ (mỗi công cụ một mục).
-pub const TOOL_SUB: [SubItem; 4] = [
+pub const TOOL_SUB: [SubItem; 5] = [
     SubItem { label: "Chuyển đổi dữ liệu", href: "/tool/chuyen-doi" },
     SubItem { label: "Đổi ID thiết bị", href: "/tool/doi-ma" },
     SubItem { label: "Tạo mã QR code", href: "/tool/ma-qr" },
     SubItem { label: "Lịch sử mã đã tạo", href: "/tool/lich-su-ma-qr" },
+    SubItem { label: "Chèn ảnh vào ô", href: "/tool/chen-anh" },
 ];
 
+pub const MY_DEPARTMENT_HREF: &str = "/my-department";
 /// Trang Hướng dẫn vận hành nằm dưới `/ho-so`: mục "Danh sách hồ sơ" không sáng khi đang ở trang này.
 pub const HOSO_GUIDE_HREF: &str = "/ho-so/huong-dan";
 /// Trang Tổng quan Hồ sơ, cũng nằm dưới `/ho-so`.
@@ -134,13 +219,11 @@ const EXACT_SUB_HREFS: [&str; 2] = ["/events", "/sua-chua"];
 
 /// Hàng menu con của CÀI ĐẶT cho ADMIN = các tab của trang Cài đặt. Tab được chọn theo `?tab=<khóa>` trên URL
 /// nên đường dẫn mở thẳng được một tab, và menu trên máy tính lẫn thanh dưới điện thoại dùng chung danh sách này.
-pub const SETTINGS_TABS: [SubItem; 6] = [
+pub const SETTINGS_TABS: [SubItem; 4] = [
     SubItem { label: "Tài khoản của tôi", href: "/settings?tab=account" },
-    SubItem { label: "Người dùng", href: "/settings?tab=users" },
-    SubItem { label: "Bộ phận", href: "/settings?tab=departments" },
-    SubItem { label: "Nhật ký thay đổi", href: "/settings?tab=audit" },
-    SubItem { label: "Nguồn dữ liệu", href: "/settings?tab=sources" },
-    SubItem { label: "Cài đặt ứng dụng", href: "/settings?tab=apps" },
+    SubItem { label: "Nhật ký hoạt động", href: "/settings?tab=audit" },
+    SubItem { label: "Cài đặt dữ liệu", href: "/settings?tab=sources" },
+    SubItem { label: "Cài đặt giao diện", href: "/settings?tab=apps" },
 ];
 
 /// Menu con của CÀI ĐẶT cho người không phải ADMIN: chỉ "Tài khoản của tôi".
@@ -157,28 +240,39 @@ pub fn effective_tab(tab: Option<String>, admin: bool) -> Option<String> {
 }
 
 /// Tab mặc định khi URL không có `?tab=` hoặc khóa không hợp lệ.
-pub const DEFAULT_SETTINGS_TAB: &str = "users";
+pub const DEFAULT_SETTINGS_TAB: &str = "account";
 
-/// Khóa tab hợp lệ (một trong `SETTINGS_TABS`), hoặc tab mặc định.
+/// Hai phần nằm trong trang "Tài khoản của tôi" của ADMIN: có đường dẫn riêng, không có mục riêng ở menu.
+pub const ACCOUNT_PARTS: [&str; 2] = ["users", "departments"];
+
+/// Khóa tab hợp lệ (một trong `SETTINGS_TABS`, `ACCOUNT_PARTS`), hoặc tab mặc định.
 pub fn settings_tab_key(tab: Option<&str>) -> &'static str {
     SETTINGS_TABS
         .iter()
         .filter_map(|t| t.href.split_once("?tab=").map(|(_, k)| k))
+        .chain(ACCOUNT_PARTS)
         .find(|k| Some(*k) == tab)
         .unwrap_or(DEFAULT_SETTINGS_TAB)
 }
 
 /// Mục con chỉ được coi là "trang hiện tại" (aria-current) khi đúng đường dẫn của nó (xem `EXACT_SUB_HREFS`).
 pub fn sub_item_exact(it: &SubItem) -> bool {
-    EXACT_SUB_HREFS.contains(&it.href) || it.href == "/ho-so"
+    EXACT_SUB_HREFS.contains(&it.href) || it.href.starts_with("/the/") || it.href == "/ho-so" || it.href == "/vat-tu"
 }
 
 /// Mục con có đang được chọn không. Mục dạng `/settings?tab=...` so cả khóa tab; mục thường chỉ so đường dẫn.
 pub fn sub_item_active(path: &str, tab: Option<&str>, it: &SubItem) -> bool {
     match it.href.split_once("?tab=") {
-        Some((base, key)) => path.trim_end_matches('/') == base && settings_tab_key(tab) == key,
-        None if EXACT_SUB_HREFS.contains(&it.href) => path.trim_end_matches('/') == it.href,
+        // Trang "Bộ phận của tôi" (trưởng bộ phận) cũng là một phần của "Tài khoản của tôi"
+        Some((_, "account")) if is_active(path, MY_DEPARTMENT_HREF) => true,
+        Some((base, key)) => {
+            let tab = settings_tab_key(tab);
+            path.trim_end_matches('/') == base && (tab == key || (key == "account" && ACCOUNT_PARTS.contains(&tab)))
+        }
+        None if EXACT_SUB_HREFS.contains(&it.href) || it.href.starts_with("/the/") => path.trim_end_matches('/') == it.href,
         None if it.href == "/ho-so" => is_active(path, it.href) && !is_active(path, HOSO_GUIDE_HREF) && !is_active(path, HOSO_OVERVIEW_HREF),
+        // Chi tiết một vật tư nằm dưới `/vat-tu`, thuộc mục "Danh sách vật tư"
+        None if it.href == "/vat-tu" => is_active(path, it.href) && !VATTU_SUB.iter().any(|s| s.href != "/vat-tu" && is_active(path, s.href)),
         None => is_active(path, it.href),
     }
 }
@@ -190,7 +284,10 @@ pub fn active_section(path: &str) -> Option<usize> {
     if p == "/" {
         return Some(0);
     }
-    if is_active(p, "/events/admin") || is_active(p, "/settings") {
+    if let Some(khoa) = crate::apps::the_moi_cua(p) {
+        return sections().iter().position(|s| s.app == Some(khoa));
+    }
+    if is_active(p, "/events/admin") || is_active(p, "/settings") || is_active(p, MY_DEPARTMENT_HREF) {
         return Some(SETTINGS_SECTION);
     }
     if is_active(p, "/ho-so") {
@@ -199,8 +296,11 @@ pub fn active_section(path: &str) -> Option<usize> {
     if is_active(p, "/nang-luong") {
         return Some(5);
     }
-    if is_active(p, "/tool") {
+    if is_active(p, "/vat-tu") {
         return Some(6);
+    }
+    if is_active(p, "/tool") {
+        return Some(7);
     }
     if is_active(p, "/events") {
         return Some(3);
@@ -226,8 +326,10 @@ pub fn sub_items(section: Option<usize>) -> &'static [SubItem] {
         Some(3) => &EVENTS_SUB,
         Some(4) => &HOSO_SUB,
         Some(5) => &NANGLUONG_SUB,
-        Some(6) => &TOOL_SUB,
+        Some(6) => &VATTU_SUB,
+        Some(7) => &TOOL_SUB,
         Some(SETTINGS_SECTION) => &SETTINGS_TABS,
+        Some(i) if i >= SECTIONS.len() => sections().get(i).and_then(|s| s.app).map_or(&[], muc_moi),
         _ => &[],
     }
 }
@@ -253,9 +355,9 @@ mod tests {
     fn card_order_keeps_saved_order_and_adds_missing() {
         let v = |l: &[&str]| l.iter().map(|s| s.to_string()).collect::<Vec<_>>();
         assert_eq!(card_order(&[]), CARD_KEYS);
-        assert_eq!(card_order(&v(&["events", "xyz", "events", "maintenance"])), ["events", "maintenance", "suachua", "hoso", "nangluong"]);
-        assert_eq!(order_sections((0..8).collect(), &[]), [0, 1, 2, 3, 4, 5, 6, 7]);
-        assert_eq!(order_sections(vec![0, 1, 3, 5, 6, 7], &v(&["nangluong", "events"])), [0, 5, 3, 1, 6, 7]);
+        assert_eq!(card_order(&v(&["events", "xyz", "events", "maintenance"])), ["events", "maintenance", "suachua", "hoso", "nangluong", "vattu"]);
+        assert_eq!(order_sections((0..9).collect(), &[]), [0, 1, 2, 3, 4, 5, 6, 7, 8]);
+        assert_eq!(order_sections(vec![0, 1, 3, 5, 6, 7, 8], &v(&["nangluong", "events"])), [0, 5, 3, 1, 6, 7, 8]);
         let apps: Vec<_> = SECTIONS.iter().filter_map(|s| s.app).filter(|a| *a != CHI_MAY_TINH).collect();
         assert_eq!(apps, CARD_KEYS);
     }
@@ -275,8 +377,13 @@ mod tests {
         for p in ["/ho-so", "/ho-so/8", "/ho-so/r12"] {
             assert_eq!(active_section(p), Some(4), "{p}");
         }
-        for p in ["/tool/chuyen-doi", "/tool/doi-ma", "/tool/ma-qr", "/tool/lich-su-ma-qr"] {
+        for p in ["/tool/chuyen-doi", "/tool/doi-ma", "/tool/chen-anh", "/tool/ma-qr", "/tool/lich-su-ma-qr"] {
+            assert_eq!(active_section(p), Some(7), "{p}");
+        }
+        // Chi tiết một vật tư thuộc mục "Danh sách vật tư"; mỗi trang sáng đúng một mục
+        for (p, i) in [("/vat-tu/tong-quan", 0), ("/vat-tu", 1), ("/vat-tu/6f1c", 1), ("/vat-tu/nhap-xuat", 2), ("/vat-tu/kiem-ke", 3)] {
             assert_eq!(active_section(p), Some(6), "{p}");
+            assert_eq!((0..4).filter(|k| sub_item_active(p, None, &VATTU_SUB[*k])).collect::<Vec<_>>(), [i], "{p}");
         }
         assert_eq!(active_section("/events/admin"), Some(SETTINGS_SECTION));
         assert_eq!(active_section("/settings"), Some(SETTINGS_SECTION));
@@ -287,15 +394,21 @@ mod tests {
 
     #[test]
     fn settings_tab_selection() {
-        assert_eq!(settings_tab_key(None), "users");
+        assert_eq!(settings_tab_key(None), "account");
+        assert_eq!(settings_tab_key(Some("users")), "users");
         assert_eq!(settings_tab_key(Some("sources")), "sources");
-        assert_eq!(settings_tab_key(Some("khong-co")), "users");
-        assert_eq!(settings_tab_key(Some("exports")), "users");
-        assert_eq!(settings_tab_key(Some("logins")), "users");
+        assert_eq!(settings_tab_key(Some("khong-co")), "account");
+        assert_eq!(settings_tab_key(Some("exports")), "account");
+        assert_eq!(settings_tab_key(Some("logins")), "account");
         let sources = SETTINGS_TABS.iter().find(|t| t.href.ends_with("tab=sources")).unwrap();
         assert!(sub_item_active("/settings", Some("sources"), sources));
         assert!(!sub_item_active("/settings", None, sources));
-        assert!(sub_item_active("/settings", None, &SETTINGS_TABS[1]));
+        for tab in [None, Some("users"), Some("departments")] {
+            assert!(sub_item_active("/settings", tab, &SETTINGS_TABS[0]), "{tab:?}");
+            assert!(!sub_item_active("/settings", tab, &SETTINGS_TABS[1]), "{tab:?}");
+        }
+        assert!(sub_item_active("/my-department", None, &SETTINGS_TABS[0]));
+        assert_eq!(active_section("/my-department"), Some(SETTINGS_SECTION));
         assert!(!sub_item_active("/bao-tri/tong-quan", Some("sources"), sources));
         assert!(SETTINGS_TABS.iter().all(|t| !sub_item_active("/settings/can-xu-ly", None, t)), "trang cài đặt ô Cần xử lý không tô mục con nào");
         assert_eq!(active_section("/settings/can-xu-ly"), Some(SETTINGS_SECTION));
@@ -323,13 +436,11 @@ mod tests {
         assert_eq!(SECTIONS[SETTINGS_SECTION].href, "/settings");
         let admin_tabs = [
             ("Tài khoản của tôi", "/settings?tab=account"),
-            ("Người dùng", "/settings?tab=users"),
-            ("Bộ phận", "/settings?tab=departments"),
-            ("Nhật ký thay đổi", "/settings?tab=audit"),
-            ("Nguồn dữ liệu", "/settings?tab=sources"),
-            ("Cài đặt ứng dụng", "/settings?tab=apps"),
+            ("Nhật ký hoạt động", "/settings?tab=audit"),
+            ("Cài đặt dữ liệu", "/settings?tab=sources"),
+            ("Cài đặt giao diện", "/settings?tab=apps"),
         ];
-        assert_eq!(sub_items(Some(SETTINGS_SECTION)).len(), 6);
+        assert_eq!(sub_items(Some(SETTINGS_SECTION)).len(), 4);
         for (s, (label, href)) in SETTINGS_TABS.iter().zip(admin_tabs) {
             assert_eq!((s.label, s.href), (label, href));
         }
@@ -401,7 +512,7 @@ mod tests {
         let m = sub_items_for(Some(SETTINGS_SECTION), false);
         assert_eq!(m.len(), 1);
         assert_eq!((m[0].label, m[0].href), ("Tài khoản của tôi", "/settings?tab=account"));
-        assert_eq!(sub_items_for(Some(SETTINGS_SECTION), true).len(), 6);
+        assert_eq!(sub_items_for(Some(SETTINGS_SECTION), true).len(), 4);
         assert_eq!(sub_items_for(Some(1), false).len(), 6);
         assert_eq!(settings_href(false), "/settings?tab=account");
         assert_eq!(settings_href(true), "/settings");
@@ -409,5 +520,33 @@ mod tests {
         assert_eq!(effective_tab(None, false), Some("account".into()));
         assert_eq!(effective_tab(Some("users".into()), true), Some("users".into()));
         assert!(sub_item_active("/settings", effective_tab(Some("users".into()), false).as_deref(), &MEMBER_SETTINGS_TABS[0]));
+    }
+
+    /// Danh sách thẻ tự tạo là trạng thái chung của tiến trình nên mọi điều cần kiểm nằm trong một test.
+    #[test]
+    fn the_tu_tao_ngang_hang_the_co_san() {
+        use crate::giao_dien::{dang, dat, GiaoDien, TheMoi};
+        let cu = (*dang()).clone();
+        dat(GiaoDien { the_moi: vec![TheMoi { khoa: "tt900001".into(), ten: "Báo cáo ngày".into(), goi: "báo cáo".into() }], ..cu.clone() });
+        let i = SECTIONS.len();
+        assert_eq!(sections()[i].ten(), "BÁO CÁO NGÀY");
+        assert_eq!(active_section("/the/tt900001/tong-quan"), Some(i));
+        assert_eq!(active_section("/the/tt900002"), None, "thẻ không có");
+        assert_eq!(sub_items(Some(i)).iter().map(|m| (m.label, m.href)).collect::<Vec<_>>(), [("Tổng quan", "/the/tt900001/tong-quan"), ("Danh sách báo cáo", "/the/tt900001"), ("Nhập báo cáo", "/the/tt900001/nhap")]);
+        assert_eq!(sub_items(Some(i)).iter().filter(|m| sub_item_active("/the/tt900001", None, m)).count(), 1);
+        // Trước TOOL HỖ TRỢ và CÀI ĐẶT, đổi thứ tự được như thẻ có sẵn
+        assert_eq!(order_sections((0..=i).collect(), &[]), [0, 1, 2, 3, 4, 5, 6, i, 7, 8]);
+        assert_eq!(card_order(&["tt900001".into()])[0], "tt900001");
+        assert_eq!((card_name("tt900001"), muc_goc("/the/tt900001/nhap")), ("Báo cáo ngày", Some("Nhập báo cáo")));
+        // Quyền theo từng trang của thẻ
+        use crate::apps::*;
+        assert_eq!(app_for_path("/the/tt900001/xuat"), Some("tt900001"));
+        for (p, f) in [("/tong-quan", "overview"), ("", "view"), ("/nhap", "nhap"), ("/xuat", "export"), ("/tep/x", "view")] {
+            assert_eq!(feature_for_path(&format!("/the/tt900001{p}")), Some(format!("tt900001.{f}").as_str()));
+        }
+        assert_eq!(features_of("tt900001").count(), 5);
+        assert!(find_feature("tt900002.view").is_none() && find("tt900002").is_none());
+        assert!(dang().css().contains(".mau-tt900001{"));
+        dat(cu);
     }
 }

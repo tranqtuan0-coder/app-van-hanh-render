@@ -13,7 +13,7 @@ fn find_feature(key: &str) -> Result<&'static FeatureDef, AppError> {
 }
 
 fn label(def: &FeatureDef) -> String {
-    let app = apps::find(def.app()).map(|a| a.name).unwrap_or(def.app());
+    let app = apps::find(def.app()).map(|a| a.ten()).unwrap_or(def.app());
     format!("{app} › {}", def.name)
 }
 

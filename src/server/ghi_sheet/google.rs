@@ -43,7 +43,7 @@ impl SheetThat {
         Ok(Self { client, token, sheet_id: src.sheet_id.clone(), vung: src.sheet_range.clone() })
     }
 
-    /// Một tab không nằm trong Nguồn dữ liệu (Tool hỗ trợ › Chuyển đổi dữ liệu).
+    /// Một tab không nằm trong Cài đặt dữ liệu (Tool hỗ trợ › Chuyển đổi dữ liệu).
     pub async fn mo_tab(app: GoogleApp, sheet_id: &str, vung: &str) -> Result<Self, SheetError> {
         let client = sheets::http_client()?;
         let token = sheets::access_token_scoped(&client, app, QUYEN_GHI).await?;

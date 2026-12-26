@@ -1743,6 +1743,8 @@ dependencies = [
  "leptos_router",
  "png",
  "qrcode",
+ "quick-xml",
+ "reqwest",
  "rqrr",
  "serde",
  "serde_json",
@@ -1764,6 +1766,7 @@ version = "0.1.0"
 dependencies = [
  "argon2",
  "axum",
+ "base64 0.22.1",
  "calamine",
  "chrono",
  "console_error_panic_hook",

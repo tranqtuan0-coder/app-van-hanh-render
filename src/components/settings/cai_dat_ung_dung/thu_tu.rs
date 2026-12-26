@@ -1,4 +1,4 @@
-//! Display table of the "Cài đặt ứng dụng" tab: order, shown names and level (page / sub-form) of every feature key,
+//! Display table of the "Cài đặt giao diện" tab: order, shown names and level (page / sub-form) of every feature key,
 //! hidden rows, and the five app tabs. Pure data and functions (no Leptos) so they are unit tested.
 //! A feature key that exists in the data but not in `ORDER` is appended at the end of its app (page level, server
 //! name), so keys added later by other tasks are never lost; add them here to place them.
@@ -104,7 +104,21 @@ pub const ORDER: &[(&str, &[Row])] = &[
             page("nangluong.export", "Xuất file (CSV/Excel)"),
         ],
     ),
-    ("tool", &[page("tool.dlc", "Dữ liệu chung"), sub("tool.dlc_sync", "Đồng bộ lại nguồn"), page("tool.qr", "Tạo mã QR code"), sub("tool.qr_sua", "Sửa mẫu QR")]),
+    (
+        "vattu",
+        &[
+            page("vattu.overview", "Tổng quan"),
+            page("vattu.view", "Danh sách vật tư"),
+            sub("vattu.sua", "Thêm, sửa, xóa vật tư"),
+            page("vattu.phieu", "Nhập, xuất"),
+            sub("vattu.phieu_ghi", "Ghi nhập, xuất, chuyển kho"),
+            page("vattu.kiem", "Kiểm kê"),
+            sub("vattu.kiem_ghi", "Nhập số kiểm kê"),
+            page("vattu.export", "Xuất file (CSV/Excel)"),
+            page("vattu.doc_sheet", "Đưa dữ liệu từ Google Sheet"),
+        ],
+    ),
+    ("tool", &[page("tool.dlc", "Dữ liệu chung"), sub("tool.dlc_sync", "Đồng bộ lại nguồn"), page("tool.qr", "Tạo mã QR code"), sub("tool.qr_sua", "Sửa mẫu QR"), page("tool.anh", "Chèn ảnh vào ô")]),
 ];
 
 /// Keys that exist in the data but are not shown in the table (still stored; only the row is hidden).
@@ -121,11 +135,11 @@ pub const HIDDEN: &[&str] = &[
     "suachua.handle",
 ];
 
-/// Apps that never appear (mail scanning lives under Nguồn dữ liệu).
+/// Apps that never appear (mail scanning lives under Cài đặt dữ liệu).
 pub const HIDDEN_APPS: &[&str] = &["mail"];
 
 /// The app tabs: (value of `o` in the URL, app key). The first one is the default.
-pub const TABS: [(&str, &str); 6] = [("bao-tri", "maintenance"), ("mr", "suachua"), ("lich-tiec", "events"), ("ho-so", "hoso"), ("nang-luong", "nangluong"), ("tool", "tool")];
+pub const TABS: [(&str, &str); 7] = [("bao-tri", "maintenance"), ("mr", "suachua"), ("lich-tiec", "events"), ("ho-so", "hoso"), ("nang-luong", "nangluong"), ("vat-tu", "vattu"), ("tool", "tool")];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AppTab {
@@ -134,11 +148,12 @@ pub enum AppTab {
     LichTiec,
     HoSo,
     NangLuong,
+    VatTu,
     Tool,
 }
 
 impl AppTab {
-    pub const ALL: [AppTab; 6] = [AppTab::BaoTri, AppTab::Mr, AppTab::LichTiec, AppTab::HoSo, AppTab::NangLuong, AppTab::Tool];
+    pub const ALL: [AppTab; 7] = [AppTab::BaoTri, AppTab::Mr, AppTab::LichTiec, AppTab::HoSo, AppTab::NangLuong, AppTab::VatTu, AppTab::Tool];
 
     fn index(self) -> usize {
         match self {
@@ -147,7 +162,8 @@ impl AppTab {
             AppTab::LichTiec => 2,
             AppTab::HoSo => 3,
             AppTab::NangLuong => 4,
-            AppTab::Tool => 5,
+            AppTab::VatTu => 5,
+            AppTab::Tool => 6,
         }
     }
     /// Value of `o` in the URL.
@@ -159,14 +175,7 @@ impl AppTab {
     }
     /// Name shown on the tab and in the app row (the server name of an app differs, e.g. "Bảo trì thiết bị").
     pub fn label(self) -> &'static str {
-        match self {
-            AppTab::BaoTri => "Bảo trì",
-            AppTab::Mr => "MAINTENANCE REQUIRED",
-            AppTab::LichTiec => "Lịch tiệc",
-            AppTab::HoSo => "Hồ sơ",
-            AppTab::NangLuong => "Năng Lượng",
-            AppTab::Tool => "Tool hỗ trợ",
-        }
+        crate::components::nav::card_name(self.app_key())
     }
     pub fn href(self) -> String {
         format!("/settings?tab=apps&o={}", self.slug())
@@ -191,6 +200,11 @@ pub struct Line {
     pub item: FeatureAdminItem,
 }
 
+/// Dòng mang đúng tên một mục trên menu thì hiện tên Admin đã đặt cho mục đó.
+fn ten_dong(app: &str, label: &str) -> String {
+    crate::components::nav::muc_cua(app).iter().find(|m| m.label == label).map_or(label, |m| m.ten()).to_string()
+}
+
 /// Lines of one app in display order: `ORDER` first (only keys present in `features`), hidden keys dropped,
 /// unknown keys appended at the end as page-level lines.
 pub fn rows_for(app: &str, features: &[FeatureAdminItem]) -> Vec<Line> {
@@ -202,7 +216,7 @@ pub fn rows_for(app: &str, features: &[FeatureAdminItem]) -> Vec<Line> {
             features
                 .iter()
                 .find(|f| f.key == r.key)
-                .map(|f| Line { label: r.label.to_string(), sub: r.sub, item: f.clone() })
+                .map(|f| Line { label: ten_dong(app, r.label), sub: r.sub, item: f.clone() })
         })
         .collect();
     for f in features {

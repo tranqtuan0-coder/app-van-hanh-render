@@ -89,7 +89,6 @@ pub fn FormBaoTri(
     });
     let pending = action.pending();
     let show_error = move |message: String| {
-        toasts.push(false, message.clone());
         error.set(Some(message));
         set_timeout(|| scroll_into_view(".fixed p[role=alert]:not(.hidden)"), std::time::Duration::from_millis(50));
     };
@@ -99,7 +98,7 @@ pub fn FormBaoTri(
             on_saved.run(());
         }
         Some(Ok(r)) => show_error(r.message),
-        Some(Err(_)) => show_error("Không kết nối được máy chủ. Vui lòng thử lại.".to_string()),
+        Some(Err(e)) => show_error(crate::components::ui::err_text(&e)),
         None => {}
     });
 
@@ -208,7 +207,7 @@ pub fn FormBaoTri(
     }
 }
 
-/// "Người hỗ trợ": chosen from the people of the department set in Cài đặt ứng dụng › Bảo trì; several people allowed.
+/// "Người hỗ trợ": chosen from the people of the department set in Cài đặt giao diện › Bảo trì; several people allowed.
 #[component]
 fn NguoiHoTro(names: Option<Vec<String>>, by: RwSignal<String>, chosen: RwSignal<Vec<String>>) -> impl IntoView {
     let ready = names.is_some();
@@ -255,7 +254,7 @@ fn NguoiHoTro(names: Option<Vec<String>>, by: RwSignal<String>, chosen: RwSignal
                     }
                 }).collect_view()}
             </div>
-            {(!ready).then(|| view! { <span class="text-xs text-ui-ink-3">"Admin chọn ở Cài đặt ứng dụng › Bảo trì."</span> })}
+            {(!ready).then(|| view! { <span class="text-xs text-ui-ink-3">"Admin chọn ở Cài đặt giao diện › Bảo trì."</span> })}
         </div>
     }
 }

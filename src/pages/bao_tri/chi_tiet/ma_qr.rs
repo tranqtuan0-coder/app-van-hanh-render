@@ -12,7 +12,7 @@ fn noi_dung(q: QrThietBi) -> impl IntoView {
     let anh = format!("/tool/ma-qr/anh?{}", build(&[("mau", q.mau_id.clone()), ("ma", q.ma), ("loai", "png".into())]));
     let mau = format!("/tool/ma-qr?{}", build(&[("mau", q.mau_id)]));
     view! {
-        <div class="mx-auto size-36 [&>svg]:block [&>svg]:size-full" role="img" aria-label="Mã QR" data-testid="anh-ma-qr" inner_html=q.svg></div>
+        <div class="mx-auto w-40 [&>svg]:block [&>svg]:h-auto [&>svg]:w-full" role="img" aria-label="Mã QR" data-testid="anh-ma-qr" inner_html=q.svg></div>
         <p class="m-0 text-center text-xs text-ui-muted">{q.mau}</p>
         {q.tat.then(|| view! { <p class="m-0 text-center text-xs font-semibold text-ui-late-ink">"Mã đang tắt"</p> })}
         <TheoQuyen feature="tool.qr">

@@ -72,7 +72,7 @@ pub struct Actor {
     pub can_detail: bool,
 }
 
-/// Quyền của một người theo bộ phận kỹ thuật đang chọn ở Cài đặt ứng dụng › MAINTENANCE REQUIRED. Chưa chọn thì giữ cách
+/// Quyền của một người theo bộ phận kỹ thuật đang chọn ở Cài đặt giao diện › MAINTENANCE REQUIRED. Chưa chọn thì giữ cách
 /// cũ (Người quản trị trở lên là kỹ thuật) để không khóa ai.
 pub async fn load_actor(main: &PgPool, id: Uuid, full_name: &str, department_id: Option<Uuid>, is_admin: bool, can_edit: bool) -> Result<Actor, sqlx::Error> {
     let row: Option<(Option<Uuid>, bool)> =
@@ -96,7 +96,7 @@ pub async fn load_actor(main: &PgPool, id: Uuid, full_name: &str, department_id:
 }
 
 impl Actor {
-    /// Bỏ những việc không có quyền trong Cài đặt ứng dụng. `keys` = các tính năng người này được dùng (Admin: tất cả).
+    /// Bỏ những việc không có quyền trong Cài đặt giao diện. `keys` = các tính năng người này được dùng (Admin: tất cả).
     pub fn limit(mut self, keys: &[String]) -> Self {
         let has = |k: &str| keys.iter().any(|x| x == k);
         self.can_handle &= has("suachua.claim");
@@ -1215,7 +1215,7 @@ pub async fn assignees(main: &PgPool, a: &Actor) -> Result<Assignees, RepairErro
 pub async fn assign(main: &PgPool, a: &Actor, id: &str, user_id: &str) -> Result<(String, String), RepairError> {
     let list = assignees(main, a).await?;
     if !list.configured {
-        return invalid("Chưa chọn bộ phận kỹ thuật ở Cài đặt ứng dụng.");
+        return invalid("Chưa chọn bộ phận kỹ thuật ở Cài đặt giao diện.");
     }
     let Some(who) = list.people.into_iter().find(|p| p.id == user_id.trim()) else { return invalid("Chọn người theo dõi thuộc bộ phận kỹ thuật.") };
     take(main, a, id, Some((parse_id(&who.id)?, who.name))).await
@@ -1568,7 +1568,7 @@ async fn finish_update(main: &PgPool, mut tx: sqlx::Transaction<'_, Postgres>, a
     Ok((format!("{}: đã chuyển sang Đang sửa", l.code), rid.to_string()))
 }
 
-/// Ô "Bộ phận kỹ thuật" ở Cài đặt ứng dụng › MAINTENANCE REQUIRED.
+/// Ô "Bộ phận kỹ thuật" ở Cài đặt giao diện › MAINTENANCE REQUIRED.
 pub async fn tech_department_view(main: &PgPool) -> Result<TechDepartment, sqlx::Error> {
     let current = super::store::tech_department(main).await?;
     let rows: Vec<(Uuid, String)> = sqlx::query_as("SELECT id, name FROM departments WHERE is_active OR id = $1 ORDER BY lower(name)").bind(current).fetch_all(main).await?;
@@ -1592,7 +1592,7 @@ pub async fn save_tech_department(main: &PgPool, a: &Actor, id: &str) -> Result<
     Ok(message)
 }
 
-/// Ô "Bộ phận người hỗ trợ" ở Cài đặt ứng dụng › Bảo trì (`id` rỗng = theo Bộ phận kỹ thuật).
+/// Ô "Bộ phận người hỗ trợ" ở Cài đặt giao diện › Bảo trì (`id` rỗng = theo Bộ phận kỹ thuật).
 pub async fn support_department_view(main: &PgPool) -> Result<TechDepartment, sqlx::Error> {
     let current = super::store::support_department(main).await?;
     let rows: Vec<(Uuid, String)> = sqlx::query_as("SELECT id, name FROM departments WHERE is_active OR id = $1 ORDER BY lower(name)").bind(current).fetch_all(main).await?;

@@ -1,4 +1,4 @@
-//! Khung "Điều kiện kiểm tra" ở Cài đặt › Nguồn dữ liệu › Năng Lượng (bản vẽ `NguonDuLieu_NangLuong`).
+//! Khung "Điều kiện kiểm tra" ở Cài đặt › Cài đặt dữ liệu › Năng Lượng (bản vẽ `NguonDuLieu_NangLuong`).
 
 use leptos::prelude::*;
 

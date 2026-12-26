@@ -63,11 +63,11 @@ impl GoogleApp {
     /// Name shown to the user.
     pub fn label(self) -> &'static str {
         match self {
-            GoogleApp::Maintenance => "Bảo trì",
-            GoogleApp::SuaChua => "MAINTENANCE REQUIRED",
-            GoogleApp::Events => "Lịch tiệc",
-            GoogleApp::HoSo => "Hồ sơ",
-            GoogleApp::NangLuong => "Năng Lượng",
+            GoogleApp::Maintenance => crate::components::nav::card_name("maintenance"),
+            GoogleApp::SuaChua => crate::components::nav::card_name("suachua"),
+            GoogleApp::Events => crate::components::nav::card_name("events"),
+            GoogleApp::HoSo => crate::components::nav::card_name("hoso"),
+            GoogleApp::NangLuong => crate::components::nav::card_name("nangluong"),
             GoogleApp::CommonData => "Dữ liệu chung",
         }
     }

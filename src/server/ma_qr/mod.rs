@@ -8,6 +8,7 @@
 //!
 //! Mã chỉ chứa địa chỉ app + mã ngắn của mẫu + mã; không chứa dữ liệu của thiết bị.
 
+mod anh;
 pub mod bat_tat;
 pub mod chu;
 pub mod form;

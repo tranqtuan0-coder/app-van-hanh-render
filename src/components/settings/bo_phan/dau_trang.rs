@@ -7,7 +7,6 @@ use leptos::prelude::*;
 pub(super) fn DauTrangBoPhan(text: RwSignal<String>, on_create: Callback<()>) -> impl IntoView {
     view! {
         <header class="mb-2 grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-2 md:flex md:flex-wrap md:gap-2.5">
-            <h1 class="m-0 text-xl font-bold md:text-[1.75rem]">"Bộ phận"</h1>
             <input
                 type="search"
                 placeholder="Tìm bộ phận…"

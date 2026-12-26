@@ -1,4 +1,4 @@
-//! Admin gốc (tài khoản trùng `ADMIN_USERNAME` trong `.env`): chỉ người này thấy tab Cài đặt (A–E).
+//! Admin gốc (tài khoản trùng `ADMIN_USERNAME` trong `.env`): chỉ người này thấy tab Kết nối (A–E).
 //! `RootAdmin` được tạo một lần trong `DataSourcesPanel`; các phần dưới đọc nó trong `<Suspense>` để máy chủ và trình
 //! duyệt vẽ giống nhau khi hydrate. Ẩn ở đây chỉ là giao diện: máy chủ tự chặn bằng `require_root_admin`.
 
@@ -8,10 +8,10 @@ use leptos_router::components::A;
 #[derive(Clone, Copy)]
 pub(super) struct RootAdmin(pub Resource<Result<bool, ServerFnError>>);
 
-/// Chữ thay link sang tab Cài đặt khi người xem không phải admin gốc.
-pub(super) const ASK_ROOT_TEXT: &str = "báo admin gốc sửa ở tab Cài đặt";
+/// Chữ thay link sang tab Kết nối khi người xem không phải admin gốc.
+pub(super) const ASK_ROOT_TEXT: &str = "báo admin gốc sửa ở tab Kết nối";
 
-/// Link sang tab Cài đặt cho admin gốc; người khác thấy `other` (chữ thường, không bấm được).
+/// Link sang tab Kết nối cho admin gốc; người khác thấy `other` (chữ thường, không bấm được).
 #[component]
 pub(super) fn LinkCaiDat(
     href: &'static str,
@@ -38,7 +38,7 @@ pub(super) fn LinkCaiDat(
     }
 }
 
-/// Nội dung tab Cài đặt: admin gốc thấy `children`, người khác thấy một dòng báo.
+/// Nội dung tab Kết nối: admin gốc thấy `children`, người khác thấy một dòng báo.
 #[component]
 pub(super) fn ChanAdminGoc(children: ChildrenFn) -> impl IntoView {
     let root = expect_context::<RootAdmin>().0;

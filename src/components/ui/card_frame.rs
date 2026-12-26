@@ -103,24 +103,30 @@ pub fn number_font_size(numbers: &[String]) -> String {
 /// Three numbers side by side. Numbers shrink with the column instead of overflowing the card (RV-2-02).
 #[component]
 pub fn CardStats(stats: Vec<CardStat>) -> impl IntoView {
-    let texts: Vec<String> = stats.iter().map(|s| fmt_int(s.value)).collect();
+    view! { <CacSo stats=stats.into_iter().map(|s| (s.label, fmt_int(s.value), s.warn)).collect() /> }
+}
+
+/// Như `CardStats` nhưng số đã viết sẵn thành chữ ("126,5", "94%"). `stats`: (tên, số, cảnh báo), 1 đến 3 ô.
+#[component]
+pub fn CacSo(stats: Vec<(String, String, bool)>) -> impl IntoView {
+    let texts: Vec<String> = stats.iter().map(|s| s.1.clone()).collect();
     let size_style = number_font_size(&texts);
+    let cot = ["grid-cols-1", "grid-cols-1", "grid-cols-[repeat(2,minmax(0,1fr))]"].get(stats.len()).copied().unwrap_or("grid-cols-[repeat(3,minmax(0,1fr))]");
     view! {
         // `minmax(0,1fr)` like the sample: equal thirds; each cell is a size container for `cqi`.
-        <div class="grid flex-1 grid-cols-[repeat(3,minmax(0,1fr))] gap-2 [--card-num:1.5rem] md:gap-2.5 md:[--card-num:1.75rem]">
+        <div class=format!("{cot} grid flex-1 gap-2 [--card-num:1.5rem] md:gap-2.5 md:[--card-num:1.75rem]")>
             {stats
                 .into_iter()
-                .zip(texts)
-                .map(|(s, text)| {
-                    let mau = mau_theo_ten(&s.label);
-                    let number = if s.warn {
+                .map(|(label, text, warn)| {
+                    let mau = mau_theo_ten(&label);
+                    let number = if warn {
                         "whitespace-nowrap text-2xl font-bold leading-[1.1] text-[color:var(--app,#b4410c)] md:text-[1.75rem]"
                     } else {
                         "whitespace-nowrap text-2xl font-bold leading-[1.1] md:text-[1.75rem]"
                     };
                     view! {
                         <div class=format!("{APP_CELL} {mau}")>
-                            <div class=APP_CELL_LABEL>{s.label}</div>
+                            <div class=APP_CELL_LABEL>{label}</div>
                             <div class="[container-type:inline-size]"><div class=number style=size_style.clone()>{text}</div></div>
                         </div>
                     }

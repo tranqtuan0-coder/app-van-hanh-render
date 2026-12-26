@@ -202,12 +202,12 @@ pub struct HistoryFormOptions {
     pub devices: Vec<DeviceChoice>,
     /// Người đang đăng nhập = "Người thực hiện" mặc định.
     pub me: String,
-    /// Người chọn được ở "Người hỗ trợ" (bộ phận chọn ở Cài đặt ứng dụng › Bảo trì); `None` = chưa có bộ phận.
+    /// Người chọn được ở "Người hỗ trợ" (bộ phận chọn ở Cài đặt giao diện › Bảo trì); `None` = chưa có bộ phận.
     pub helpers: Option<Vec<String>>,
 }
 
 /// Danh sách ID + tên thiết bị đang quản lý, để chọn khi thêm một lần bảo trì. Ai được bật
-/// "Thêm lần bảo trì" ở Cài đặt ứng dụng thì dùng được (read.md L041).
+/// "Thêm lần bảo trì" ở Cài đặt giao diện thì dùng được (read.md L041).
 #[server(prefix = "/api/maintenance")]
 pub async fn history_device_options() -> Result<HistoryFormOptions, ServerFnError> {
     use crate::api::auth::{feature_allowed, require_user};
@@ -236,16 +236,14 @@ pub async fn add_history_entry(
     use crate::server::history::{self, HistoryError, NewEntry};
     use crate::server::{auto_plan, db};
 
-    // Theo dòng "Thêm lần bảo trì" ở Cài đặt ứng dụng, gồm cả Người theo dõi (L041); Xóa vẫn chỉ Người quản trị trở lên.
-    let Ok(user) = require_user().await else {
-        return Ok(MutationResult::failure("Phiên đăng nhập đã hết hạn."));
-    };
+    // Theo dòng "Thêm lần bảo trì" ở Cài đặt giao diện, gồm cả Người theo dõi (L041); Xóa vẫn chỉ Người quản trị trở lên.
+    let user = require_user().await?;
     if !feature_allowed(&user, "maintenance.history_add").await? {
         return Ok(MutationResult::failure("Bạn không có quyền thêm lịch sử bảo trì."));
     }
     let pool = db::pool();
     let today = auto_plan::today(pool).await.map_err(db_error)?;
-    // Để trống "Người thực hiện" = người tạo; "Người hỗ trợ" chỉ nhận người của bộ phận đã chọn ở Cài đặt ứng dụng
+    // Để trống "Người thực hiện" = người tạo; "Người hỗ trợ" chỉ nhận người của bộ phận đã chọn ở Cài đặt giao diện
     let performed_by = if performed_by.trim().is_empty() { user.full_name.clone() } else { performed_by };
     if !helper.trim().is_empty() {
         let list = crate::server::nguoi_ho_tro::support_people(pool).await.map_err(db_error)?.unwrap_or_default();

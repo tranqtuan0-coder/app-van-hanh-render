@@ -1,4 +1,4 @@
-//! Tab "Cài đặt" of Quản trị › Nguồn dữ liệu (`?o=cai-dat`, admin gốc only: see `admin_goc.rs`): lettered sections A–E, all closed on open.
+//! Tab "Kết nối" of Cài đặt › Cài đặt dữ liệu (`?o=cai-dat`, admin gốc only: see `admin_goc.rs`): lettered sections A–E, all closed on open.
 //! A (Google keys) and B (key per app) are TASK-216, C (databases) is in `database/`, D (data groups) in `nhom_du_lieu/`, E (servers: Mail) is TASK-218.
 //! `?muc=a..e` opens that section on load.
 
@@ -124,7 +124,7 @@ pub(super) fn CaiDatPanel() -> impl IntoView {
                     "🔒 Nội dung khóa, địa chỉ database và mật khẩu mail đã cất trong database chính và " <b>"không hiển thị lại"</b>
                     ". File .env chỉ còn " <code>"DATABASE_URL"</code> ", " <code>"ADMIN_USERNAME"</code> ", " <code>"ADMIN_PASSWORD"</code>
                     ". Chỉ admin gốc (tài khoản " <code>"ADMIN_USERNAME"</code> ") thấy mục này. Mỗi lần thêm, thay, xóa khóa hoặc đổi khóa cho ứng dụng; thêm, xóa database hoặc chuyển dữ liệu; sửa cấu hình mail được ghi vào "
-                    <a href="/settings?tab=audit" class="underline">"Nhật ký thay đổi"</a> "."
+                    <a href="/settings?tab=audit" class="underline">"Nhật ký hoạt động"</a> "."
                 </span>
             </div>
         </div>

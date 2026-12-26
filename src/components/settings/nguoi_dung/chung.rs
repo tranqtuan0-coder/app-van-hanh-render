@@ -27,6 +27,9 @@ pub(super) const NETWORK_ERROR: &str = "Không kết nối được máy chủ. 
 /// Value of the "+ Thêm bộ phận mới…" option of the Bộ phận select.
 pub(super) const NEW_DEPT: &str = "__new__";
 
+/// Ô Bộ phận lúc thêm tài khoản khi chưa chọn gì: phải chọn một bộ phận, tạo mới, hoặc "Không cần bộ phận".
+pub(super) const CHUA_CHON: &str = "__chua_chon__";
+
 /// Colour given to a department created from the account dialogs (first colour of the Bộ phận palette).
 pub(super) const NEW_DEPT_COLOR: &str = "#0f7c80";
 
@@ -42,7 +45,7 @@ pub(super) fn role_options(selected: RwSignal<String>) -> impl IntoView {
         .collect_view()
 }
 
-/// Options of the Bộ phận select: none, the active departments (plus `current_id` when it is switched off), then
+/// Options of the Bộ phận select: the active departments (plus `current_id` when it is switched off), none, then
 /// "add new". Must sit inside a `<select>` that is itself inside a `<Transition>` (the list comes from a Resource).
 pub(super) fn dept_options(list: Vec<DepartmentItem>, current_id: &str, chosen: RwSignal<String>) -> impl IntoView {
     let items = list
@@ -55,8 +58,9 @@ pub(super) fn dept_options(list: Vec<DepartmentItem>, current_id: &str, chosen: 
         })
         .collect_view();
     view! {
-        <option value="" selected=move || chosen.get().is_empty()>"— Chưa phân bộ phận —"</option>
+        {(chosen.get_untracked() == CHUA_CHON).then(|| view! { <option value=CHUA_CHON disabled selected=move || chosen.get() == CHUA_CHON>"— Chọn bộ phận —"</option> })}
         {items}
+        <option value="" selected=move || chosen.get().is_empty()>"Không cần bộ phận"</option>
         <option value=NEW_DEPT selected=move || chosen.get() == NEW_DEPT>"+ Thêm bộ phận mới…"</option>
     }
 }

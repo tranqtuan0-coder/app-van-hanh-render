@@ -15,6 +15,7 @@ fn is_public(path: &str) -> bool {
     path == "/login"
         || path == "/healthz"
         || path == "/favicon.ico"
+        || path == "/logo"
         || path == "/event-visual.css"
         || path == "/ho-so.css"
         || path.starts_with("/pkg/")
@@ -57,6 +58,8 @@ pub async fn require_login(mut request: Request, next: Next) -> Response {
         None if mo_khi_chua_dang_nhap(&path) => next.run(request).await,
         None => match request.uri().path_and_query().and_then(|p| crate::browser::duong_quet(p.as_str())) {
             Some(p) => Redirect::to(&format!("/login?next={}", crate::api::export::urlencode(p))).into_response(),
+            // Gửi ảnh, file: trả 401 để trang hiện ô đăng nhập lại; chuyển hướng thì trình duyệt tưởng đã gửi xong
+            None if request.method() == axum::http::Method::POST => (StatusCode::UNAUTHORIZED, "Phiên đăng nhập đã hết hạn.").into_response(),
             None => Redirect::to("/login").into_response(),
         },
         Some(u) if u.must_change_password && path != "/change-password" => {
@@ -88,6 +91,7 @@ mod tests {
         for path in [
             "/login",
             "/favicon.ico",
+            "/logo",
             "/event-visual.css",
             "/ho-so.css",
             "/pkg/maintenance_dashboard.css",

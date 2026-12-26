@@ -26,6 +26,7 @@ pub enum IconKind {
     Apps,
     Folder,
     Wrench,
+    Box,
 }
 
 impl IconKind {
@@ -57,6 +58,7 @@ impl IconKind {
             IconKind::Folder => "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
             IconKind::Wrench => "M14.7 6.3a4 4 0 0 0-5.4 5.2L3 17.8 6.2 21l6.3-6.3a4 4 0 0 0 5.2-5.4l-2.6 2.6-2.4-.6-.6-2.4z",
             IconKind::Energy => "M13 2L4 14h7l-1 8 9-12h-7z",
+            IconKind::Box => "M12 3l8 4.5v9L12 21l-8-4.5v-9z M4 7.5l8 4.5 8-4.5 M12 12v9",
             IconKind::Banquet => "M5 14a7 7 0 0 1 14 0 M12 7V5 M3 14h18 M2 18h20",
         }
     }

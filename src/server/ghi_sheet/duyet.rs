@@ -52,7 +52,7 @@ impl Dong {
             loai,
             chung,
             nang_luong: nang_luong.is_some(),
-            nhom: if let Some(f) = nang_luong { format!("Năng Lượng · {}", f.ten) } else if chung { v.du_lieu.as_ref().and_then(|d| d["ds"].as_str()).unwrap_or("Dữ liệu chung").to_string() } else { "Bảo trì".to_string() },
+            nhom: if let Some(f) = nang_luong { format!("{} · {}", crate::components::nav::card_name("nangluong"), f.ten) } else if chung { v.du_lieu.as_ref().and_then(|d| d["ds"].as_str()).unwrap_or("Dữ liệu chung").to_string() } else { crate::components::nav::card_name("maintenance").to_string() },
             cu: h(&v.cu),
             moi: h(&v.moi),
             tren_sheet: h(&v.tren_sheet),

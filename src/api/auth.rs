@@ -124,6 +124,12 @@ pub async fn request_ip() -> String {
         .map(|info| info.0.ip());
     crate::server::auth::throttle::client_ip(&headers, peer)
 }
+/// Loại máy của yêu cầu hiện tại, cho nhật ký.
+#[cfg(feature = "ssr")]
+async fn request_may() -> &'static str {
+    crate::server::nhat_ky::loai_may(&leptos_axum::extract::<axum::http::HeaderMap>().await.unwrap_or_default())
+}
+
 /// Người dùng của yêu cầu hiện tại. Ưu tiên kết quả middleware đã tra sẵn (`RequestUser`, chỉ tồn tại trong yêu cầu này);
 /// chưa có thì tra database theo cookie. `None` = chưa đăng nhập hoặc phiên hết hạn.
 #[cfg(feature = "ssr")]
@@ -183,7 +189,7 @@ pub fn is_root_admin(user: &crate::server::auth::users::AuthUser) -> bool {
     user.role.is_admin() && root_name_matches(std::env::var("ADMIN_USERNAME").ok().as_deref(), &user.username)
 }
 
-/// Dùng ở đầu mọi server function của tab Quản trị › Nguồn dữ liệu › Cài đặt (A–E): chỉ admin gốc.
+/// Dùng ở đầu mọi server function của tab Quản trị › Cài đặt dữ liệu › Kết nối (A–E): chỉ admin gốc.
 #[cfg(feature = "ssr")]
 pub async fn require_root_admin() -> Result<crate::server::auth::users::AuthUser, ServerFnError> {
     let user = require_admin().await?;
@@ -262,13 +268,14 @@ pub async fn xem_thu_thoat() -> Result<(), ServerFnError> {
 pub async fn save_card_order(order: String) -> Result<(), ServerFnError> {
     let user = require_user().await?;
     let keys: Vec<String> = order.split(',').filter(|k| !k.is_empty()).map(String::from).collect();
-    if keys.iter().any(|k| !crate::components::nav::CARD_KEYS.contains(&k.as_str())) {
+    let the = crate::components::nav::card_keys();
+    if keys.iter().any(|k| !the.contains(&k.as_str())) {
         return Err(ServerFnError::new("Thứ tự thẻ không hợp lệ."));
     }
     crate::server::auth::users::save_card_order(crate::server::db::pool(), user.id, &keys).await.map_err(db_error)
 }
 
-/// Người đang đăng nhập có phải admin gốc không (để ẩn/hiện tab Cài đặt; máy chủ vẫn tự kiểm tra ở từng thao tác).
+/// Người đang đăng nhập có phải admin gốc không (để ẩn/hiện tab Kết nối; máy chủ vẫn tự kiểm tra ở từng thao tác).
 #[server]
 pub async fn am_root_admin() -> Result<bool, ServerFnError> {
     Ok(request_user().await?.is_some_and(|u| is_root_admin(&u)))
@@ -305,11 +312,11 @@ pub async fn login(username: String, password: String) -> Result<AuthResponse, S
     };
 
     let Some(user) = user else {
-        throttle::record(pool, &attempted, &ip, false).await.map_err(db_error)?;
+        throttle::record_may(pool, &attempted, &ip, false, request_may().await).await.map_err(db_error)?;
         // Cố ý dùng cùng một thông báo cho sai tên và sai mật khẩu
         return Ok(AuthResponse::failure("Sai tên đăng nhập hoặc mật khẩu."));
     };
-    throttle::record(pool, &attempted, &ip, true).await.map_err(db_error)?;
+    throttle::record_may(pool, &attempted, &ip, true, request_may().await).await.map_err(db_error)?;
 
     let token = session::create(pool, user.id).await.map_err(db_error)?;
     sqlx::query("UPDATE users SET last_login_at = now() WHERE id = $1")
@@ -361,7 +368,18 @@ pub async fn logout() -> Result<(), ServerFnError> {
     use crate::server::db;
 
     if let Some(token) = request_token().await? {
+        let user = session::lookup(db::pool(), &token).await.ok().flatten();
         session::delete(db::pool(), &token).await.map_err(db_error)?;
+        // Chỉ là nhật ký: ghi lỗi thì vẫn đăng xuất
+        if let Some(u) = user {
+            let ghi = sqlx::query("INSERT INTO dang_xuat (user_id, ip, thiet_bi) VALUES ($1, $2, $3)")
+                .bind(u.id)
+                .bind(request_ip().await)
+                .bind(request_may().await);
+            if let Err(e) = ghi.execute(db::pool()).await {
+                eprintln!("Không ghi được lượt đăng xuất: {e}");
+            }
+        }
     }
     append_cookie(&http::clear_cookie(request_host().await.as_deref()))?;
     Ok(())

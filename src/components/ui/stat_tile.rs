@@ -16,7 +16,13 @@ pub fn StatTile(
     #[prop(optional)] warn: bool,
     #[prop(optional, into)] class: String,
 ) -> impl IntoView {
-    let text = fmt_int(value);
+    view! { <OSo label chu=fmt_int(value) warn class /> }
+}
+
+/// Ô số có sẵn chữ đã viết ("126,5", "80%", "–"): thẻ tự tạo.
+#[component]
+pub fn OSo(#[prop(into)] label: String, chu: String, #[prop(optional)] warn: bool, #[prop(optional, into)] class: String) -> impl IntoView {
+    let text = chu;
     let mau = mau_theo_ten(&label);
     let size_style = number_font_size(std::slice::from_ref(&text));
     let number = if warn {

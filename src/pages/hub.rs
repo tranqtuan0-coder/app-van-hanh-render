@@ -28,7 +28,7 @@ pub fn HubPage() -> impl IntoView {
     let notice = move || {
         let q = query.get();
         let key = q.get("app")?;
-        let app = crate::apps::find(&key).map(|a| a.name).unwrap_or("Ứng dụng này");
+        let app = crate::apps::find(&key).map(|a| a.ten()).unwrap_or("Ứng dụng này");
         // Chặn ở mức tính năng: nêu tên tính năng; không thì nêu cả ứng dụng.
         let name = match q.get("feature").and_then(|f| crate::apps::find_feature(&f)) {
             Some(f) => format!("{app} › {}", f.name),

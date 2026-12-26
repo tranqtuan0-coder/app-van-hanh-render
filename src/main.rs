@@ -9,7 +9,7 @@ async fn main() {
     use leptos_axum::{generate_route_list, LeptosRoutes};
     use maintenance_dashboard::app::*;
     use maintenance_dashboard::server::auth::middleware::require_login;
-    use maintenance_dashboard::server::auth::{session, throttle};
+    use maintenance_dashboard::server::auth::session;
     use maintenance_dashboard::server::db;
     use maintenance_dashboard::server::export::http as export;
     use maintenance_dashboard::server::security::{self, security_layer};
@@ -59,6 +59,9 @@ async fn main() {
 
     // Chia sẻ pool cho server function, middleware và các đường dẫn xuất file
     db::init_pool(pool.clone());
+    if let Err(e) = maintenance_dashboard::server::giao_dien::nap(&pool).await {
+        eprintln!("Không đọc được Cài đặt giao diện, dùng mặc định: {e}");
+    }
     if let Err(e) = maintenance_dashboard::server::auth::users::seed_admin(&pool).await {
         eprintln!("Không thể khởi tạo ADMIN: {e}");
         std::process::exit(1);
@@ -93,7 +96,7 @@ async fn main() {
     maintenance_dashboard::server::databases::checks::check_links(&pool).await;
     maintenance_dashboard::server::databases::lookup::spawn_retry(pool.clone());
 
-    // Khóa Google nằm trong database (tab Cài đặt): nạp vào bộ nhớ.
+    // Khóa Google nằm trong database (tab Kết nối): nạp vào bộ nhớ.
     if let Err(e) = maintenance_dashboard::server::google_keys::load_all(&pool).await {
         tracing::error!("Nạp khóa Google thất bại: {e}");
     }
@@ -104,15 +107,10 @@ async fn main() {
         std::process::exit(1);
     }
 
-    // Dọn các phiên đăng nhập hết hạn và nhật ký đăng nhập quá cũ
+    // Dọn các phiên đăng nhập hết hạn
     if let Ok(n) = session::purge_expired(&pool).await {
         if n > 0 {
             log!("Đã dọn {n} phiên đăng nhập hết hạn");
-        }
-    }
-    if let Ok(n) = throttle::purge_old(&pool).await {
-        if n > 0 {
-            log!("Đã dọn {n} bản ghi đăng nhập quá cũ");
         }
     }
     log!("Cấu hình bảo mật: {:?}", security::config());
@@ -156,6 +154,8 @@ async fn main() {
         )
         .route("/healthz", get(healthz))
         // Tải dữ liệu ra CSV/Excel (nằm trong vùng yêu cầu đăng nhập vì ở trước lớp middleware bên dưới)
+        // Nhật ký hoạt động (Cài đặt, chỉ Admin)
+        .route("/nhat-ky/tai", get(maintenance_dashboard::server::nhat_ky::tai))
         .route("/export/equipment", get(export::equipment))
         .route("/export/annual", get(export::annual))
         .route("/export/monthly", get(export::monthly))
@@ -193,26 +193,42 @@ async fn main() {
             "/equipment/anh",
             axum::routing::post(maintenance_dashboard::server::anh_thiet_bi::gui_len).layer(axum::extract::DefaultBodyLimit::max(3 * 1024 * 1024)),
         )
+        .route("/logo", get(maintenance_dashboard::server::giao_dien::logo))
         .route("/equipment/anh/{id}", get(maintenance_dashboard::server::anh_thiet_bi::xem))
         .route("/events/xuat", get(maintenance_dashboard::event_visual::http::export_handler))
         .route("/ho-so/xuat", get(maintenance_dashboard::ho_so::http::export_handler))
-        .route("/nang-luong/xuat", get(maintenance_dashboard::nang_luong::http::export_handler))
-        // Tool hỗ trợ: thân yêu cầu là file Excel
+        .route("/vat-tu/xuat", get(maintenance_dashboard::vat_tu::http::export_handler))
         .route(
-            "/tool/chuyen-doi/tep",
-            axum::routing::post(maintenance_dashboard::server::chuyen_doi::xuat::tep)
-                .layer(axum::extract::DefaultBodyLimit::max(11 * 1024 * 1024)),
+            "/vat-tu/anh",
+            axum::routing::post(maintenance_dashboard::vat_tu::http::gui_len).layer(axum::extract::DefaultBodyLimit::max(3 * 1024 * 1024)),
+        )
+        .route("/vat-tu/anh/{id}", get(maintenance_dashboard::vat_tu::http::xem))
+        .route("/the/{khoa}/xuat", get(maintenance_dashboard::the_moi::http::export_handler))
+        .route(
+            "/the/{khoa}/tep",
+            axum::routing::post(maintenance_dashboard::the_moi::http::gui_len).layer(axum::extract::DefaultBodyLimit::max(11 * 1024 * 1024)),
+        )
+        .route("/the/{khoa}/tep/{id}", get(maintenance_dashboard::the_moi::http::xem))
+        .route("/nang-luong/xuat", get(maintenance_dashboard::nang_luong::http::export_handler))
+        // File Excel, CSV để lấy nhiều tab một lượt: giữ tạm, chỉ người gửi đọc lại được
+        .route(
+            "/bang/tep",
+            axum::routing::post(maintenance_dashboard::server::nhieu_bang::tep).layer(axum::extract::DefaultBodyLimit::max(11 * 1024 * 1024)),
         )
         .route("/tool/chuyen-doi/xuat", get(maintenance_dashboard::server::chuyen_doi::xuat::xuat))
-        .route(
-            "/tool/doi-ma/tep",
-            axum::routing::post(maintenance_dashboard::server::doi_ma::tep::tep).layer(axum::extract::DefaultBodyLimit::max(11 * 1024 * 1024)),
-        )
         .route("/tool/doi-ma/xuat", get(maintenance_dashboard::server::doi_ma::tep::xuat))
+        // Chèn ảnh vào ô: nhận file Excel (tối đa 20 MB), ảnh đã nén ở trình duyệt; trả ảnh gốc, file đã chèn
         .route(
-            "/tool/ma-qr/tep",
-            axum::routing::post(maintenance_dashboard::server::ma_qr::tep::tep).layer(axum::extract::DefaultBodyLimit::max(11 * 1024 * 1024)),
+            "/tool/chen-anh/tep",
+            axum::routing::post(maintenance_dashboard::server::chen_anh::http::tep).layer(axum::extract::DefaultBodyLimit::max(21 * 1024 * 1024)),
         )
+        .route(
+            "/tool/chen-anh/anh",
+            get(maintenance_dashboard::server::chen_anh::http::anh_goc)
+                .post(maintenance_dashboard::server::chen_anh::http::anh_len)
+                .layer(axum::extract::DefaultBodyLimit::max(3 * 1024 * 1024)),
+        )
+        .route("/tool/chen-anh/tai", get(maintenance_dashboard::server::chen_anh::http::tai))
         .route("/tool/ma-qr/anh", get(maintenance_dashboard::server::ma_qr::tai::anh))
         .route("/tool/ma-qr/anh-form/{id}", get(maintenance_dashboard::server::ma_qr::form_gui::anh_xem))
         .route("/tool/ma-qr/du-lieu/xuat", get(maintenance_dashboard::server::ma_qr::form_gui::xuat))

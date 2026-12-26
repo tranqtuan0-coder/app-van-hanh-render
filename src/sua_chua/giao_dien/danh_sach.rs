@@ -6,7 +6,7 @@ use crate::sua_chua::api::*;
 use crate::sua_chua::logic;
 use crate::components::equipment_table::{ErrorNotice, TableSkeleton};
 use crate::components::toast::Toasts;
-use crate::components::ui::{use_period_query, ExportButtons, PeriodSelect};
+use crate::components::ui::{giu_loc, loc_dau, use_period_query, ExportButtons, PeriodSelect};
 use super::chung::{GHOST_BTN, PRIMARY_BTN};
 use super::the_phieu::RepairRow;
 use super::bao_sua::ReportModal;
@@ -16,11 +16,12 @@ use super::thao_tac::{CardAction, CardActionHost};
 #[component]
 pub fn SuaChuaPage() -> impl IntoView {
     let query = use_query_map();
-    let tab = RwSignal::new(TAB_OPEN.to_string());
-    let category = RwSignal::new(String::new());
-    let search = RwSignal::new(String::new());
-    let applied = RwSignal::new(String::new());
-    let page = RwSignal::new(1i64);
+    let dau = loc_dau("tab");
+    let tab = RwSignal::new(if [TAB_IN_PROGRESS, TAB_WAITING, TAB_CLOSED].contains(&dau.as_str()) { dau } else { TAB_OPEN.to_string() });
+    let category = RwSignal::new(loc_dau("hang-muc"));
+    let search = RwSignal::new(loc_dau("tim"));
+    let applied = RwSignal::new(search.get_untracked());
+    let page = RwSignal::new(loc_dau("trang").parse::<i64>().unwrap_or(1).max(1));
     let refresh = RwSignal::new(0u32);
     // (id phiếu, tên hạng mục = tên cửa sổ Chi tiết)
     let detail = RwSignal::new(None::<(String, String)>);
@@ -35,6 +36,13 @@ pub fn SuaChuaPage() -> impl IntoView {
     } else {
         tab.set("ALL".to_string());
     }
+    giu_loc(vec![
+        ("tab", Signal::derive(move || Some(tab.get()).filter(|t| t != TAB_OPEN && t != "ALL").unwrap_or_default())),
+        ("hang-muc", category.into()),
+        ("tim", applied.into()),
+        ("trang", Signal::derive(move || Some(page.get()).filter(|p| *p > 1).map(|p| p.to_string()).unwrap_or_default())),
+        ("thiet-bi", history_of.into()),
+    ]);
     // Mở sẵn form báo sửa khi đi từ danh sách thiết bị (?bao-hong=<id thiết bị>)
     let pre = query.with_untracked(|q| q.get("bao-hong").unwrap_or_default());
     if !pre.is_empty() {
@@ -107,7 +115,7 @@ pub fn SuaChuaPage() -> impl IntoView {
         // Khối trên cố định khi cuộn (máy tính): tiêu đề và bộ lọc trên một dòng (sua-chua.md mục 2).
         <div class="dau-co-dinh">
         <div class="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <h1 class="m-0 text-xl font-bold text-white md:text-[1.75rem]">{crate::apps::SUACHUA_NAME}</h1>
+        <h1 class="m-0 text-xl font-bold text-white md:text-[1.75rem]">{crate::components::nav::ten_trang("/sua-chua")}</h1>
         // Màn hình rộng: cạnh tiêu đề; máy tính hẹp hơn: ở hàng tab để tiêu đề và bộ lọc còn đủ một dòng;
         // điện thoại: dưới danh sách (khung PhieuSuaChua, MPhieuSuaChua)
         <div class="hidden 2xl:block"><ExportButtons query=export feature="suachua.export" path="/sua-chua/xuat" /></div>
@@ -137,7 +145,7 @@ pub fn SuaChuaPage() -> impl IntoView {
                         }
                     >
                         <option class="bg-slate-900" value="">"Mọi hạng mục"</option>
-                        {o.categories.into_iter().map(|c| view! { <option class="bg-slate-900" value=c.id.clone()>{c.name.clone()}</option> }).collect_view()}
+                        {o.categories.into_iter().map(|c| view! { <option class="bg-slate-900" value=c.id.clone() selected=category.get_untracked() == c.id>{c.name.clone()}</option> }).collect_view()}
                     </select>
                 })}
             </Transition>

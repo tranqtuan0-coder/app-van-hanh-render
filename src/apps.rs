@@ -26,6 +26,13 @@ pub struct AppDef {
     pub default_roles: &'static [&'static str],
 }
 
+impl AppDef {
+    /// Tên hiện cho người dùng: tên Admin đã đặt, chưa đặt thì tên trong danh mục.
+    pub fn ten(&self) -> &'static str {
+        crate::giao_dien::ten_muc(self.key, self.name)
+    }
+}
+
 pub const APPS: &[AppDef] = &[
     AppDef {
         key: "maintenance",
@@ -68,6 +75,14 @@ pub const APPS: &[AppDef] = &[
         default_roles: &["ADMIN", "EDITOR", "VIEWER"],
     },
     AppDef {
+        key: "vattu",
+        name: "Vật tư",
+        description: "Danh sách vật tư, thiết bị dụng cụ: số còn ở từng kho, nhập, xuất, chuyển kho, kiểm kê, báo hết và sắp hết.",
+        icon: "📦",
+        href: "/vat-tu/tong-quan",
+        default_roles: &["ADMIN", "EDITOR", "VIEWER"],
+    },
+    AppDef {
         key: "tool",
         name: "Tool hỗ trợ",
         description: "Công cụ không dùng hằng ngày: chuyển đổi dữ liệu giữa Google Sheet, Excel, Database; tạo mã QR. Chỉ dùng trên máy tính.",
@@ -81,14 +96,63 @@ pub const APPS: &[AppDef] = &[
         name: "Quét mail",
         description: "Quét hộp thư để tạo sự kiện.",
         icon: "✉",
-        // Đường dẫn cũ vẫn thuộc app "mail" (luật chặn theo app); trang này chuyển hướng tới Cài đặt → Nguồn dữ liệu.
+        // Đường dẫn cũ vẫn thuộc app "mail" (luật chặn theo app); trang này chuyển hướng tới Cài đặt → Cài đặt dữ liệu.
         href: "/events/admin",
         default_roles: &["ADMIN"],
     },
 ];
 
 pub fn find(key: &str) -> Option<&'static AppDef> {
-    APPS.iter().find(|a| a.key == key)
+    APPS.iter().find(|a| a.key == key).or_else(|| crate::giao_dien::dang().the_moi.iter().find(|t| t.khoa == key).map(app_moi))
+}
+
+/// Mọi app: các app trong code rồi đến các thẻ tự tạo.
+pub fn tat_ca() -> Vec<&'static AppDef> {
+    let moi = crate::giao_dien::dang().the_moi.iter().map(app_moi).collect::<Vec<_>>();
+    APPS.iter().chain(moi).collect()
+}
+
+/// Thẻ tự tạo dưới dạng một app. Giữ một bản cho mỗi khóa + tên để trả về `&'static` như app trong code.
+fn app_moi(t: &crate::giao_dien::TheMoi) -> &'static AppDef {
+    use std::sync::{LazyLock, Mutex};
+    static DA_CO: LazyLock<Mutex<Vec<&'static AppDef>>> = LazyLock::new(Default::default);
+    let mut ds = DA_CO.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(a) = ds.iter().find(|a| a.key == t.khoa && a.name == t.ten) {
+        return a;
+    }
+    let giu = crate::giao_dien::giu;
+    let a: &'static AppDef = Box::leak(Box::new(AppDef {
+        key: giu(&t.khoa),
+        name: giu(&t.ten),
+        description: "Thẻ tự tạo ở Cài đặt dữ liệu.",
+        icon: "🗂",
+        href: giu(&format!("/the/{}/tong-quan", t.khoa)),
+        default_roles: &["ADMIN", "EDITOR", "VIEWER"],
+    }));
+    ds.push(a);
+    a
+}
+
+/// Tính năng của mỗi thẻ tự tạo: (đuôi khóa, tên, mô tả, vai trò thấp nhất).
+const TINH_NANG_MOI: [(&str, &str, &str, &str); 5] = [
+    ("overview", "Tổng quan", "Các số đã tính, bảng gom theo người hoặc theo mục.", "VIEWER"),
+    ("view", "Danh sách", "Bảng dữ liệu, chi tiết từng dòng, ảnh và file.", "VIEWER"),
+    ("nhap", "Nhập", "Nhập dòng mới; sửa, xóa dòng của chính mình.", "VIEWER"),
+    ("sua", "Sửa, xóa của người khác", "Sửa, xóa mọi dòng; đưa dữ liệu từ Google Sheet, Excel vào.", "EDITOR"),
+    ("export", "Xuất file", "Tải bảng dữ liệu về Excel, CSV.", "VIEWER"),
+];
+
+fn tinh_nang_moi(app: &str) -> Vec<&'static FeatureDef> {
+    use std::sync::{LazyLock, Mutex};
+    static DA_CO: LazyLock<Mutex<Vec<&'static FeatureDef>>> = LazyLock::new(Default::default);
+    let mut ds = DA_CO.lock().unwrap_or_else(|e| e.into_inner());
+    let co = |ds: &Vec<&'static FeatureDef>| ds.iter().copied().filter(|f| f.app() == app).collect::<Vec<_>>();
+    if co(&ds).is_empty() {
+        for (duoi, name, description, min_role) in TINH_NANG_MOI {
+            ds.push(Box::leak(Box::new(FeatureDef { key: crate::giao_dien::giu(&format!("{app}.{duoi}")), name, description, min_role })));
+        }
+    }
+    co(&ds)
 }
 
 /// Đường dẫn trang thuộc app nào. Luật cụ thể hơn đứng trước. Chỉ khớp theo đoạn đường dẫn
@@ -99,6 +163,7 @@ pub const ROUTE_RULES: &[(&str, &str)] = &[
     ("/ho-so", "hoso"),
     ("/sua-chua", "suachua"),
     ("/nang-luong", "nangluong"),
+    ("/vat-tu", "vattu"),
     ("/tool", "tool"),
     ("/bao-tri", "maintenance"),
     ("/dashboard", "maintenance"),
@@ -112,13 +177,22 @@ fn under(path: &str, prefix: &str) -> bool {
     path == prefix || path.strip_prefix(prefix).is_some_and(|rest| rest.starts_with('/'))
 }
 
+/// Khóa thẻ tự tạo trong đường dẫn `/the/<khóa>/…`.
+pub fn the_moi_cua(path: &str) -> Option<&str> {
+    path.strip_prefix("/the/").and_then(|r| r.split('/').next()).filter(|k| crate::the_tu_tao::la_khoa(k))
+}
+
 /// App sở hữu một đường dẫn (trang, tải file, hoặc hàm server `/api/<khóa>/...`). `None` = phần lõi.
 pub fn app_for_path(path: &str) -> Option<&'static str> {
     let path = if path.len() > 1 { path.trim_end_matches('/') } else { path };
     if let Some(rest) = path.strip_prefix("/api/") {
         let key = rest.split('/').next().unwrap_or("");
         // Chỉ nhận khi có thêm một đoạn sau khóa app (đó mới là tên hàm).
+        // Hàm của thẻ tự tạo dùng chung cho mọi thẻ nên không nằm dưới khóa app: tự kiểm quyền theo số của thẻ
         return APPS.iter().find(|a| a.key == key && rest.len() > key.len()).map(|a| a.key);
+    }
+    if let Some(khoa) = the_moi_cua(path) {
+        return find(khoa).map(|a| a.key);
     }
     ROUTE_RULES.iter().find(|(prefix, _)| under(path, prefix)).map(|(_, key)| *key)
 }
@@ -148,7 +222,7 @@ impl FeatureDef {
     }
 
     /// Vai trò được bật khi dòng cài đặt mới được tạo: như `default_roles`, trừ tính năng có trong `INITIAL_ROLES_FROM`
-    /// (bật từ mức cao hơn; Admin bật thêm vai trò thấp hơn ở Cài đặt ứng dụng, không thấp hơn `min_role`).
+    /// (bật từ mức cao hơn; Admin bật thêm vai trò thấp hơn ở Cài đặt giao diện, không thấp hơn `min_role`).
     pub fn initial_roles(&self) -> Vec<&'static str> {
         let from = INITIAL_ROLES_FROM.iter().find(|(k, _)| *k == self.key).map(|(_, r)| *r).unwrap_or(self.min_role);
         roles_at_least(from)
@@ -156,8 +230,8 @@ impl FeatureDef {
 }
 
 /// Tính năng mới tạo chỉ bật cho vai trò từ mức này trở lên, dù code cho phép thấp hơn (`min_role`). "Sửa chữa thiết bị":
-/// mặc định Admin + Người quản trị, Admin bật thêm Người theo dõi ở Cài đặt ứng dụng (1b, điểm tự chọn chờ duyệt).
-pub const INITIAL_ROLES_FROM: &[(&str, &str)] = &[("maintenance.repair_add", "EDITOR"), ("tool.dlc", "ADMIN"), ("tool.dlc_sync", "ADMIN"), ("tool.dlc_sua", "ADMIN"), ("tool.cd", "ADMIN"), ("tool.cd_ghi", "ADMIN"), ("tool.qr", "ADMIN"), ("tool.qr_sua", "ADMIN"), ("tool.doi_ma", "ADMIN")];
+/// mặc định Admin + Người quản trị, Admin bật thêm Người theo dõi ở Cài đặt giao diện (1b, điểm tự chọn chờ duyệt).
+pub const INITIAL_ROLES_FROM: &[(&str, &str)] = &[("maintenance.repair_add", "EDITOR"), ("tool.dlc", "ADMIN"), ("tool.dlc_sync", "ADMIN"), ("tool.dlc_sua", "ADMIN"), ("tool.cd", "ADMIN"), ("tool.cd_ghi", "ADMIN"), ("tool.qr", "ADMIN"), ("tool.qr_sua", "ADMIN"), ("tool.doi_ma", "ADMIN"), ("tool.anh", "ADMIN"), ("vattu.phieu_ghi", "EDITOR"), ("vattu.kiem_ghi", "EDITOR")];
 
 /// Các vai trò từ `min` trở lên (ADMIN > EDITOR > VIEWER), theo thứ tự chuẩn.
 pub fn roles_at_least(min: &str) -> Vec<&'static str> {
@@ -222,7 +296,7 @@ pub const FEATURES: &[FeatureDef] = &[
     FeatureDef { key: "hoso.guide", name: "Hướng dẫn vận hành", description: "Danh sách hướng dẫn vận hành và xem file.", min_role: "VIEWER" },
     FeatureDef { key: "hoso.guide_add", name: "Thêm hướng dẫn", description: "Thêm hướng dẫn, thêm file mới cho hướng dẫn có sẵn.", min_role: "EDITOR" },
     FeatureDef { key: "hoso.export", name: "Xuất file (CSV/Excel)", description: "Tải danh sách hồ sơ đang xem (chỉ khi người tải được xem danh sách).", min_role: "VIEWER" },
-    FeatureDef { key: "hoso.settings", name: "Nguồn dữ liệu Hồ sơ", description: "Khai báo Google Sheet, thư mục Drive, ngưỡng sắp hết hạn và kiểm tra kết nối.", min_role: "ADMIN" },
+    FeatureDef { key: "hoso.settings", name: "Cài đặt dữ liệu Hồ sơ", description: "Khai báo Google Sheet, thư mục Drive, ngưỡng sắp hết hạn và kiểm tra kết nối.", min_role: "ADMIN" },
     FeatureDef { key: "nangluong.overview", name: "Tổng quan", description: "Trang Tổng quan Năng Lượng và thẻ ở Trang chủ.", min_role: "VIEWER" },
     FeatureDef { key: "nangluong.dien", name: "Điện", description: "Bảng số liệu điện theo ngày.", min_role: "VIEWER" },
     FeatureDef { key: "nangluong.nuoc_cap", name: "Nước thủy cục", description: "Bảng số liệu nước thủy cục theo ngày.", min_role: "VIEWER" },
@@ -232,33 +306,55 @@ pub const FEATURES: &[FeatureDef] = &[
     FeatureDef { key: "nangluong.nhap", name: "Nhập, sửa số liệu", description: "Thêm ngày mới (tự ghi lên Google Sheet), sửa số đã có (chờ duyệt).", min_role: "EDITOR" },
     FeatureDef { key: "nangluong.export", name: "Xuất file (CSV/Excel)", description: "Tải bảng số liệu của kỳ đang xem (chỉ những trang người tải được xem).", min_role: "VIEWER" },
     FeatureDef { key: "nangluong.sync", name: "Đồng bộ Năng Lượng", description: "Đồng bộ số liệu từ Google Sheet.", min_role: "ADMIN" },
+    FeatureDef { key: "vattu.overview", name: "Tổng quan", description: "Trang Tổng quan Vật tư và thẻ ở Trang chủ.", min_role: "VIEWER" },
+    FeatureDef { key: "vattu.view", name: "Danh sách vật tư", description: "Danh sách, số còn ở từng kho, chi tiết và lịch sử của một vật tư.", min_role: "VIEWER" },
+    FeatureDef { key: "vattu.sua", name: "Thêm, sửa, xóa vật tư", description: "Thêm, sửa, xóa vật tư, kho, ảnh; chọn cách tính tồn; xóa một lần nhập, xuất, kiểm kê.", min_role: "EDITOR" },
+    FeatureDef { key: "vattu.phieu", name: "Nhập, xuất", description: "Xem các lần nhập, xuất, chuyển kho.", min_role: "VIEWER" },
+    FeatureDef { key: "vattu.phieu_ghi", name: "Ghi nhập, xuất, chuyển kho", description: "Ghi một lần nhập, xuất, chuyển kho. Cần thêm quyền xem Danh sách vật tư.", min_role: "VIEWER" },
+    FeatureDef { key: "vattu.kiem", name: "Kiểm kê", description: "Xem bảng kiểm kê theo tháng, theo kho. Cần thêm quyền xem Danh sách vật tư.", min_role: "VIEWER" },
+    FeatureDef { key: "vattu.kiem_ghi", name: "Nhập số kiểm kê", description: "Ghi số đếm được ở từng kho.", min_role: "VIEWER" },
+    FeatureDef { key: "vattu.export", name: "Xuất file (CSV/Excel)", description: "Tải danh sách vật tư, các lần nhập xuất (chỉ trang người tải được xem).", min_role: "VIEWER" },
+    FeatureDef { key: "vattu.doc_sheet", name: "Đưa dữ liệu từ Google Sheet", description: "Đọc danh mục, bảng kiểm kê cũ từ Google Sheet vào app.", min_role: "ADMIN" },
     FeatureDef { key: "tool.cd", name: "Chuyển đổi dữ liệu", description: "Đọc, so sánh nhiều nguồn, xuất file, xem lịch sử của mình.", min_role: "VIEWER" },
     FeatureDef { key: "tool.cd_ghi", name: "Chuyển đổi dữ liệu: ghi vào bảng", description: "Điền vào Google Sheet, Database, tạo bảng mới, trả lại như cũ.", min_role: "EDITOR" },
     FeatureDef { key: "tool.dlc", name: "Dữ liệu chung", description: "So sánh nguồn, mã trùng, lịch sử, xuất file.", min_role: "VIEWER" },
     FeatureDef { key: "tool.qr", name: "Tạo mã QR code", description: "Xem danh sách mã, in tem, tải ảnh, xem lịch sử mã, xem và xuất dữ liệu đã gửi từ form tự tạo.", min_role: "VIEWER" },
     FeatureDef { key: "tool.qr_sua", name: "Tạo mã QR code: sửa mẫu", description: "Tạo, sửa, xóa, khôi phục mẫu QR và form tự tạo; đọc lại nguồn mã.", min_role: "EDITOR" },
     FeatureDef { key: "tool.doi_ma", name: "Đổi ID thiết bị", description: "Soạn bảng đổi ID, tên thiết bị; bấm đổi và trả lại chỉ Admin.", min_role: "EDITOR" },
+    FeatureDef { key: "tool.anh", name: "Chèn ảnh vào ô", description: "Đưa ảnh vào cột ảnh của file Excel trên Google Drive hoặc trong máy, trả lại như cũ.", min_role: "EDITOR" },
     FeatureDef { key: "tool.dlc_sync", name: "Đồng bộ lại nguồn", description: "Đọc lại một nguồn của Dữ liệu chung từ Google Sheet.", min_role: "EDITOR" },
     FeatureDef { key: "tool.dlc_sua", name: "Sửa dữ liệu chung", description: "Xử lý mã trùng, khôi phục nội dung cũ; ghi lên Google Sheet vẫn chờ duyệt.", min_role: "EDITOR" },
     FeatureDef { key: "mail.scan", name: "Quét mail theo ngày", description: "Quét hộp thư từ một ngày bắt đầu.", min_role: "ADMIN" },
     FeatureDef { key: "mail.refresh", name: "Làm mới kết quả quét", description: "Quét lại để làm mới.", min_role: "ADMIN" },
 ];
 
-/// Feature keys with no row in "Cài đặt ứng dụng" (TASK-150 hides them). The server ignores their stored on/off switch,
+/// Feature keys with no row in "Cài đặt giao diện" (TASK-150 hides them). The server ignores their stored on/off switch,
 /// roles and per-person exceptions and uses the code defaults, so nobody stays locked by a value the Admin can no longer
 /// edit (review TASK-150, RV-1-02). Department limits still apply (the app row can still set and clear them).
 pub const UNMANAGED_FEATURES: &[&str] =
     &["events.pdf", "events.sync", "hoso.settings", "suachua.settings", "nangluong.sync", "mail.scan", "mail.refresh"];
 
-/// Apps with no tab in "Cài đặt ứng dụng": the stored switch and roles are ignored, the code defaults apply.
+/// Apps with no tab in "Cài đặt giao diện": the stored switch and roles are ignored, the code defaults apply.
 pub const UNMANAGED_APPS: &[&str] = &["mail"];
 
 pub fn find_feature(key: &str) -> Option<&'static FeatureDef> {
-    FEATURES.iter().find(|f| f.key == key)
+    FEATURES.iter().find(|f| f.key == key).or_else(|| {
+        let app = find(key.split('.').next()?).filter(|a| crate::the_tu_tao::la_khoa(a.key))?;
+        tinh_nang_moi(app.key).into_iter().find(|f| f.key == key)
+    })
 }
 
 pub fn features_of(app: &str) -> impl Iterator<Item = &'static FeatureDef> + '_ {
-    FEATURES.iter().filter(move |f| f.app() == app)
+    let moi = find(app).filter(|a| crate::the_tu_tao::la_khoa(a.key)).map(|a| tinh_nang_moi(a.key)).unwrap_or_default();
+    FEATURES.iter().filter(move |f| f.app() == app).chain(moi)
+}
+
+/// Tính năng của mọi app, kể cả thẻ tự tạo.
+pub fn moi_tinh_nang() -> Vec<&'static FeatureDef> {
+    tat_ca().into_iter().filter(|a| crate::the_tu_tao::la_khoa(a.key)).fold(FEATURES.iter().collect(), |mut ra, a| {
+        ra.extend(tinh_nang_moi(a.key));
+        ra
+    })
 }
 
 /// Tên hàm server -> tính năng. Mọi hàm server của một app đều phải có mặt ở đây
@@ -377,10 +473,29 @@ pub const FEATURE_FNS: &[(&str, &str)] = &[
     ("nangluong_bo", "nangluong.nhap"),
     ("nangluong_kiem", "nangluong.sync"),
     ("nangluong_kiem_luu", "nangluong.sync"),
+    ("vattu_overview", "vattu.overview"),
+    ("vattu_home", "vattu.overview"),
+    ("vattu_danh_sach", "vattu.view"),
+    ("vattu_chi_tiet", "vattu.view"),
+    ("vattu_lua_chon", "vattu.view"),
+    ("vattu_phieu", "vattu.phieu"),
+    ("vattu_ghi_phieu", "vattu.phieu_ghi"),
+    ("vattu_kiem_ke", "vattu.kiem"),
+    ("vattu_ghi_kiem", "vattu.kiem_ghi"),
+    ("vattu_luu", "vattu.sua"),
+    ("vattu_xoa", "vattu.sua"),
+    ("vattu_xoa_phieu", "vattu.sua"),
+    ("vattu_xoa_anh", "vattu.sua"),
+    ("vattu_luu_kho", "vattu.sua"),
+    ("vattu_cach_tinh", "vattu.view"),
+    ("vattu_luu_cach", "vattu.sua"),
+    ("vattu_xem_tab", "vattu.doc_sheet"),
+    ("vattu_doc_sheet", "vattu.doc_sheet"),
     ("preview_energy_sync", "nangluong.sync"),
     ("commit_energy_sync", "nangluong.sync"),
     ("tool_cd_mo", "tool.cd"),
-    ("tool_cd_them_sheet", "tool.cd"),
+    ("tool_cd_xem_tab", "tool.cd"),
+    ("tool_cd_them_tab", "tool.cd"),
     ("tool_cd_email", "tool.cd"),
     ("tool_cd_cac_bang", "tool.cd"),
     ("tool_cd_them_bang", "tool.cd"),
@@ -415,6 +530,8 @@ pub const FEATURE_FNS: &[(&str, &str)] = &[
     ("tool_qr_ls_in", "tool.qr"),
     ("tool_qr_bang", "tool.qr_sua"),
     ("tool_qr_nguon", "tool.qr_sua"),
+    ("tool_qr_xem_tab", "tool.qr_sua"),
+    ("tool_qr_tu_file", "tool.qr_sua"),
     ("tool_qr_kiem", "tool.qr_sua"),
     ("tool_qr_luu", "tool.qr_sua"),
     ("tool_qr_xoa", "tool.qr_sua"),
@@ -430,11 +547,19 @@ pub const FEATURE_FNS: &[(&str, &str)] = &[
     ("tool_qrf_kiem", "tool.qr_sua"),
     ("tool_qrf_luu", "tool.qr_sua"),
     ("tool_qrf_xoa", "tool.qr_sua"),
+    ("tool_ca_email", "tool.anh"),
+    ("tool_ca_mo", "tool.anh"),
+    ("tool_ca_bang", "tool.anh"),
+    ("tool_ca_thu_muc", "tool.anh"),
+    ("tool_ca_ghi", "tool.anh"),
+    ("tool_ca_lich_su", "tool.anh"),
+    ("tool_ca_tra_lai", "tool.anh"),
     ("tool_dm_trang", "tool.doi_ma"),
     ("tool_dm_sua", "tool.doi_ma"),
     ("tool_dm_goi_y", "tool.doi_ma"),
     ("tool_dm_bo_het", "tool.doi_ma"),
-    ("tool_dm_sheet", "tool.doi_ma"),
+    ("tool_dm_xem_tab", "tool.doi_ma"),
+    ("tool_dm_nhan", "tool.doi_ma"),
     ("tool_dm_xem", "tool.doi_ma"),
     ("tool_dm_chay", "tool.doi_ma"),
     ("tool_dm_lam_tiep", "tool.doi_ma"),
@@ -477,9 +602,17 @@ pub const FEATURE_ROUTES: &[(&str, bool, Option<&str>)] = &[
     ("/nang-luong/nuoc-thai", false, Some("nangluong.nuoc_thai")),
     ("/nang-luong/chi-so-dien-toa-nha", false, Some("nangluong.toa_nha")),
     ("/nang-luong/xuat", false, Some("nangluong.export")),
+    ("/vat-tu/tong-quan", false, Some("vattu.overview")),
+    ("/vat-tu/xuat", false, Some("vattu.export")),
+    ("/vat-tu/nhap-xuat", false, Some("vattu.phieu")),
+    ("/vat-tu/kiem-ke", false, Some("vattu.kiem")),
+    // Gửi ảnh: quyền tùy ảnh vật tư, ảnh phiếu hay ảnh kiểm kê, tự kiểm trong hàm
+    ("/vat-tu/anh", false, None),
+    ("/vat-tu", true, Some("vattu.view")),
     ("/tool/chuyen-doi", true, Some("tool.cd")),
     ("/tool/du-lieu-chung", true, Some("tool.dlc")),
     ("/tool/ma-qr", true, Some("tool.qr")),
+    ("/tool/chen-anh", true, Some("tool.anh")),
     ("/tool/doi-ma", true, Some("tool.doi_ma")),
     ("/tool/lich-su-ma-qr", false, Some("tool.qr")),
     ("/events/admin", false, None),
@@ -531,6 +664,15 @@ pub fn feature_for_path(path: &str) -> Option<&'static str> {
     if path.starts_with("/api/") {
         let name = server_fn_name(path)?;
         return FEATURE_FNS.iter().find(|(f, _)| *f == name).map(|(_, k)| *k);
+    }
+    if let Some(khoa) = the_moi_cua(path) {
+        let duoi = match path.split('/').nth(3).unwrap_or("") {
+            "tong-quan" => "overview",
+            "nhap" => "nhap",
+            "xuat" => "export",
+            _ => "view",
+        };
+        return find_feature(&format!("{khoa}.{duoi}")).map(|f| f.key);
     }
     FEATURE_ROUTES.iter().find(|(pat, prefix, _)| pattern_matches(pat, *prefix, path)).and_then(|(_, _, f)| *f)
 }

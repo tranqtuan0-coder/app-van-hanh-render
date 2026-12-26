@@ -1,6 +1,7 @@
 //! Khung ảnh dùng chung cho mọi thẻ (Sửa chữa; sau này Danh sách thiết bị, vật tư). Cách dùng: `read.md` mục 9n.
 //!
 //! - `nen`: chọn ảnh, nén trên trình duyệt (1600 px, JPEG 0,8), gửi lên địa chỉ do thẻ truyền vào.
+//! - `gio_chup`: đọc giờ chụp trong ảnh (trước khi nén).
 //! - `HangGuiAnh`: gửi ảnh ngầm sau khi form đã lưu và đóng (context, tạo ở `app.rs`).
 //! - `AnhForm` + `AnhChon`: ô chọn ảnh + xem trước + bỏ ảnh, giới hạn số ảnh; form gửi bằng `picks.lay().await` (chờ nén xong).
 //! - `OThemAnh`, `ODangXuLy`: ô thêm ảnh, ô đang xử lý, dùng riêng ở chỗ chọn là gửi luôn.
@@ -10,10 +11,12 @@
 
 mod chon;
 mod dai;
+pub mod gio_chup;
 mod hang_gui;
 mod khung;
 pub mod nen;
 mod phong_to;
+mod xem_nhanh;
 
 pub use chon::{AnhChon, AnhForm, ODangXuLy, OThemAnh};
 pub use dai::DaiAnh;
@@ -21,6 +24,7 @@ pub use hang_gui::{gui_ben, HangGuiAnh};
 pub use khung::AnhKhung;
 pub use nen::{Picked, Tep};
 pub use phong_to::{AnhNho, AnhPhongTo, PhongTo};
+pub use xem_nhanh::{KhungXemNhanh, XemNhanh};
 
 /// Cỡ chung của ảnh nhỏ và ô thêm ảnh.
 pub const CO_ANH: &str = "size-24";

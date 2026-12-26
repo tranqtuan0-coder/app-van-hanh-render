@@ -23,7 +23,6 @@ pub fn XoaLanBaoTri(item: HistoryItem, on_close: Callback<()>, on_deleted: Callb
     });
     let pending = action.pending();
     let show_error = move |message: String| {
-        toasts.push(false, message.clone());
         error.set(Some(message));
         set_timeout(|| scroll_into_view(".fixed p[role=alert]:not(.hidden)"), std::time::Duration::from_millis(50));
     };
@@ -33,7 +32,7 @@ pub fn XoaLanBaoTri(item: HistoryItem, on_close: Callback<()>, on_deleted: Callb
             on_deleted.run(());
         }
         Some(Ok(r)) => show_error(r.message),
-        Some(Err(_)) => show_error("Không kết nối được máy chủ. Vui lòng thử lại.".to_string()),
+        Some(Err(e)) => show_error(crate::components::ui::err_text(&e)),
         None => {}
     });
 

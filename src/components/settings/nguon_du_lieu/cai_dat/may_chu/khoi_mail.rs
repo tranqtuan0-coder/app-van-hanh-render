@@ -9,8 +9,8 @@ use crate::event_visual::api::{mail_settings_check, MailActionResult, MailSettin
 
 const PILL: &str = "inline-flex min-h-[1.375rem] items-center rounded-full px-2 py-0.5 text-[0.6875rem] font-semibold";
 const PHONE_CHECK_BTN: &str = "min-h-10 flex-1 whitespace-nowrap rounded-[10px] border border-ui-line-strong bg-ui-surface px-3 text-[0.8125rem] text-ui-ink transition hover:bg-ui-chip-soft disabled:cursor-not-allowed disabled:opacity-60";
-const PHONE_EDIT_BTN: &str = "min-h-10 flex-1 whitespace-nowrap rounded-[10px] border border-[#0f5f63] bg-ui-surface px-3 text-[0.8125rem] font-semibold text-ui-accent transition hover:bg-ui-accent-bg-soft";
-const EDIT_BTN: &str = "min-h-[1.875rem] whitespace-nowrap rounded-lg border border-[#0f5f63] bg-ui-surface px-2.5 text-xs font-semibold text-ui-accent transition hover:bg-ui-accent-bg-soft";
+const PHONE_EDIT_BTN: &str = "min-h-10 flex-1 whitespace-nowrap rounded-[10px] border border-ui-accent-2 bg-ui-surface px-3 text-[0.8125rem] font-semibold text-ui-accent transition hover:bg-ui-accent-bg-soft";
+const EDIT_BTN: &str = "min-h-[1.875rem] whitespace-nowrap rounded-lg border border-ui-accent-2 bg-ui-surface px-2.5 text-xs font-semibold text-ui-accent transition hover:bg-ui-accent-bg-soft";
 
 /// Pill class, pill text for the mailbox status.
 pub(super) fn status_pill(v: &MailSettingsView) -> (&'static str, String) {
@@ -148,7 +148,7 @@ pub(super) fn KhoiMail(
                                 </div>
                                 <div class="text-xs text-ui-muted">
                                     "Dùng cho: " <b class="text-ui-ink">"Quét mail phiếu BEO"</b>
-                                    " (Nguồn dữ liệu → Lịch tiệc). Hộp thư đọc qua POP3."
+                                    " (Cài đặt dữ liệu → Lịch tiệc). Hộp thư đọc qua POP3."
                                     <span class="hidden md:inline">" \"Sửa cấu hình\" mở cửa sổ Sửa cấu hình hộp thư."</span>
                                 </div>
                                 <div class="flex items-center gap-1.5 md:hidden">{mobile_buttons}</div>

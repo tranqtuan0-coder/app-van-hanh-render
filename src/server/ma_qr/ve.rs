@@ -71,17 +71,8 @@ impl Ma {
         })
     }
 
-    pub fn svg(&self) -> String {
-        let c = self.canh_vien();
-        format!(
-            "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {c} {c}\" width=\"{0}\" height=\"{0}\" shape-rendering=\"crispEdges\"><path fill=\"#fff\" d=\"M0 0h{c}v{c}h-{c}z\"/><path fill=\"#000\" d=\"{1}\"/></svg>",
-            c * 10,
-            self.net()
-        )
-    }
-
     /// Ảnh xám (0 đen, 255 trắng), `canh_anh` điểm mỗi cạnh, tính cả viền.
-    fn diem(&self, canh_anh: usize) -> Vec<u8> {
+    pub fn diem(&self, canh_anh: usize) -> Vec<u8> {
         let c = self.canh_vien();
         // Ô của QR ứng với từng điểm ảnh (lấy ở giữa điểm)
         let o: Vec<Option<usize>> = (0..canh_anh).map(|i| ((2 * i + 1) * c / (2 * canh_anh)).checked_sub(VIEN).filter(|v| *v < self.canh)).collect();
@@ -95,40 +86,20 @@ impl Ma {
         ra
     }
 
-    /// PNG 12 điểm mỗi ô.
-    pub fn png(&self) -> Result<Vec<u8>, String> {
-        let n = self.canh_vien() * 12;
-        let loi = |e: png::EncodingError| {
-            tracing::error!("tạo PNG: {e}");
-            "Không tạo được ảnh.".to_string()
-        };
-        let mut ra = Vec::new();
-        let mut b = png::Encoder::new(&mut ra, n as u32, n as u32);
-        b.set_color(png::ColorType::Grayscale);
-        b.set_depth(png::BitDepth::Eight);
-        let mut w = b.write_header().map_err(loi)?;
-        w.write_image_data(&self.diem(n)).map_err(loi)?;
-        w.finish().map_err(loi)?;
-        Ok(ra)
-    }
-
     /// Đọc lại mã khi in ra cạnh `mm` (tính cả viền); phải ra đúng nội dung ban đầu.
     pub fn doc_lai(&self, mm: f64) -> Result<(), String> {
-        self.doc_lai_diem((mm / 25.4 * DPI) as usize, CHUP)
-    }
-
-    /// Đọc lại đúng ảnh PNG sẽ tải về.
-    pub fn doc_lai_anh(&self) -> Result<(), String> {
-        self.doc_lai_diem(self.canh_vien() * 12, 1)
-    }
-
-    fn doc_lai_diem(&self, n: usize, chup: usize) -> Result<(), String> {
+        let n = (mm / 25.4 * DPI) as usize;
         if n < self.canh_vien() * 2 {
             return Err("Tem quá nhỏ so với độ dài của mã.".into());
         }
         let d = self.diem(n);
-        // Camera chụp mịn hơn điểm in: mỗi điểm in thành chup × chup điểm ảnh. Đọc thẳng ở 203 dpi thì tem 30 mm bị báo hỏng oan
-        let mut anh = rqrr::PreparedImage::prepare_from_greyscale(n * chup, n * chup, |x, y| d[y / chup * n + x / chup]);
+        // Camera chụp mịn hơn điểm in: mỗi điểm in thành CHUP × CHUP điểm ảnh. Đọc thẳng ở 203 dpi thì tem 30 mm bị báo hỏng oan
+        self.khop(n * CHUP, n * CHUP, |x, y| d[y / CHUP * n + x / CHUP])
+    }
+
+    /// Trong ảnh có đúng một mã và đọc ra đúng nội dung ban đầu.
+    pub fn khop(&self, w: usize, h: usize, diem: impl FnMut(usize, usize) -> u8) -> Result<(), String> {
+        let mut anh = rqrr::PreparedImage::prepare_from_greyscale(w, h, diem);
         match &anh.detect_grids()[..] {
             [mot] => match mot.decode() {
                 Ok((_, chu)) if chu == self.noi_dung => Ok(()),
@@ -151,8 +122,6 @@ mod tests {
         for ma in ["A0001", "Máy bơm/ tầng 2 & sân", "0", &"X".repeat(MA_DAI_NHAT)] {
             let m = Ma::tao(noi_dung(GOC, "K7M2QX", ma)).unwrap();
             m.doc_lai(30.0).unwrap_or_else(|e| panic!("{ma}: {e}"));
-            m.doc_lai_anh().unwrap_or_else(|e| panic!("{ma}: {e}"));
-            assert!(m.svg().starts_with("<svg") && m.png().unwrap().starts_with(b"\x89PNG"));
         }
         for i in 0..200 {
             Ma::tao(noi_dung(GOC, "K7M2QX", &format!("DUP-{i:04}"))).unwrap().doc_lai(25.0).unwrap();

@@ -8,7 +8,6 @@ use crate::components::ui::{errors_visible, CardLoadError, CardFrame, CardLoadin
 use crate::event_visual::api::{events_summary, EventsSummary};
 use crate::state::{FeaturesContext, UserContext};
 
-const TITLE: &str = "Lịch tiệc";
 /// Scope text (top right), also shown while loading and on error.
 const SCOPE: &str = "Tính từ hôm nay";
 
@@ -40,14 +39,14 @@ pub fn EventsCard(data: Data) -> impl IntoView {
     let user = expect_context::<UserContext>();
     let href = crate::apps::find("events").map(|a| a.href).unwrap_or("/");
     view! {
-        <Suspense fallback=move || view! { <CardFrame title=TITLE scope=SCOPE href=href app="events"><CardLoading /></CardFrame> }>
+        <Suspense fallback=move || view! { <CardFrame title=crate::components::nav::card_name("events") scope=SCOPE href=href app="events"><CardLoading /></CardFrame> }>
             // Direct `Suspend` (not `move || Suspend`): the closure form re-ran the children 3 times in SSR.
             {Suspend::new(async move {
                 match data.await {
                     Ok(Some(s)) => {
                         let stage_check = s.stage_check;
                         view! {
-                            <CardFrame title=TITLE scope=SCOPE href=href app="events">
+                            <CardFrame title=crate::components::nav::card_name("events") scope=SCOPE href=href app="events">
                                 <CardStats stats=vec![
                                     CardStat { label: "Hôm nay".into(), value: s.today, warn: false },
                                     CardStat { label: "7 ngày tới".into(), value: s.next_7_days, warn: false },
@@ -65,7 +64,7 @@ pub fn EventsCard(data: Data) -> impl IntoView {
                     Ok(None) => ().into_any(),
                     Err(_) => {
                         let show = errors_visible(user).await;
-                        view! { <CardFrame title=TITLE scope=SCOPE href=href app="events"><CardLoadError show=show /></CardFrame> }.into_any()
+                        view! { <CardFrame title=crate::components::nav::card_name("events") scope=SCOPE href=href app="events"><CardLoadError show=show /></CardFrame> }.into_any()
                     }
                 }
             })}

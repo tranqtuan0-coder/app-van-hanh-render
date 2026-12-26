@@ -206,6 +206,20 @@ pub fn scroll_into_view(selector: &str) {
     }
 }
 
+/// Đưa mép trên của phần tử lên đầu khung nhìn (chuyển bước trong một màn dài).
+pub fn cuon_len_dau(selector: &str) {
+    #[cfg(feature = "hydrate")]
+    {
+        if let Ok(Some(el)) = leptos::prelude::document().query_selector(selector) {
+            el.scroll_into_view_with_bool(true);
+        }
+    }
+    #[cfg(not(feature = "hydrate"))]
+    {
+        let _ = selector;
+    }
+}
+
 /// Bottom edge (px from the viewport top) of the phone top bar `header.mobile-top-bar`; 0 when it is hidden (>= 1024px),
 /// missing, or scrolled out of view. Browser only; on the server it is always 0.
 pub fn top_bar_bottom() -> f64 {

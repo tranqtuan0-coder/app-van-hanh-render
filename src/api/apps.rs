@@ -92,7 +92,7 @@ pub async fn home_recent_activity() -> Result<Vec<crate::api::dashboard::RecentI
 #[server]
 pub async fn my_apps() -> Result<Vec<AppCard>, ServerFnError> {
     use crate::api::auth::require_user;
-    use crate::apps::{APPS, UNMANAGED_APPS};
+    use crate::apps::{tat_ca, UNMANAGED_APPS};
     use crate::server::apps::{app_visible, snapshot, Who};
     use crate::server::db;
 
@@ -100,13 +100,13 @@ pub async fn my_apps() -> Result<Vec<AppCard>, ServerFnError> {
     let snap = snapshot(db::pool()).await.map_err(db_error)?;
     let map = &snap.apps;
     let who = Who::of(&me);
-    Ok(APPS
-        .iter()
-        // Quét mail không phải một ứng dụng: chỉ Admin dùng, ở Nguồn dữ liệu
+    Ok(tat_ca()
+        .into_iter()
+        // Quét mail không phải một ứng dụng: chỉ Admin dùng, ở Cài đặt dữ liệu
         .filter(|a| !UNMANAGED_APPS.contains(&a.key) && app_visible(&snap, a.key, &who))
         .map(|a| AppCard {
             key: a.key.into(),
-            name: a.name.into(),
+            name: a.ten().into(),
             description: a.description.into(),
             icon: a.icon.into(),
             href: a.href.into(),
@@ -118,14 +118,14 @@ pub async fn my_apps() -> Result<Vec<AppCard>, ServerFnError> {
 #[server]
 pub async fn list_apps_admin() -> Result<Vec<AppAdminItem>, ServerFnError> {
     use crate::api::auth::require_admin;
-    use crate::apps::{features_of, APPS};
+    use crate::apps::{features_of, tat_ca};
     use crate::server::apps::snapshot;
     use crate::server::db;
 
     require_admin().await?;
     let snap = snapshot(db::pool()).await.map_err(db_error)?;
-    Ok(APPS
-        .iter()
+    Ok(tat_ca()
+        .into_iter()
         .filter_map(|a| {
             let s = snap.apps.get(a.key)?;
             let features = features_of(a.key)

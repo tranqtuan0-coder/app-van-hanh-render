@@ -1,12 +1,14 @@
-//! KHỐI THẺ (`khoi_the`): Lịch tiệc, Hồ sơ, Năng Lượng, Sửa chữa. Dùng khối nền, không gọi lên khối ứng dụng, không gọi sang khối hỗ trợ.
+//! KHỐI THẺ (`khoi_the`): Lịch tiệc, Hồ sơ, Năng Lượng, Sửa chữa, Vật tư. Dùng khối nền, không gọi lên khối ứng dụng, không gọi sang khối hỗ trợ.
 #![recursion_limit = "256"]
 
-pub use khoi_nen::{api, apps, browser, components, state};
+pub use khoi_nen::{api, apps, browser, giao_dien, components, state, the_tu_tao};
 
 pub mod event_visual;
 pub mod ho_so;
 pub mod nang_luong;
 pub mod sua_chua;
+pub mod the_moi;
+pub mod vat_tu;
 
 #[cfg(feature = "ssr")]
 pub mod server {

@@ -1,4 +1,4 @@
-//! Hằng class, hàm thuần dùng chung cho tab Nguồn dữ liệu (ô chọn từ URL, luật chấm màu, nhãn).
+//! Hằng class, hàm thuần dùng chung cho tab Kết nối dữ liệu (ô chọn từ URL, luật chấm màu, nhãn).
 
 use leptos::prelude::*;
 use crate::api::google_keys::{AppKeyItem, GoogleKeyItem};
@@ -120,11 +120,11 @@ pub(super) fn match_label(item: &SheetSourceItem, key_error: bool) -> Option<(bo
     }
 }
 
-/// Link của chữ lỗi khóa và của "thêm ở tab Cài đặt": mục A (Khóa Google) của tab Cài đặt.
+/// Link của chữ lỗi khóa và của "thêm ở tab Kết nối": mục A (Khóa Google) của tab Kết nối.
 pub(super) const KEYS_TAB_HREF: &str = "/settings?tab=sources&o=cai-dat&muc=a";
 
 /// Chữ thay câu lỗi của lượt đồng bộ/kiểm tra khi lỗi do khóa của ứng dụng.
-pub(super) const KEY_ERROR_TEXT: &str = "Khóa của ứng dụng bị lỗi — xem tab Cài đặt";
+pub(super) const KEY_ERROR_TEXT: &str = "Khóa của ứng dụng bị lỗi — xem tab Kết nối";
 
 /// Khóa của ứng dụng đang dùng, để ghi ở dòng nguồn (TASK-217).
 #[derive(Clone, Debug, PartialEq)]
@@ -152,7 +152,7 @@ pub(crate) fn share_for(app: &str, keys: &[GoogleKeyItem], app_keys: &[AppKeyIte
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum LineMsg {
     Plain(String),
-    /// Lượt lỗi và khóa của ứng dụng đang lỗi: link "✖ Khóa của ứng dụng bị lỗi — xem tab Cài đặt".
+    /// Lượt lỗi và khóa của ứng dụng đang lỗi: link "✖ Khóa của ứng dụng bị lỗi — xem tab Kết nối".
     KeyError,
 }
 
@@ -165,7 +165,7 @@ pub(super) fn shown_message(ok: Option<bool>, message: &str, key_error: bool) ->
     }
 }
 
-/// Ô (ứng dụng) đang chọn trong tab Nguồn dữ liệu, lưu ở `?o=` trên URL.
+/// Ô (ứng dụng) đang chọn trong tab Kết nối dữ liệu, lưu ở `?o=` trên URL.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum AppTab {
     BaoTri,
@@ -194,13 +194,13 @@ impl AppTab {
 
     pub(super) fn label(self) -> &'static str {
         match self {
-            AppTab::BaoTri => "Bảo trì",
-            AppTab::Mr => "MAINTENANCE REQUIRED",
-            AppTab::LichTiec => "Lịch tiệc",
-            AppTab::HoSo => "Hồ sơ",
-            AppTab::NangLuong => "Năng Lượng",
+            AppTab::BaoTri => crate::components::nav::card_name("maintenance"),
+            AppTab::Mr => crate::components::nav::card_name("suachua"),
+            AppTab::LichTiec => crate::components::nav::card_name("events"),
+            AppTab::HoSo => crate::components::nav::card_name("hoso"),
+            AppTab::NangLuong => crate::components::nav::card_name("nangluong"),
             AppTab::DuLieuChung => "Dữ liệu chung",
-            AppTab::CaiDat => "Cài đặt",
+            AppTab::CaiDat => "Kết nối",
         }
     }
 }
@@ -443,7 +443,7 @@ mod tests {
     fn o_cai_dat_from_search() {
         assert_eq!(o_from_search("?tab=sources&o=cai-dat"), AppTab::CaiDat);
         assert_eq!(AppTab::ALL.last(), Some(&AppTab::CaiDat));
-        assert_eq!(AppTab::CaiDat.label(), "Cài đặt");
+        assert_eq!(AppTab::CaiDat.label(), "Kết nối");
     }
 
     #[test]

@@ -1,5 +1,5 @@
 //! Cài đặt → Bộ phận (Admin): danh sách, thêm/sửa, ngừng/bật lại, xóa bộ phận rỗng. One file per block / dialog.
-//! Both Resources live in the panel body; the filter row (which needs departments and accounts) is one `Transition`,
+//! The Resource lives in the panel body; the filter row is one `Transition`,
 //! the table + phone cards another, each dialog sits in its own `Suspense`.
 
 mod bang;
@@ -16,11 +16,11 @@ mod xoa;
 use leptos::prelude::*;
 
 use crate::api::departments::{list_departments, DepartmentItem};
-use crate::api::settings::list_accounts;
 use crate::components::equipment_table::{ErrorNotice, TableSkeleton};
 use crate::components::ui::text_fold::fold;
+use super::tai_khoan::khung::tai_lai;
 use bang::BangBoPhan;
-use bo_loc::{counts, unassigned, visible, DeptFilter};
+use bo_loc::{counts, visible, DeptFilter};
 use chung::Confirm;
 use dau_trang::DauTrangBoPhan;
 use ngung::CuaSoNgungBoPhan;
@@ -31,10 +31,8 @@ use xoa::CuaSoXoaBoPhan;
 
 #[component]
 pub fn DepartmentsPanel() -> impl IntoView {
-    let refresh = RwSignal::new(0u32);
+    let refresh = tai_lai();
     let departments = Resource::new(move || refresh.get(), |_| list_departments());
-    // Only used to count the people without a department
-    let accounts = Resource::new(move || refresh.get(), |_| list_accounts());
     let text = RwSignal::new(String::new());
     let filter = RwSignal::new(DeptFilter::All);
     let menu_open = RwSignal::new(None::<String>);
@@ -92,11 +90,9 @@ pub fn DepartmentsPanel() -> impl IntoView {
         <Transition fallback=|| view! { <div class="h-10"></div> }>
             {move || {
                 let list = departments.get().and_then(|r| r.ok());
-                let people = accounts.get().and_then(|r| r.ok());
                 list.map(|list| {
                     let folded = fold(&text.get());
-                    let n = people.map(|a| unassigned(&a)).unwrap_or(0);
-                    view! { <NutLocBoPhan counts=counts(&list, &folded) filter=filter unassigned=n /> }
+                    view! { <NutLocBoPhan counts=counts(&list, &folded) filter=filter /> }
                 })
             }}
         </Transition>

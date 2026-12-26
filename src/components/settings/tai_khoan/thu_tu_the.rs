@@ -4,9 +4,9 @@
 use leptos::prelude::*;
 
 use crate::api::auth::{save_card_order, CurrentUser};
-use crate::components::nav::{card_name, card_order, CARD_KEYS};
+use crate::components::nav::{card_name, card_order};
 use crate::components::toast::Toasts;
-use crate::components::ui::err_text;
+use crate::components::ui::{err_text, NutAnHien};
 use crate::state::{app_has_feature, app_visible, AppsContext, FeaturesContext, UserContext};
 
 const ARROW: &str = "size-11 shrink-0 cursor-pointer rounded-lg border border-ui-line-strong bg-ui-surface text-base text-ui-ink disabled:cursor-not-allowed disabled:text-ui-faint md:size-9";
@@ -30,12 +30,13 @@ pub fn ThuTuThe(user: CurrentUser) -> impl IntoView {
     let saved = RwSignal::new(card_order(&user.card_order));
     let order = RwSignal::new(saved.get_untracked());
     let busy = RwSignal::new(false);
+    let mo = RwSignal::new(false);
     let shown = move || order.get().into_iter().filter(|k| app_visible(apps, Some(k)) && app_has_feature(features, k)).collect::<Vec<_>>();
     let changed = move || order.get() != saved.get();
     let save = move |_| {
         let next = order.get_untracked();
         // Đúng thứ tự mặc định thì không lưu gì: sau này app đổi mặc định thì người này đổi theo
-        let text = if next == CARD_KEYS { String::new() } else { next.join(",") };
+        let text = if next == card_order(&[]) { String::new() } else { next.join(",") };
         busy.set(true);
         leptos::task::spawn_local(async move {
             match save_card_order(text).await {
@@ -50,11 +51,15 @@ pub fn ThuTuThe(user: CurrentUser) -> impl IntoView {
         });
     };
     view! {
-        <section class="mt-4 flex max-w-[35rem] flex-col gap-3 rounded-[14px] border border-ui-line bg-ui-surface px-4 py-4 md:px-[1.125rem]">
-            <div>
-                <h2 class="m-0 text-[1.0625rem] font-bold">"Thứ tự thẻ"</h2>
-                <p class="mb-0 mt-1 text-[0.8125rem] text-ui-muted">"Áp dụng cho các thẻ ở Trang chủ và các mục trên menu. Chỉ đổi cho tài khoản của bạn."</p>
+        <section class="flex flex-col gap-3 rounded-[14px] border border-ui-line bg-ui-surface px-4 py-4 md:px-[1.125rem]">
+            <div class="flex items-center justify-between gap-3">
+                <div>
+                    <h2 class="m-0 text-[1.0625rem] font-bold">"Thứ tự thẻ"</h2>
+                    <p class="mb-0 mt-1 text-[0.8125rem] text-ui-muted">"Trang chủ và menu. Chỉ đổi cho tài khoản của bạn."</p>
+                </div>
+                <NutAnHien mo=mo />
             </div>
+            <div class="flex flex-col gap-3" class:hidden=move || !mo.get()>
             <Suspense fallback=|| view! { <div class="min-h-[15rem]"></div> }>
                 <ol class="m-0 flex list-none flex-col gap-1.5 p-0">
                     {move || {
@@ -94,11 +99,12 @@ pub fn ThuTuThe(user: CurrentUser) -> impl IntoView {
                 <button
                     type="button"
                     class="h-11 cursor-pointer whitespace-nowrap rounded-[10px] border border-ui-line-strong bg-ui-surface px-4 text-sm font-semibold text-ui-ink disabled:cursor-not-allowed disabled:text-ui-faint md:h-10"
-                    disabled=move || busy.get() || order.get() == CARD_KEYS
-                    on:click=move |_| order.set(CARD_KEYS.to_vec())
+                    disabled=move || busy.get() || order.get() == card_order(&[])
+                    on:click=move |_| order.set(card_order(&[]))
                 >
                     "Về mặc định"
                 </button>
+            </div>
             </div>
         </section>
     }
@@ -106,6 +112,7 @@ pub fn ThuTuThe(user: CurrentUser) -> impl IntoView {
 
 #[cfg(test)]
 mod tests {
+    use crate::components::nav::CARD_KEYS;
     use super::*;
 
     #[test]
@@ -114,9 +121,9 @@ mod tests {
         // suachua bị ẩn: đưa events lên thì đổi chỗ với maintenance
         let shown = ["maintenance", "events", "hoso"];
         swap(&mut o, &shown, "events", true);
-        assert_eq!(o, ["events", "suachua", "maintenance", "hoso", "nangluong"]);
+        assert_eq!(o, ["events", "suachua", "maintenance", "hoso", "nangluong", "vattu"]);
         swap(&mut o, &["events", "maintenance", "hoso"], "events", true);
         swap(&mut o, &["events", "maintenance", "hoso"], "hoso", false);
-        assert_eq!(o, ["events", "suachua", "maintenance", "hoso", "nangluong"]);
+        assert_eq!(o, ["events", "suachua", "maintenance", "hoso", "nangluong", "vattu"]);
     }
 }

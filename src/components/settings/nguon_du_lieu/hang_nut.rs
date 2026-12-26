@@ -1,4 +1,4 @@
-//! Hàng nút ứng dụng ở đầu tab Nguồn dữ liệu: mỗi nút có chấm màu (đỏ lỗi · vàng chú ý · xanh ổn · xám đang tải/không đọc được).
+//! Hàng nút ứng dụng ở đầu tab Kết nối dữ liệu: mỗi nút có chấm màu (đỏ lỗi · vàng chú ý · xanh ổn · xám đang tải/không đọc được).
 
 use leptos::prelude::*;
 use leptos_router::hooks::use_navigate;
@@ -23,6 +23,8 @@ fn dot_view(dot: Option<Dot>, title: Option<&'static str>) -> impl IntoView {
 #[component]
 pub(super) fn HangNutApp(
     current: Signal<AppTab>,
+    /// Đang mở một thẻ tự tạo: không nút nào ở hàng này sáng
+    an: Signal<bool>,
     list: Loaded<Vec<SheetSourceItem>>,
     mr: Loaded<SuaChuaSettings>,
     hoso: Loaded<HoSoSettings>,
@@ -61,7 +63,7 @@ pub(super) fn HangNutApp(
             };
             let class = move || {
                 let base = "inline-flex h-10 items-center gap-2 rounded-xl border px-4 text-sm font-medium transition";
-                if current.get() == tab {
+                if current.get() == tab && !an.get() {
                     format!("{base} border-cyan-400 bg-cyan-400 text-slate-950")
                 } else {
                     format!("{base} border-white/10 text-slate-200 hover:bg-white/5 hover:text-white")
@@ -77,7 +79,7 @@ pub(super) fn HangNutApp(
                         href=href.clone()
                         class=class
                         data-app=tab.key()
-                        aria-current=move || (current.get() == tab).then_some("page")
+                        aria-current=move || (current.get() == tab && !an.get()).then_some("page")
                         on:click=move |ev| {
                             // Bấm thường: chuyển trang trong ứng dụng (giữ Back/F5); Ctrl/Cmd/chuột giữa vẫn mở tab mới như link
                             if ev.button() == 0 && !(ev.ctrl_key() || ev.meta_key() || ev.shift_key() || ev.alt_key()) {

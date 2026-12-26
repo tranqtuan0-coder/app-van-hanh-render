@@ -24,6 +24,11 @@ impl AnhForm {
         self.ds.with(Vec::len)
     }
 
+    /// Ảnh đã nén xong, lấy ngay không chờ.
+    pub fn da_chon(self) -> Vec<Picked> {
+        self.ds.try_get_untracked().unwrap_or_default()
+    }
+
     fn them(self, tep: Vec<Tep>, max: usize) {
         if tep.is_empty() {
             return;

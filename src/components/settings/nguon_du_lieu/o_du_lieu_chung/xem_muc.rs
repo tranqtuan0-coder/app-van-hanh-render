@@ -41,7 +41,7 @@ pub(in super::super) fn XemMucPanel(ctx: DlcCtx) -> impl IntoView {
             Mo::Xoa { ten, muc } => view! { <XoaMuc ten=ten muc=muc on_close=dong on_saved=xong /> }.into_any(),
         })}
         <div class="flex flex-col gap-2.5" data-testid="xem-muc">
-            <a href=VE class="text-[0.8125rem] text-ui-accent no-underline hover:underline">"← Nguồn dữ liệu › Dữ liệu chung"</a>
+            <a href=VE class="text-[0.8125rem] text-ui-accent no-underline hover:underline">"← Cài đặt dữ liệu › Dữ liệu chung"</a>
             <Transition fallback=|| ()>
                 {move || Suspend::new(async move { ctx.trang.await.ok().flatten().map(|t| view! { <DauTrang t=t /> }) })}
             </Transition>

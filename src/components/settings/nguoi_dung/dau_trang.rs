@@ -20,7 +20,7 @@ pub(super) fn DauTrangNguoiDung(
 ) -> impl IntoView {
     view! {
         <header class="mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-            <h1 class="m-0 text-xl font-bold md:text-[1.75rem]">"Người dùng"</h1>
+            <h2 class="m-0 text-lg font-bold">"Người dùng"</h2>
             <button
                 type="button"
                 class="order-2 min-h-[2.375rem] whitespace-nowrap rounded-lg bg-ui-accent-2 px-3 text-[0.8125rem] font-semibold text-ui-surface md:order-3 md:min-h-10 md:rounded-[10px] md:px-4 md:text-sm"
@@ -93,7 +93,7 @@ pub(super) fn DauTrangNguoiDung(
                                     <option value="" selected=move || dept.get() == DeptFilter::All>"Tất cả bộ phận"</option>
                                     {dept_options}
                                     {show_unassigned.then(|| view! {
-                                        <option value="chua-phan" selected=move || dept.get() == DeptFilter::Unassigned>"Chưa phân bộ phận"</option>
+                                        <option value="chua-phan" selected=move || dept.get() == DeptFilter::Unassigned>"Không có bộ phận"</option>
                                     })}
                                 </select>
                             }

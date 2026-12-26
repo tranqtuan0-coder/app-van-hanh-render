@@ -14,7 +14,7 @@ pub(super) fn muc_from_search(search: &str) -> Option<char> {
 
 pub(super) type Loaded<T> = Resource<Result<T, ServerFnError>>;
 
-/// The two key lists of the tab, read once per view of Nguồn dữ liệu (created in `DataSourcesPanel`) and shared by
+/// The two key lists of the tab, read once per view of Cài đặt dữ liệu (created in `DataSourcesPanel`) and shared by
 /// the button dot, section A, section B and TASK-217. `keys_rev` += 1 reloads both.
 #[derive(Clone, Copy)]
 pub(in crate::components::settings::nguon_du_lieu) struct KeysCtx {
@@ -57,12 +57,12 @@ pub(super) fn app_present(code: &str) -> bool {
 }
 
 pub(super) fn app_label(code: &str) -> &'static str {
-    APPS.iter().find(|(c, _)| *c == code).map(|(_, l)| *l).unwrap_or("Ứng dụng khác")
+    APPS.iter().find(|(c, _)| *c == code).map(|(c, l)| crate::giao_dien::ten_muc(c, l)).unwrap_or("Ứng dụng khác")
 }
 
 /// Codes of the apps that exist now, in display order.
 pub(super) fn present_apps() -> impl Iterator<Item = (&'static str, &'static str)> {
-    APPS.iter().copied().filter(|(c, _)| app_present(c))
+    APPS.iter().map(|(c, l)| (*c, crate::giao_dien::ten_muc(c, l))).filter(|(c, _)| app_present(c))
 }
 
 /// Labels of the apps (only the ones that exist now), in display order.

@@ -4,7 +4,7 @@
 //! - Mật khẩu không bao giờ được trả ra API, ghi log hay ghi vào nhật ký thay đổi.
 //! - Không nhớ tạm trong bộ nhớ: mỗi lần quét/kiểm tra đọc thẳng database (một truy vấn nhỏ), nên nhiều nơi dùng chung
 //!   Neon (máy Tuấn, service Render khác) luôn thấy cấu hình mới nhất (RV-1-01 TASK-218, sửa ở TASK-219).
-//! - Không còn đọc biến `MAIL_*` (TASK-219): cấu hình chỉ nhập ở tab Cài đặt.
+//! - Không còn đọc biến `MAIL_*` (TASK-219): cấu hình chỉ nhập ở tab Kết nối.
 
 use super::internal;
 use crate::event_visual::api::{MailSettingsInput, MailSettingsView};

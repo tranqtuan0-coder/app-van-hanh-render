@@ -1,4 +1,4 @@
-//! Ô "Bộ phận kỹ thuật" ở Cài đặt ứng dụng › MAINTENANCE REQUIRED (Admin). Bộ phận được chọn xem mọi phiếu; Người quản trị
+//! Ô "Bộ phận kỹ thuật" ở Cài đặt giao diện › MAINTENANCE REQUIRED (Admin). Bộ phận được chọn xem mọi phiếu; Người quản trị
 //! của bộ phận đó nhận sửa. Chưa chọn thì giữ cách cũ và hiện dòng nhắc.
 
 use leptos::prelude::*;
@@ -57,7 +57,7 @@ pub fn TechDepartmentBox() -> impl IntoView {
     }
 }
 
-/// Ô "Bộ phận người hỗ trợ" ở Cài đặt ứng dụng › Bảo trì (Admin): người của bộ phận này hiện ở ô "Người hỗ trợ" của form
+/// Ô "Bộ phận người hỗ trợ" ở Cài đặt giao diện › Bảo trì (Admin): người của bộ phận này hiện ở ô "Người hỗ trợ" của form
 /// Bảo trì thiết bị. Mặc định theo Bộ phận kỹ thuật.
 #[component]
 pub fn SupportDepartmentBox() -> impl IntoView {

@@ -83,7 +83,7 @@ pub fn FormThietBi(
             on_saved.run(r.code.clone());
         }
         Some(Ok(r)) => error.set(Some(r.message)),
-        Some(Err(_)) => error.set(Some("Không kết nối được máy chủ. Vui lòng thử lại.".to_string())),
+        Some(Err(e)) => error.set(Some(crate::components::ui::err_text(&e))),
         None => {}
     });
 

@@ -330,7 +330,7 @@ pub struct LanQuetMail {
     pub loi: String,
 }
 
-/// Dòng Mail ở Cài đặt › Nguồn dữ liệu › Lịch tiệc.
+/// Dòng Mail ở Cài đặt › Cài đặt dữ liệu › Lịch tiệc.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct QuetMailView {
     /// Chu kỳ tự quét (phút); `None` = chỉ khi bấm.

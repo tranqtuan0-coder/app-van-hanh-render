@@ -20,21 +20,7 @@ pub fn chuan(s: &str) -> String {
     ra
 }
 
-/// "1.234,5", "12", "12.0" → số. `None` = không phải số.
-pub fn so(s: &str) -> Option<f64> {
-    let s = s.trim();
-    if s.is_empty() || !s.chars().all(|c| c.is_ascii_digit() || matches!(c, '.' | ',' | '-')) {
-        return None;
-    }
-    let s = if s.contains(',') {
-        s.replace('.', "").replacen(',', ".", 1)
-    } else if s.split('.').skip(1).all(|p| p.len() == 3) {
-        s.replace('.', "")
-    } else {
-        s.to_string()
-    };
-    s.parse().ok()
-}
+pub use crate::server::doc_bang::so;
 
 /// Một ô đã xử lý sẵn: mỗi ô chỉ tính một lần dù được so với nhiều dòng.
 #[derive(Debug, Default, Clone)]

@@ -216,7 +216,7 @@ async fn chay_trong(pool: &PgPool, actor: Uuid, src: &SheetSourceRow, h: &Hang, 
         if commit && !xac_nhan {
             p.ok = false;
             p.message = format!(
-                "{} Cần người xác nhận: mở Cài đặt → Nguồn dữ liệu → Đồng bộ app, xem trước, tick xác nhận rồi bấm Đồng bộ app. Chưa ghi gì.",
+                "{} Cần người xác nhận: mở Cài đặt → Cài đặt dữ liệu → Đồng bộ app, xem trước, tick xác nhận rồi bấm Đồng bộ app. Chưa ghi gì.",
                 p.confirm_reason
             );
             tx.rollback().await?;

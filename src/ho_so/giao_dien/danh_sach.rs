@@ -3,7 +3,7 @@
 use leptos::prelude::*;
 use leptos_router::components::A;
 use crate::ho_so::api::*;
-use crate::components::ui::ExportButtons;
+use crate::components::ui::{giu_loc, loc_dau, ExportButtons};
 use crate::state::{feature_visible, FeaturesContext};
 use super::khung::{Protected, err_text};
 use super::hang::row_view;
@@ -23,7 +23,9 @@ fn ListInner() -> impl IntoView {
     let add = RwSignal::new(None::<String>);
     let da_luu = RwSignal::new(0u32);
     // Bộ lọc nằm ngoài danh sách để đọc lại danh sách không mất
-    let loc = Loc { filter: RwSignal::new("all".to_string()), kind: RwSignal::new(String::new()), q: RwSignal::new(String::new()) };
+    let dau = loc_dau("muc");
+    let loc = Loc { filter: RwSignal::new(if matches!(dau.as_str(), "r" | "a" | "g" | "n") { dau } else { "all".to_string() }), kind: RwSignal::new(loc_dau("loai")), q: RwSignal::new(loc_dau("tim")) };
+    giu_loc(vec![("muc", Signal::derive(move || loc.filter.get().replace("all", ""))), ("loai", loc.kind.into()), ("tim", loc.q.into())]);
     view! {
         <DaiChoGhi huong_dan=false moi=da_luu on_xong=Callback::new(move |_| version.update(|n| *n += 1)) />
         <Transition fallback=|| view! { {plain_head()} <p class="hs-loading">"Đang tải danh sách…"</p> }>
@@ -44,7 +46,7 @@ fn ListInner() -> impl IntoView {
 
 /// Hàng tiêu đề khi chưa có danh sách (đang tải, lỗi, chưa khai báo nguồn).
 fn plain_head() -> impl IntoView {
-    view! { <div class="hs-head"><h1>"Danh sách hồ sơ"</h1></div> }
+    view! { <div class="hs-head"><h1>{crate::giao_dien::ten_muc("/ho-so", "Danh sách hồ sơ")}</h1></div> }
 }
 
 #[derive(Clone, Copy)]
@@ -62,7 +64,7 @@ fn ListBody(v: ListView, add: RwSignal<Option<String>>, loc: Loc) -> impl IntoVi
             {plain_head()}
             <div class="hs-note info">
                 "Chưa khai báo nguồn dữ liệu cho Hồ sơ kỹ thuật. Admin vào "
-                <A href="/settings?tab=sources">"Cài đặt → Nguồn dữ liệu → Hồ sơ kỹ thuật"</A>
+                <A href="/settings?tab=sources">"Cài đặt → Cài đặt dữ liệu → Hồ sơ kỹ thuật"</A>
                 " để nhập link Google Sheet và thư mục Drive."
             </div>
         }
@@ -110,7 +112,7 @@ fn ListBody(v: ListView, add: RwSignal<Option<String>>, loc: Loc) -> impl IntoVi
 
     view! {
         <div class="hs-head">
-            <h1>"Danh sách hồ sơ"</h1>
+            <h1>{crate::giao_dien::ten_muc("/ho-so", "Danh sách hồ sơ")}</h1>
             <input
                 class="hs-in"
                 type="search"

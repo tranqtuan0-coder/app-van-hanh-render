@@ -14,6 +14,14 @@ const SELF_CHECKED: &[&str] = &["current_user", "xem_thu_thoat", "login", "logou
 
 /// Mọi người dùng đã đăng nhập (kể cả Viewer): chỉ ĐỌC dữ liệu.
 const USER: &[&str] = &[
+    // Thẻ tự tạo: phần sau tự kiểm quyền xem, nhập của từng thẻ (`the_moi/server/tests.rs`)
+    "the_moi_tong_quan",
+    "the_moi_danh_sach",
+    "the_moi_mau_nhap",
+    "the_moi_trang_chu",
+    "the_moi_luu_dong",
+    "the_moi_xoa_dong",
+    "the_moi_xoa_tep",
     "list_equipment",
     "equipment_filter_options",
     "get_equipment_detail",
@@ -40,7 +48,8 @@ const USER: &[&str] = &[
     // Tool hỗ trợ: quyền `tool.dlc` do lớp `guard` kiểm theo tên hàm
     // Chuyển đổi dữ liệu: chỉ sửa bản nháp của chính người gọi; ghi ra bảng thì `tool_cd_chay` kiểm thêm `tool.cd_ghi`
     "tool_cd_mo",
-    "tool_cd_them_sheet",
+    "tool_cd_xem_tab", // chỉ đọc link người gọi dán và file của chính người gọi
+    "tool_cd_them_tab",
     "tool_cd_email", // chỉ email của tài khoản dịch vụ, không có khóa
     "tool_cd_cac_bang",
     "tool_cd_them_bang",
@@ -101,6 +110,8 @@ const EDITOR: &[&str] = &[
     "tool_qrf_xoa",
     "tool_qr_bang",
     "tool_qr_nguon",
+    "tool_qr_xem_tab",
+    "tool_qr_tu_file",
     "tool_qr_kiem",
     "tool_qr_luu",
     "tool_qr_xoa",
@@ -108,16 +119,25 @@ const EDITOR: &[&str] = &[
     "tool_qr_bat_tat",
     "tool_qrf_noi_luu",
     "tool_qrf_thu_lai",
+    // Chèn ảnh vào ô: file, ảnh, lịch sử của chính người gọi (Admin xem hết lịch sử); quyền `tool.anh` do lớp `guard` kiểm
+    "tool_ca_email",
+    "tool_ca_mo",
+    "tool_ca_bang",
+    "tool_ca_thu_muc",
+    "tool_ca_ghi",
+    "tool_ca_lich_su",
+    "tool_ca_tra_lai",
     // Đổi ID thiết bị: chỉ sửa bảng đang soạn của chính người gọi
     "tool_dm_sua",
     "tool_dm_goi_y",
     "tool_dm_bo_het",
-    "tool_dm_sheet",
+    "tool_dm_xem_tab",
+    "tool_dm_nhan",
     "tool_dm_lay_ten",
     "tool_dlc_dong_bo", // quyền `tool.dlc_sync` do lớp `guard` kiểm
 ];
 
-/// Mọi người dùng đã đăng nhập, nhưng hàm GHI chỉ chạy khi đúng dòng ở Cài đặt ứng dụng bật cho người đó
+/// Mọi người dùng đã đăng nhập, nhưng hàm GHI chỉ chạy khi đúng dòng ở Cài đặt giao diện bật cho người đó
 /// (`feature_allowed`), không cần ngoại lệ trên vai trò: "Sửa chữa thiết bị" (người dùng chọn 1b).
 const USER_BY_FEATURE: &[(&str, &str)] =
     &[
@@ -127,11 +147,18 @@ const USER_BY_FEATURE: &[(&str, &str)] =
         ("add_history_entry", "maintenance.history_add"),
     ];
 
-/// Hàm EDITOR còn phải kiểm đúng dòng của nó ở Cài đặt ứng dụng (3a: "Xóa lần sửa chữa").
+/// Hàm EDITOR còn phải kiểm đúng dòng của nó ở Cài đặt giao diện (3a: "Xóa lần sửa chữa").
 const EDITOR_FEATURE: &[(&str, &str)] = &[("delete_repair_entry", "maintenance.repair_delete")];
 
 /// Chỉ Admin: người dùng, nhập dữ liệu, nhật ký.
 const ADMIN: &[&str] = &[
+    "the_moi_ds",
+    "the_moi_luu",
+    "the_moi_xoa",
+    "the_moi_xem_tab",
+    "the_moi_doc_tab",
+    "the_moi_dua_vao",
+    "the_moi_dong_bo",
     "tool_dm_chay",
     "tool_dm_lam_tiep",
     "tool_dm_tra_lai",
@@ -142,6 +169,7 @@ const ADMIN: &[&str] = &[
     "dlc_danh_sach",
     "dlc_luu_danh_sach",
     "dlc_doc_thu",
+    "dlc_xem_tab",
     "dlc_xem_truoc",
     "dlc_luu_nguon",
     "dlc_nguon",
@@ -158,13 +186,16 @@ const ADMIN: &[&str] = &[
     "reset_account_password",
     "list_audit_actors",
     "list_audit_log",
-    "list_export_log",
+    "nhat_ky_dem",
+    "nhat_ky_xoa",
+    "nhat_ky_thang",
+    "nhat_ky_luu_thang",
     "unlock_account_login",
-    "list_login_log",
     "list_google_keys",
     "google_app_keys",
     "list_sheet_sources",
     "create_sheet_source",
+    "sheet_source_tabs",
     "update_sheet_source",
     "set_sheet_source_active",
     "set_sheet_source_interval",
@@ -185,6 +216,8 @@ const ADMIN: &[&str] = &[
     "mua_cai_dat",
     "mua_bat_chung",
     "mua_luu",
+    "giao_dien_luu",
+    "giao_dien_logo",
     "mua_xoa",
     "set_app_enabled",
     "set_app_roles", "set_feature_enabled", "set_feature_roles",
@@ -201,7 +234,7 @@ const ADMIN: &[&str] = &[
     "xem_thu_bat",
 ];
 
-/// Chỉ admin gốc (tài khoản trùng ADMIN_USERNAME): tab Quản trị › Nguồn dữ liệu › Cài đặt (A–E).
+/// Chỉ admin gốc (tài khoản trùng ADMIN_USERNAME): tab Quản trị › Cài đặt dữ liệu › Kết nối (A–E).
 const ROOT: &[&str] = &[
     "preview_google_key",
     "add_google_key",
@@ -251,6 +284,7 @@ fn read_server_functions() -> Vec<ServerFn> {
         .filter(|p| p.extension().map(|e| e == "rs").unwrap_or(false))
         .collect();
     files.push(manifest_dir().join("src/tool/api.rs"));
+    files.push(manifest_dir().join("src/the_moi/api.rs"));
     files.push(manifest_dir().join("src/tool/quet.rs"));
     files.sort();
 
@@ -343,7 +377,7 @@ fn every_server_function_is_classified_and_guarded() {
     let body_of = |name: &str| found.iter().find(|f| f.name == name).map(|f| f.body.as_str()).unwrap_or("");
     for (name, key) in USER_BY_FEATURE.iter().chain(EDITOR_FEATURE) {
         let check = format!("feature_allowed(&user, \"{key}\").await");
-        assert!(body_of(name).contains(&check), "Hàm `{name}` PHẢI gọi `{check}` (quyền theo dòng ở Cài đặt ứng dụng)");
+        assert!(body_of(name).contains(&check), "Hàm `{name}` PHẢI gọi `{check}` (quyền theo dòng ở Cài đặt giao diện)");
         assert!(
             maintenance_dashboard::apps::FEATURE_FNS.contains(&(*name, *key)),
             "Hàm `{name}` phải có trong FEATURE_FNS với khóa {key}"

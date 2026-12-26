@@ -50,19 +50,23 @@ pub const GROUPS: &[GroupDef] = &[
     GroupDef { code: "ho_so", app: "Hồ sơ", default_name: "Hồ sơ", tables: &["ho_so_log"] },
     GroupDef { code: "huong_dan_van_hanh", app: "Hồ sơ", default_name: "Hướng dẫn vận hành", tables: &[] },
     GroupDef { code: "so_lieu_nang_luong", app: "Năng Lượng", default_name: "Số liệu năng lượng", tables: &["nang_luong_ngay"] },
+    GroupDef { code: "vat_tu", app: "Vật tư", default_name: "Vật tư", tables: &["vat_tu", "vat_tu_cach", "vat_tu_kho", "vat_tu_phieu", "vat_tu_anh"] },
     GroupDef { code: "bang_dung_chung", app: "Dữ liệu chung", default_name: "Bảng dùng chung", tables: &["dlc_muc", "dlc_lan", "dlc_cu"] },
     GroupDef {
         code: SYSTEM_GROUP,
         app: "Hệ thống",
         default_name: "Tài khoản, nhật ký, khóa",
         tables: &[
-            "users", "sessions", "login_attempts", "departments", "feature_settings", "feature_user_overrides", "app_settings",
+            "users", "sessions", "login_attempts", "dang_xuat", "departments", "feature_settings", "feature_user_overrides", "app_settings",
             "google_keys", "app_google_keys", "server_settings", "mail_quet", "data_databases", "data_groups", "data_group_locations",
-            "data_transfers", "_nhom_migrations", "maintenance_history", "ccdc_nguoi_sua", "home_todo_settings", "nang_luong_dieu_kien", "mua_trang_tri", "bong_bong_nhan",
+            "data_transfers", "_nhom_migrations", "maintenance_history", "ccdc_nguoi_sua", "home_todo_settings", "nang_luong_dieu_kien", "mua_trang_tri", "giao_dien", "bong_bong_nhan",
             "import_logs", "export_logs", "sheet_sources", "sheet_source_issues", "sheet_cho_ghi", "sheet_doi_dau", "facility_repair_settings", "ho_so_settings", "ho_so_cho_ghi", "dlc_danh_sach", "dlc_nguon",
             "cd_phien", "cd_nguon", "cd_bang", "cd_bang_dong", "cd_mau", "cd_lan", "cd_doi",
+            "bang_tam", "bang_tam_tab",
             "anh_thiet_bi", "bong_bong_tin",
+            "the_tu_tao", "the_tu_tao_dong", "the_tu_tao_tep",
             "qr_mau", "qr_ban", "qr_ma", "qr_quet", "qr_in", "qr_form", "qr_form_ban", "qr_form_gui", "qr_form_anh", "qr_tat", "qr_tat_ls", "qr_form_ghi",
+            "chen_anh_tep", "chen_anh_anh", "chen_anh_lan",
             "ma_thiet_bi", "doi_ma_lan", "doi_ma_dong", "doi_ma_nhap", "ten_khac_nhan", "ten_khac_lan",
             "_sqlx_migrations",
         ],
@@ -78,7 +82,7 @@ pub fn group(code: &str) -> Option<&'static GroupDef> {
 pub fn move_block(code: &str) -> Option<&'static str> {
     match code {
         SYSTEM_GROUP => Some("Luôn ở database chính"),
-        "tiec" | "ho_so" | "kho_cc_dc" | "so_lieu_nang_luong" | "bang_dung_chung" | "thiet_bi" | "lich_su_bao_tri" | "lich_su_sua_chua" | "phieu_yeu_cau" => None,
+        "tiec" | "ho_so" | "kho_cc_dc" | "so_lieu_nang_luong" | "vat_tu" | "bang_dung_chung" | "thiet_bi" | "lich_su_bao_tri" | "lich_su_sua_chua" | "phieu_yeu_cau" => None,
         c if group(c).is_some_and(|g| !g.tables.is_empty()) => Some(NOT_MOVABLE_YET),
         _ => Some("Chưa có bảng để chuyển."),
     }
@@ -101,6 +105,7 @@ pub fn read_only_phrase(code: &str) -> &'static str {
         "lich_su_bao_tri" => "không thêm, xóa, nhập, đồng bộ lịch sử bảo trì được",
         "lich_su_sua_chua" => "không đồng bộ lịch sử sửa chữa được",
         "so_lieu_nang_luong" => "không đồng bộ số liệu năng lượng được",
+        "vat_tu" => "không thêm, sửa, nhập, xuất, kiểm kê vật tư được",
         "phieu_yeu_cau" => "không báo, nhận, cập nhật phiếu yêu cầu được",
         _ => "không thêm, sửa, xóa dữ liệu được",
     }
@@ -116,6 +121,7 @@ pub fn reopen_phrase(code: &str) -> &'static str {
         "lich_su_bao_tri" => "thêm, xóa, nhập lịch sử bảo trì được như cũ",
         "lich_su_sua_chua" => "đồng bộ lịch sử sửa chữa được như cũ",
         "so_lieu_nang_luong" => "đồng bộ số liệu năng lượng được như cũ",
+        "vat_tu" => "thêm, sửa, nhập, xuất, kiểm kê vật tư được như cũ",
         "phieu_yeu_cau" => "báo, nhận, cập nhật phiếu yêu cầu được như cũ",
         _ => "thêm, sửa, xóa dữ liệu được như cũ",
     }
@@ -537,7 +543,11 @@ pub async fn list_data_groups() -> Result<Vec<DataGroupItem>, ServerFnError> {
             let size = sum(loc.database_id, g);
             DataGroupItem {
                 code: g.code.to_string(),
-                app: g.app.to_string(),
+                app: crate::components::nav::CARD_KEYS
+                    .into_iter()
+                    .find(|k| crate::components::nav::card_name_goc(k) == g.app)
+                    .map_or(g.app, crate::components::nav::card_name)
+                    .to_string(),
                 name: groups::shown_name(g.code, &names),
                 default_name: g.default_name.to_string(),
                 tables: g.tables.iter().map(|t| t.to_string()).collect(),

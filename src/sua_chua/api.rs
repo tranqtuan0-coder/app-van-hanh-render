@@ -307,7 +307,7 @@ pub struct Assignee {
     pub name: String,
 }
 
-/// Danh sách giao việc; `configured` = false khi chưa chọn bộ phận kỹ thuật ở Cài đặt ứng dụng.
+/// Danh sách giao việc; `configured` = false khi chưa chọn bộ phận kỹ thuật ở Cài đặt giao diện.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Assignees {
     pub configured: bool,
@@ -315,7 +315,7 @@ pub struct Assignees {
     pub people: Vec<Assignee>,
 }
 
-/// Ô "Bộ phận kỹ thuật" ở Cài đặt ứng dụng › MAINTENANCE REQUIRED.
+/// Ô "Bộ phận kỹ thuật" ở Cài đặt giao diện › MAINTENANCE REQUIRED.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct TechDepartment {
     /// "" = chưa chọn
@@ -560,7 +560,7 @@ pub async fn suachua_settings_save(sheet: String, tab: String, folder: String, i
     crate::sua_chua::server::service::save_settings(&user, &sheet, &tab, &folder, interval_minutes).await
 }
 
-/// Bộ phận kỹ thuật đang chọn (Cài đặt ứng dụng › MAINTENANCE REQUIRED).
+/// Bộ phận kỹ thuật đang chọn (Cài đặt giao diện › MAINTENANCE REQUIRED).
 #[server(prefix = "/api/suachua")]
 pub async fn suachua_tech_department_get() -> Result<TechDepartment, ServerFnError> {
     crate::sua_chua::server::auth::admin().await?;
@@ -574,7 +574,7 @@ pub async fn suachua_tech_department_save(id: String) -> Result<Outcome, ServerF
     crate::sua_chua::server::service::save_tech_department(&user, &id).await
 }
 
-/// Bộ phận có người được chọn ở ô "Người hỗ trợ" của form Bảo trì thiết bị (Cài đặt ứng dụng › Bảo trì).
+/// Bộ phận có người được chọn ở ô "Người hỗ trợ" của form Bảo trì thiết bị (Cài đặt giao diện › Bảo trì).
 #[server(prefix = "/api/suachua")]
 pub async fn suachua_support_department_get() -> Result<TechDepartment, ServerFnError> {
     crate::sua_chua::server::auth::admin().await?;

@@ -1,9 +1,8 @@
-//! "Bộ phận của tôi": bộ phận của người đang đăng nhập. Trưởng bộ phận thêm người chưa có bộ phận và gỡ thành viên của mình.
+//! Phần "Bộ phận" trong Tài khoản của tôi, chỉ trưởng bộ phận thấy. Trưởng bộ phận thêm người chưa có bộ phận và gỡ thành viên của mình.
 //! Không đổi vai trò, không tạo tài khoản (chỉ Admin). Quyền trưởng được máy chủ kiểm lại ở mỗi thao tác.
 
 use leptos::prelude::*;
 
-use crate::components::equipment_table::TableSkeleton;
 use crate::components::modal::Modal;
 use crate::components::toast::Toasts;
 use crate::components::ui::{sees_errors, LoadError};
@@ -133,9 +132,6 @@ fn Members(dept: OwnDepartment, refresh: RwSignal<u32>) -> impl IntoView {
         >
             "+ Thêm người vào bộ phận"
         </button>
-        <p class="mt-4 rounded-xl border border-sky-400/20 bg-sky-400/10 px-4 py-3 text-sm text-sky-100">
-            "Trưởng bộ phận không đổi được vai trò và không tạo tài khoản mới (chỉ Admin)."
-        </p>
         {move || adding.get().then(|| view! {
             <AddMemberModal
                 on_close=Callback::new(move |_| adding.set(false))
@@ -146,35 +142,21 @@ fn Members(dept: OwnDepartment, refresh: RwSignal<u32>) -> impl IntoView {
 }
 
 #[component]
-pub fn MyDepartmentPage() -> impl IntoView {
+pub fn BoPhanCuaToi() -> impl IntoView {
     let refresh = RwSignal::new(0u32);
     let mine = Resource::new(move || refresh.get(), |_| my_department());
     view! {
-        <Suspense fallback=|| view! { <TableSkeleton /> }>
-            {move || mine.get().map(|r| match r {
-                Ok(Some(d)) => {
-                    let head = d.is_head;
-                    let dot = format!("background-color:{}", d.color);
-                    view! {
-                        <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
-                            <h1 class="text-lg font-semibold text-white">
-                                <span class="mr-2 inline-block size-3 rounded-full align-middle" style=dot></span>
-                                {d.name.clone()}
-                                {(!d.is_active).then(|| view! { <span class="ml-2 text-sm font-normal text-amber-300">"(bộ phận đang ngừng)"</span> })}
-                            </h1>
-                            <span class="text-sm text-slate-400">{if head { "Bạn là trưởng bộ phận ★" } else { "Bạn là thành viên của bộ phận này" }}</span>
-                        </div>
-                        {if head {
-                            view! { <Members dept=d refresh=refresh /> }.into_any()
-                        } else {
-                            view! { <p class="text-sm text-slate-400">"Chỉ trưởng bộ phận xem được danh sách thành viên."</p> }.into_any()
-                        }}
-                    }
-                    .into_any()
-                }
-                Ok(None) => view! { <p class="text-sm text-slate-400">"Bạn chưa thuộc bộ phận nào. Liên hệ Admin để được xếp vào bộ phận."</p> }.into_any(),
-                Err(e) => view! { <p class=ERROR_CLASS role="alert">{crate::components::ui::err_text(&e)}</p> }.into_any(),
+        <Transition fallback=|| ()>
+            {move || mine.get().and_then(|r| r.ok()).flatten().filter(|d| d.is_head).map(|d| view! {
+                <section class="mt-6">
+                    <h2 class="mb-3 mt-0 text-lg font-bold">
+                        <span class="mr-2 inline-block size-3 rounded-full align-middle" style=format!("background-color:{}", d.color)></span>
+                        {format!("Bộ phận {}", d.name)}
+                        {(!d.is_active).then(|| view! { <span class="ml-2 text-sm font-normal text-amber-300">"(đang ngừng)"</span> })}
+                    </h2>
+                    <Members dept=d refresh=refresh />
+                </section>
             })}
-        </Suspense>
+        </Transition>
     }
 }

@@ -12,7 +12,9 @@ const DOORS: [&str; 5] = ["api", "pages", "ui", "http", "sync"];
 
 /// Phần còn lại của ứng dụng mà gói Hồ sơ kỹ thuật được phép dùng (đường dẫn `crate::<nhóm>::<module>`).
 /// Muốn bám thêm vào module khác phải thêm dòng ở đây, để việc đó là có chủ ý.
-const ALLOWED_OUTWARD: [&str; 19] = [
+const ALLOWED_OUTWARD: [&str; 20] = [
+    // Tên thẻ, tên mục do Admin đặt ở Cài đặt giao diện
+    "giao_dien::ten_muc",
     "server::ma_thiet_bi", // ID cũ của thiết bị đã đổi ID
     "server::sync_schedule", // đánh thức bộ lập lịch khi vừa có file chờ đưa lên Google
     "components::gui_tep", // chọn file và gửi lên, dùng chung với Tool hỗ trợ

@@ -79,7 +79,7 @@ pub fn LichSuSuaChuaPage() -> impl IntoView {
             // Phone: [title | Add] / filter grid 2x2 / [Clear | Export]. Desktop: one wrapping row; `order-*` puts the
             // right group (Năm, Export, Add) last.
             <header class="dau-co-dinh grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2 md:flex md:flex-wrap md:justify-between md:gap-x-3">
-                <h1 class="m-0 whitespace-nowrap text-xl font-bold md:order-1 md:text-[1.75rem]">"Lịch sử sửa chữa"</h1>
+                <h1 class="m-0 whitespace-nowrap text-xl font-bold md:order-1 md:text-[1.75rem]">{crate::giao_dien::ten_muc("/maintenance/repairs", "Lịch sử sửa chữa")}</h1>
                 <div class="contents md:order-3 md:flex md:flex-wrap md:items-center md:gap-2">
                     <div class="hidden md:block">
                         <Suspense fallback=|| view! { <ChonNamPlaceholder /> }>

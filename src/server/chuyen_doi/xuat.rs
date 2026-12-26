@@ -1,62 +1,20 @@
-//! Nhận file Excel tải lên và trả file tải về của Chuyển đổi dữ liệu. Quyền `tool.cd` do lớp `guard` kiểm theo đường dẫn.
+//! Trả file tải về của Chuyển đổi dữ liệu. Quyền `tool.cd` do lớp `guard` kiểm theo đường dẫn.
 
-use axum::body::Bytes;
 use axum::extract::Query;
 use axum::http::{HeaderMap, StatusCode};
-use axum::response::{IntoResponse, Response};
-use axum::Json;
+use axum::response::Response;
 use serde::Deserialize;
 
-use super::{lich_su, nguon, phien, tinh};
+use super::{lich_su, phien, tinh};
 use crate::api::export::ExportParams;
 use crate::server::auth::{http as auth_http, session, users::AuthUser};
 use crate::server::export::data::{ExportError, MAX_ROWS};
 use crate::server::export::{audit::DATASET_TOOL, http as export, Table};
-use crate::tool::kieu::{ten_viec, KetQua, LocLichSu};
-
-pub const MB_TOI_DA: usize = 10;
+use crate::tool::kieu::{ten_viec, LocLichSu};
 
 pub async fn nguoi(headers: &HeaderMap) -> Option<AuthUser> {
     let t = auth_http::session_token(headers)?;
     session::lookup(crate::server::db::pool(), &t).await.ok().flatten().filter(|u| !u.must_change_password)
-}
-
-#[derive(Deserialize)]
-pub struct Meta {
-    pub meta: String,
-}
-
-#[derive(Deserialize)]
-struct TepMeta {
-    phien: String,
-    file_name: String,
-    #[serde(default)]
-    tab: String,
-}
-
-/// `POST /tool/chuyen-doi/tep?meta={phien,file_name,tab}`, thân là file Excel.
-pub async fn tep(Query(q): Query<Meta>, headers: HeaderMap, than: Bytes) -> Response {
-    let Some(me) = nguoi(&headers).await else { return export::text_error(StatusCode::UNAUTHORIZED, "Bạn cần đăng nhập.") };
-    let Ok(m) = serde_json::from_str::<TepMeta>(&q.meta) else { return export::text_error(StatusCode::BAD_REQUEST, "Yêu cầu không hợp lệ.") };
-    let duoi = m.file_name.rsplit('.').next().unwrap_or_default().to_lowercase();
-    if !["xlsx", "xlsm", "xls", "ods"].contains(&duoi.as_str()) {
-        return tra(KetQua::loi("Chỉ nhận file Excel (.xlsx, .xls)."));
-    }
-    if than.len() > MB_TOI_DA * 1024 * 1024 {
-        return tra(KetQua::loi(format!("File lớn hơn {MB_TOI_DA} MB.")));
-    }
-    let kq = match nguon::doc_excel(m.file_name.chars().take(200).collect(), than.to_vec(), m.tab).await {
-        Ok(nguon::Doc::Xong(n)) => phien::them_nguon(crate::server::db::pool(), me.id, &m.phien, n).await.unwrap_or_else(|e| KetQua::loi(nguon::loi_db(e))),
-        Ok(nguon::Doc::ChonTab(tab)) => KetQua { tab, message: "File có nhiều tab. Chọn một tab.".into(), ..Default::default() },
-        Err(e) => KetQua::loi(e),
-    };
-    tra(kq)
-}
-
-/// `key` = danh sách tab, mỗi tab một dòng, khi cần chọn (phía trình duyệt đọc ok, message, key).
-pub fn tra(k: KetQua) -> Response {
-    let key = (!k.tab.is_empty()).then(|| k.tab.join("\n"));
-    Json(serde_json::json!({ "ok": k.ok, "message": k.message, "key": key })).into_response()
 }
 
 #[derive(Debug, Default, Deserialize)]

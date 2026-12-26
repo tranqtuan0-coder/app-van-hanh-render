@@ -60,7 +60,7 @@ async fn app_hub_toggles_apps_independently() {
 
     apps::ensure_defaults(&pool).await.unwrap();
     let map = apps::settings(&pool).await.unwrap();
-    assert_eq!(map.len(), 7);
+    assert_eq!(map.len(), 8);
     assert!(map.values().all(|s| s.enabled));
     assert_eq!(map["mail"].allowed_roles, vec!["ADMIN".to_string()], "Quét mail mặc định chỉ dành cho quản trị viên");
 
@@ -98,19 +98,21 @@ async fn app_hub_toggles_apps_independently() {
         .route("/api/suachua/suachua_list123", post(ok))
         .route("/tool/chuyen-doi", get(ok))
         .route("/tool/chuyen-doi/xuat", get(ok))
-        .route("/tool/chuyen-doi/tep", post(ok))
         .route("/api/tool/tool_cd_chay123", post(ok))
         .route("/api/tool/tool_cd_tra_lai123", post(ok))
         .route("/tool/ma-qr", get(ok))
+        .route("/tool/chen-anh", get(ok))
+        .route("/tool/chen-anh/anh", get(ok).post(ok))
+        .route("/tool/chen-anh/tai", get(ok))
+        .route("/tool/chen-anh/tep", post(ok))
+        .route("/api/tool/tool_ca_ghi123", post(ok))
         .route("/tool/doi-ma", get(ok))
         .route("/tool/doi-ma/xuat", get(ok))
-        .route("/tool/doi-ma/tep", post(ok))
         .route("/api/tool/tool_dm_trang123", post(ok))
         .route("/api/tool/tool_dm_chay123", post(ok))
         .route("/tool/lich-su-ma-qr", get(ok))
         .route("/tool/ma-qr/anh", get(ok))
         .route("/tool/ma-qr/tai", post(ok))
-        .route("/tool/ma-qr/tep", post(ok))
         .route("/api/tool/tool_qr_mau123", post(ok))
         .route("/api/tool/tool_qr_luu123", post(ok))
         .route("/tool/du-lieu-chung", get(ok))
@@ -151,17 +153,16 @@ async fn app_hub_toggles_apps_independently() {
 
     // Tool hỗ trợ: mặc định chỉ Admin
     for (tok, trang, ham) in [(&admin_tok, 200, 200), (&editor_tok, 303, 403), (&viewer_tok, 303, 403)] {
-        for p in ["/tool/du-lieu-chung", "/tool/du-lieu-chung/xuat", "/tool/chuyen-doi", "/tool/chuyen-doi/xuat", "/tool/ma-qr", "/tool/lich-su-ma-qr", "/tool/ma-qr/anh", "/tool/doi-ma", "/tool/doi-ma/xuat"] {
+        for p in ["/tool/du-lieu-chung", "/tool/du-lieu-chung/xuat", "/tool/chuyen-doi", "/tool/chuyen-doi/xuat", "/tool/ma-qr", "/tool/lich-su-ma-qr", "/tool/ma-qr/anh", "/tool/doi-ma", "/tool/doi-ma/xuat", "/tool/chen-anh", "/tool/chen-anh/anh", "/tool/chen-anh/tai"] {
             assert_eq!(c.status("GET", p, tok).await.0, trang, "{p}");
         }
-        for p in ["/api/tool/tool_dlc_so_sanh123", "/api/tool/tool_dlc_dong_bo123", "/api/tool/tool_cd_chay123", "/api/tool/tool_cd_tra_lai123", "/api/tool/tool_qr_mau123", "/api/tool/tool_qr_luu123", "/api/tool/tool_dm_trang123", "/api/tool/tool_dm_chay123"] {
+        for p in ["/api/tool/tool_dlc_so_sanh123", "/api/tool/tool_dlc_dong_bo123", "/api/tool/tool_cd_chay123", "/api/tool/tool_cd_tra_lai123", "/api/tool/tool_qr_mau123", "/api/tool/tool_qr_luu123", "/api/tool/tool_dm_trang123", "/api/tool/tool_dm_chay123", "/api/tool/tool_ca_ghi123"] {
             assert_eq!(c.status("POST", p, tok).await.0, ham, "{p}");
         }
         // Tải file Excel lên: người không được cấp quyền không gửi được
-        assert_eq!(c.status("POST", "/tool/chuyen-doi/tep", tok).await.0 == 200, ham == 200);
-        assert_eq!(c.status("POST", "/tool/doi-ma/tep", tok).await.0 == 200, ham == 200);
+        assert_eq!(c.status("POST", "/tool/chen-anh/tep", tok).await.0 == 200, ham == 200);
+        assert_eq!(c.status("POST", "/tool/chen-anh/anh", tok).await.0 == 200, ham == 200);
         assert_eq!(c.status("POST", "/tool/ma-qr/tai", tok).await.0 == 200, ham == 200);
-        assert_eq!(c.status("POST", "/tool/ma-qr/tep", tok).await.0 == 200, ham == 200);
     }
 
     // 1b. Hồ sơ kỹ thuật: ai cũng xem được, chỉ EDITOR trở lên được thêm file
@@ -237,7 +238,7 @@ async fn app_hub_toggles_apps_independently() {
     apps::set_enabled(&pool, admin_id, "maintenance", true).await.unwrap();
     assert_eq!(c.status("GET", "/dashboard", &viewer_tok).await.0, 200);
 
-    // 4. App "Quét mail" không còn ô nào trong Cài đặt ứng dụng (TASK-150/151): giá trị lưu trong database bị bỏ qua, luôn
+    // 4. App "Quét mail" không còn ô nào trong Cài đặt giao diện (TASK-150/151): giá trị lưu trong database bị bỏ qua, luôn
     //    theo mặc định của code (chỉ ADMIN) để không ai bị khoá bởi giá trị không chỉnh được. Dòng vẫn được ghi (nhật ký).
     apps::set_roles(&pool, admin_id, "mail", &["EDITOR".to_string()]).await.unwrap();
     assert_eq!(c.status("GET", "/events/admin", &viewer_tok).await.0, 303);

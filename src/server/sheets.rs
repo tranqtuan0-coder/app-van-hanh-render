@@ -177,7 +177,7 @@ pub fn classify(status: u16, body: &str) -> SheetError {
 }
 
 /// Message of `SheetError::BadKey`. `source_issues::unreadable_code` recognises a key problem by this text.
-pub const BAD_KEY_MESSAGE: &str = "Chưa có khóa Service Account dùng được. Admin vào Cài đặt › Nguồn dữ liệu › Cài đặt để thêm hoặc thay khóa.";
+pub const BAD_KEY_MESSAGE: &str = "Chưa có khóa Service Account dùng được. Admin vào Cài đặt › Cài đặt dữ liệu › Kết nối để thêm hoặc thay khóa.";
 
 /// Vietnamese message for the user. Never contains tokens or keys.
 pub fn user_message(e: &SheetError, sheet_id: &str, range: &str, sa_email: Option<&str>) -> String {
@@ -270,6 +270,39 @@ pub async fn fetch_values(app: GoogleApp, sheet_id: &str, range: &str) -> Result
 /// so the result does not depend on how the sheet formats them.
 pub async fn fetch_cells(app: GoogleApp, sheet_id: &str, range: &str) -> Result<Vec<Vec<serde_json::Value>>, SheetError> {
     read_range(app, sheet_id, range, &[("valueRenderOption", "UNFORMATTED_VALUE"), ("dateTimeRenderOption", "SERIAL_NUMBER")]).await
+}
+
+/// Đọc nhiều vùng của một file, ít lần gọi Google (40 vùng mỗi lần). Trả về đúng thứ tự `ranges`.
+pub async fn fetch_many(app: GoogleApp, sheet_id: &str, ranges: &[String]) -> Result<Vec<Vec<Vec<String>>>, SheetError> {
+    #[derive(serde::Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Nhieu {
+        #[serde(default)]
+        value_ranges: Vec<ValuesResp<String>>,
+    }
+    let client = http_client()?;
+    let token = access_token(&client, app).await?;
+    let mut ra = Vec::with_capacity(ranges.len());
+    for phan in ranges.chunks(40) {
+        let mut url = api_url(&[sheet_id, "values:batchGet"])?;
+        url.query_pairs_mut().extend_pairs(phan.iter().map(|r| ("ranges", r)));
+        let resp = client.get(url).bearer_auth(&token).send().await.map_err(|e| {
+            tracing::warn!("sheets: batch read failed: {}", e.without_url());
+            SheetError::Network
+        })?;
+        if !resp.status().is_success() {
+            let status = resp.status();
+            let body = resp.text().await.unwrap_or_default();
+            tracing::warn!("sheets: batch read error {status}: {}", cut(&body, 300));
+            return Err(classify(status.as_u16(), &body));
+        }
+        let v: Nhieu = resp.json().await.map_err(|_| SheetError::Other(200))?;
+        if v.value_ranges.len() != phan.len() {
+            return Err(SheetError::Other(200));
+        }
+        ra.extend(v.value_ranges.into_iter().map(|r| r.values.unwrap_or_default()));
+    }
+    Ok(ra)
 }
 
 /// `<base>/v4/spreadsheets/<parts...>`; path_segments_mut percent-encodes tab names with spaces/Vietnamese.
@@ -537,7 +570,7 @@ mod tests {
         assert!(m.contains("chưa đọc được email"));
         assert!(user_message(&SheetError::NotFound, ID, "A:Z", None).contains(ID));
         assert!(user_message(&SheetError::BadRange, ID, "Tab!A:Z", None).contains("Tên tab hoặc vùng đọc không đúng"));
-        assert!(user_message(&SheetError::BadKey, ID, "A:Z", None).contains("Nguồn dữ liệu › Cài đặt"));
+        assert!(user_message(&SheetError::BadKey, ID, "A:Z", None).contains("Cài đặt dữ liệu › Kết nối"));
         assert!(user_message(&SheetError::Network, ID, "A:Z", None).contains("Không kết nối được Google"));
         assert!(user_message(&SheetError::Empty, ID, "A:Z", None).contains("Sheet không có dữ liệu trong vùng A:Z"));
     }

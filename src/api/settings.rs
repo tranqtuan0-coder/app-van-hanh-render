@@ -12,7 +12,7 @@ use crate::api::equipment::MutationResult;
 
 pub const ROLES: [&str; 3] = ["ADMIN", "EDITOR", "VIEWER"];
 /// Entity filter keys (E3): (filter key, label). One key may cover several `entity_type` values, see `audit_entity_types`.
-pub const AUDIT_ENTITY_FILTERS: [(&str, &str); 12] = [
+pub const AUDIT_ENTITY_FILTERS: [(&str, &str); 13] = [
     ("equipment", "Thiết bị"),
     ("account", "Tài khoản"),
     ("department", "Bộ phận"),
@@ -24,6 +24,7 @@ pub const AUDIT_ENTITY_FILTERS: [(&str, &str); 12] = [
     ("event", "Lịch tiệc"),
     ("hoso", "Hồ sơ"),
     ("energy", "Năng Lượng"),
+    ("supplies", "Vật tư"),
     ("settings", "Cài đặt"),
 ];
 
@@ -41,11 +42,12 @@ pub fn audit_entity_types(key: &str) -> &'static [&'static str] {
         "event" => &["event"],
         "hoso" => &["hoso"],
         "energy" => &["energy"],
-        "settings" => &["google_key", "app_google_key", "database", "data_group", "mail_server"],
+        "supplies" => &["vat_tu"],
+        "settings" => &["google_key", "app_google_key", "database", "data_group", "mail_server", "nhat_ky", "giao_dien"],
         _ => &[],
     }
 }
-pub const AUDIT_ACTIONS: [&str; 4] = ["CREATE", "UPDATE", "DELETE", "IMPORT"];
+pub const AUDIT_ACTIONS: [&str; 8] = ["CREATE", "UPDATE", "DELETE", "IMPORT", "LOGIN", "LOGIN_FAIL", "LOGOUT", "EXPORT"];
 pub const DEFAULT_AUDIT_PAGE_SIZE: i64 = 20;
 
 pub fn role_label(role: &str) -> &'static str {
@@ -76,12 +78,15 @@ pub fn entity_label(entity: &str) -> &'static str {
         "app" => "Ứng dụng",
         "maintenance_log" => "Lịch sử bảo trì",
         "department" => "Bộ phận",
-        "facility_repair" | "facility_repair_settings" | "repair_log" => "Sửa chữa",
+        "facility_repair" | "facility_repair_settings" | "repair_log" => crate::giao_dien::ten_muc("suachua", "Sửa chữa"),
         "common_data" => "Dữ liệu chung",
-        "event" => "Lịch tiệc",
-        "hoso" => "Hồ sơ",
-        "energy" => "Năng Lượng",
-        "google_key" | "app_google_key" | "database" | "data_group" | "mail_server" => "Cài đặt",
+        "event" => crate::components::nav::card_name("events"),
+        "hoso" => crate::components::nav::card_name("hoso"),
+        "energy" => crate::components::nav::card_name("nangluong"),
+        "vat_tu" => crate::components::nav::card_name("vattu"),
+        "the_tu_tao" | "the_tu_tao_dong" => "Thẻ tự tạo",
+        "google_key" | "app_google_key" | "database" | "data_group" | "mail_server" | "nhat_ky" | "giao_dien" => "Cài đặt",
+        "dang_nhap" | "tai" => "—",
         _ => "Khác",
     }
 }
@@ -92,6 +97,10 @@ pub fn action_label(action: &str) -> &'static str {
         "UPDATE" => "Sửa",
         "DELETE" => "Ẩn / xóa",
         "IMPORT" => "Nhập",
+        "LOGIN" => "Đăng nhập",
+        "LOGIN_FAIL" => "Sai mật khẩu",
+        "LOGOUT" => "Đăng xuất",
+        "EXPORT" => "Tải file",
         _ => "Khác",
     }
 }
@@ -100,7 +109,9 @@ pub fn action_badge_class(action: &str) -> &'static str {
     match action {
         "CREATE" => "inline-flex h-[1.375rem] items-center whitespace-nowrap rounded-full bg-[#e5f2ea] px-2 text-xs font-semibold text-[#1d5e37]",
         "UPDATE" => "inline-flex h-[1.375rem] items-center whitespace-nowrap rounded-full bg-[#fff1d6] px-2 text-xs font-semibold text-[#8a4b00]",
-        "DELETE" => "inline-flex h-[1.375rem] items-center whitespace-nowrap rounded-full bg-[#fde2da] px-2 text-xs font-semibold text-[#9a3412]",
+        "LOGIN" | "LOGOUT" => "inline-flex h-[1.375rem] items-center whitespace-nowrap rounded-full bg-ui-accent-bg px-2 text-xs font-semibold text-ui-accent",
+        "EXPORT" => "inline-flex h-[1.375rem] items-center whitespace-nowrap rounded-full bg-[#ece9f7] px-2 text-xs font-semibold text-[#4b3f8f]",
+        "DELETE" | "LOGIN_FAIL" => "inline-flex h-[1.375rem] items-center whitespace-nowrap rounded-full bg-[#fde2da] px-2 text-xs font-semibold text-[#9a3412]",
         _ => "inline-flex h-[1.375rem] items-center whitespace-nowrap rounded-full bg-[#e6eef7] px-2 text-xs font-semibold text-[#1e4f86]",
     }
 }
@@ -152,6 +163,9 @@ pub struct AuditFilter {
     pub search: String,
     /// Mã người thực hiện; rỗng = tất cả; "SYSTEM" = hệ thống hoặc dòng lệnh
     pub user_id: String,
+    /// Loại nhật ký (`api::nhat_ky::LOAI`), cách nhau bằng dấu phẩy; rỗng = tất cả
+    #[serde(default)]
+    pub loai: String,
     pub entity: String,
     pub action: String,
     /// Ngày dạng YYYY-MM-DD (giờ Việt Nam); rỗng = không giới hạn
@@ -167,6 +181,7 @@ impl Default for AuditFilter {
         Self {
             search: String::new(),
             user_id: String::new(),
+            loai: String::new(),
             entity: String::new(),
             action: String::new(),
             from: String::new(),
@@ -218,16 +233,6 @@ impl AuditPage {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct ExportLogItem {
-    pub time: String,
-    pub who: String,
-    pub dataset: String,
-    pub format: String,
-    pub rows: i32,
-    pub detail: String,
-}
-
 // ---------------------------------------------------------------------------
 // Chỉ chạy phía server
 // ---------------------------------------------------------------------------
@@ -264,15 +269,16 @@ fn parse_user_id(text: &str) -> Result<sqlx::types::Uuid, String> {
 }
 
 #[cfg(feature = "ssr")]
-enum AuditUser {
+pub(crate) enum AuditUser {
     Any,
     System,
     Id(sqlx::types::Uuid),
 }
 
 #[cfg(feature = "ssr")]
-struct ParsedAudit {
+pub(crate) struct ParsedAudit {
     search: String,
+    loai: Vec<String>,
     user: AuditUser,
     entity: Option<Vec<String>>,
     action: Option<String>,
@@ -292,7 +298,7 @@ fn parse_date(text: &str) -> Result<Option<chrono::NaiveDate>, String> {
 }
 
 #[cfg(feature = "ssr")]
-fn parse_audit_filter(f: &AuditFilter) -> Result<ParsedAudit, String> {
+pub(crate) fn parse_audit_filter(f: &AuditFilter) -> Result<ParsedAudit, String> {
     let user = match f.user_id.trim() {
         "" => AuditUser::Any,
         "SYSTEM" => AuditUser::System,
@@ -319,6 +325,7 @@ fn parse_audit_filter(f: &AuditFilter) -> Result<ParsedAudit, String> {
     }
     Ok(ParsedAudit {
         search: crate::components::ui::text_fold::fold(&crate::server::import::text::clean(&f.search)),
+        loai: crate::api::nhat_ky::tach_loai(&f.loai)?,
         user,
         entity,
         action,
@@ -399,11 +406,14 @@ enum AuditFacet {
 #[cfg(feature = "ssr")]
 fn push_audit_filters(qb: &mut sqlx::QueryBuilder<'_, sqlx::Postgres>, p: &ParsedAudit, skip: Option<AuditFacet>) {
     qb.push(" WHERE true");
+    if !p.loai.is_empty() {
+        qb.push(" AND h.loai = ANY(").push_bind(p.loai.clone()).push(")");
+    }
     if skip != Some(AuditFacet::User) {
         match &p.user {
             AuditUser::Any => {}
             AuditUser::System => {
-                qb.push(" AND h.user_id IS NULL");
+                qb.push(" AND h.user_id IS NULL AND h.loai = 'thao_tac'");
             }
             AuditUser::Id(id) => {
                 qb.push(" AND h.user_id = ").push_bind(*id);
@@ -699,14 +709,18 @@ async fn audit_facets(pool: &sqlx::PgPool, p: &ParsedAudit) -> Result<AuditFacet
 
     // One statement (one connection, one round trip) with the three lists glued by UNION ALL; each part leaves out its
     // own box. Columns: kind, id/value, full name, login, deleted.
+    use crate::server::nhat_ky::NGUON;
     let mut qb = QueryBuilder::<Postgres>::new(
         "SELECT 'u', h.user_id::text, u.full_name, COALESCE(u.deleted_username, u.username), u.deleted_at IS NOT NULL \
-         FROM (SELECT DISTINCT h.user_id FROM maintenance_history h",
+         FROM (SELECT DISTINCT h.user_id FROM",
     );
+    qb.push(NGUON);
     push_audit_filters(&mut qb, p, Some(AuditFacet::User));
-    qb.push(") h LEFT JOIN users u ON u.id = h.user_id UNION ALL SELECT 'e', e.entity_type, NULL, NULL, NULL FROM (SELECT DISTINCT h.entity_type FROM maintenance_history h");
+    // Tên đăng nhập không có trong app: không phải "Hệ thống"
+    qb.push(" AND (h.user_id IS NOT NULL OR h.loai = 'thao_tac')");
+    qb.push(") h LEFT JOIN users u ON u.id = h.user_id UNION ALL SELECT 'e', e.entity_type, NULL, NULL, NULL FROM (SELECT DISTINCT h.entity_type FROM").push(NGUON);
     push_audit_filters(&mut qb, p, Some(AuditFacet::Entity));
-    qb.push(") e UNION ALL SELECT 'a', a.action, NULL, NULL, NULL FROM (SELECT DISTINCT h.action FROM maintenance_history h");
+    qb.push(") e UNION ALL SELECT 'a', a.action, NULL, NULL, NULL FROM (SELECT DISTINCT h.action FROM").push(NGUON);
     push_audit_filters(&mut qb, p, Some(AuditFacet::Action));
     qb.push(") a");
 
@@ -783,38 +797,18 @@ async fn audit_facets(pool: &sqlx::PgPool, p: &ParsedAudit) -> Result<AuditFacet
     })
 }
 
-/// Nhật ký thay đổi dữ liệu (ai, lúc nào, trước và sau). Chỉ Admin.
-#[server]
-pub async fn list_audit_log(filter: AuditFilter) -> Result<AuditPage, ServerFnError> {
+/// Các dòng nhật ký theo bộ lọc, mới nhất trước.
+#[cfg(feature = "ssr")]
+pub(crate) async fn dong_nhat_ky(pool: &sqlx::PgPool, p: &ParsedAudit, so: i64, tu: i64) -> Result<Vec<AuditItem>, sqlx::Error> {
     use sqlx::{Postgres, QueryBuilder};
-
-    use crate::api::auth::require_admin;
-    use crate::server::db;
-
-    require_admin().await?;
-    let pool = db::pool();
-    let parsed = parse_audit_filter(&filter).map_err(ServerFnError::new)?;
-    let page_size = filter.page_size.clamp(10, 100);
-
-    let mut count_qb = QueryBuilder::<Postgres>::new("SELECT count(*) FROM maintenance_history h");
-    push_audit_filters(&mut count_qb, &parsed, None);
-    let (total, facets) = tokio::try_join!(
-        count_qb.build_query_scalar::<i64>().fetch_one(pool),
-        audit_facets(pool, &parsed),
-    )
-    .map_err(db_error)?;
-
-    let total_pages = ((total + page_size - 1) / page_size).max(1);
-    let page = filter.page.clamp(1, total_pages);
-
     let mut qb = QueryBuilder::<Postgres>::new(
         "SELECT to_char(h.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'DD/MM/YYYY HH24:MI'), \
-                u.full_name, h.entity_type, h.action, h.summary, h.before_data, h.after_data \
-         FROM maintenance_history h LEFT JOIN users u ON u.id = h.user_id",
+                u.full_name, h.entity_type, h.action, h.summary, h.before_data, h.after_data FROM",
     );
-    push_audit_filters(&mut qb, &parsed, None);
-    qb.push(" ORDER BY h.created_at DESC, h.id LIMIT ").push_bind(page_size);
-    qb.push(" OFFSET ").push_bind((page - 1) * page_size);
+    qb.push(crate::server::nhat_ky::NGUON).push(" LEFT JOIN users u ON u.id = h.user_id");
+    push_audit_filters(&mut qb, p, None);
+    qb.push(" ORDER BY h.created_at DESC, h.id LIMIT ").push_bind(so);
+    qb.push(" OFFSET ").push_bind(tu);
 
     type Row = (
         String,
@@ -828,16 +822,19 @@ pub async fn list_audit_log(filter: AuditFilter) -> Result<AuditPage, ServerFnEr
     let rows: Vec<Row> = qb
         .build_query_as::<Row>()
         .fetch_all(pool)
-        .await
-        .map_err(db_error)?;
+        .await?;
 
-    let items = rows
+    Ok(rows
         .into_iter()
         .map(|(time, who, entity, action, summary, before, after)| {
+            if action == "EXPORT" {
+                let summary = crate::server::nhat_ky::cau_tai(&summary.unwrap_or_default(), before.as_ref());
+                return AuditItem { time, who: who.unwrap_or_else(|| "—".into()), entity, action, summary, before: String::new(), after: String::new() };
+            }
             let (before, after) = detail_lines(before.as_ref(), after.as_ref(), &action);
             AuditItem {
             time,
-            who: who.unwrap_or_else(|| SYSTEM_NAME.to_string()),
+            who: who.unwrap_or_else(|| if entity == "dang_nhap" { "Không rõ".into() } else { SYSTEM_NAME.to_string() }),
             entity,
             action,
             summary: summary.unwrap_or_default(),
@@ -845,51 +842,36 @@ pub async fn list_audit_log(filter: AuditFilter) -> Result<AuditPage, ServerFnEr
             after: clip(after),
             }
         })
-        .collect();
-
-    Ok(AuditPage { items, total, page, page_size, facets })
-}
-
-/// 100 lần tải dữ liệu gần nhất. Chỉ Admin.
-#[server]
-pub async fn list_export_log() -> Result<Vec<ExportLogItem>, ServerFnError> {
-    use crate::api::auth::require_admin;
-    use crate::server::db;
-    use crate::server::export::audit::{dataset_label, params_label};
-
-    require_admin().await?;
-    type Row = (String, Option<String>, String, String, i32, String);
-    let rows: Vec<Row> = sqlx::query_as(
-        "SELECT to_char(l.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'DD/MM/YYYY HH24:MI:SS'), \
-                u.full_name, l.dataset, l.format, l.row_count, l.params::text \
-         FROM export_logs l LEFT JOIN users u ON u.id = l.user_id \
-         ORDER BY l.created_at DESC LIMIT 100",
-    )
-    .fetch_all(db::pool())
-    .await
-    .map_err(db_error)?;
-
-    Ok(rows
-        .into_iter()
-        .map(|(time, who, dataset, format, rows, params)| ExportLogItem {
-            time,
-            who: who.unwrap_or_else(|| SYSTEM_NAME.to_string()),
-            dataset: dataset_label(&dataset),
-            format: if format == "xlsx" { "Excel".to_string() } else { "CSV".to_string() },
-            rows,
-            detail: params_label(&params),
-        })
         .collect())
 }
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct LoginLogItem {
-    pub time: String,
-    /// Tên đăng nhập nếu tài khoản có thật; rỗng nếu tên được gõ không tồn tại
-    /// (không hiện để tránh lộ mật khẩu bị gõ nhầm vào ô tên).
-    pub account: String,
-    pub full_name: String,
-    pub ip: String,
-    pub success: bool,
+
+/// Nhật ký hoạt động: đăng nhập, đăng xuất, thao tác (trước và sau), tải file. Chỉ Admin.
+#[server]
+pub async fn list_audit_log(filter: AuditFilter) -> Result<AuditPage, ServerFnError> {
+    use sqlx::{Postgres, QueryBuilder};
+
+    use crate::api::auth::require_admin;
+    use crate::server::db;
+
+    require_admin().await?;
+    let pool = db::pool();
+    let parsed = parse_audit_filter(&filter).map_err(ServerFnError::new)?;
+    let page_size = filter.page_size.clamp(10, 100);
+
+    let mut count_qb = QueryBuilder::<Postgres>::new("SELECT count(*) FROM");
+    count_qb.push(crate::server::nhat_ky::NGUON);
+    push_audit_filters(&mut count_qb, &parsed, None);
+    let (total, facets) = tokio::try_join!(
+        count_qb.build_query_scalar::<i64>().fetch_one(pool),
+        audit_facets(pool, &parsed),
+    )
+    .map_err(db_error)?;
+
+    let total_pages = ((total + page_size - 1) / page_size).max(1);
+    let page = filter.page.clamp(1, total_pages);
+
+    let items = dong_nhat_ky(pool, &parsed, page_size, (page - 1) * page_size).await.map_err(db_error)?;
+    Ok(AuditPage { items, total, page, page_size, facets })
 }
 
 /// Mở khóa đăng nhập tạm thời (xóa các lần sai gần đây). Chỉ Admin.
@@ -916,38 +898,6 @@ pub async fn unlock_account_login(user_id: String) -> Result<MutationResult, Ser
         Err(UserError::Db(e)) => Err(db_error(e)),
         Err(e) => Ok(MutationResult::failure(e.to_string())),
     }
-}
-
-/// 100 lần thử đăng nhập gần nhất. Chỉ Admin.
-#[server]
-pub async fn list_login_log() -> Result<Vec<LoginLogItem>, ServerFnError> {
-    use crate::api::auth::require_admin;
-    use crate::server::db;
-
-    require_admin().await?;
-    type Row = (String, Option<String>, Option<String>, String, bool);
-    let rows: Vec<Row> = sqlx::query_as(
-        "SELECT to_char(a.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'DD/MM/YYYY HH24:MI:SS'), \
-                u.username, u.full_name, a.ip, a.success \
-         FROM login_attempts a LEFT JOIN LATERAL (SELECT COALESCE(deleted_username, username) AS username, full_name FROM users \
-                             WHERE username = a.username OR deleted_username = a.username \
-                             ORDER BY deleted_at NULLS FIRST, deleted_at DESC LIMIT 1) u ON TRUE \
-         ORDER BY a.created_at DESC, a.id DESC LIMIT 100",
-    )
-    .fetch_all(db::pool())
-    .await
-    .map_err(db_error)?;
-
-    Ok(rows
-        .into_iter()
-        .map(|(time, account, full_name, ip, success)| LoginLogItem {
-            time,
-            account: account.unwrap_or_default(),
-            full_name: full_name.unwrap_or_default(),
-            ip,
-            success,
-        })
-        .collect())
 }
 
 #[cfg(test)]
@@ -1174,7 +1124,8 @@ mod facet_tests {
         log(&pool, Some(u1), "equipment", "UPDATE", "2026-12-10 03:00+00").await;
         log(&pool, None, "equipment", "IMPORT", "2026-12-10 04:00+00").await;
         let p = parsed(AuditFilter { entity: "equipment".into(), action: "UPDATE".into(), ..Default::default() });
-        let mut qb = sqlx::QueryBuilder::<sqlx::Postgres>::new("SELECT count(*) FROM maintenance_history h");
+        let mut qb = sqlx::QueryBuilder::<sqlx::Postgres>::new("SELECT count(*) FROM");
+        qb.push(crate::server::nhat_ky::NGUON);
         push_audit_filters(&mut qb, &p, None);
         let n: i64 = qb.build_query_scalar().fetch_one(&pool).await.unwrap();
         assert_eq!(n, 1, "the row query still applies all three boxes");
