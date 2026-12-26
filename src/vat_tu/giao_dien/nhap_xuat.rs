@@ -21,7 +21,9 @@ pub fn NhapXuatPage() -> impl IntoView {
     let (viec, kho, tim) = (o("viec"), o("kho"), o("tim"));
     let go = RwSignal::new(tim.get_untracked());
     let trang = RwSignal::new(1i64);
-    giu_loc(vec![("viec", viec.into()), ("kho", kho.into()), ("tim", tim.into())]);
+    // Bấm vào vật tư rồi Quay lại: bảng đang mở vẫn mở
+    let mo = RwSignal::new(!loc_dau("mo").is_empty());
+    giu_loc(vec![("mo", Signal::derive(move || if mo.get() { "1".to_string() } else { String::new() })), ("viec", viec.into()), ("kho", kho.into()), ("tim", tim.into())]);
     Effect::new(move |_| {
         let v = go.get();
         if let Ok(h) = set_timeout_with_handle(
@@ -63,7 +65,6 @@ pub fn NhapXuatPage() -> impl IntoView {
         }
         s
     });
-    let mo = RwSignal::new(false);
     let phieu = RwSignal::new(None::<MoPhieu>);
     let xoa = RwSignal::new(None::<Phieu>);
     let tai_lai = move || moi.update(|n| *n += 1);

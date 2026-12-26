@@ -17,7 +17,7 @@ use crate::server::auth::users::AuthUser;
 use crate::server::databases::routing;
 use crate::server::import::text::clean;
 use crate::server::sheets::{self, GoogleApp};
-use crate::vat_tu::api::{KetQuaDoc, LOAI, TINH_TRANG};
+use crate::vat_tu::api::{HaiTen, KetQuaDoc, LOAI, TINH_TRANG};
 use crate::vat_tu::logic::{doc_so, gon};
 
 const DONG_TOI_DA: usize = 20_000;
@@ -175,54 +175,56 @@ pub fn phan_tich(luoi: &[Vec<String>], hom_nay: chrono::NaiveDate) -> Result<Ban
     Ok(b)
 }
 
-/// Bỏ các lượt mâu thuẫn. `ten_co`: mã viết hoa → tên đang có trong app.
-pub fn doi_chieu(b: &mut Bang, ten_co: &HashMap<String, String>) {
-    // Cùng mã mà khác tên: không biết dòng nào sai mã, giữ đúng tên trong danh sách (chưa có thì tên của lượt mới nhất)
-    let mut ten: HashMap<String, (NaiveDateTime, String)> = HashMap::new();
-    for l in &b.luot {
-        let e = ten.entry(l.muc.ma.to_uppercase()).or_insert_with(|| (l.luc, l.muc.ten.clone()));
-        if l.luc > e.0 {
-            *e = (l.luc, l.muc.ten.clone());
+/// Bỏ các lượt chưa rõ; trả về các mã có hai tên. `ten_co`: mã viết hoa → tên đang có trong app; `cung`: mã Admin đã xác nhận là cùng một món.
+///
+/// Mã chưa rõ thì bỏ **mọi** lượt của mã đó để vật tư ở trạng thái "Chưa kiểm". Nếu chỉ bỏ dòng lạ rồi cộng phần còn lại,
+/// số còn sẽ thiếu mà không ai biết.
+pub fn doi_chieu(b: &mut Bang, ten_co: &HashMap<String, String>, cung: &HashSet<String>) -> Vec<HaiTen> {
+    let ma_cua = |l: &Luot| l.muc.ma.to_uppercase();
+    // Vật tư vẫn thêm đủ, theo thông tin của lượt mới nhất
+    let mut moi_nhat: Vec<&Luot> = b.luot.iter().collect();
+    moi_nhat.sort_by(|a, c| c.luc.cmp(&a.luc));
+    let mut ten: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for l in &moi_nhat {
+        let ma = ma_cua(l);
+        let ds = ten.entry(ma.clone()).or_insert_with(|| ten_co.get(&ma).cloned().into_iter().collect());
+        if !ds.iter().any(|t| gon(t) == gon(&l.muc.ten)) {
+            ds.push(l.muc.ten.clone());
         }
     }
-    for (ma, t) in ten.iter_mut() {
-        if let Some(co) = ten_co.get(ma) {
-            t.1 = co.clone();
-        }
-    }
-    let mut bo = Vec::new();
-    b.luot.retain(|l| {
-        let dung = &ten[&l.muc.ma.to_uppercase()].1;
-        let giong = gon(dung) == gon(&l.muc.ten);
-        if !giong {
-            bo.push((l.dong, format!("Mã {} là \"{dung}\", dòng này ghi \"{}\"", l.muc.ma, l.muc.ten)));
-        }
-        giong
-    });
+    let mut muc: Vec<Muc> = moi_nhat.iter().map(|l| l.muc.clone()).collect();
+    b.muc.append(&mut muc);
+    let hai_ten: Vec<HaiTen> = ten.into_iter().filter(|(_, ds)| ds.len() > 1).map(|(ma, ten)| HaiTen { ma, ten }).collect();
+
     // Cùng mã, kho, giờ mà hai số khác nhau
-    let khoa = |l: &Luot| (l.muc.ma.to_uppercase(), l.kho.clone());
-    let mut so: BTreeMap<_, Vec<(usize, f64)>> = BTreeMap::new();
-    let mut moi: HashMap<_, NaiveDateTime> = HashMap::new();
+    let mut so: HashMap<(String, String, NaiveDateTime), Vec<f64>> = HashMap::new();
+    let mut moi: HashMap<(String, String), NaiveDateTime> = HashMap::new();
     for l in &b.luot {
-        so.entry((khoa(l), l.luc)).or_default().push((l.dong, l.so));
-        let m = moi.entry(khoa(l)).or_insert(l.luc);
+        so.entry((ma_cua(l), l.kho.clone(), l.luc)).or_default().push(l.so);
+        let m = moi.entry((ma_cua(l), l.kho.clone())).or_insert(l.luc);
         *m = (*m).max(l.luc);
     }
-    let lech: HashSet<_> = so.iter().filter(|(_, v)| v.iter().any(|x| x.1 != v[0].1)).map(|(k, _)| k.clone()).collect();
+    let lech = |ma: &str, kho: &str, luc: NaiveDateTime| so.get(&(ma.into(), kho.into(), luc)).is_some_and(|v| v.iter().any(|x| *x != v[0]));
+    let so_chua_ro: HashSet<&String> = moi.iter().filter(|((ma, kho), luc)| lech(ma, kho, **luc)).map(|((ma, _), _)| ma).collect();
+    let ten_chua_ro: HashSet<&String> = hai_ten.iter().map(|h| &h.ma).filter(|m| !cung.contains(*m)).collect();
+    let mut bo = Vec::new();
     b.luot.retain(|l| {
-        let k = khoa(l);
-        let chinh = lech.contains(&(k.clone(), l.luc));
-        // Lượt mới nhất mâu thuẫn thì bỏ cả mã ở kho đó: nếu giữ lượt cũ, số còn sẽ là số đã lỗi thời
-        let bo_het = moi.get(&k).is_some_and(|m| lech.contains(&(k.clone(), *m)));
-        if chinh {
-            bo.push((l.dong, format!("{} · {}: {} cùng ngày ghi hai số khác nhau", l.muc.ma, l.muc.ten, l.kho)));
-        } else if bo_het {
-            bo.push((l.dong, format!("{} · {}: lượt mới nhất ở {} chưa rõ số, chưa đưa lượt cũ vào", l.muc.ma, l.muc.ten, l.kho)));
-        }
-        !(chinh || bo_het)
+        let ma = ma_cua(l);
+        let ly_do = if ten_chua_ro.contains(&ma) {
+            "mã này có hai tên".to_string()
+        } else if lech(&ma, &l.kho, l.luc) {
+            format!("{} cùng ngày ghi hai số khác nhau", l.kho)
+        } else if so_chua_ro.contains(&ma) {
+            "lượt mới nhất của mã này chưa rõ số".to_string()
+        } else {
+            return true;
+        };
+        bo.push((l.dong, format!("{} · {}: {ly_do}", l.muc.ma, l.muc.ten)));
+        false
     });
     b.bo.append(&mut bo);
     b.bo.sort();
+    hai_ten
 }
 
 fn gio_utc(d: NaiveDateTime) -> DateTime<Utc> {
@@ -235,25 +237,24 @@ fn khoa_nhap(l: &Luot) -> String {
 }
 
 /// Xem trước hoặc ghi, trong một giao dịch.
-pub async fn chay(pool: &PgPool, mut b: Bang, loai: &str, ghi: bool) -> Result<KetQuaDoc, sqlx::Error> {
+pub async fn chay(pool: &PgPool, mut b: Bang, loai: &str, cung: &[String], ghi: bool) -> Result<KetQuaDoc, sqlx::Error> {
     let mut tx = pool.begin().await?;
     if ghi {
         sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('vat_tu_ma', 0))").execute(&mut *tx).await?;
     }
     let ten_co: HashMap<String, String> = sqlx::query_as::<_, (String, String)>("SELECT upper(ma), ten FROM vat_tu").fetch_all(&mut *tx).await?.into_iter().collect();
-    doi_chieu(&mut b, &ten_co);
+    let cung: HashSet<String> = cung.iter().map(|m| m.to_uppercase()).collect();
+    let hai_ten = doi_chieu(&mut b, &ten_co, &cung);
     let co = doc::cac_ma(&mut tx).await?;
     let mut muc: BTreeMap<String, Muc> = BTreeMap::new();
     let mut luot: Vec<&Luot> = b.luot.iter().collect();
-    // Mới nhất trước: vật tư thêm theo thông tin của lượt mới nhất
-    luot.sort_by(|a, c| c.luc.cmp(&a.luc));
-    for m in b.muc.iter().chain(luot.iter().map(|l| &l.muc)) {
+    for m in &b.muc {
         muc.entry(m.ma.to_uppercase()).or_insert_with(|| m.clone());
     }
     let tong = muc.len();
     let moi: Vec<Muc> = muc.into_iter().filter(|(ma, _)| !co.contains(ma)).map(|(_, m)| m).collect();
     // Cũ trước để `stt` cùng thứ tự với thời gian
-    luot.reverse();
+    luot.sort_by_key(|l| l.luc);
     let mut thay = HashSet::new();
     let luot: Vec<(String, &Luot)> = luot.into_iter().map(|l| (khoa_nhap(l), l)).filter(|(k, _)| thay.insert(k.clone())).collect();
     let da_nhap: HashSet<String> =
@@ -272,6 +273,7 @@ pub async fn chay(pool: &PgPool, mut b: Bang, loai: &str, ghi: bool) -> Result<K
         luot_da_co: tong_luot - luot.len(),
         kho: kho.iter().map(|k| k.to_string()).collect(),
         bo: b.bo.clone(),
+        hai_ten,
         da_ghi: ghi,
     };
     if !ghi {
@@ -311,7 +313,7 @@ pub async fn chay(pool: &PgPool, mut b: Bang, loai: &str, ghi: bool) -> Result<K
     Ok(kq)
 }
 
-pub async fn doc(user: &AuthUser, link: &str, tab: &str, loai: &str, ghi: bool) -> Result<KetQuaDoc, ServerFnError> {
+pub async fn doc(user: &AuthUser, link: &str, tab: &str, loai: &str, cung: &[String], ghi: bool) -> Result<KetQuaDoc, ServerFnError> {
     let hong = |message: String| Ok(KetQuaDoc { message, ..Default::default() });
     if !LOAI.iter().any(|l| l.0 == loai) {
         return hong("Chọn loại.".into());
@@ -340,7 +342,7 @@ pub async fn doc(user: &AuthUser, link: &str, tab: &str, loai: &str, ghi: bool) 
         Err(e) => return hong(e),
     };
     let w = routing::writer(NHOM).map_err(ServerFnError::new)?;
-    let mut kq = chay(&w.pool, b, loai, ghi).await.map_err(loi_he_thong)?;
+    let mut kq = chay(&w.pool, b, loai, cung, ghi).await.map_err(loi_he_thong)?;
     drop(w);
     if ghi {
         kq.message = format!("Đã đưa vào {} vật tư mới, {} lượt kiểm kê.", kq.them, kq.luot);
@@ -385,19 +387,29 @@ mod tests {
                 &["4", "13/03/2026", "T1", "Loa", "Cái", "3", "", "", ""],
                 &["5", "32/03/2026", "T1", "Loa", "Cái", "3", "", "NORA", ""],
                 &["6", "01/01/2027", "T1", "Loa", "Cái", "3", "", "NORA", ""],
-                // Mã T2: lượt mới nhất có hai số khác nhau, lượt cũ cũng không đưa vào
+                // Mã T2: lượt mới nhất ở một kho có hai số khác nhau, cả mã không đưa vào
                 &["7", "13/03/2026", "T2", "Đèn", "Cái", "1", "", "NORA", ""],
                 &["8", "13/03/2026", "T2", "Đèn", "Cái", "2", "", "NORA", ""],
-                &["9", "01/01/2026", "T2", "Đèn", "Cái", "9", "", "NORA", ""],
+                &["9", "01/01/2026", "T2", "Đèn", "Cái", "9", "", "BOH 6", ""],
                 // Cùng mã khác tên
-                &["10", "01/01/2026", "T1", "Micro", "Cái", "9", "", "NORA", ""],
+                &["10", "01/01/2026", "T3", "Micro", "Cái", "9", "", "NORA", ""],
+                &["11", "01/02/2026", "T3", "Micro Shure", "Cái", "1", "", "BOH 6", ""],
             ]),
             nay(),
         )
         .unwrap();
-        doi_chieu(&mut b, &HashMap::new());
+        let dau = (b.luot.clone(), b.bo.clone());
+        let hai = doi_chieu(&mut b, &HashMap::new(), &HashSet::new());
+        assert_eq!(hai, [HaiTen { ma: "T3".into(), ten: vec!["Micro Shure".into(), "Micro".into()] }]);
         assert_eq!(b.luot.iter().map(|l| (l.dong, l.kho.as_str(), l.so)).collect::<Vec<_>>(), [(2, "PHÒNG IT", 4.0), (3, "PHÒNG IT", 3.0)]);
         assert_eq!((b.luot[0].tinh_trang.as_str(), b.luot[0].nguoi.as_str()), ("Đang lưu kho", "ai"));
-        assert_eq!(b.bo.iter().map(|x| x.0).collect::<Vec<_>>(), [4, 5, 6, 7, 8, 9, 10, 11]);
+        assert_eq!(b.bo.iter().map(|x| x.0).collect::<Vec<_>>(), [4, 5, 6, 7, 8, 9, 10, 11, 12]);
+        assert!(["T1", "T2", "T3"].iter().all(|m| b.muc.iter().any(|x| x.ma == *m)), "vật tư vẫn thêm đủ");
+        // Admin xác nhận T3 là cùng một món
+        (b.luot, b.bo) = dau;
+        doi_chieu(&mut b, &HashMap::new(), &HashSet::from(["T3".to_string()]));
+        assert_eq!(b.luot.iter().filter(|l| l.muc.ma == "T3").map(|l| l.so).sum::<f64>(), 10.0);
+        // Tên trong app khác tên trên Sheet cũng phải hỏi
+        assert_eq!(doi_chieu(&mut b, &HashMap::from([("T1".to_string(), "Ampli".to_string())]), &HashSet::new()).iter().map(|h| h.ma.as_str()).collect::<Vec<_>>(), ["T1", "T3"]);
     }
 }

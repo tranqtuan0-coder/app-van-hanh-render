@@ -162,16 +162,16 @@ async fn dua_tu_sheet_vao_khong_ghi_trung() {
     .map(|d| d.iter().map(|s| s.to_string()).collect())
     .collect();
     let bang = || nhap_sheet::phan_tich(&luoi, crate::server::auto_plan::today_vn()).unwrap();
-    let xem = nhap_sheet::chay(&p, bang(), "DC", false).await.unwrap();
+    let xem = nhap_sheet::chay(&p, bang(), "DC", &[], false).await.unwrap();
     assert_eq!((xem.them, xem.luot, xem.bo.len(), xem.da_ghi), (1, 3, 1, false));
     assert_eq!(doc::tat_ca(&p, None).await.unwrap().len(), 0, "xem trước không ghi gì");
-    nhap_sheet::chay(&p, bang(), "DC", true).await.unwrap();
+    nhap_sheet::chay(&p, bang(), "DC", &[], true).await.unwrap();
     let v = doc::tat_ca(&p, None).await.unwrap().pop().unwrap();
     assert_eq!((v.ma.as_str(), v.loai.as_str(), v.con), ("T1", "DC", Some(8.0)));
     assert_eq!(v.kho.iter().map(|k| (k.kho.as_str(), k.con, k.kiem.as_str())).collect::<Vec<_>>(), [("NORA", 6.0, "10/04/2026"), ("BOH 6", 2.0, "01/04/2026")]);
     // Đưa lại: không trùng, không mất phần nhập xuất ghi trong app
     ghi_phieu(&p, me, "Thử", &ph("XUAT", &v.id, "1", &v.kho[0].kho_id, "")).await.unwrap();
-    let lai = nhap_sheet::chay(&p, bang(), "DC", true).await.unwrap();
+    let lai = nhap_sheet::chay(&p, bang(), "DC", &[], true).await.unwrap();
     assert_eq!((lai.them, lai.da_co, lai.luot, lai.luot_da_co), (0, 1, 0, 3));
     assert_eq!(con(&p, &v.id).await.0, Some(7.0));
     // Nguồn cho Tạo mẫu QR

@@ -25,7 +25,6 @@ fn than(t: TongQuan) -> AnyView {
         return view! { <p class=TRONG>"Chưa có vật tư"</p> }.into_any();
     }
     let DangMo(mo_mua, mo_dung) = expect_context::<DangMo>();
-    let ky = t.ky.replacen('T', "t", 1);
     let (so_mua, so_dung) = (t.can_mua.len(), t.dung_nhieu.len());
     let (mua, dung) = (StoredValue::new(t.can_mua), StoredValue::new(t.dung_nhieu));
     view! {
@@ -34,7 +33,7 @@ fn than(t: TongQuan) -> AnyView {
             <StatTile label="Đã hết" value=t.het warn={t.het > 0} />
             <StatTile label="Sắp hết" value=t.sap_het />
             <StatTile label="Chưa kiểm" value=t.chua_kiem />
-            <StatTile label=format!("Lượt xuất {ky}") value=t.so_xuat />
+            <StatTile label="Lượt xuất" value=t.so_xuat />
         </StatGrid>
         <BlockGrid>
             <SectionCard title="Cần mua thêm" scope=format!("{} vật tư", fmt_int(so_mua as i64)) action=view! { <NutAnHien mo=mo_mua/> }.into_any()>

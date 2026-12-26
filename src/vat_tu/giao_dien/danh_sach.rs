@@ -24,7 +24,10 @@ pub fn DanhSachPage() -> impl IntoView {
     let (tim, loai, nhom, kho, muc) = (o("tim"), o("loai"), o("nhom"), o("kho"), o("muc"));
     let trang = RwSignal::new(loc_dau("trang").parse::<usize>().unwrap_or(1));
     let go = RwSignal::new(tim.get_untracked());
+    // Mở trang thì thu gọn; lọc sẵn từ địa chỉ hoặc bấm Quay lại từ trang chi tiết thì bảng đang mở vẫn mở
+    let mo = RwSignal::new(!loc_dau("mo").is_empty() || [tim, loai, nhom, kho, muc].iter().any(|s| s.with_untracked(|v| !v.is_empty())) || trang.get_untracked() > 1);
     giu_loc(vec![
+        ("mo", Signal::derive(move || if mo.get() { "1".to_string() } else { String::new() })),
         ("tim", tim.into()),
         ("loai", loai.into()),
         ("nhom", nhom.into()),
@@ -59,8 +62,6 @@ pub fn DanhSachPage() -> impl IntoView {
         let ma = crate::components::anh::nen::tham_so;
         format!("bang=danh-sach&tim={}&loai={}&nhom={}&kho={}&muc={}", ma(&l.tim), ma(&l.loai), ma(&l.nhom), ma(&l.kho), ma(&l.muc))
     });
-    // Lọc sẵn từ địa chỉ thì mở bảng luôn; mở trang bình thường thì thu gọn
-    let mo = RwSignal::new([tim, loai, nhom, kho, muc].iter().any(|s| s.with_untracked(|v| !v.is_empty())) || trang.get_untracked() > 1);
     // Người dùng tìm hoặc lọc là muốn xem bảng
     Effect::new(move |truoc: Option<Loc>| {
         let l = loc.get();
@@ -133,7 +134,7 @@ pub fn DanhSachPage() -> impl IntoView {
                                         <td class=O_BANG>{v.ten.clone()}</td>
                                         <td class=O_BANG>{v.quy_cach.clone()}</td>
                                         <td class=O_BANG>{v.nhom.clone()}</td>
-                                        <td class=O_BANG>{v.dvt.clone()}</td>
+                                        <td class=format!("{O_BANG} whitespace-nowrap")>{v.dvt.clone()}</td>
                                         <td class=format!("{O_BANG} text-right font-bold tabular-nums")>{v.con.map(viet_so)}</td>
                                         <td class=format!("{O_BANG} text-right tabular-nums")>{v.toi_thieu.map(viet_so)}</td>
                                         <td class=O_BANG>{nhan_muc(v.con, v.toi_thieu)}</td>

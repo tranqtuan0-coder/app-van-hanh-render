@@ -133,6 +133,12 @@ const COT_PHIEU: &str = "SELECT f.id, f.viec, f.vat_tu_id, v.ma, v.ten, v.dvt, f
      f.luc, f.dung_cho, f.tinh_trang, f.ghi_chu, f.nguoi_ten, ARRAY(SELECT a.id FROM vat_tu_anh a WHERE a.phieu_id = f.id ORDER BY a.tao_luc) AS anh \
      FROM vat_tu_phieu f JOIN vat_tu v ON v.id = f.vat_tu_id JOIN vat_tu_kho k ON k.id = f.kho_id LEFT JOIN vat_tu_kho d ON d.id = f.kho_den";
 
+/// Lượt đưa từ Sheet cũ chỉ ghi ngày thì không có giờ (lưu 00:00), chỉ hiện ngày.
+fn ngay_gio(t: DateTime<Utc>) -> String {
+    let t = gio_vn(t);
+    t.format(if t.time() == chrono::NaiveTime::MIN { "%d/%m/%Y" } else { "%d/%m/%Y %H:%M" }).to_string()
+}
+
 fn sang_phieu(d: DongPhieu) -> Phieu {
     Phieu {
         id: d.id.to_string(),
@@ -145,7 +151,7 @@ fn sang_phieu(d: DongPhieu) -> Phieu {
         theo_so: d.theo_so,
         kho: d.kho,
         kho_den: d.kho_den.unwrap_or_default(),
-        luc: gio_vn(d.luc).format("%d/%m/%Y %H:%M").to_string(),
+        luc: ngay_gio(d.luc),
         dung_cho: d.dung_cho,
         tinh_trang: d.tinh_trang,
         ghi_chu: d.ghi_chu,
@@ -250,7 +256,7 @@ pub async fn kiem_ke(kho: &str, thang: &str) -> Result<BangKiem, ServerFnError> 
                 return None;
             }
             let (theo_so, so, tinh_trang, nguoi, luc) = match d {
-                Some((_, so, ts, tt, ng, luc)) => (ts, Some(so), tt, ng, gio_vn(luc).format("%d/%m/%Y %H:%M").to_string()),
+                Some((_, so, ts, tt, ng, luc)) => (ts, Some(so), tt, ng, ngay_gio(luc)),
                 None => (con, None, String::new(), String::new(), String::new()),
             };
             Some(DongKiem { vat_tu_id: v.id, ma: v.ma, ten: v.ten, dvt: v.dvt, anh: v.anh, theo_so, dem: so, tinh_trang, nguoi, luc })

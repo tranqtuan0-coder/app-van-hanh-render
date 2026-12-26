@@ -23,7 +23,7 @@ Người dùng 26/12/2026: "Làm 1 thẻ có tên là vật tư đi". Đã gửi
 8. Ảnh: mỗi vật tư 1 ảnh, mỗi lượt tối đa 4 ảnh, lưu trong database.
 9. Trang Kiểm kê liệt kê vật tư đang có số ở kho đó; vật tư khác thì bấm "+ Kiểm kê". Tháng cũ chỉ xem.
 10. Tình trạng khi kiểm kê: Đang lưu kho, Đang sử dụng, Hư hỏng (theo bảng cũ).
-11. Đưa từ Google Sheet: chỉ Admin, xem trước rồi mới ghi, làm lại không ghi trùng. Mã đã có trong app thì giữ nguyên. Dòng thiếu mã, số, kho, ngày hoặc mâu thuẫn (một mã hai tên; cùng ngày cùng kho hai số khác nhau) thì không đưa vào và ghi rõ số dòng.
+11. Đưa từ Google Sheet: chỉ Admin, xem trước rồi mới ghi, làm lại không ghi trùng. Mã đã có trong app thì giữ nguyên. Dòng thiếu mã, số, kho, ngày thì không đưa vào và ghi rõ số dòng. Mã có hai tên: Admin tick mã nào là cùng một món. Mã không tick, hoặc cùng ngày cùng kho ghi hai số khác nhau ở lượt mới nhất, thì cả mã để Chưa kiểm (không cộng thiếu).
 12. Bong bóng thông báo đếm lượt nhập, xuất, kiểm kê mới của người khác.
 
 ## Trong code

@@ -80,7 +80,10 @@ pub fn TuSheet(on_dong: Callback<()>, on_doi: Callback<()>) -> impl IntoView {
     let kq = RwSignal::new(None::<KetQuaDoc>);
     let loi = RwSignal::new(None::<String>);
     let mo = RwSignal::new(false);
-    let doc = Action::new(move |ghi: &bool| vattu_doc_sheet(link.get_untracked(), tab.get_untracked(), loai.get_untracked(), *ghi));
+    // Vừa tick thêm: phải đọc lại để số trong bản xem trước đúng
+    let can_doc = RwSignal::new(false);
+    let cung = RwSignal::new(std::collections::BTreeSet::<String>::new());
+    let doc = Action::new(move |ghi: &bool| vattu_doc_sheet(link.get_untracked(), tab.get_untracked(), loai.get_untracked(), cung.with_untracked(|c| c.iter().cloned().collect::<Vec<_>>().join("\n")), *ghi));
     let ban = doc.pending();
     Effect::new(move |_| match doc.value().get() {
         Some(Ok(r)) if r.ok => {
@@ -88,6 +91,7 @@ pub fn TuSheet(on_dong: Callback<()>, on_doi: Callback<()>) -> impl IntoView {
                 toasts.push(true, r.message.clone());
                 on_doi.run(());
             }
+            can_doc.set(false);
             kq.set(Some(r));
         }
         Some(Ok(r)) => loi.set(Some(r.message)),
@@ -111,10 +115,26 @@ pub fn TuSheet(on_dong: Callback<()>, on_doi: Callback<()>) -> impl IntoView {
             dong.push(("Lượt đã đưa vào trước đó", so(k.luot_da_co)));
             dong.push(("Kho", k.kho.join(", ")));
         }
+        let hai_ten = (!k.da_ghi && !k.hai_ten.is_empty()).then(|| view! {
+            <div class="mt-1 border-t border-ui-line-soft pt-2" data-testid="hai-ten">
+                <b class="text-ui-count-3-ink">{format!("{} mã có hai tên. Tick mã nào là cùng một món", k.hai_ten.len())}</b>
+                <p class="m-0 mt-0.5 text-xs text-ui-muted">"Mã không tick để Chưa kiểm, đếm lại trong app."</p>
+                <ul class="m-0 mt-1 max-h-64 list-none overflow-y-auto p-0">{k.hai_ten.into_iter().map(|h| {
+                    let (m, m2) = (h.ma.clone(), h.ma.clone());
+                    view! {
+                        <li class="border-t border-ui-line-soft first:border-t-0"><label class="flex cursor-pointer gap-2 py-1.5 text-xs">
+                            <input type="checkbox" class="mt-0.5 size-4 shrink-0" prop:checked=move || cung.with(|c| c.contains(&m)) on:change=move |e| { cung.update(|c| if event_target_checked(&e) { c.insert(m2.clone()); } else { c.remove(&m2); }); can_doc.set(true); } />
+                            <span class="min-w-0 [overflow-wrap:anywhere]"><b>{h.ma}</b>{h.ten.into_iter().map(|t| view! { <span class="block">{t}</span> }).collect_view()}</span>
+                        </label></li>
+                    }
+                }).collect_view()}</ul>
+            </div>
+        });
         let (n, bo) = (k.bo.len(), StoredValue::new(k.bo));
         Some(view! {
             <div class="rounded-lg border border-ui-line px-3 py-2 text-sm" data-testid="ket-qua-sheet">
                 <dl class="m-0">{dong.into_iter().map(|(t, v)| view! { <div class="flex justify-between gap-4 border-t border-ui-line-soft py-1.5 first:border-t-0"><dt class="shrink-0 text-ui-muted">{t}</dt><dd class="m-0 text-right font-semibold [overflow-wrap:anywhere]">{v}</dd></div> }).collect_view()}</dl>
+                {hai_ten}
                 {(n > 0).then(|| view! {
                     <div class="mt-1 flex items-center justify-between gap-2 border-t border-ui-line-soft pt-2"><b class="text-ui-count-3-ink">{format!("{} dòng không đưa vào", so(n))}</b><NutAnHien mo/></div>
                     {move || mo.get().then(|| view! { <ul class="m-0 mt-2 max-h-56 list-none overflow-y-auto p-0 text-xs">{bo.get_value().into_iter().map(|(d, l)| view! { <li class="border-t border-ui-line-soft py-1 [overflow-wrap:anywhere]"><b>{format!("Dòng {d}: ")}</b>{l}</li> }).collect_view()}</ul> })}
@@ -122,18 +142,18 @@ pub fn TuSheet(on_dong: Callback<()>, on_doi: Callback<()>) -> impl IntoView {
             </div>
         })
     };
-    let ghi_duoc = move || kq.with(|k| k.as_ref().is_some_and(|k| !k.kieu.is_empty() && !k.da_ghi && k.them + k.luot > 0));
+    let ghi_duoc = move || !can_doc.get() && kq.with(|k| k.as_ref().is_some_and(|k| !k.kieu.is_empty() && !k.da_ghi && k.them + k.luot > 0));
     view! {
         <Dialog title="Đưa dữ liệu từ Google Sheet" on_close=on_dong>
             <div class="flex flex-col gap-3 p-3 md:p-5">
                 <div>
                     <label for="vt-link" class=NHAN>"Link Google Sheet *"</label>
-                    <input id="vt-link" type="text" class=O autocomplete="off" prop:value=move || link.get() on:input=move |e| { link.set(event_target_value(&e)); tab.set(String::new()); kq.set(None); } />
+                    <input id="vt-link" type="text" class=O autocomplete="off" prop:value=move || link.get() on:input=move |e| { link.set(event_target_value(&e)); tab.set(String::new()); kq.set(None); cung.set(Default::default()); } />
                 </div>
                 {move || kq.with(|k| k.as_ref().filter(|k| k.tab.len() > 1).map(|k| k.tab.clone())).map(|ds| view! {
                     <div>
                         <label for="vt-tab" class=NHAN>"Tab *"</label>
-                        <select id="vt-tab" class=O on:change=move |e| { tab.set(event_target_value(&e)); doi(); }>
+                        <select id="vt-tab" class=O on:change=move |e| { tab.set(event_target_value(&e)); cung.set(Default::default()); doi(); }>
                             <option value="">"Chọn tab"</option>
                             {ds.into_iter().map(|t| { let t2 = t.clone(); view! { <option value=t.clone() selected=move || tab.with(|x| *x == t2)>{t.clone()}</option> } }).collect_view()}
                         </select>

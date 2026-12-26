@@ -228,6 +228,13 @@ pub struct TongQuan {
     pub dung_nhieu: Vec<(String, String, String, f64)>,
 }
 
+/// Một mã mà bảng kiểm kê (hoặc app) ghi hai tên khác nhau.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct HaiTen {
+    pub ma: String,
+    pub ten: Vec<String>,
+}
+
 /// Đọc Google Sheet cũ: xem trước hoặc đã ghi xong.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct KetQuaDoc {
@@ -244,6 +251,7 @@ pub struct KetQuaDoc {
     pub kho: Vec<String>,
     /// (số dòng trên Sheet, lý do không đưa vào)
     pub bo: Vec<(usize, String)>,
+    pub hai_ten: Vec<HaiTen>,
     pub da_ghi: bool,
 }
 
@@ -344,9 +352,9 @@ pub async fn vattu_luu_kho(id: String, ten: String) -> Result<MutationResult, Se
     server::ghi::kho(&user, &id, &ten).await
 }
 
-/// Đọc một tab Google Sheet. `ghi` sai = chỉ xem trước.
+/// Đọc một tab Google Sheet. `ghi` sai = chỉ xem trước. `cung`: các mã hai tên mà Admin xác nhận là cùng một món (cách nhau bằng dấu xuống dòng).
 #[server(prefix = "/api/vattu")]
-pub async fn vattu_doc_sheet(link: String, tab: String, loai: String, ghi: bool) -> Result<KetQuaDoc, ServerFnError> {
+pub async fn vattu_doc_sheet(link: String, tab: String, loai: String, cung: String, ghi: bool) -> Result<KetQuaDoc, ServerFnError> {
     let user = crate::api::auth::require_admin().await?;
-    server::nhap_sheet::doc(&user, &link, &tab, &loai, ghi).await
+    server::nhap_sheet::doc(&user, &link, &tab, &loai, &cung.lines().map(String::from).collect::<Vec<_>>(), ghi).await
 }
