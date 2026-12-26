@@ -78,6 +78,11 @@ async fn quyen_theo_tung_the_va_xoa_that() {
     assert!(!b.goi(the_moi_luu_dong(so, id, 1, d.clone())).await.unwrap().ok);
     assert!(!b.goi(the_moi_xoa_dong(so, id, 1)).await.unwrap().ok);
     assert!(ed.goi(the_moi_luu_dong(so, id, 1, { let mut d = d.clone(); d.insert(ma("Công việc"), "Thay 2 đèn".into()); d })).await.unwrap().ok);
+    // Quá 24h ngày hôm sau: người nhập không sửa, xóa được nữa
+    sqlx::query("UPDATE the_tu_tao_dong SET created_at = created_at - interval '2 days'").execute(&p).await.unwrap();
+    let r = a.goi(the_moi_luu_dong(so, id, 2, d.clone())).await.unwrap();
+    assert!(!r.ok && r.message.contains("24h"), "{}", r.message);
+    assert!(!a.goi(the_moi_xoa_dong(so, id, 2)).await.unwrap().ok);
     let ds = b.goi(the_moi_danh_sach(so, None, Some(2026), "2 đèn".into(), 1)).await.unwrap().unwrap();
     assert_eq!(ds.dong.len(), 1);
 

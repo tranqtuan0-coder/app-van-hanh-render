@@ -807,11 +807,15 @@ mod tests {
     }
 
     #[test]
-    fn repair_add_starts_with_admin_and_editor_but_viewer_may_be_added() {
-        let f = apps::find_feature("maintenance.repair_add").unwrap();
-        assert_eq!(f.min_role, "VIEWER");
-        assert_eq!(Setting::default_for_feature(f), setting(true, &["ADMIN", "EDITOR"]));
-        assert_eq!(clean_feature_roles(f, &["VIEWER".to_string()]).unwrap(), vec!["VIEWER".to_string()]);
+    fn nguoi_theo_doi_them_sua_duoc_ngay_tu_dau() {
+        for k in [
+            "maintenance.repair_add", "maintenance.repair_update", "maintenance.history_update", "maintenance.equipment_add", "maintenance.equipment_update",
+            "vattu.them", "vattu.phieu_ghi", "vattu.phieu_sua", "vattu.kiem_ghi", "nangluong.nhap", "hoso.add_new", "hoso.guide_add",
+        ] {
+            let f = apps::find_feature(k).unwrap();
+            assert_eq!(Setting::default_for_feature(f), setting(true, &["ADMIN", "EDITOR", "VIEWER"]), "{k}");
+            assert_eq!(clean_feature_roles(f, &["EDITOR".to_string()]).unwrap(), vec!["EDITOR".to_string()], "{k}: khóa được");
+        }
         let d = apps::find_feature("maintenance.repair_delete").unwrap();
         assert_eq!(clean_feature_roles(d, &["VIEWER".to_string()]).unwrap(), Vec::<String>::new());
     }

@@ -10,7 +10,10 @@ use sqlx::{PgConnection, PgPool};
 use super::{du_lieu, loi_he_thong};
 use crate::components::ui::day::Day;
 use crate::components::ui::period::{Period, PeriodQuery};
+use crate::api::auth::feature_allowed;
+use crate::server::auth::users::AuthUser;
 use crate::server::auto_plan::today_vn;
+use crate::server::han_sua;
 use crate::vat_tu::api::*;
 use crate::vat_tu::logic::{gon, Muc};
 
@@ -136,6 +139,8 @@ struct DongPhieu {
     chot: String,
     kho: String,
     kho_den: Option<String>,
+    kho_id: Uuid,
+    kho_den_id: Option<Uuid>,
     luc: DateTime<Utc>,
     dung_cho: String,
     tinh_trang: String,
@@ -144,7 +149,7 @@ struct DongPhieu {
     anh: Vec<Uuid>,
 }
 
-const COT_PHIEU: &str = "SELECT f.id, f.viec, f.vat_tu_id, v.ma, v.ten, v.dvt, f.so_luong::float8 AS so_luong, f.theo_so::float8 AS theo_so, f.chot, k.ten AS kho, d.ten AS kho_den, \
+const COT_PHIEU: &str = "SELECT f.id, f.viec, f.vat_tu_id, v.ma, v.ten, v.dvt, f.so_luong::float8 AS so_luong, f.theo_so::float8 AS theo_so, f.chot, k.ten AS kho, d.ten AS kho_den, f.kho_id, f.kho_den AS kho_den_id, \
      f.luc, f.dung_cho, f.tinh_trang, f.ghi_chu, f.nguoi_ten, ARRAY(SELECT a.id FROM vat_tu_anh a WHERE a.phieu_id = f.id ORDER BY a.tao_luc) AS anh \
      FROM vat_tu_phieu f JOIN vat_tu v ON v.id = f.vat_tu_id JOIN vat_tu_kho k ON k.id = f.kho_id LEFT JOIN vat_tu_kho d ON d.id = f.kho_den";
 
@@ -173,7 +178,31 @@ fn sang_phieu(d: DongPhieu) -> Phieu {
         ghi_chu: d.ghi_chu,
         nguoi: d.nguoi_ten,
         anh: d.anh.into_iter().map(|a| a.to_string()).collect(),
+        kho_id: d.kho_id.to_string(),
+        kho_den_id: d.kho_den_id.map(|k| k.to_string()).unwrap_or_default(),
+        editable: false,
     }
+}
+
+/// Đánh dấu các lượt người này sửa được. Lượt đưa từ Sheet, Excel vào không có người nhập nên chỉ Người quản trị trở lên sửa.
+pub async fn sua_duoc(u: &AuthUser, ds: &mut [Phieu]) -> Result<(), ServerFnError> {
+    if ds.is_empty() || !feature_allowed(u, "vattu.phieu_sua").await? {
+        return Ok(());
+    }
+    if u.role.can_edit() {
+        ds.iter_mut().for_each(|p| p.editable = true);
+        return Ok(());
+    }
+    let ids: Vec<Uuid> = ds.iter().filter_map(|p| p.id.parse().ok()).collect();
+    let cua: Vec<String> = sqlx::query_scalar("SELECT id::text FROM vat_tu_phieu WHERE id = ANY($1) AND nguoi_id = $2 AND tao_luc >= $3 AND khoa_nhap IS NULL")
+        .bind(&ids)
+        .bind(u.id)
+        .bind(han_sua::tu_luc())
+        .fetch_all(&du_lieu())
+        .await
+        .map_err(loi_he_thong)?;
+    ds.iter_mut().for_each(|p| p.editable = cua.contains(&p.id));
+    Ok(())
 }
 
 pub async fn chi_tiet(id: &str) -> Result<Option<ChiTiet>, ServerFnError> {
@@ -183,7 +212,7 @@ pub async fn chi_tiet(id: &str) -> Result<Option<ChiTiet>, ServerFnError> {
     let dem = sqlx::query_as::<_, (i64, i64)>("SELECT (SELECT count(*) FROM vat_tu_phieu WHERE vat_tu_id = $1), (SELECT count(*) FROM vat_tu_anh WHERE vat_tu_id = $1)").bind(id).fetch_one(&p);
     let ls = sqlx::query_as::<_, DongPhieu>(&ls).bind(id).fetch_all(&p);
     let (mut vt, ls, (so_phieu, so_anh)) = futures_util::try_join!(tat_ca(&p, Some(id)), ls, dem).map_err(loi_he_thong)?;
-    Ok(vt.pop().map(|vat_tu| ChiTiet { vat_tu, lich_su: ls.into_iter().map(sang_phieu).collect(), so_phieu, so_anh }))
+    Ok(vt.pop().map(|vat_tu| ChiTiet { vat_tu, lich_su: ls.into_iter().map(sang_phieu).collect(), so_phieu, so_anh, editable: false }))
 }
 
 fn ky(k: Option<&str>, nam: Option<i32>) -> Period {

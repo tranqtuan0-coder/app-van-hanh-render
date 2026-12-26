@@ -133,7 +133,7 @@ fn Body(v: HdView, open: RwSignal<Option<Mo>>, loc: Loc) -> impl IntoView {
             </div>
             {move || {
                 let (g, d, s) = (group.get(), device.get(), q.get());
-                let add = show_add();
+                let add = v.them_file && show_add();
                 rows.with_value(|rs| {
                     let shown = filter(rs, &g, &d, &s);
                     if shown.is_empty() {

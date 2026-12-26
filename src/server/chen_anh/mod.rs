@@ -1,6 +1,6 @@
 //! Tool hỗ trợ › Chèn ảnh vào ô. Phần đã chốt: `docs/giao-dien/tool-chep-anh.md`.
 
-pub mod drive;
+pub use crate::server::drive;
 pub mod http;
 pub mod link;
 pub mod viec;

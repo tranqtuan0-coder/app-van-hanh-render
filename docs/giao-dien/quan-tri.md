@@ -342,6 +342,10 @@ Nguồn dữ liệu là màn hình thao tác trên máy tính. **Không vẽ b�
 - **Ngoại lệ:** cửa sổ Luôn hiện / Luôn ẩn cho từng người, bắt buộc ghi lý do (giống `settings_scope.rs`).
   - Ngoại lệ "Luôn hiện" không vượt mức quyền tối thiểu trong code.
   - **"Thêm lần bảo trì" mở cho Người theo dõi (người dùng yêu cầu 20/12/2026, nhắc lại 23/12/2026):** cột Người theo dõi có ô tick, mặc định đã tick. Cấm một người: Ngoại lệ → Luôn ẩn. Giới hạn bộ phận: ô Bộ phận ở dòng đó. "Xóa lần bảo trì" vẫn chỉ Người quản trị trở lên.
+  - **Người theo dõi thêm và sửa (người dùng yêu cầu 26/12/2026):** "chỉ được sửa đúng nội dung mình nhập", "từ khi nhập xong đến 24h hôm sau", "các quyền thêm, sửa nội dung mặc định cho người theo dõi có thể thao tác (tuy nhiên cần có nút tích quyền khóa không cho)". Các dòng có ô tick, mặc định đã tick: Thêm thiết bị, Sửa thiết bị, Thêm / Sửa lần bảo trì, Sửa chữa thiết bị, Sửa lần sửa chữa, Thêm vật tư, Nhập / Xuất / Chuyển kho, Nhập số kiểm kê, Sửa lần nhập xuất kiểm kê, Nhập, sửa số liệu (Năng Lượng), Hạng mục mới (Hồ sơ), Thêm hướng dẫn. Người quản trị trở lên không bị giới hạn ngày và người nhập. Hạn sửa ở `src/server/han_sua.rs`, tính theo lúc nhập, giờ Việt Nam.
+  - Giữ từ Người quản trị trở lên: mọi nút Xóa, Ẩn thiết bị, Gia hạn hồ sơ, thêm file vào hướng dẫn có sẵn, sửa vật tư của người khác.
+  - Sửa lần bảo trì đã có trên Google Sheet: app đổi ngay, Google Sheet chờ Admin duyệt như các thay đổi khác. Lần sửa chữa đọc từ Google Sheet và phiếu MAINTENANCE REQUIRED không sửa ở Lịch sử sửa chữa.
+  - Hộp chọn Bộ phận mở lên trên khi bên dưới nút không đủ chỗ (dòng cuối bảng).
 
 > 🔒 **CHỐT mở "Thêm lần bảo trì" cho Người theo dõi (23/12/2026), thay cách c của L019:** · `src/apps.rs`, `src/api/history.rs`, `migrations/0046_mo_them_bao_tri_nguoi_theo_doi.sql`, nhánh `luu-nhanh`
 

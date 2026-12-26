@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use chrono::NaiveDate;
+use chrono::{DateTime, NaiveDate, Utc};
 use serde_json::Value;
 use sqlx::types::{Json, Uuid};
 use sqlx::{PgPool, Postgres, Transaction};
@@ -61,6 +61,8 @@ pub struct DongLuu {
     pub ngay: NaiveDate,
     pub nguoi: String,
     pub nguoi_id: Option<Uuid>,
+    /// Lúc nhập
+    pub luc: DateTime<Utc>,
     /// Đã kèm mã ảnh, file ở các ô tương ứng
     pub d: Dong,
     /// Mã file → tên file
@@ -368,8 +370,8 @@ pub async fn mot(p: &PgPool, so: i32) -> Result<Option<The>, sqlx::Error> {
 }
 
 /// Người nhập một dòng. `None` = không có dòng này; `Some(None)` = tài khoản đã xóa.
-pub async fn chu_dong(p: &PgPool, so: i32, id: i64) -> Result<Option<Option<Uuid>>, sqlx::Error> {
-    sqlx::query_scalar("SELECT nguoi_id FROM the_tu_tao_dong WHERE id = $1 AND the_so = $2").bind(id).bind(so).fetch_optional(p).await
+pub async fn chu_dong(p: &PgPool, so: i32, id: i64) -> Result<Option<(Option<Uuid>, DateTime<Utc>)>, sqlx::Error> {
+    sqlx::query_as("SELECT nguoi_id, created_at FROM the_tu_tao_dong WHERE id = $1 AND the_so = $2").bind(id).bind(so).fetch_optional(p).await
 }
 
 /// Dòng đang giữ một file.
@@ -379,9 +381,9 @@ pub async fn dong_cua_tep(p: &PgPool, so: i32, tep: Uuid) -> Result<Option<i64>,
 
 /// Các dòng có ngày trong [`tu`, `den`), mới nhất trước. `None` = không chặn đầu đó.
 pub async fn ds_dong(p: &PgPool, so: i32, tu: Option<NaiveDate>, den: Option<NaiveDate>) -> Result<Vec<DongLuu>, sqlx::Error> {
-    type R = (i64, i32, NaiveDate, Option<String>, Option<Uuid>, Json<Dong>, Json<HashMap<String, String>>, Json<HashMap<String, String>>);
+    type R = (i64, i32, NaiveDate, Option<String>, Option<Uuid>, DateTime<Utc>, Json<Dong>, Json<HashMap<String, String>>, Json<HashMap<String, String>>);
     let r: Vec<R> = sqlx::query_as(
-        "SELECT d.id, d.ban, d.ngay, u.full_name, d.nguoi_id, d.du_lieu, \
+        "SELECT d.id, d.ban, d.ngay, u.full_name, d.nguoi_id, d.created_at, d.du_lieu, \
                 coalesce((SELECT jsonb_object_agg(o, ds) FROM (SELECT o, string_agg(id::text, ',' ORDER BY created_at, id) ds FROM the_tu_tao_tep WHERE dong_id = d.id GROUP BY o) t), '{}'), \
                 coalesce((SELECT jsonb_object_agg(id::text, ten) FROM the_tu_tao_tep WHERE dong_id = d.id), '{}') \
          FROM the_tu_tao_dong d LEFT JOIN users u ON u.id = d.nguoi_id \
@@ -394,9 +396,9 @@ pub async fn ds_dong(p: &PgPool, so: i32, tu: Option<NaiveDate>, den: Option<Nai
     .fetch_all(p)
     .await?;
     Ok(r.into_iter()
-        .map(|(id, ban, ngay, nguoi, nguoi_id, Json(mut d), Json(o_tep), Json(tep))| {
+        .map(|(id, ban, ngay, nguoi, nguoi_id, luc, Json(mut d), Json(o_tep), Json(tep))| {
             d.extend(o_tep);
-            DongLuu { id, ban, ngay, nguoi: nguoi.unwrap_or_default(), nguoi_id, d, tep }
+            DongLuu { id, ban, ngay, nguoi: nguoi.unwrap_or_default(), nguoi_id, luc, d, tep }
         })
         .collect())
 }

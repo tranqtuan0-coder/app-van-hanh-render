@@ -3,6 +3,7 @@
 use leptos::prelude::ServerFnError;
 
 use super::{duoc, hong, p, quyen, the};
+use crate::server::han_sua;
 use crate::components::ui::day::Day;
 use crate::components::ui::{Period, PeriodQuery};
 use crate::server::auth::users::AuthUser;
@@ -29,7 +30,7 @@ fn xem(u: &AuthUser, q: &Quyen, d: DongLuu) -> DongXem {
         id: d.id,
         ban: d.ban,
         ngay: Day::from(d.ngay).dmy(),
-        sua: q.sua || (q.nhap && d.nguoi_id == Some(u.id)),
+        sua: q.sua || (q.nhap && d.nguoi_id == Some(u.id) && han_sua::duoc_sua(u, d.nguoi_id, d.luc)),
         nguoi: d.nguoi,
         d: d.d,
         tep: d.tep.into_iter().collect(),

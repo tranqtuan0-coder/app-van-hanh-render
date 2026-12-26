@@ -18,11 +18,23 @@ pub struct MoPhieu {
     pub viec: &'static str,
     pub vat_tu: Option<VatTu>,
     pub kho: String,
+    /// Sửa lượt này; `None` = ghi lượt mới
+    pub sua: Option<Phieu>,
 }
+
+impl MoPhieu {
+    pub fn sua(p: Phieu) -> Self {
+        let viec = VIEC.into_iter().find(|v| *v == p.viec).unwrap_or("KIEM");
+        let vat_tu = VatTu { id: p.vat_tu_id.clone(), ma: p.ma.clone(), ten: p.ten.clone(), dvt: p.dvt.clone(), ..Default::default() };
+        MoPhieu { viec, vat_tu: Some(vat_tu), kho: p.kho_id.clone(), sua: Some(p) }
+    }
+}
+
+const VIEC: [&str; 4] = ["NHAP", "XUAT", "CHUYEN", "KIEM"];
 
 /// Ô tìm vật tư: gõ mã hoặc tên, chọn trong danh sách.
 #[component]
-fn ChonVatTu(chon: RwSignal<Option<VatTu>>) -> impl IntoView {
+fn ChonVatTu(chon: RwSignal<Option<VatTu>>, khoa: bool) -> impl IntoView {
     let go = RwSignal::new(String::new());
     let tim = RwSignal::new(String::new());
     // Đợi gõ xong mới tìm
@@ -64,7 +76,7 @@ fn ChonVatTu(chon: RwSignal<Option<VatTu>>) -> impl IntoView {
                 Some(v) => view! {
                     <div class="flex items-center justify-between gap-2 rounded-lg border border-ui-line-strong px-3 py-2 text-sm">
                         <span class="min-w-0 font-semibold [overflow-wrap:anywhere]">{format!("{} · {}", v.ma, v.ten)}</span>
-                        <button type="button" class="shrink-0 text-sm font-semibold text-ui-accent" on:click=move |_| chon.set(None)>"Đổi"</button>
+                        {(!khoa).then(|| view! { <button type="button" class="shrink-0 text-sm font-semibold text-ui-accent" on:click=move |_| chon.set(None)>"Đổi"</button> })}
                     </div>
                 }.into_any(),
                 None => view! {
@@ -84,11 +96,11 @@ pub fn FormPhieu(mo: MoPhieu, on_dong: Callback<()>, on_xong: Callback<()>) -> i
     let kiem = viec == "KIEM";
     let chon = RwSignal::new(mo.vat_tu);
     let kho = RwSignal::new(mo.kho);
-    let kho_den = RwSignal::new(String::new());
-    let so = RwSignal::new(String::new());
-    let dung_cho = RwSignal::new(String::new());
-    let tinh_trang = RwSignal::new(String::new());
-    let ghi_chu = RwSignal::new(String::new());
+    let cu = mo.sua;
+    let la_sua = cu.is_some();
+    let id_sua = StoredValue::new(cu.as_ref().map(|p| p.id.clone()).unwrap_or_default());
+    let o = |lay: fn(&Phieu) -> String| RwSignal::new(cu.as_ref().map(lay).unwrap_or_default());
+    let (kho_den, so, dung_cho, tinh_trang, ghi_chu) = (o(|p| p.kho_den_id.clone()), o(|p| viet_so(p.so_luong)), o(|p| p.dung_cho.clone()), o(|p| p.tinh_trang.clone()), o(|p| p.ghi_chu.clone()));
     let anh = AnhForm::new();
     let loi = RwSignal::new(None::<String>);
     let ds_kho = LocalResource::new(vattu_lua_chon);
@@ -111,8 +123,8 @@ pub fn FormPhieu(mo: MoPhieu, on_dong: Callback<()>, on_xong: Callback<()>) -> i
         let id = chon.with(|c| c.as_ref().map(|v| v.id.clone()));
         async move {
             match id {
-                Some(id) => vattu_chi_tiet(id).await.ok().flatten().map(|c| c.vat_tu),
-                None => None,
+                Some(id) if !la_sua => vattu_chi_tiet(id).await.ok().flatten().map(|c| c.vat_tu),
+                _ => None,
             }
         }
     });
@@ -143,7 +155,8 @@ pub fn FormPhieu(mo: MoPhieu, on_dong: Callback<()>, on_xong: Callback<()>) -> i
         async move {
             // Ảnh đang nén dở thì chờ, để không mất ảnh vừa chọn
             anh.lay().await.map_err(ServerFnError::new)?;
-            if kiem { vattu_ghi_kiem(p).await } else { vattu_ghi_phieu(p).await }
+            let id = id_sua.get_value();
+            if !id.is_empty() { vattu_sua_phieu(id, p).await } else if kiem { vattu_ghi_kiem(p).await } else { vattu_ghi_phieu(p).await }
         }
     });
     let ban = luu.pending();
@@ -173,6 +186,10 @@ pub fn FormPhieu(mo: MoPhieu, on_dong: Callback<()>, on_xong: Callback<()>) -> i
         }
     };
     let ten = match viec {
+        "NHAP" if la_sua => "Sửa lần nhập",
+        "XUAT" if la_sua => "Sửa lần xuất",
+        "CHUYEN" if la_sua => "Sửa lần chuyển kho",
+        _ if la_sua => "Sửa lần kiểm kê",
         "NHAP" => "Nhập vật tư",
         "XUAT" => "Xuất vật tư",
         "CHUYEN" => "Chuyển kho",
@@ -181,11 +198,13 @@ pub fn FormPhieu(mo: MoPhieu, on_dong: Callback<()>, on_xong: Callback<()>) -> i
     view! {
         <Dialog title=ten on_close=on_dong>
             <form class="flex flex-col gap-3 p-3 md:p-5" data-testid="form-phieu" on:submit=move |ev| { ev.prevent_default(); if !ban.get_untracked() { loi.set(None); hoi_chot.set(None); chot.set(""); luu.dispatch(()); } }>
-                <ChonVatTu chon />
-                <div>
-                    {o_kho("vt-kho", if viec == "CHUYEN" { "Từ kho *" } else { "Kho *" }, kho)}
-                    {nhac_con}
-                </div>
+                <ChonVatTu chon khoa=la_sua />
+                {(!(kiem && la_sua)).then(|| view! {
+                    <div>
+                        {o_kho("vt-kho", if viec == "CHUYEN" { "Từ kho *" } else { "Kho *" }, kho)}
+                        {nhac_con}
+                    </div>
+                })}
                 {(viec == "CHUYEN").then(|| o_kho("vt-kho-den", "Đến kho *", kho_den))}
                 <div>
                     <label for="vt-so" class=NHAN>{move || {
@@ -199,7 +218,7 @@ pub fn FormPhieu(mo: MoPhieu, on_dong: Callback<()>, on_xong: Callback<()>) -> i
                         <label for="vt-tt" class=NHAN>"Tình trạng"</label>
                         <select id="vt-tt" class=O on:change=move |e| tinh_trang.set(event_target_value(&e))>
                             <option value="">"Chọn tình trạng"</option>
-                            {TINH_TRANG.map(|t| view! { <option value=t>{t}</option> }).collect_view()}
+                            {TINH_TRANG.map(|t| view! { <option value=t selected=tinh_trang.with_untracked(|c| c == t)>{t}</option> }).collect_view()}
                         </select>
                     </div>
                 })}
@@ -214,7 +233,7 @@ pub fn FormPhieu(mo: MoPhieu, on_dong: Callback<()>, on_xong: Callback<()>) -> i
                     <label for="vt-ghi" class=NHAN>"Ghi chú"</label>
                     <input id="vt-ghi" type="text" class=O autocomplete="off" prop:value=move || ghi_chu.get() on:input=move |e| ghi_chu.set(event_target_value(&e)) />
                 </div>
-                <AnhChon picks=anh khoa=ban max=4 label="Ảnh" lop_nhan=NHAN />
+                {(!la_sua).then(|| view! { <AnhChon picks=anh khoa=ban max=4 label="Ảnh" lop_nhan=NHAN /> })}
                 <CauLoi loi />
                 {move || hoi_chot.get().zip(so.with(|s| doc_so(s))).map(|(theo_so, dem)| view! { <ChonChot dem theo_so ban chon=Callback::new(move |c| { chot.set(c); loi.set(None); hoi_chot.set(None); luu.dispatch(()); }) /> })}
                 <DialogActions>

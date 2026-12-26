@@ -7,9 +7,23 @@ use serde::{Deserialize, Serialize};
 
 /// Số file đọc trong một lượt.
 pub const TEP_TOI_DA: usize = 10;
+/// File đọc từ Google Drive (MB). File vừa chèn nhiều ảnh phải mở lại được.
+pub const MB_DRIVE: usize = 40;
 /// Đầu mã của file Excel, CSV đang giữ tạm; không có đầu này là link hoặc ID Google Sheet.
 pub const DAU_TAM: &str = "tam:";
 pub const DUOI_BANG: [&str; 6] = ["xlsx", "xlsm", "xls", "ods", "csv", "txt"];
+
+/// Một ảnh trong thư mục Google Drive.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct AnhDrive {
+    pub id: String,
+    pub ten: String,
+    /// "2026:12:21 10:30:05" hoặc rỗng
+    pub chup: String,
+    /// Ảnh ngoài Google Drive: link của ảnh (`id` rỗng)
+    #[serde(default)]
+    pub link: String,
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]

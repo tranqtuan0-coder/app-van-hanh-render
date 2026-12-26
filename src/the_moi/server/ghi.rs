@@ -4,6 +4,7 @@ use leptos::prelude::ServerFnError;
 use sqlx::types::Uuid;
 
 use super::{hong, ket_qua, p, quyen, sheet, the};
+use crate::server::han_sua;
 use crate::api::equipment::MutationResult;
 use crate::server::auth::users::AuthUser;
 use crate::server::auto_plan::today_vn;
@@ -26,8 +27,9 @@ pub(super) async fn duoc_sua(u: &AuthUser, so: i32, id: i64) -> Result<TheTuTao,
     }
     match kho::chu_dong(p(), so, id).await.map_err(|e| Err(hong(e)))? {
         None => Err(Ok(KHONG_CON.into())),
-        Some(chu) if sua || (nhap && chu == Some(u.id)) => Ok(t.the),
-        Some(_) => Err(Ok("Bạn chỉ sửa, xóa được dòng của mình.".into())),
+        Some((chu, luc)) if sua || (nhap && chu == Some(u.id) && han_sua::duoc_sua(u, chu, luc)) => Ok(t.the),
+        Some(_) if u.role.can_edit() => Err(Ok("Bạn chỉ sửa, xóa được dòng của mình.".into())),
+        Some(_) => Err(Ok(han_sua::HET_HAN.into())),
     }
 }
 

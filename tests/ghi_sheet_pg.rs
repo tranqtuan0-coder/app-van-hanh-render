@@ -347,6 +347,88 @@ async fn ghi_nguoc_len_sheet() {
     assert!(so.lenh.lock().unwrap().iter().all(|l| l.get("insertDimension").is_none_or(|x| x["range"]["dimension"] == "ROWS")), "không bao giờ thêm cột");
 }
 
+/// Sửa lần bảo trì: chưa lên Sheet thì sửa thẳng dòng đang chờ ghi; đã lên thì Admin duyệt mới đổi ô, chỉ những ô khác.
+#[tokio::test]
+async fn sua_lan_bao_tri_roi_ghi_len_sheet() {
+    use maintenance_dashboard::server::auth::users::{AuthUser, Role};
+    let Ok(url) = std::env::var("TEST_DATABASE_URL") else {
+        eprintln!("Bỏ qua: chưa đặt TEST_DATABASE_URL");
+        return;
+    };
+    let pool = PgPoolOptions::new().max_connections(4).connect(&url).await.expect("kết nối database thử");
+    sqlx::raw_sql("DROP SCHEMA public CASCADE; CREATE SCHEMA public;").execute(&pool).await.unwrap();
+    maintenance_dashboard::server::db::run_migrations(&pool).await.expect("chạy migration");
+    let ad: Uuid = sqlx::query_scalar("INSERT INTO users (username, full_name, password_hash, role) VALUES ('quan_tri', 'Quản trị thử', 'x', 'ADMIN') RETURNING id").fetch_one(&pool).await.unwrap();
+    let me = AuthUser { id: ad, username: "quan_tri".into(), full_name: "Quản trị thử".into(), role: Role::Admin, must_change_password: false, department_id: None, xem_thu: false };
+    sqlx::query("INSERT INTO equipment_groups (name) VALUES ('ÂM THANH')").execute(&pool).await.unwrap();
+    sqlx::query("INSERT INTO equipment (code, name, group_id, type_label, frequency_label) SELECT 'M1', 'Mẫu', id, 'LOA', 'Chưa đặt' FROM equipment_groups").execute(&pool).await.unwrap();
+    for ma in ["A1", "A2"] {
+        equipment::create(&pool, ad, &EquipmentInput { code: ma.into(), ..tb("", "Sảnh A", "6 tháng") }).await.unwrap();
+    }
+    let ls = nguon(&pool, "maintenance_log").await;
+    let today = auto_plan::today(&pool).await.unwrap();
+    let ngay = |b: i64| (today - Duration::days(b)).format("%d/%m/%Y").to_string();
+    let so = Gia::moi(&[
+        &["NGÀY BẢO TRÌ", "ID THIẾT BỊ", "TÊN THIẾT BỊ", "HÌNH THỨC", "NỘI DUNG BẢO TRÌ", "NGƯỜI THỰC HIỆN", "NGƯỜI HỖ TRỢ", "GHI CHÚ"],
+        &[&ngay(9), "A1", "=VLOOKUP(B2,X:Y,2,0)", "Định kỳ", "Vệ sinh", "An", "", ""],
+        &[&ngay(9), "A1", "=VLOOKUP(B3,X:Y,2,0)", "Định kỳ", "Vệ sinh", "Bình", "", ""],
+        &[&ngay(8), "A2", "=VLOOKUP(B4,X:Y,2,0)", "Định kỳ", "Vệ sinh", "Chi", "", ""],
+    ]);
+    let dong_bo = |rows: Vec<Vec<String>>| {
+        let (pool, ls) = (pool.clone(), ls.clone());
+        async move { sync::run_rows(&pool, ad, &ls, &rows, true).await.unwrap() }
+    };
+    dong_bo(so.bang()).await;
+    let lan = |ma: &str, b: i64, nd: &str, ai: &str| NewEntry { code: ma.into(), date: ngay(b), form: "Định kỳ".into(), content: nd.into(), performed_by: ai.into(), helper: String::new(), note: String::new() };
+    let id = |ai: &'static str| {
+        let pool = pool.clone();
+        async move { sqlx::query_scalar::<_, Uuid>("SELECT id FROM maintenance_log_entries WHERE performed_by = $1").bind(ai).fetch_one(&pool).await.unwrap().to_string() }
+    };
+    let app = || async {
+        sqlx::query_as::<_, (String, String, String)>("SELECT equipment_code, content, performed_by FROM maintenance_log_entries ORDER BY performed_by").fetch_all(&pool).await.unwrap()
+            .into_iter().map(|r| format!("{} {} {}", r.0, r.1, r.2)).collect::<Vec<_>>()
+    };
+
+    // Chưa lên Sheet: sửa cả thiết bị, nội dung rồi mới ghi, Sheet chỉ có bản cuối
+    history::add_entry(&pool, ad, lan("A1", 2, "Gõ sai", "Dũng"), today).await.unwrap();
+    let m = history::update_entry(&pool, &me, &id("Dũng").await, lan("A2", 1, "Thay lọc", "Dũng"), today).await.unwrap();
+    assert!(!m.contains("chờ Admin"), "{m}");
+    ghi::tu_chay(&pool, &ls, &so).await.unwrap();
+    assert_eq!(so.o.lock().unwrap()[4], [ngay(1).as_str(), "A2", "=VLOOKUP(B4,X:Y,2,0)", "Định kỳ", "Thay lọc", "Dũng"]);
+    let p = dong_bo(so.bang()).await;
+    assert_eq!((p.new_rows, p.unchanged_rows), (0, 4));
+
+    // Đã lên Sheet: app đổi ngay, Sheet chờ duyệt; duyệt thì đúng dòng đó đổi, công thức còn nguyên
+    let m = history::update_entry(&pool, &me, &id("Bình").await, lan("A2", 7, "Siết ốc", "Bình"), today).await.unwrap();
+    assert!(m.contains("chờ Admin"), "{m}");
+    assert_eq!(app().await, ["A1 Vệ sinh An", "A2 Siết ốc Bình", "A2 Vệ sinh Chi", "A2 Thay lọc Dũng"]);
+    ghi::tu_chay(&pool, &ls, &so).await.unwrap();
+    assert_eq!(so.bang()[2][4], "Vệ sinh", "chưa duyệt thì Sheet để nguyên");
+    let k = ghi::duyet(&pool, &ls, &so, chon(&pool).await, ad).await.unwrap();
+    assert_eq!((k.da_ghi, k.xung_dot), (1, 0), "{k:?}");
+    assert_eq!(so.o.lock().unwrap()[2][..6], [ngay(7).as_str(), "A2", "=VLOOKUP(B3,X:Y,2,0)", "Định kỳ", "Siết ốc", "Bình"]);
+    assert_eq!(so.bang()[1][5], "An", "dòng giống hệt bên trên không bị đụng");
+    let p = dong_bo(so.bang()).await;
+    assert_eq!((p.new_rows, p.unchanged_rows), (0, 4), "đồng bộ lại không nhân đôi");
+    assert_eq!(app().await.len(), 4);
+
+    // Bỏ thay đổi: app về như cũ
+    history::update_entry(&pool, &me, &id("Chi").await, lan("A1", 8, "Khác hẳn", "Chi"), today).await.unwrap();
+    ghi::bo(&pool, &chon(&pool).await[0], ad).await.unwrap();
+    assert!(app().await.contains(&"A2 Vệ sinh Chi".to_string()), "{:?}", app().await);
+    assert_eq!(dong_bo(so.bang()).await.new_rows, 0);
+
+    // Sửa hai lần liền rồi xóa: chỉ còn một việc xóa, duyệt thì đúng dòng mất
+    history::update_entry(&pool, &me, &id("Chi").await, lan("A2", 8, "Lần một", "Chi"), today).await.unwrap();
+    history::update_entry(&pool, &me, &id("Chi").await, lan("A2", 8, "Lần hai", "Chi"), today).await.unwrap();
+    assert_eq!(chon(&pool).await.len(), 1);
+    history::delete_entry(&pool, ad, &id("Chi").await).await.unwrap();
+    let k = ghi::duyet(&pool, &ls, &so, chon(&pool).await, ad).await.unwrap();
+    assert_eq!(k.da_ghi, 1, "{k:?}");
+    assert_eq!(so.bang().iter().skip(1).map(|r| r[5].clone()).collect::<Vec<_>>(), ["An", "Bình", "Dũng"]);
+    assert_eq!(dong_bo(so.bang()).await.new_rows, 0);
+}
+
 /// Đổi ID thiết bị (chốt 24/12/2026): Sheet còn ID cũ vẫn về đúng thiết bị, không nhân đôi dòng; Admin duyệt thì ô ID đổi.
 #[tokio::test]
 async fn doi_id_roi_ghi_len_sheet() {

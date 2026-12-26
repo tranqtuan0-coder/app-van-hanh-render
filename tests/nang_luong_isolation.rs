@@ -12,7 +12,8 @@ const DOORS: [&str; 6] = ["api", "cot", "pages", "ui", "http", "sync"];
 
 /// Phần còn lại của ứng dụng mà gói Năng Lượng được phép dùng (đường dẫn `crate::<nhóm>::<module>`).
 /// Muốn bám thêm vào module khác phải thêm dòng ở đây, để việc đó là có chủ ý.
-const ALLOWED_OUTWARD: [&str; 28] = [
+const ALLOWED_OUTWARD: [&str; 29] = [
+    "server::han_sua", // Người theo dõi sửa dòng của mình tới hết ngày hôm sau
     // Tên thẻ, tên mục do Admin đặt ở Cài đặt giao diện
     "giao_dien::ten_muc",
     "api::equipment",      // kết quả một lần lưu (MutationResult)

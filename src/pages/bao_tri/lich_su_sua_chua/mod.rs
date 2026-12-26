@@ -57,6 +57,8 @@ pub fn LichSuSuaChuaPage() -> impl IntoView {
     let data = Resource::new(move || page_query(q.get()), repair_page);
     let adding = RwSignal::new(false);
     let deleting = RwSignal::new(None::<RepairHistoryItem>);
+    // Dòng đang sửa; `None` = form thêm mới. Đặt trước khi mở form
+    let editing = StoredValue::new(None::<RepairHistoryItem>);
     // Only calls the server while the add dialog is open (SSR: `adding` is false).
     let devices = Resource::new(
         move || adding.get(),
@@ -70,6 +72,10 @@ pub fn LichSuSuaChuaPage() -> impl IntoView {
     );
     let export_query = Signal::derive(move || repair_page_query(&q.get()));
     let on_delete = Callback::new(move |item: RepairHistoryItem| deleting.set(Some(item)));
+    let on_edit = Callback::new(move |item: RepairHistoryItem| {
+        editing.set_value(Some(item));
+        adding.set(true);
+    });
     let navigate = use_navigate();
     let navigate_after_delete = use_navigate();
     let clear_phone = move |_| go_to(&navigate, PATH, &cleared(&q.get_untracked()));
@@ -104,7 +110,7 @@ pub fn LichSuSuaChuaPage() -> impl IntoView {
                                         <button
                                             type="button"
                                             class="flex h-[2.375rem] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-ui-accent-2 px-3 text-[0.8125rem] font-semibold text-ui-surface md:h-10 md:rounded-[10px] md:px-4 md:text-sm"
-                                            on:click=move |_| adding.set(true)
+                                            on:click=move |_| { editing.set_value(None); adding.set(true) }
                                         >
                                             <span class="text-base leading-none" aria-hidden="true">"+"</span>
                                             "Thêm lần sửa chữa"
@@ -142,7 +148,7 @@ pub fn LichSuSuaChuaPage() -> impl IntoView {
             <Transition fallback=|| view! { <SuaChuaSkeleton /> }>
                 {move || Suspend::new(async move {
                     match data.await {
-                        Ok(Some(d)) => view! { <BangSuaChua data=d q=q on_delete=on_delete /> }.into_any(),
+                        Ok(Some(d)) => view! { <BangSuaChua data=d q=q on_edit=on_edit on_delete=on_delete /> }.into_any(),
                         Ok(None) => view! {
                             <p class="m-0 text-sm text-ui-ink-3">"Bạn không có quyền xem trang này."</p>
                         }
@@ -177,6 +183,7 @@ pub fn LichSuSuaChuaPage() -> impl IntoView {
                                     view! {
                                         <FormSuaChua
                                             devices=list
+                                            sua=editing.get_value()
                                             load_failed=load_failed
                                             today=today
                                             entered_by=entered_by

@@ -87,7 +87,7 @@ fn ChiTiet(code: String) -> impl IntoView {
                                 name=d.name
                                 group_name=d.group_name
                                 type_label=d.type_label
-                                can_update=perms.update
+                                can_update=perms.update && d.editable
                                 can_hide=perms.hide
                                 on_edit=Callback::new(move |_| edit_open.set(true))
                                 on_hide=Callback::new(move |_| hide_open.set(true))

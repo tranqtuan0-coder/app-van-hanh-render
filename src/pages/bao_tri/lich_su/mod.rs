@@ -56,6 +56,8 @@ pub fn LichSuBaoTriPage() -> impl IntoView {
     let data = Resource::new(move || page_query(q.get()), history_page);
     let adding = RwSignal::new(false);
     let deleting = RwSignal::new(None::<HistoryItem>);
+    // Dòng đang sửa; `None` = form thêm mới. Đặt trước khi mở form
+    let editing = StoredValue::new(None::<HistoryItem>);
     // Quét mã QR rồi chọn "Ghi bảo trì" (?them=<mã thiết bị>): mở sẵn form, đã chọn thiết bị. Chỉ mở trên trình duyệt.
     let ma_san = StoredValue::new(use_query_map().with_untracked(|m| m.get("them")).unwrap_or_default());
     if ma_san.with_value(|m| !m.is_empty()) {
@@ -74,6 +76,10 @@ pub fn LichSuBaoTriPage() -> impl IntoView {
     );
     let export_query = Signal::derive(move || history_page_query(&q.get()));
     let on_delete = Callback::new(move |item: HistoryItem| deleting.set(Some(item)));
+    let on_edit = Callback::new(move |item: HistoryItem| {
+        editing.set_value(Some(item));
+        adding.set(true);
+    });
     let navigate = use_navigate();
     let navigate_after_delete = use_navigate();
     let clear_phone = move |_| go_to(&navigate, PATH, &cleared(&q.get_untracked()));
@@ -108,7 +114,7 @@ pub fn LichSuBaoTriPage() -> impl IntoView {
                                         <button
                                             type="button"
                                             class="flex h-[2.375rem] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-ui-accent-2 px-3 text-[0.8125rem] font-semibold text-ui-surface md:h-10 md:rounded-[10px] md:px-4 md:text-sm"
-                                            on:click=move |_| { ma_san.set_value(String::new()); adding.set(true) }
+                                            on:click=move |_| { ma_san.set_value(String::new()); editing.set_value(None); adding.set(true) }
                                         >
                                             <span class="text-base leading-none" aria-hidden="true">"+"</span>
                                             "Thêm lần bảo trì"
@@ -146,7 +152,7 @@ pub fn LichSuBaoTriPage() -> impl IntoView {
             <Transition fallback=|| view! { <LichSuSkeleton /> }>
                 {move || Suspend::new(async move {
                     match data.await {
-                        Ok(Some(d)) => view! { <BangLichSu data=d q=q on_delete=on_delete /> }.into_any(),
+                        Ok(Some(d)) => view! { <BangLichSu data=d q=q on_edit=on_edit on_delete=on_delete /> }.into_any(),
                         Ok(None) => view! {
                             <p class="m-0 text-sm text-ui-ink-3">"Bạn không có quyền xem trang này."</p>
                         }
@@ -179,6 +185,7 @@ pub fn LichSuBaoTriPage() -> impl IntoView {
                                             helper_names=list.helpers
                                             load_failed=load_failed
                                             ma_san=ma_san.get_value()
+                                            sua=editing.get_value()
                                             today=today
                                             on_close=Callback::new(move |_| adding.set(false))
                                             on_saved=Callback::new(move |_| {

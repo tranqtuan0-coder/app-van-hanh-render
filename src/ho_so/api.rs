@@ -295,8 +295,14 @@ pub struct ChoGhi {
 #[server(prefix = "/api/hoso")]
 pub async fn hoso_cho_ghi(huong_dan: bool) -> Result<Vec<ChoGhi>, ServerFnError> {
     let user = crate::ho_so::server::auth::viewer().await?;
-    if !user.role.can_edit() {
-        return Ok(Vec::new()); // người theo dõi không thêm file được nên không có gì để xem
+    let duoc = if huong_dan {
+        crate::api::auth::feature_allowed(&user, "hoso.guide_add").await?
+    } else {
+        let (gia_han, moi) = crate::ho_so::server::auth::add_rights(&user).await?;
+        gia_han || moi
+    };
+    if !duoc && !user.role.can_edit() {
+        return Ok(Vec::new()); // không thêm file được nên không có gì để xem
     }
     crate::ho_so::server::service::cho_ghi(&user, huong_dan).await
 }
@@ -304,14 +310,14 @@ pub async fn hoso_cho_ghi(huong_dan: bool) -> Result<Vec<ChoGhi>, ServerFnError>
 /// Thử lại ngay, hoặc bỏ (`bo`) một file đang chờ.
 #[server(prefix = "/api/hoso")]
 pub async fn hoso_cho_ghi_xu_ly(id: String, bo: bool) -> Result<bool, ServerFnError> {
-    let user = crate::ho_so::server::auth::editor().await?;
+    let user = crate::ho_so::server::auth::viewer().await?;
     crate::ho_so::server::service::cho_ghi_xu_ly(&user, &id, bo).await
 }
 
 /// Dữ liệu cho cửa sổ "Thêm file / hồ sơ".
 #[server(prefix = "/api/hoso")]
 pub async fn hoso_add_options() -> Result<AddOptions, ServerFnError> {
-    let user = crate::ho_so::server::auth::editor().await?;
+    let user = crate::ho_so::server::auth::viewer().await?;
     let (renew, new) = crate::ho_so::server::auth::add_rights(&user).await?;
     if !renew && !new {
         return Err(ServerFnError::new(crate::ho_so::server::auth::NO_ADD));

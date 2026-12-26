@@ -56,7 +56,8 @@ pub fn DanhSachPage() -> impl IntoView {
     let data = Resource::new(move || (loc.get(), moi.get(), hang.theo_doi()), |(l, ..)| vattu_danh_sach(l));
     let lua = Resource::new(move || moi.get(), |_| vattu_lua_chon());
     let phieu = RwSignal::new(None::<MoPhieu>);
-    let (them, mo_kho, mo_sheet, mo_cach) = (RwSignal::new(false), RwSignal::new(false), RwSignal::new(false), RwSignal::new(false));
+    let them = RwSignal::new(None::<bool>);
+    let (mo_kho, mo_sheet, mo_cach) = ( RwSignal::new(false), RwSignal::new(false), RwSignal::new(false));
     let tai_lai = Callback::new(move |_: ()| moi.update(|n| *n += 1));
     let xuat = Signal::derive(move || {
         let l = loc.get();
@@ -94,8 +95,13 @@ pub fn DanhSachPage() -> impl IntoView {
                 <TheoQuyen feature="vattu.sua">
                     <button type="button" class=NUT_PHU data-testid="nut-cach" on:click=move |_| mo_cach.set(true)>"Cách tính tồn"</button>
                     <button type="button" class=NUT_PHU data-testid="cac-kho" on:click=move |_| mo_kho.set(true)>"Kho"</button>
-                    <button type="button" class=NUT_CHINH data-testid="them-vat-tu" on:click=move |_| them.set(true)>"+ Thêm vật tư"</button>
                 </TheoQuyen>
+                <Suspense fallback=|| ()>
+                    {move || Suspend::new(async move {
+                        let du = co_quyen(features, &["vattu.sua"]).await;
+                        (du || co_quyen(features, &["vattu.them"]).await).then(|| view! { <button type="button" class=NUT_CHINH data-testid="them-vat-tu" on:click=move |_| them.set(Some(du))>"+ Thêm vật tư"</button> })
+                    })}
+                </Suspense>
             </header>
             <div class="grid grid-cols-2 gap-2 md:flex md:flex-wrap md:items-center">
                 <input type="search" class="col-span-2 h-9 min-w-0 rounded-lg border border-ui-line-strong bg-ui-surface px-3 text-[0.8125rem] text-ui-ink md:w-72" aria-label="Tìm" placeholder="Tìm mã, tên, quy cách" prop:value=move || go.get() on:input=move |e| go.set(event_target_value(&e)) />
@@ -122,7 +128,7 @@ pub fn DanhSachPage() -> impl IntoView {
                             let nut = move |v: &VatTu| {
                                 let v = StoredValue::new(v.clone());
                                 let kho_dau = move || { let k = kho.get_untracked(); if k.is_empty() { v.with_value(|v| if v.kho.len() == 1 { v.kho[0].kho_id.clone() } else { String::new() }) } else { k } };
-                                let mot = move |viec: &'static str, ten: &'static str| view! { <button type="button" class=NUT_NHO on:click=move |e| { e.stop_propagation(); xem.ra(); phieu.set(Some(MoPhieu { viec, vat_tu: Some(v.get_value()), kho: kho_dau() })); }>{ten}</button> };
+                                let mot = move |viec: &'static str, ten: &'static str| view! { <button type="button" class=NUT_NHO on:click=move |e| { e.stop_propagation(); xem.ra(); phieu.set(Some(MoPhieu { viec, vat_tu: Some(v.get_value()), kho: kho_dau(), sua: None })); }>{ten}</button> };
                                 ghi.then(|| view! { <span class="inline-flex gap-1.5">{mot("XUAT", "Xuất")}{mot("NHAP", "Nhập")}</span> })
                             };
                             let hang = move |v: VatTu| {
@@ -188,7 +194,7 @@ pub fn DanhSachPage() -> impl IntoView {
             </Transition>
             <KhungXemNhanh xem />
             {move || phieu.get().map(|m| view! { <FormPhieu mo=m on_dong=Callback::new(move |_| phieu.set(None)) on_xong=Callback::new(move |_| { phieu.set(None); tai_lai.run(()); }) /> })}
-            {move || them.get().then(|| view! { <FormVatTu sua=None on_dong=Callback::new(move |_| them.set(false)) on_xong=Callback::new(move |_| { them.set(false); tai_lai.run(()); }) /> })}
+            {move || them.get().map(|du| view! { <FormVatTu sua=None du on_dong=Callback::new(move |_| them.set(None)) on_xong=Callback::new(move |_| { them.set(None); tai_lai.run(()); }) /> })}
             {move || mo_cach.get().then(|| view! { <CachTinh on_dong=Callback::new(move |_| mo_cach.set(false)) on_doi=tai_lai /> })}
             {move || mo_kho.get().then(|| view! { <CacKho on_dong=Callback::new(move |_| mo_kho.set(false)) on_doi=tai_lai /> })}
             {move || mo_sheet.get().then(|| view! { <TuSheet on_dong=Callback::new(move |_| mo_sheet.set(false)) on_doi=tai_lai /> })}

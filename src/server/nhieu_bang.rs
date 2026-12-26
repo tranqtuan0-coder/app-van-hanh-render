@@ -11,6 +11,7 @@ use sqlx::PgPool;
 
 use super::doc_bang::{self, dong_tieu_de};
 use super::sheets::{self, GoogleApp};
+use crate::server::drive::{doc_link, Drive, Tin};
 use crate::api::nhieu_bang::{TabXem, TepXem, DAU_TAM, DUOI_BANG, TEP_TOI_DA};
 
 pub const MB_TOI_DA: usize = 10;
@@ -49,6 +50,55 @@ fn cac_link(s: &str) -> Vec<(String, Result<String, String>)> {
     }
     ra
 }
+
+/// Link thư mục hoặc link file trên Drive (không phải link Google Sheet).
+fn la_drive(link: &str) -> bool {
+    link.contains("drive.google.com/") && (link.contains("/folders/") || link.contains("/file/") || link.contains("id="))
+}
+
+type TepDoc = (String, Result<String, String>);
+
+/// Một link Drive: thư mục thì ra các file bảng bên trong, file thì ra chính nó. Excel, CSV được tải về giữ tạm. (tên, mã đọc được).
+async fn mo_drive(pool: &PgPool, nguoi: Uuid, link: &str, con_cho: usize) -> Result<Vec<TepDoc>, String> {
+    let id = doc_link(link)?;
+    let d = Drive::noi().await?;
+    let t = d.tin(&id).await?;
+    let (ds, con) = if t.la_thu_muc() {
+        let (ds, con) = d.bang_trong(&id).await?;
+        if ds.is_empty() {
+            return Err(format!("Thư mục \"{}\" không có file Google Sheet, Excel hoặc CSV nào nằm ngay bên trong.", t.ten));
+        }
+        (ds, con)
+    } else if t.la_bang() {
+        (vec![(id, t.clone())], false)
+    } else {
+        return Err("File này không phải Google Sheet, Excel hoặc CSV.".into());
+    };
+    let tong = ds.len();
+    let mut ra = Vec::new();
+    for (id, f) in ds.into_iter().take(con_cho) {
+        let ma = if f.la_sheet() { Ok(id) } else { tai_ve(pool, nguoi, &d, &id, &f).await };
+        ra.push((f.ten, ma));
+    }
+    if tong > con_cho || con {
+        ra.push((format!("Thư mục {}", t.ten), Err(format!("Mỗi lượt đọc tối đa {TEP_TOI_DA} file nên còn file chưa hiện. Dán link của từng file còn thiếu."))));
+    }
+    Ok(ra)
+}
+
+async fn tai_ve(pool: &PgPool, nguoi: Uuid, d: &Drive, id: &str, f: &Tin) -> Result<String, String> {
+    if f.dai > (MB_TOI_DA * 1024 * 1024) as u64 {
+        return Err(crate::components::gui_tep::qua_lon(MB_TOI_DA));
+    }
+    let _g = MOT.acquire().await;
+    let nd = d.tai(id, MB_TOI_DA).await?;
+    let ten = f.ten.clone();
+    let tab = tokio::task::spawn_blocking(move || tach_file(&ten, nd)).await.unwrap_or_else(|_| Err("Không đọc được file này.".into()))?;
+    giu(pool, nguoi, f.ten.rsplit_once('.').map_or(f.ten.as_str(), |x| x.0), &tab).await.map_err(he_thong)
+}
+
+/// Mỗi lúc chỉ mở một file để không chiếm bộ nhớ.
+static MOT: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
 
 /// Nhận một tab bất kỳ: có tiêu đề và có dòng dữ liệu là lấy được.
 pub fn nhan_chung(tab: &str, dau: &[Vec<String>]) -> TabXem {
@@ -89,9 +139,24 @@ async fn mot_tam(pool: &PgPool, nguoi: Uuid, ma: &str) -> Result<(String, Vec<(S
 /// Các tab của mọi file. `nhan(ID file, tên tab, các dòng đầu)`. File nào không đọc được thì chỉ file đó báo lỗi.
 pub async fn xem(pool: &PgPool, app: GoogleApp, nguoi: Uuid, links: &str, nhan: impl Fn(&str, &str, &[Vec<String>]) -> TabXem) -> Vec<TepXem> {
     let mut ra = Vec::new();
-    for (i, (goc, id)) in cac_link(links).into_iter().enumerate() {
+    let mut ds: Vec<TepDoc> = Vec::new();
+    for (goc, id) in cac_link(links) {
+        if !la_drive(&goc) {
+            ds.push((goc, id));
+            continue;
+        }
+        match mo_drive(pool, nguoi, &goc, TEP_TOI_DA.saturating_sub(ds.len())).await {
+            Ok(moi) => ds.extend(moi),
+            Err(e) => ds.push((goc, Err(e))),
+        }
+    }
+    let mut thay = std::collections::HashSet::new();
+    ds.retain(|(_, id)| id.as_ref().map_or(true, |id| thay.insert(id.clone())));
+    let mut dem = 0;
+    for (goc, id) in ds {
+        dem += id.is_ok() as usize;
         let hong = |link: String, loi: String| TepXem { ten: link.chars().take(60).collect(), link, loi, ..Default::default() };
-        if i >= TEP_TOI_DA {
+        if dem > TEP_TOI_DA && id.is_ok() {
             ra.push(hong(goc, format!("Tối đa {TEP_TOI_DA} file một lượt.")));
             continue;
         }
@@ -190,8 +255,6 @@ pub async fn tep(Query(q): Query<Meta>, headers: HeaderMap, than: Bytes) -> Resp
     let kq = if than.len() > MB_TOI_DA * 1024 * 1024 {
         Err(crate::components::gui_tep::qua_lon(MB_TOI_DA))
     } else {
-        // Mỗi lúc chỉ mở một file để không chiếm bộ nhớ
-        static MOT: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
         let _g = MOT.acquire().await;
         let t = ten.clone();
         let nd = than.to_vec();
@@ -223,6 +286,15 @@ mod tests {
         assert_eq!(l.len(), 3);
         assert_eq!((l[0].1.as_deref(), l[1].1.as_deref()), (Ok(a), Ok("tam:x")));
         assert!(l[2].1.is_err());
+    }
+
+    #[test]
+    fn nhan_link_drive() {
+        for l in ["https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOp?usp=sharing", "https://drive.google.com/drive/u/0/folders/1AbCdEfGhIjKlMnOp", "https://drive.google.com/file/d/1AbCdEfGhIjKlMnOp/view", "https://drive.google.com/open?id=1AbCdEfGhIjKlMnOp"] {
+            assert!(la_drive(l), "{l}");
+            assert_eq!(doc_link(l).as_deref(), Ok("1AbCdEfGhIjKlMnOp"), "{l}");
+        }
+        assert!(!la_drive("https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOp/edit"));
     }
 
     #[test]

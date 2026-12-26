@@ -1,5 +1,5 @@
 //! Ảnh vật tư (mỗi vật tư một ảnh) và ảnh kèm phiếu (tối đa 4), lưu trong database nhóm `vat_tu`.
-//! - `POST /vat-tu/anh?vat_tu=<id>`: đặt ảnh vật tư. Quyền `vattu.sua`.
+//! - `POST /vat-tu/anh?vat_tu=<id>`: đặt ảnh vật tư. Quyền sửa vật tư đó (`ghi::duoc_sua_vat_tu`).
 //! - `POST /vat-tu/anh?phieu=<id>&lan=<mã lần gửi>`: thêm ảnh vào phiếu của chính mình. Quyền ghi phiếu đó.
 //! - `GET  /vat-tu/anh/{id}`: xem.
 
@@ -61,8 +61,8 @@ pub async fn gui_len(Query(q): Query<Hoi>, headers: HeaderMap, than: Bytes) -> R
         tra(StatusCode::INTERNAL_SERVER_ERROR, "Không lưu được ảnh, vui lòng thử lại.")
     };
     if q.phieu.is_empty() {
-        match feature_allowed(&user, "vattu.sua").await {
-            Ok(true) if user.role.can_edit() => {}
+        match super::ghi::duoc_sua_vat_tu(&user, &q.vat_tu).await {
+            Ok(true) => {}
             Ok(_) => return tra(StatusCode::FORBIDDEN, "Bạn không được sửa vật tư."),
             Err(e) => return hong(&e),
         }
@@ -78,15 +78,15 @@ pub async fn gui_len(Query(q): Query<Hoi>, headers: HeaderMap, than: Bytes) -> R
         };
     }
     let Ok(phieu) = Uuid::parse_str(&q.phieu) else { return tra(StatusCode::NOT_FOUND, "Không tìm thấy phiếu.") };
-    let chu: Result<Option<(String, Option<Uuid>)>, _> = sqlx::query_as("SELECT viec, nguoi_id FROM vat_tu_phieu WHERE id = $1").bind(phieu).fetch_optional(&w.pool).await;
-    let (viec, cua) = match chu {
+    let chu: Result<Option<(String, Option<Uuid>, chrono::DateTime<chrono::Utc>)>, _> = sqlx::query_as("SELECT viec, nguoi_id, tao_luc FROM vat_tu_phieu WHERE id = $1").bind(phieu).fetch_optional(&w.pool).await;
+    let (viec, cua, luc) = match chu {
         Ok(Some(c)) => c,
         Ok(None) => return tra(StatusCode::NOT_FOUND, "Không tìm thấy phiếu."),
         Err(e) => return hong(&e),
     };
     let quyen = if viec == "KIEM" { "vattu.kiem_ghi" } else { "vattu.phieu_ghi" };
     match feature_allowed(&user, quyen).await {
-        Ok(true) if cua == Some(user.id) => {}
+        Ok(true) if cua == Some(user.id) && crate::server::han_sua::duoc_sua(&user, cua, luc) => {}
         Ok(_) => return tra(StatusCode::FORBIDDEN, "Chỉ người ghi phiếu thêm được ảnh."),
         Err(e) => return hong(&e),
     }

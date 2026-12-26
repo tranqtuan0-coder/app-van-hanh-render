@@ -68,7 +68,7 @@ pub fn NhapXuatPage() -> impl IntoView {
     let phieu = RwSignal::new(None::<MoPhieu>);
     let xoa = RwSignal::new(None::<Phieu>);
     let tai_lai = move || moi.update(|n| *n += 1);
-    let nut = move |v: &'static str, ten: &'static str, lop: &'static str| view! { <button type="button" class=lop on:click=move |_| phieu.set(Some(MoPhieu { viec: v, vat_tu: None, kho: kho.get_untracked() }))>{ten}</button> };
+    let nut = move |v: &'static str, ten: &'static str, lop: &'static str| view! { <button type="button" class=lop on:click=move |_| phieu.set(Some(MoPhieu { viec: v, vat_tu: None, kho: kho.get_untracked(), sua: None }))>{ten}</button> };
     view! {
         <div class="flex flex-col gap-3 px-1 pt-2 text-ui-ink md:gap-4 md:px-0 md:pt-3.5">
             <header class="flex flex-wrap items-center gap-2 md:gap-3">
@@ -110,7 +110,7 @@ pub fn NhapXuatPage() -> impl IntoView {
                             view! {
                                 <section class="rounded-xl border border-ui-line bg-ui-surface">
                                     <div class="flex items-center justify-between gap-2 px-4 py-2 text-sm"><span class="font-semibold">{format!("{} · {} lượt", t.ky, fmt_int(t.tong))}</span><NutAnHien mo/></div>
-                                    {move || mo.get().then(|| view! { <BangPhieu ds=ds.get_value() co_ten=true on_xoa=sua.then(|| Callback::new(move |p| xoa.set(Some(p)))) /> })}
+                                    {move || mo.get().then(|| view! { <BangPhieu ds=ds.get_value() co_ten=true on_sua=Callback::new(move |p| phieu.set(Some(MoPhieu::sua(p)))) on_xoa=sua.then(|| Callback::new(move |p| xoa.set(Some(p)))) /> })}
                                 </section>
                                 {move || mo.get().then(|| view! { <PhanTrang trang=t.trang tong=t.so_trang on_toi=Callback::new(move |n| trang.set(n)) /> })}
                             }

@@ -2,10 +2,10 @@
 
 use serde::{Deserialize, Serialize};
 
+pub use crate::api::nhieu_bang::{AnhDrive, MB_DRIVE as MB_TOI_DA};
+
 /// Số ảnh ghi trong một lượt; nhiều hơn thì ghi xong lấy tiếp.
 pub const ANH_TOI_DA: usize = 1000;
-/// File nhận ảnh, file có ảnh. File vừa chèn nhiều ảnh phải mở lại được.
-pub const MB_TOI_DA: usize = 40;
 /// Tổng dung lượng ảnh của một lượt ghi (MB): ảnh và file cùng nằm trong bộ nhớ máy chủ.
 pub const MB_ANH: usize = 25;
 
@@ -69,18 +69,6 @@ pub struct BangXem {
     pub dong_an: Vec<u32>,
     pub cot_an: Vec<u32>,
     pub cat_bot: bool,
-}
-
-/// Một ảnh trong thư mục Google Drive.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct AnhDrive {
-    pub id: String,
-    pub ten: String,
-    /// "2026:12:21 10:30:05" hoặc rỗng
-    pub chup: String,
-    /// Ảnh ngoài Google Drive: link của ảnh (`id` rỗng)
-    #[serde(default)]
-    pub link: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

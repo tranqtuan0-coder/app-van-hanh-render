@@ -808,7 +808,8 @@ async fn settings() -> Result<Settings, ServerFnError> {
 
 pub async fn list_view(user: &AuthUser) -> Result<ListView, ServerFnError> {
     let s = settings().await?;
-    let can_add = user.role.can_edit();
+    let (gia_han, moi) = super::auth::add_rights(user).await?;
+    let can_add = gia_han || moi;
     if !s.has_sheet() {
         return Ok(empty_list(false, None, s.soon_days, can_add));
     }

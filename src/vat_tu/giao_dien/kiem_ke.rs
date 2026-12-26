@@ -57,7 +57,7 @@ pub fn KiemKePage() -> impl IntoView {
                     view! {
                         <header class="flex flex-wrap items-center gap-2 md:gap-3">
                             <h1 class="m-0 mr-auto text-2xl font-bold md:text-[1.75rem]">{crate::giao_dien::ten_muc("/vat-tu/kiem-ke", "Kiểm kê")}</h1>
-                            {(ghi && co_kho).then(|| view! { <button type="button" class=NUT_CHINH data-testid="them-kiem" on:click=move |_| them.set(Some(MoPhieu { viec: "KIEM", vat_tu: None, kho: dang2.clone() }))>"+ Kiểm kê"</button> })}
+                            {(ghi && co_kho).then(|| view! { <button type="button" class=NUT_CHINH data-testid="them-kiem" on:click=move |_| them.set(Some(MoPhieu { viec: "KIEM", vat_tu: None, kho: dang2.clone(), sua: None }))>"+ Kiểm kê"</button> })}
                         </header>
                         <div class="grid grid-cols-2 items-center gap-2 md:flex md:flex-wrap">
                             <select class=format!("{CHON} max-md:w-full max-md:max-w-none") aria-label="Tháng" on:change=move |e| thang.set(event_target_value(&e))>

@@ -14,8 +14,10 @@ use crate::api::history::{
 };
 use crate::api::plan::HistoryFacets;
 use crate::components::ui::DeviceChoice;
+use crate::server::auth::users::AuthUser;
 use crate::server::auto_plan as plan;
-use crate::server::ghi_sheet::{self, hang_cho::{self, LanBaoTriDaXoa}};
+use crate::server::han_sua;
+use crate::server::ghi_sheet::{self, hang_cho::{self, LanBaoTriDaSua, LanBaoTriDaXoa, NoiLan}};
 use crate::server::import::text::{clean, clean_opt};
 use crate::server::ma_thiet_bi::{ma_nay, BangMa};
 use crate::server::sheet_sync::parse::{
@@ -199,6 +201,7 @@ pub async fn list(main: &PgPool, year: i32, f: &HistoryFilter, today: NaiveDate)
                 note: note.unwrap_or_default(),
                 origin,
                 known,
+                editable: false,
             }
         })
         .collect();
@@ -246,18 +249,29 @@ fn limited(label: &str, value: &str, max: usize) -> Result<Option<String>, Histo
     Ok(clean_opt(&v))
 }
 
-pub async fn add_entry(main: &PgPool, actor: Uuid, e: NewEntry, today: NaiveDate) -> Result<String, HistoryError> {
-    let w = writer(main)?;
-    let pool = &w.pool;
+/// Ô của form đã kiểm, kèm thiết bị trong danh sách và dấu vân tay.
+struct DaKiem {
+    ma: String,
+    ten: String,
+    ngay: NaiveDate,
+    form: Option<String>,
+    content: Option<String>,
+    performed_by: Option<String>,
+    helper: Option<String>,
+    note: Option<String>,
+    dau: String,
+}
+
+async fn kiem(main: &PgPool, pool: &PgPool, e: &NewEntry, today: NaiveDate) -> Result<DaKiem, HistoryError> {
     let code = clean(&e.code);
     if code.is_empty() {
         return invalid("Hãy chọn thiết bị (ID).");
     }
-    let Some(date) = parse_date(&e.date) else {
+    let Some(ngay) = parse_date(&e.date) else {
         return invalid("Ngày bảo trì không đọc được. Nhập dạng dd/mm/yyyy.");
     };
-    if date > today {
-        return invalid(format!("Ngày bảo trì ({}) không được sau hôm nay ({}).", dmy(date), dmy(today)));
+    if ngay > today {
+        return invalid(format!("Ngày bảo trì ({}) không được sau hôm nay ({}).", dmy(ngay), dmy(today)));
     }
     let form = limited("Hình thức", &e.form, 100)?;
     let content = limited("Nội dung bảo trì", &e.content, 1000)?;
@@ -270,19 +284,27 @@ pub async fn add_entry(main: &PgPool, actor: Uuid, e: NewEntry, today: NaiveDate
             .bind(&code)
             .fetch_optional(pool)
             .await?;
-    let Some((device_code, device_name)) = device else {
+    let Some((ma, ten)) = device else {
         return invalid(format!("Không tìm thấy thiết bị có ID \"{code}\" trong danh sách thiết bị."));
     };
-
-    let fp = format!(
+    let dau = format!(
         "{}#1",
         fingerprint(&[
-            &date.format("%Y-%m-%d").to_string(),
-            BangMa::doc(main).await?.goc(&device_code),
+            &ngay.format("%Y-%m-%d").to_string(),
+            BangMa::doc(main).await?.goc(&ma),
             form.as_deref().unwrap_or(""),
             content.as_deref().unwrap_or(""),
         ])
     );
+    Ok(DaKiem { ma, ten, ngay, form, content, performed_by, helper, note, dau })
+}
+
+const TRUNG: &str = "Đã có lần bảo trì giống hệt (cùng ngày, thiết bị, hình thức và nội dung).";
+
+pub async fn add_entry(main: &PgPool, actor: Uuid, e: NewEntry, today: NaiveDate) -> Result<String, HistoryError> {
+    let w = writer(main)?;
+    let pool = &w.pool;
+    let k = kiem(main, pool, &e, today).await?;
     let mut tx = pool.begin().await?;
     let id: Option<Uuid> = sqlx::query_scalar(
         "INSERT INTO maintenance_log_entries \
@@ -290,29 +312,136 @@ pub async fn add_entry(main: &PgPool, actor: Uuid, e: NewEntry, today: NaiveDate
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'manual', $9) \
          ON CONFLICT (fingerprint) DO NOTHING RETURNING id",
     )
-    .bind(&device_code)
-    .bind(date)
-    .bind(&form)
-    .bind(&content)
-    .bind(&performed_by)
-    .bind(&helper)
-    .bind(&note)
-    .bind(&fp)
+    .bind(&k.ma)
+    .bind(k.ngay)
+    .bind(&k.form)
+    .bind(&k.content)
+    .bind(&k.performed_by)
+    .bind(&k.helper)
+    .bind(&k.note)
+    .bind(&k.dau)
     .bind(actor)
     .fetch_optional(&mut *tx)
     .await?;
     let Some(id) = id else {
-        return invalid("Đã có lần bảo trì giống hệt (cùng ngày, thiết bị, hình thức và nội dung).");
+        return invalid(TRUNG);
     };
-    let summary = format!("Thêm lịch sử bảo trì {device_code} ({device_name}) ngày {}", dmy(date));
+    let summary = format!("Thêm lịch sử bảo trì {} ({}) ngày {}", k.ma, k.ten, dmy(k.ngay));
     tx.commit().await?;
     // Hàng chờ ghi Sheet trước nhật ký: thiếu hàng chờ thì lượt đồng bộ sau trả lại giá trị cũ của Sheet
-    let cho = hang_cho::them_moi(main, actor, ghi_sheet::BAO_TRI, &device_code, &fp).await;
+    let cho = hang_cho::them_moi(main, actor, ghi_sheet::BAO_TRI, &k.ma, &k.dau).await;
     if let Err(e) = audit(main, actor, id, "CREATE", &summary).await {
         tracing::error!("lịch sử bảo trì: ghi nhật ký: {e:?}");
     }
     cho?;
-    Ok(format!("Đã thêm lần bảo trì {device_code} ngày {}.", dmy(date)))
+    Ok(format!("Đã thêm lần bảo trì {} ngày {}.", k.ma, dmy(k.ngay)))
+}
+
+/// "12/12/2026 · A0001 · Định kỳ · Vệ sinh"
+fn ta(ma: &str, ngay: NaiveDate, con_lai: &[&Option<String>]) -> String {
+    [ma.to_string(), dmy(ngay)].into_iter().chain(con_lai.iter().filter_map(|o| (*o).clone())).collect::<Vec<_>>().join(" · ")
+}
+
+/// Sửa một lần bảo trì. Dòng đã có trên Sheet thì app đổi ngay, Sheet đổi sau khi Admin duyệt.
+pub async fn update_entry(main: &PgPool, u: &AuthUser, id: &str, e: NewEntry, today: NaiveDate) -> Result<String, HistoryError> {
+    let w = writer(main)?;
+    let pool = &w.pool;
+    let Ok(id) = Uuid::parse_str(id.trim()) else {
+        return invalid("Mã dòng không hợp lệ.");
+    };
+    let k = kiem(main, pool, &e, today).await?;
+    // Không xen với lượt đang ghi hoặc đọc dòng này trên Sheet
+    let _khoa = ghi_sheet::khoa().await;
+    let mut tx = pool.begin().await?;
+    #[derive(sqlx::FromRow)]
+    struct Cu {
+        equipment_code: String,
+        performed_on: NaiveDate,
+        form: Option<String>,
+        content: Option<String>,
+        performed_by: Option<String>,
+        helper: Option<String>,
+        note: Option<String>,
+        fingerprint: String,
+        origin: String,
+        source_id: Option<Uuid>,
+        created_by: Option<Uuid>,
+        created_at: chrono::DateTime<chrono::Utc>,
+        ca_dong: serde_json::Value,
+    }
+    let cu: Option<Cu> = sqlx::query_as("SELECT l.*, to_jsonb(l) AS ca_dong FROM maintenance_log_entries l WHERE id = $1 FOR UPDATE").bind(id).fetch_optional(&mut *tx).await?;
+    let Some(cu) = cu else {
+        return invalid("Không tìm thấy dòng này (có thể đã bị xóa).");
+    };
+    if !han_sua::duoc_sua(u, cu.created_by, cu.created_at) {
+        return invalid(han_sua::HET_HAN);
+    }
+    let cung_noi_dung = cu.equipment_code.eq_ignore_ascii_case(&k.ma) && cu.performed_on == k.ngay && cu.form == k.form && cu.content == k.content;
+    if cung_noi_dung && cu.performed_by == k.performed_by && cu.helper == k.helper && cu.note == k.note {
+        return invalid("Không có thay đổi nào để lưu.");
+    }
+    // Cùng ngày, thiết bị, hình thức, nội dung thì vẫn là dòng đó (kể cả số thứ tự của các dòng giống hệt nhau)
+    let dau_moi = if cung_noi_dung { cu.fingerprint.clone() } else { k.dau.clone() };
+    let noi = hang_cho::noi_cua_lan(main, &cu.fingerprint, cu.origin == ORIGIN_SHEET, cu.source_id).await?;
+    let dau = if matches!(noi, NoiLan::TrenSheet(_)) { &cu.fingerprint } else { &dau_moi };
+    let trung: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM maintenance_log_entries WHERE fingerprint = $1 AND id <> $2)").bind(&dau_moi).bind(id).fetch_one(&mut *tx).await?;
+    if trung {
+        return invalid(TRUNG);
+    }
+    sqlx::query(
+        "UPDATE maintenance_log_entries SET equipment_code = $2, performed_on = $3, form = $4, content = $5, performed_by = $6, helper = $7, note = $8, fingerprint = $9 WHERE id = $1",
+    )
+    .bind(id)
+    .bind(&k.ma)
+    .bind(k.ngay)
+    .bind(&k.form)
+    .bind(&k.content)
+    .bind(&k.performed_by)
+    .bind(&k.helper)
+    .bind(&k.note)
+    .bind(dau)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    let mo_ta_cu = ta(&cu.equipment_code, cu.performed_on, &[&cu.form, &cu.content, &cu.performed_by, &cu.helper, &cu.note]);
+    let mo_ta_moi = ta(&k.ma, k.ngay, &[&k.form, &k.content, &k.performed_by, &k.helper, &k.note]);
+    let (cho, them) = match noi {
+        NoiLan::ChiApp => (Ok(()), ""),
+        NoiLan::ChuaGhi(viec) => (hang_cho::doi_dau_cho_ghi(main, viec, &k.ma, &dau_moi).await, ""),
+        NoiLan::TrenSheet(source_id) => {
+            let s = LanBaoTriDaSua { source_id, ma: &k.ma, dau: &cu.fingerprint, dau_moi: &dau_moi, mo_ta_cu: &mo_ta_cu, mo_ta_moi: &mo_ta_moi, cu: cu.ca_dong };
+            (hang_cho::sua_bao_tri(main, u.id, s).await, " Google Sheet chờ Admin duyệt.")
+        }
+    };
+    if let Err(e) = audit(main, u.id, id, "UPDATE", &format!("Sửa lịch sử bảo trì: {mo_ta_cu} → {mo_ta_moi}")).await {
+        tracing::error!("lịch sử bảo trì: ghi nhật ký: {e:?}");
+    }
+    cho?;
+    Ok(format!("Đã sửa lần bảo trì {} ngày {}.{them}", k.ma, dmy(k.ngay)))
+}
+
+/// Tên người hỗ trợ đang ghi ở một dòng (`id` rỗng = dòng mới).
+pub async fn nguoi_ho_tro_cu(main: &PgPool, id: &str) -> Result<Vec<String>, sqlx::Error> {
+    let Ok(id) = id.parse::<Uuid>() else { return Ok(vec![]) };
+    let ten: Option<Option<String>> = sqlx::query_scalar("SELECT helper FROM maintenance_log_entries WHERE id = $1").bind(id).fetch_optional(&data(main)).await?;
+    Ok(ten.flatten().map(|t| t.split(", ").map(|x| x.trim().to_string()).collect()).unwrap_or_default())
+}
+
+/// Các dòng người này sửa được, trong số các dòng đang hiện.
+pub async fn sua_duoc(main: &PgPool, u: &AuthUser, items: &mut [HistoryItem]) -> Result<(), sqlx::Error> {
+    if u.role.can_edit() {
+        items.iter_mut().for_each(|i| i.editable = true);
+        return Ok(());
+    }
+    let ids: Vec<Uuid> = items.iter().filter_map(|i| i.id.parse().ok()).collect();
+    let cua: Vec<String> = sqlx::query_scalar("SELECT id::text FROM maintenance_log_entries WHERE id = ANY($1) AND created_by = $2 AND created_at >= $3")
+        .bind(&ids)
+        .bind(u.id)
+        .bind(han_sua::tu_luc())
+        .fetch_all(&data(main))
+        .await?;
+    items.iter_mut().for_each(|i| i.editable = cua.contains(&i.id));
+    Ok(())
 }
 
 pub async fn delete_entry(main: &PgPool, actor: Uuid, id: &str) -> Result<String, HistoryError> {

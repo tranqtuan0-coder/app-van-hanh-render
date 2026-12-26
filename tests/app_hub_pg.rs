@@ -165,7 +165,7 @@ async fn app_hub_toggles_apps_independently() {
         assert_eq!(c.status("POST", "/tool/ma-qr/tai", tok).await.0 == 200, ham == 200);
     }
 
-    // 1b. Hồ sơ kỹ thuật: ai cũng xem được, chỉ EDITOR trở lên được thêm file
+    // 1b. Hồ sơ kỹ thuật: ai cũng xem được
     for tok in [&admin_tok, &editor_tok, &viewer_tok] {
         for p in ["/ho-so", "/ho-so/12", "/ho-so/tep/abcDEF_123-xyz"] {
             assert_eq!(c.status("GET", p, tok).await.0, 200, "{p}");
@@ -185,7 +185,7 @@ async fn app_hub_toggles_apps_independently() {
         }
     };
     assert_eq!(rights(editor_tok.clone()).await, (true, true));
-    assert_eq!(rights(viewer_tok.clone()).await, (false, false));
+    assert_eq!(rights(viewer_tok.clone()).await, (false, true), "Người theo dõi thêm hạng mục mới được, không gia hạn (26/12/2026)");
     apps::set_feature_enabled(&pool, admin_id, "hoso.add", false).await.unwrap();
     assert_eq!(rights(editor_tok.clone()).await, (false, true));
     assert_eq!(rights(admin_tok.clone()).await, (true, true));

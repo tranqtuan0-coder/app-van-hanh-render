@@ -30,6 +30,7 @@ pub(super) fn ChonBoPhan(
         .into_any();
     }
     let open = RwSignal::new(false);
+    let cho = StoredValue::new((false, 0.0));
     view! {
         <span class="relative inline-block">
             <button
@@ -38,7 +39,10 @@ pub(super) fn ChonBoPhan(
                 aria-haspopup="true"
                 aria-expanded=move || open.get().to_string()
                 disabled=move || busy.get()
-                on:click=move |_| open.update(|o| *o = !*o)
+                on:click=move |ev| {
+                    cho.set_value(do_cho(&ev));
+                    open.update(|o| *o = !*o);
+                }
             >
                 {format!("{label} ▾")}
             </button>
@@ -53,6 +57,7 @@ pub(super) fn ChonBoPhan(
                                 on_close=Callback::new(move |_| open.set(false))
                                 on_save=on_save
                                 align_end=align_end
+                                cho=cho.get_value()
                             />
                         </Suspense>
                     }
@@ -61,6 +66,32 @@ pub(super) fn ChonBoPhan(
         </span>
     }
     .into_any()
+}
+
+/// Từ 768px: hộp mở lên trên hay xuống dưới nút, và cao tối đa bao nhiêu px. Dưới nút không đủ chỗ mà bên trên rộng hơn thì mở lên.
+fn huong_mo(tren: f64, duoi: f64) -> (bool, f64) {
+    const HOP: f64 = 400.0;
+    let len = duoi < HOP && tren > duoi;
+    (len, (if len { tren } else { duoi } - 12.0).max(160.0))
+}
+
+#[cfg(feature = "hydrate")]
+fn do_cho(ev: &leptos::ev::MouseEvent) -> (bool, f64) {
+    use leptos::wasm_bindgen::JsCast;
+    let nut = ev.current_target().and_then(|t| t.dyn_into::<leptos::web_sys::Element>().ok());
+    let cao = leptos::web_sys::window().and_then(|w| w.inner_height().ok()).and_then(|v| v.as_f64());
+    match (nut, cao) {
+        (Some(n), Some(cao)) => {
+            let r = n.get_bounding_client_rect();
+            huong_mo(r.top(), cao - r.bottom())
+        }
+        _ => huong_mo(0.0, 800.0),
+    }
+}
+
+#[cfg(not(feature = "hydrate"))]
+fn do_cho(_ev: &leptos::ev::MouseEvent) -> (bool, f64) {
+    huong_mo(0.0, 800.0)
 }
 
 /// The pop-up box (pure, no Resource).
@@ -73,6 +104,8 @@ fn Hop(
     on_close: Callback<()>,
     on_save: Callback<(Vec<String>, bool)>,
     align_end: bool,
+    /// `huong_mo`
+    cho: (bool, f64),
 ) -> impl IntoView {
     let all = RwSignal::new(initial.is_none());
     let chosen = RwSignal::new(initial.clone().unwrap_or_default());
@@ -123,10 +156,12 @@ fn Hop(
         })
         .collect_view();
     let side = if align_end { "left-0 md:left-auto md:right-0" } else { "left-0" };
+    let huong = if cho.0 { "bottom-full mb-1 max-md:mb-0" } else { "top-full mt-1" };
     view! {
         <div class="fixed inset-0 z-20" on:click=move |_| on_close.run(())></div>
         <div
-            class=format!("absolute {side} top-full z-30 mt-1 w-56 max-md:fixed max-md:inset-x-3 max-md:top-auto max-md:bottom-[calc(3.5rem+env(safe-area-inset-bottom)+0.75rem)] max-md:mt-0 max-md:max-h-[calc(100dvh-3.5rem-env(safe-area-inset-bottom)-1.5rem)] max-md:overflow-y-auto max-md:w-auto rounded-xl border border-ui-line bg-ui-surface p-3 text-left text-ui-ink shadow-[0_8px_24px_rgba(0,0,0,0.15)]")
+            class=format!("absolute {side} {huong} z-30 w-56 md:max-h-(--cao) md:overflow-y-auto max-md:fixed max-md:inset-x-3 max-md:top-auto max-md:bottom-[calc(3.5rem+env(safe-area-inset-bottom)+0.75rem)] max-md:mt-0 max-md:max-h-[calc(100dvh-3.5rem-env(safe-area-inset-bottom)-1.5rem)] max-md:overflow-y-auto max-md:w-auto rounded-xl border border-ui-line bg-ui-surface p-3 text-left text-ui-ink shadow-[0_8px_24px_rgba(0,0,0,0.15)]")
+            style=format!("--cao:{}px", cho.1)
             role="dialog"
             aria-label="Chọn bộ phận"
         >
@@ -172,5 +207,18 @@ fn Hop(
                 </button>
             </div>
         </div>
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::huong_mo;
+
+    #[test]
+    fn dong_cuoi_mo_len_tren() {
+        assert_eq!(huong_mo(700.0, 40.0), (true, 688.0));
+        assert_eq!(huong_mo(200.0, 600.0), (false, 588.0));
+        // Hai bên đều chật: chọn bên rộng hơn, hộp cuộn trong đó
+        assert_eq!(huong_mo(300.0, 250.0), (true, 288.0));
     }
 }

@@ -59,7 +59,7 @@ pub(crate) fn cleared(f: &EquipmentFilter) -> EquipmentFilter {
 }
 
 /// Which write buttons of the equipment pages show. Only decides the display; the server checks the permission on every
-/// write. Each button follows its own feature key (TASK-151): Add, Edit and Hide are separate.
+/// write; `update` still needs `editable` of the row (Người theo dõi: own, recent rows). Each button follows its own feature key (TASK-151): Add, Edit and Hide are separate.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub(crate) struct EquipmentPerms {
     pub add: bool,
@@ -72,11 +72,11 @@ pub(crate) fn equipment_perms(
     features: &Result<Vec<String>, ServerFnError>,
 ) -> EquipmentPerms {
     let is_editor = matches!(user, Ok(Some(u)) if u.can_edit());
-    let has = |key: &str| is_editor && matches!(features, Ok(list) if list.iter().any(|k| k == key));
+    let has = |key: &str| matches!(user, Ok(Some(_))) && matches!(features, Ok(list) if list.iter().any(|k| k == key));
     EquipmentPerms {
         add: has("maintenance.equipment_add"),
         update: has("maintenance.equipment_update"),
-        hide: has("maintenance.equipment_hide"),
+        hide: is_editor && has("maintenance.equipment_hide"),
     }
 }
 
@@ -258,9 +258,9 @@ mod tests {
     }
 
     #[test]
-    fn viewer_logged_out_and_old_key_get_nothing() {
+    fn viewer_adds_and_edits_but_never_hides() {
         let all = features(&["maintenance.equipment_add", "maintenance.equipment_update", "maintenance.equipment_hide"]);
-        assert_eq!(equipment_perms(&user("VIEWER"), &all), EquipmentPerms::default());
+        assert_eq!(equipment_perms(&user("VIEWER"), &all), EquipmentPerms { add: true, update: true, hide: false });
         assert_eq!(equipment_perms(&Ok(None), &all), EquipmentPerms::default());
         let old = features(&["maintenance.equipment_edit"]);
         assert_eq!(equipment_perms(&user("EDITOR"), &old), EquipmentPerms::default());

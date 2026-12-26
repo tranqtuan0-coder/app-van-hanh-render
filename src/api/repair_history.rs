@@ -65,6 +65,9 @@ pub struct RepairHistoryItem {
     /// Added by hand in the app (3a): only these rows can be deleted.
     #[serde(default)]
     pub deletable: bool,
+    /// Người đang xem sửa được dòng này (`server::han_sua`)
+    #[serde(default)]
+    pub editable: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -151,7 +154,10 @@ pub async fn repair_page(q: PlanQuery) -> Result<Option<RepairPageData>, ServerF
         page_size: REPAIR_PAGE_SIZE,
     };
     let (rows, facets) = tokio::join!(repair_history::list(db::pool(), year, &filter), repair_history::facets(db::pool(), year, &filter));
-    let rows = rows.map_err(db_error)?;
+    let mut rows = rows.map_err(db_error)?;
+    if feature_allowed(&user, "maintenance.repair_update").await? {
+        repair_history::sua_duoc(db::pool(), &user, &mut rows.items).await.map_err(db_error)?;
+    }
     // 1b: Thêm theo đúng dòng "Sửa chữa thiết bị" (không cần ngoại lệ trên vai trò); 3a: Xóa từ Người quản trị trở lên.
     let can_add = feature_allowed(&user, "maintenance.repair_add").await?;
     let can_delete = user.role.can_edit() && feature_allowed(&user, "maintenance.repair_delete").await?;
@@ -191,8 +197,8 @@ pub async fn repair_device_options() -> Result<Vec<RepairDeviceChoice>, ServerFn
     use crate::server::{db, repair_history};
 
     let user = require_user().await?;
-    if !feature_allowed(&user, "maintenance.repair_add").await? {
-        return Err(ServerFnError::new("Bạn không có quyền thêm lần sửa chữa."));
+    if !feature_allowed(&user, "maintenance.repair_add").await? && !feature_allowed(&user, "maintenance.repair_update").await? {
+        return Err(ServerFnError::new("Bạn không có quyền thêm, sửa lần sửa chữa."));
     }
     repair_history::device_options(db::pool()).await.map_err(db_error)
 }
@@ -220,6 +226,36 @@ pub async fn add_repair_entry(
     }
     let entry = NewRepair { code, recorded_on, status, cause, solution, status_after, started_on, completed_on };
     match repair_history::add_entry(db::pool(), user.id, &user.full_name, entry, auto_plan::today_vn()).await {
+        Ok(message) => Ok(MutationResult { ok: true, message, code: String::new() }),
+        Err(RepairError::Invalid(m)) => Ok(MutationResult::failure(m)),
+        Err(RepairError::Db(e)) => Err(db_error(e)),
+    }
+}
+
+/// Sửa một dòng sửa chữa thêm tay (`RepairHistoryItem::editable`).
+#[server(prefix = "/api/maintenance")]
+#[allow(clippy::too_many_arguments)]
+pub async fn update_repair_entry(
+    id: String,
+    code: String,
+    recorded_on: String,
+    status: String,
+    cause: String,
+    solution: String,
+    status_after: String,
+    started_on: String,
+    completed_on: String,
+) -> Result<MutationResult, ServerFnError> {
+    use crate::api::auth::{feature_allowed, require_user};
+    use crate::server::repair_history::{self, NewRepair, RepairError};
+    use crate::server::{auto_plan, db};
+
+    let user = require_user().await?;
+    if !feature_allowed(&user, "maintenance.repair_update").await? {
+        return Ok(MutationResult::failure("Bạn không có quyền sửa lần sửa chữa."));
+    }
+    let entry = NewRepair { code, recorded_on, status, cause, solution, status_after, started_on, completed_on };
+    match repair_history::update_entry(db::pool(), &user, &id, entry, auto_plan::today_vn()).await {
         Ok(message) => Ok(MutationResult { ok: true, message, code: String::new() }),
         Err(RepairError::Invalid(m)) => Ok(MutationResult::failure(m)),
         Err(RepairError::Db(e)) => Err(db_error(e)),

@@ -81,6 +81,7 @@ mod tests {
             ngay: "2026-12-24".parse().unwrap(),
             nguoi: "Người A".into(),
             nguoi_id: None,
+            luc: Default::default(),
             d: [("Ngày", "2026-12-24"), ("Số lượng", "1200"), ("Đơn giá", "2.5")].map(|(a, b)| (ma(a), b.to_string())).into(),
             tep: Default::default(),
         };

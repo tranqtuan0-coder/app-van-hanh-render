@@ -159,9 +159,94 @@ pub struct LanBaoTriDaXoa {
     pub du_lieu: Value,
 }
 
-/// Xóa một lần bảo trì: dòng có trên Sheet thì chờ duyệt xóa. Trả về có dòng chờ duyệt hay không.
-pub async fn xoa_bao_tri(pool: &PgPool, nguoi: Uuid, x: LanBaoTriDaXoa) -> Result<bool, sqlx::Error> {
+/// Một lần bảo trì đang ở đâu so với Sheet.
+pub enum NoiLan {
+    /// Không ghi lên Sheet nào
+    ChiApp,
+    /// Còn chờ ghi: lúc ghi lấy nội dung mới nhất
+    ChuaGhi(Uuid),
+    TrenSheet(Option<Uuid>),
+}
+
+pub async fn noi_cua_lan(pool: &PgPool, van_tay: &str, tu_sheet: bool, source_id: Option<Uuid>) -> Result<NoiLan, sqlx::Error> {
+    let Some(nguon) = nguon_cho_viec_moi(pool, super::BAO_TRI).await? else { return Ok(NoiLan::ChiApp) };
+    let them: Option<(Uuid, String)> = sqlx::query_as(
+        "SELECT id, trang_thai FROM sheet_cho_ghi WHERE kind = $1 AND viec = 'THEM' AND khoa = $2 AND trang_thai IN ('CHO_GHI', 'DA_GHI', 'XUNG_DOT') ORDER BY luc DESC LIMIT 1",
+    )
+    .bind(super::BAO_TRI)
+    .bind(van_tay)
+    .fetch_optional(pool)
+    .await?;
+    Ok(match them {
+        Some((id, t)) if t == "CHO_GHI" => NoiLan::ChuaGhi(id),
+        None if !tu_sheet => NoiLan::ChiApp,
+        _ => NoiLan::TrenSheet(match source_id {
+            Some(id) if sheet_sources::get(pool, id).await?.is_some() => Some(id),
+            _ => nguon,
+        }),
+    })
+}
+
+/// Lần bảo trì vừa sửa trong app, đang có trên Sheet.
+pub struct LanBaoTriDaSua<'a> {
+    pub source_id: Option<Uuid>,
+    pub ma: &'a str,
+    /// Dấu vân tay của dòng đang có trên Sheet; app giữ dấu này tới khi Sheet đổi xong
+    pub dau: &'a str,
+    pub dau_moi: &'a str,
+    pub mo_ta_cu: &'a str,
+    pub mo_ta_moi: &'a str,
+    /// Cả dòng trước khi sửa, để trả lại khi Admin bỏ thay đổi
+    pub cu: Value,
+}
+
+pub async fn sua_bao_tri(pool: &PgPool, nguoi: Uuid, s: LanBaoTriDaSua<'_>) -> Result<(), sqlx::Error> {
     let kind = super::BAO_TRI;
+    let khoa = format!("{}{}", super::logic::DONG, s.dau);
+    // Sửa tiếp trên bản đang chờ: nội dung cũ vẫn là nội dung đang có trên Sheet
+    let truoc: Option<(String, Option<Value>)> =
+        sqlx::query_as("SELECT cu, du_lieu -> 'cu' FROM sheet_cho_ghi WHERE kind = $1 AND viec = 'SUA' AND khoa = $2 AND trang_thai IN ('CHO_DUYET', 'XUNG_DOT') LIMIT 1")
+            .bind(kind)
+            .bind(&khoa)
+            .fetch_optional(pool)
+            .await?;
+    let (mo_ta_cu, cu) = match truoc {
+        Some((m, Some(c))) => (m, c),
+        _ => (s.mo_ta_cu.to_string(), s.cu),
+    };
+    // Khóa duy nhất có cả ID thiết bị: đổi thiết bị thì việc cũ phải bỏ
+    bo_sua_bao_tri(pool, nguoi, s.dau).await?;
+    let du_lieu = Some(serde_json::json!({ "cu": cu, "dau_moi": s.dau_moi }));
+    them(pool, ViecMoi { source_id: s.source_id, kind, viec: "SUA", ma: s.ma, khoa: &khoa, cu: &mo_ta_cu, moi: s.mo_ta_moi, du_lieu, trang_thai: "CHO_DUYET", nguoi }).await
+}
+
+/// Thôi không ghi phần sửa đang chờ của một lần bảo trì. Trả về dòng trước khi sửa.
+async fn bo_sua_bao_tri(pool: &PgPool, nguoi: Uuid, dau: &str) -> Result<Option<Value>, sqlx::Error> {
+    let ds: Vec<Option<Value>> = sqlx::query_scalar(
+        "UPDATE sheet_cho_ghi SET trang_thai = 'BO', xong_luc = now(), nguoi_duyet = $3 \
+         WHERE kind = $1 AND viec = 'SUA' AND khoa = $2 AND trang_thai IN ('CHO_DUYET', 'XUNG_DOT') RETURNING du_lieu -> 'cu'",
+    )
+    .bind(super::BAO_TRI)
+    .bind(format!("{}{dau}", super::logic::DONG))
+    .bind(nguoi)
+    .fetch_all(pool)
+    .await?;
+    Ok(ds.into_iter().flatten().next())
+}
+
+/// Dòng còn chờ ghi vừa sửa: việc ghi đi theo dấu vân tay mới.
+pub async fn doi_dau_cho_ghi(pool: &PgPool, id: Uuid, ma: &str, dau_moi: &str) -> Result<(), sqlx::Error> {
+    sqlx::query("UPDATE sheet_cho_ghi SET ma = $2, khoa = $3, loi = '' WHERE id = $1").bind(id).bind(ma).bind(dau_moi).execute(pool).await?;
+    Ok(())
+}
+
+/// Xóa một lần bảo trì: dòng có trên Sheet thì chờ duyệt xóa. Trả về có dòng chờ duyệt hay không.
+pub async fn xoa_bao_tri(pool: &PgPool, nguoi: Uuid, mut x: LanBaoTriDaXoa) -> Result<bool, sqlx::Error> {
+    let kind = super::BAO_TRI;
+    // Đang có phần sửa chờ duyệt: Sheet còn nội dung trước khi sửa, so và trả lại theo nội dung đó
+    if let Some(cu) = bo_sua_bao_tri(pool, nguoi, &x.van_tay).await? {
+        x.du_lieu = cu;
+    }
     let Some(nguon) = nguon_cho_viec_moi(pool, kind).await? else { return Ok(false) };
     // Dòng thêm tay chưa kịp ghi: bỏ luôn việc thêm. Đã ghi (hoặc có thể đã ghi) thì phải xóa trên Sheet.
     let bo = sqlx::query(
@@ -293,10 +378,10 @@ pub async fn ghi_loi_cho_ghi(pool: &PgPool, src: &SheetSourceRow, loi: &str) -> 
 
 /// Sau khi xóa bản thứ `k` trong `n` dòng giống hệt trên Sheet: các bản sau lùi một số, việc đang chờ của chúng cũng vậy.
 pub async fn lui_so_ban(pool: &PgPool, bam: &str, k: u32, n: u32) -> Result<(), sqlx::Error> {
-    for j in k + 1..=n {
+    for (j, dau) in (k + 1..=n).flat_map(|j| ["", super::logic::DONG].map(|d| (j, d))) {
         sqlx::query("UPDATE sheet_cho_ghi SET khoa = $2 WHERE kind = 'maintenance_log' AND khoa = $1 AND trang_thai IN ('CHO_GHI', 'CHO_DUYET', 'XUNG_DOT')")
-            .bind(format!("{bam}#{j}"))
-            .bind(format!("{bam}#{}", j - 1))
+            .bind(format!("{dau}{bam}#{j}"))
+            .bind(format!("{dau}{bam}#{}", j - 1))
             .execute(pool)
             .await?;
     }

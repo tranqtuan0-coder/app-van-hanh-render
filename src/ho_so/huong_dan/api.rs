@@ -40,6 +40,9 @@ pub struct HdView {
     /// Thiết bị có trong các hướng dẫn: (mã, chữ hiện).
     pub devices: Vec<(String, String)>,
     pub can_add: bool,
+    /// Thêm file cho hướng dẫn có sẵn (Người quản trị trở lên)
+    #[serde(default)]
+    pub them_file: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -77,7 +80,7 @@ pub async fn hoso_hd_list() -> Result<HdView, ServerFnError> {
 /// Nhóm và thiết bị của Danh sách thiết bị cho cửa sổ "Thêm hướng dẫn".
 #[server(prefix = "/api/hoso")]
 pub async fn hoso_hd_options() -> Result<HdOptions, ServerFnError> {
-    let user = crate::ho_so::server::auth::editor().await?;
+    let user = crate::ho_so::server::auth::viewer().await?;
     crate::ho_so::huong_dan::server::options(&user).await
 }
 

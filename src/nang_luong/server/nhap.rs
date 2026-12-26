@@ -9,7 +9,8 @@ use sqlx::PgPool;
 use super::doc_sheet::{doc_so, O};
 use super::ghi::{hien, mo_ta, Nhap};
 use super::{loi_he_thong, NHOM};
-use crate::api::auth::{feature_allowed, require_editor};
+use crate::api::auth::{feature_allowed, require_user};
+use crate::server::han_sua;
 use crate::server::auth::users::AuthUser;
 use crate::api::equipment::MutationResult;
 use crate::nang_luong::api::{DongCho, NgayTruoc, NhapNgay};
@@ -59,9 +60,20 @@ pub async fn dang_cho(pool: &PgPool, f: &FileNangLuong) -> Result<Vec<DongCho>, 
                 Some(o) => format!("{}: {} → {}", o.ten, hien(o, &cu), hien(o, &moi)),
                 None => moi,
             };
-            DongCho { id: id.to_string(), ngay: ngay_hien(&ma), moi: viec == "THEM", xung_dot: trang_thai == "XUNG_DOT", noi_dung, loi }
+            DongCho { id: id.to_string(), ngay: ngay_hien(&ma), moi: viec == "THEM", xung_dot: trang_thai == "XUNG_DOT", noi_dung, loi, cua_minh: false }
         })
         .collect())
+}
+
+/// Các ngày ("24/12/2026") do người này nhập trong app, còn trong hạn sửa.
+pub async fn ngay_cua_minh(pool: &PgPool, f: &FileNangLuong, toi: &AuthUser) -> Result<Vec<String>, sqlx::Error> {
+    let ma: Vec<String> = sqlx::query_scalar("SELECT ma FROM sheet_cho_ghi WHERE kind = $1 AND viec = 'THEM' AND trang_thai <> 'BO' AND nguoi = $2 AND luc >= $3")
+        .bind(f.kind)
+        .bind(toi.id)
+        .bind(han_sua::tu_luc())
+        .fetch_all(pool)
+        .await?;
+    Ok(ma.iter().map(|m| ngay_hien(m)).collect())
 }
 
 /// Số người dùng gõ → dạng máy. "3.379" hiểu là 3379 như lúc đọc Sheet.
@@ -205,11 +217,14 @@ pub async fn luu(pool: &PgPool, f: &'static FileNangLuong, nguoi: Uuid, ten_nguo
 
 pub async fn bam_luu(n: NhapNgay) -> Result<MutationResult, ServerFnError> {
     let f = file(&n.loai)?;
-    let toi = require_editor().await?;
+    let toi = require_user().await?;
     if !duoc_nhap(&toi, f).await? {
         return Ok(MutationResult::failure("Bạn không có quyền nhập số liệu trang này."));
     }
     let pool = crate::server::db::pool();
+    if n.sua && !toi.role.can_edit() && !ngay_cua_minh(pool, f, &toi).await.map_err(loi_he_thong)?.contains(&ngay_hien(&n.ngay)) {
+        return Ok(MutationResult::failure("Bạn chỉ sửa được ngày do mình nhập, tới 24h ngày hôm sau."));
+    }
     let (r, ghi) = luu(pool, f, toi.id, &toi.full_name, &n).await.map_err(loi_he_thong)?;
     if ghi {
         ghi_nen(pool, f.kind);
@@ -221,7 +236,7 @@ pub async fn bam_luu(n: NhapNgay) -> Result<MutationResult, ServerFnError> {
 pub async fn ngay_truoc(loai: String, ngay: String) -> Result<Option<NgayTruoc>, ServerFnError> {
     let f = file(&loai)?;
     let Ok(ngay) = ngay.parse::<NaiveDate>() else { return Ok(None) };
-    if !duoc_nhap(&require_editor().await?, f).await? {
+    if !duoc_nhap(&require_user().await?, f).await? {
         return Ok(None);
     }
     let pool = crate::server::db::pool();
@@ -238,7 +253,7 @@ pub async fn ngay_truoc(loai: String, ngay: String) -> Result<Option<NgayTruoc>,
 }
 
 pub async fn bo(id: String) -> Result<MutationResult, ServerFnError> {
-    let toi = require_editor().await?;
+    let toi = require_user().await?;
     let Ok(id) = id.parse::<Uuid>() else { return Ok(MutationResult::failure("Dòng không hợp lệ.")) };
     let mut duoc = Vec::new();
     for f in &FILES {
@@ -248,10 +263,12 @@ pub async fn bo(id: String) -> Result<MutationResult, ServerFnError> {
     }
     // Không xen với lượt đang ghi dòng này
     let _khoa = crate::server::ghi_sheet::khoa().await;
-    let n = sqlx::query("UPDATE sheet_cho_ghi SET trang_thai = 'BO', nguoi_duyet = $3, xong_luc = now() WHERE id = $1 AND kind = ANY($2) AND viec = 'THEM' AND trang_thai IN ('CHO_GHI', 'XUNG_DOT')")
+    let n = sqlx::query("UPDATE sheet_cho_ghi SET trang_thai = 'BO', nguoi_duyet = $3, xong_luc = now() WHERE id = $1 AND kind = ANY($2) AND viec = 'THEM' AND trang_thai IN ('CHO_GHI', 'XUNG_DOT') AND ($4 OR (nguoi = $3 AND luc >= $5))")
         .bind(id)
         .bind(duoc)
         .bind(toi.id)
+        .bind(toi.role.can_edit())
+        .bind(han_sua::tu_luc())
         .execute(crate::server::db::pool())
         .await
         .map_err(loi_he_thong)?

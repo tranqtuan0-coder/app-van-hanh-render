@@ -4,10 +4,10 @@
 
 use leptos::prelude::*;
 
-use crate::api::history::add_history_entry;
+use crate::api::history::{add_history_entry, update_history_entry, HistoryItem};
 use crate::browser::scroll_into_view;
 use crate::components::toast::Toasts;
-use crate::components::ui::day::parse_iso;
+use crate::components::ui::day::{parse_dmy, parse_iso};
 use crate::components::ui::{DateInput, DeviceChoice, DevicePicker, Dialog, DialogActions, DialogSize};
 
 const LABEL: &str = "flex flex-col gap-1 text-[0.8125rem] text-ui-ink-3";
@@ -65,27 +65,38 @@ pub fn FormBaoTri(
     helper_names: Option<Vec<String>>,
     /// Mã thiết bị chọn sẵn (mở từ mã QR); rỗng = chưa chọn.
     ma_san: String,
+    /// Sửa dòng này; `None` = thêm mới.
+    sua: Option<HistoryItem>,
     on_close: Callback<()>,
     on_saved: Callback<()>,
 ) -> impl IntoView {
     let toasts = expect_context::<Toasts>();
+    let (id_sua, la_sua) = (sua.as_ref().map(|i| i.id.clone()), sua.is_some());
+    let ma_san = sua.as_ref().map(|i| i.code.clone()).unwrap_or(ma_san);
     let chosen = RwSignal::new(devices.iter().find(|d| !ma_san.is_empty() && d.code == ma_san).cloned());
+    let cu = sua.unwrap_or_default();
     let device_bad = RwSignal::new(false);
     let max_day = today.clone().unwrap_or_default();
-    let date = RwSignal::new(today.clone().unwrap_or_default());
+    let date = RwSignal::new(parse_dmy(&cu.date).map(|d| d.iso()).or(today.clone()).unwrap_or_default());
     let date_bad = RwSignal::new(false);
-    let form = RwSignal::new(String::new());
-    let content = RwSignal::new(String::new());
+    let form = RwSignal::new(cu.form);
+    let content = RwSignal::new(cu.content);
     // Mặc định = người tạo (đang đăng nhập)
-    let by = RwSignal::new(me);
-    let helpers = RwSignal::new(Vec::<String>::new());
-    let note = RwSignal::new(String::new());
+    let by = RwSignal::new(if la_sua { cu.performed_by } else { me });
+    let helpers = RwSignal::new(cu.helper.split(", ").map(str::trim).filter(|h| !h.is_empty()).map(String::from).collect::<Vec<_>>());
+    let note = RwSignal::new(cu.note);
     let error = RwSignal::new(load_failed.then(|| "Không tải được danh sách thiết bị. Đóng hộp rồi mở lại.".to_string()));
 
     type Input = (String, String, String, String, String, String, String);
     let action = Action::new(move |input: &Input| {
         let (code, date, form, content, by, helper, note) = input.clone();
-        async move { add_history_entry(code, date, form, content, by, helper, note).await }
+        let id = id_sua.clone();
+        async move {
+            match id {
+                Some(id) => update_history_entry(id, code, date, form, content, by, helper, note).await,
+                None => add_history_entry(code, date, form, content, by, helper, note).await,
+            }
+        }
     });
     let pending = action.pending();
     let show_error = move |message: String| {
@@ -124,7 +135,7 @@ pub fn FormBaoTri(
     };
 
     view! {
-        <Dialog title="Bảo trì thiết bị" size=DialogSize::Medium on_close=on_close>
+        <Dialog title=if la_sua { "Sửa lần bảo trì" } else { "Bảo trì thiết bị" } size=DialogSize::Medium on_close=on_close>
             <form class="flex flex-col gap-3 px-5 pb-5 pt-4" on:submit=on_submit novalidate=true>
                 <div class=LABEL>
                     <label for="bt-thiet-bi">"Thiết bị (ID)"</label>
@@ -199,7 +210,7 @@ pub fn FormBaoTri(
                 <DialogActions>
                     <button type="button" class=CANCEL on:click=move |_| on_close.run(())>"Hủy"</button>
                     <button type="submit" data-main="" class=SUBMIT disabled=move || pending.get()>
-                        {move || if pending.get() { "Đang lưu…" } else { "Thêm" }}
+                        {move || if pending.get() { "Đang lưu…" } else if la_sua { "Lưu" } else { "Thêm" }}
                     </button>
                 </DialogActions>
             </form>

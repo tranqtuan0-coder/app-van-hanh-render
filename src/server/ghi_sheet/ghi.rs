@@ -11,7 +11,7 @@ use sqlx::PgPool;
 use super::google::{self, Bang, NoiDung};
 use super::hang_cho::{self, Viec};
 use super::logic::{self, cach_dien, giong, so_o, tach_van_tay, ten_truong, vung_doc, CachDien, SoO, VungDoc, O};
-use super::{dong_sua, DU_LIEU_CHUNG, SUA_CHUA, THIET_BI};
+use super::{dong_sua, BAO_TRI, DU_LIEU_CHUNG, SUA_CHUA, THIET_BI};
 use crate::nang_luong::cot::{la_nang_luong, ten_o, theo_kind};
 use crate::server::du_lieu_chung::ghi as dlc;
 use crate::server::databases::{lookup, routing};
@@ -133,7 +133,7 @@ fn dau_se_doi(d: &DaDoc<'_>, src: &SheetSourceRow, sc: &[RepairRow], gui: &[(Vie
     let mut chu = d.nd.chu.clone();
     for (v, g) in gui {
         let o: Vec<(usize, usize, &str)> = match g {
-            Gui::Dong { dong, o } => o.iter().map(|(c, t)| (*dong, *c, t.as_str())).collect(),
+            Gui::Dong { dong, o } => o.iter().filter_map(|(c, t)| if let O::Chu(t) = t { Some((*dong, *c, t.as_str())) } else { None }).collect(),
             Gui::Ma(ds) => ds.iter().map(|(dong, c)| (*dong, *c, v.moi.as_str())).collect(),
             _ => vec![],
         };
@@ -167,8 +167,8 @@ enum Gui {
     O { dong: usize, cot: usize, o: O },
     /// Đổi ID, hoặc đổi tên ở Lịch sử bảo trì: mọi ô còn ghi chữ cũ.
     Ma(Vec<(usize, usize)>),
-    /// ID, tên của một dòng lịch sử sửa chữa: các ô (cột, chữ mới).
-    Dong { dong: usize, o: Vec<(usize, String)> },
+    /// Các ô của một dòng lịch sử sửa chữa (ID, tên) hoặc lịch sử bảo trì (mọi ô đã sửa): (cột, giá trị mới).
+    Dong { dong: usize, o: Vec<(usize, O)> },
     Them(Vec<(&'static str, O)>),
     Xoa { dong: usize },
 }
@@ -244,6 +244,7 @@ async fn chay(pool: &PgPool, src: &SheetSourceRow, bang: &impl Bang, mut viec: V
                 o if o.is_empty() => if d.dong_cua(&v.ma).is_empty() { KetLuan::Bo } else { KetLuan::DaCo },
                 o => KetLuan::Gui(Gui::Ma(o)),
             },
+            "SUA" if v.khoa.starts_with(logic::DONG) && kind == Kind::MaintenanceLog => xet_lan_bao_tri(pool, &d, &ls, &v).await?,
             "SUA" if v.khoa.starts_with(logic::DONG) => xet_dong(&d, &sc, &v),
             "SUA" => xet_sua(&d, &v),
             _ => xet_xoa(&ls, &v),
@@ -309,6 +310,7 @@ async fn chay(pool: &PgPool, src: &SheetSourceRow, bang: &impl Bang, mut viec: V
             Gui::O { cot, .. } => matches!(moi.dong_cua(&v.ma)[..], [dong] if giong(&v.khoa, &moi.o(dong, *cot), &v.moi)),
             Gui::Ma(_) if v.khoa.starts_with(logic::TEN) => o_ten(&moi, v).is_empty(),
             Gui::Ma(_) => o_ma(&moi, v).is_empty(),
+            Gui::Dong { .. } if kind == Kind::MaintenanceLog => ls_moi.iter().any(|(_, r)| r.fingerprint == dau_moi_cua(v)),
             Gui::Dong { .. } => v.khoa.strip_prefix(logic::DONG).is_some_and(|f| dau_moi.contains(doi_dau.get(f).map_or(f, String::as_str))),
             Gui::Them(_) if kind == Kind::Equipment => moi.dong_cua(&v.ma).len() == 1,
             Gui::Them(_) => ls_moi.iter().any(|(_, r)| r.fingerprint == v.khoa),
@@ -363,13 +365,79 @@ fn xet_dong(d: &DaDoc<'_>, sc: &[RepairRow], v: &Viec) -> KetLuan {
         if !d.cong_thuc(dong, c).is_empty() {
             return KetLuan::Loi(format!("ô {ten} trên Sheet là công thức, app không ghi đè"));
         }
-        o.push((c, moi.to_string()));
+        o.push((c, O::Chu(moi.to_string())));
     }
     if o.is_empty() {
         KetLuan::DaCo
     } else {
         KetLuan::Gui(Gui::Dong { dong, o })
     }
+}
+
+fn dau_moi_cua(v: &Viec) -> &str {
+    v.du_lieu.as_ref().and_then(|x| x["dau_moi"].as_str()).unwrap_or_default()
+}
+
+/// Một lần bảo trì đã sửa trong app: tìm dòng cũ trên Sheet theo dấu vân tay rồi ghi các ô khác với app.
+async fn xet_lan_bao_tri(pool: &PgPool, d: &DaDoc<'_>, ls: &[(usize, MaintenanceRow)], v: &Viec) -> Result<KetLuan, sqlx::Error> {
+    let dau = v.khoa.strip_prefix(logic::DONG).unwrap_or_default();
+    let Some((dong, r)) = ls.iter().find(|(_, r)| r.fingerprint == dau) else {
+        return Ok(if ls.iter().any(|(_, r)| r.fingerprint == dau_moi_cua(v)) {
+            KetLuan::DaCo // lần trước đã ghi xong trên Sheet nhưng chưa kịp ghi nhận
+        } else {
+            KetLuan::Loi("dòng này trên Sheet đã bị sửa hoặc xóa; bỏ thay đổi này rồi đồng bộ lại".into())
+        });
+    };
+    let Some(moi) = o_bao_tri(pool, &v.ma, dau).await? else { return Ok(KetLuan::Bo) };
+    let mut o = Vec::new();
+    for (truong, gia_tri) in moi {
+        let theo_thiet_bi = matches!(truong, "group" | "type_label" | "name" | "location");
+        if theo_thiet_bi && d.ma.cung(&r.code, &v.ma) {
+            continue; // vẫn thiết bị đó: các cột này không do form sửa
+        }
+        let Some(c) = d.cot.idx(truong) else {
+            if theo_thiet_bi || matches!(&gia_tri, O::Chu(s) if s.is_empty()) {
+                continue;
+            }
+            return Ok(KetLuan::Loi(format!("Sheet không có cột {}", ten_cot(d, truong))));
+        };
+        let giong_sheet = match &gia_tri {
+            O::Ngay(n) => *n == r.date,
+            O::Chu(s) if truong == "code" => d.ma.cung(&d.o(*dong, c), s),
+            O::Chu(s) => d.o(*dong, c) == clean(s),
+            _ => false,
+        };
+        if giong_sheet {
+            continue;
+        }
+        if !d.cong_thuc(*dong, c).is_empty() {
+            if theo_thiet_bi {
+                continue; // công thức tự đổi theo ID
+            }
+            return Ok(KetLuan::Loi(format!("ô {} trên Sheet là công thức, app không ghi đè", ten_cot(d, truong))));
+        }
+        o.push((c, gia_tri));
+    }
+    if o.is_empty() {
+        return Ok(KetLuan::DaCo);
+    }
+    let sheet = phan_ngoai_dau(r);
+    let cu = v.du_lieu.as_ref().map(|x| &x["cu"]);
+    let da_xem = v.trang_thai == "XUNG_DOT" && key(&v.tren_sheet) == key(&sheet);
+    if key(&phan_ngoai_dau_json(cu)) != key(&sheet) && !da_xem {
+        return Ok(KetLuan::XungDot(sheet));
+    }
+    Ok(KetLuan::Gui(Gui::Dong { dong: *dong, o }))
+}
+
+fn phan_ngoai_dau(r: &MaintenanceRow) -> String {
+    let t = |o: &Option<String>| o.clone().unwrap_or_default();
+    nguoi_ghi_chu(&t(&r.performed_by), &t(&r.helper), &t(&r.note))
+}
+
+fn phan_ngoai_dau_json(dong: Option<&Value>) -> String {
+    let chu = |k: &str| dong.and_then(|d| d[k].as_str()).unwrap_or_default();
+    nguoi_ghi_chu(chu("performed_by"), chu("helper"), chu("note"))
 }
 
 fn xet_sua(d: &DaDoc<'_>, v: &Viec) -> KetLuan {
@@ -404,15 +472,43 @@ fn xet_xoa(ls: &[(usize, MaintenanceRow)], v: &Viec) -> KetLuan {
     }
     // Không còn trên Sheet (đã xóa, hoặc đã sửa ngày / nội dung thành dòng khác): không có gì để xóa
     let Some((dong, r)) = ls.iter().find(|(_, r)| r.fingerprint == v.khoa) else { return KetLuan::DaCo };
-    let t = |o: &Option<String>| o.clone().unwrap_or_default();
-    let sheet = nguoi_ghi_chu(&t(&r.performed_by), &t(&r.helper), &t(&r.note));
-    let chu = |k: &str| v.du_lieu.as_ref().and_then(|d| d[k].as_str()).unwrap_or_default();
-    let app = nguoi_ghi_chu(chu("performed_by"), chu("helper"), chu("note"));
+    let (sheet, app) = (phan_ngoai_dau(r), phan_ngoai_dau_json(v.du_lieu.as_ref()));
     let da_xem = v.trang_thai == "XUNG_DOT" && key(&v.tren_sheet) == key(&sheet);
     if key(&app) != key(&sheet) && !da_xem {
         return KetLuan::XungDot(sheet);
     }
     KetLuan::Gui(Gui::Xoa { dong: *dong })
+}
+
+/// Các ô của một lần bảo trì trong app. `None` = app không còn dòng này.
+async fn o_bao_tri(pool: &PgPool, ma: &str, dau: &str) -> Result<Option<Vec<(&'static str, O)>>, sqlx::Error> {
+    let chu = |s: Option<String>| O::Chu(s.unwrap_or_default());
+    type Lan = (NaiveDate, Option<String>, Option<String>, Option<String>, Option<String>, Option<String>);
+    let kho = routing::pool_or(lookup::BAO_TRI, pool);
+    let lan: Option<Lan> = sqlx::query_as("SELECT performed_on, form, content, performed_by, helper, note FROM maintenance_log_entries WHERE fingerprint = $1")
+        .bind(dau)
+        .fetch_optional(&kho)
+        .await?;
+    let Some((ngay, form, content, by, helper, note)) = lan else { return Ok(None) };
+    type Tb = (Option<String>, Option<String>, Option<String>, Option<String>);
+    let tb: Option<Tb> = sqlx::query_as("SELECT name, group_name, type_label, location FROM equipment_lookup WHERE upper(code) = upper($1) AND deleted_at IS NULL")
+        .bind(ma)
+        .fetch_optional(&kho)
+        .await?;
+    let (ten, nhom, loai, vi_tri) = tb.unwrap_or_default();
+    Ok(Some(vec![
+        ("date", O::Ngay(ngay)),
+        ("code", O::Chu(ma.to_string())),
+        ("group", chu(nhom)),
+        ("type_label", chu(loai)),
+        ("name", chu(ten)),
+        ("location", chu(vi_tri)),
+        ("form", chu(form)),
+        ("content", chu(content)),
+        ("performed_by", chu(by)),
+        ("helper", chu(helper)),
+        ("note", chu(note)),
+    ]))
 }
 
 async fn xet_them(pool: &PgPool, d: &DaDoc<'_>, ls: &[(usize, MaintenanceRow)], v: &Viec) -> Result<KetLuan, sqlx::Error> {
@@ -445,32 +541,7 @@ async fn xet_them(pool: &PgPool, d: &DaDoc<'_>, ls: &[(usize, MaintenanceRow)], 
         if ls.iter().any(|(_, r)| r.fingerprint == v.khoa) {
             return Ok(KetLuan::DaCo);
         }
-        type Lan = (NaiveDate, Option<String>, Option<String>, Option<String>, Option<String>, Option<String>);
-        let kho = routing::pool_or(lookup::BAO_TRI, pool);
-        let lan: Option<Lan> = sqlx::query_as("SELECT performed_on, form, content, performed_by, helper, note FROM maintenance_log_entries WHERE fingerprint = $1")
-            .bind(&v.khoa)
-            .fetch_optional(&kho)
-            .await?;
-        let Some((ngay, form, content, by, helper, note)) = lan else { return Ok(KetLuan::Bo) };
-        type Tb = (Option<String>, Option<String>, Option<String>, Option<String>);
-        let tb: Option<Tb> = sqlx::query_as("SELECT name, group_name, type_label, location FROM equipment_lookup WHERE upper(code) = upper($1) AND deleted_at IS NULL")
-            .bind(&v.ma)
-            .fetch_optional(&kho)
-            .await?;
-        let (ten, nhom, loai, vi_tri) = tb.unwrap_or_default();
-        let o = vec![
-            ("date", O::Ngay(ngay)),
-            ("code", O::Chu(v.ma.clone())),
-            ("group", chu(nhom)),
-            ("type_label", chu(loai)),
-            ("name", chu(ten)),
-            ("location", chu(vi_tri)),
-            ("form", chu(form)),
-            ("content", chu(content)),
-            ("performed_by", chu(by)),
-            ("helper", chu(helper)),
-            ("note", chu(note)),
-        ];
+        let Some(o) = o_bao_tri(pool, &v.ma, &v.khoa).await? else { return Ok(KetLuan::Bo) };
         (o, &["date", "code", "form", "content"])
     };
     let cuoi = d.dong_cuoi();
@@ -505,7 +576,7 @@ fn lap_lenh(d: &DaDoc<'_>, gid: i64, so_dong_tab: usize, gui: &[(Viec, Gui)]) ->
         match g {
             Gui::O { dong, cot, o } => lenh.push(logic::lenh_o(gid, goc + dong, goc_cot + cot, o)),
             Gui::Ma(ds) => lenh.extend(ds.iter().map(|(dong, cot)| logic::lenh_o(gid, goc + dong, goc_cot + cot, &O::Chu(v.moi.clone())))),
-            Gui::Dong { dong, o } => lenh.extend(o.iter().map(|(cot, t)| logic::lenh_o(gid, goc + dong, goc_cot + cot, &O::Chu(t.clone())))),
+            Gui::Dong { dong, o } => lenh.extend(o.iter().map(|(cot, t)| logic::lenh_o(gid, goc + dong, goc_cot + cot, t))),
             Gui::Xoa { dong } => xoa.push(goc + dong),
             Gui::Them(_) => {}
         }
@@ -536,6 +607,7 @@ fn lap_lenh(d: &DaDoc<'_>, gid: i64, so_dong_tab: usize, gui: &[(Viec, Gui)]) ->
 /// Sheet đã đúng: làm phần còn lại trong app rồi kết thúc việc.
 async fn ket_thuc(pool: &PgPool, v: &Viec, ls: &[(usize, MaintenanceRow)], admin: Option<Uuid>) -> Result<(), LoiGhi> {
     match v.viec.as_str() {
+        "SUA" if v.khoa.starts_with(logic::DONG) && v.kind == BAO_TRI => doi_dau_bao_tri(pool, v).await?,
         "SUA" if v.khoa.starts_with(logic::DONG) => dong_sua::dat_app(pool, v, false).await?,
         // Lượt đồng bộ trong lúc chờ duyệt có thể đã đưa giá trị cũ của Sheet về app
         "SUA" => dat_truong(pool, &v.ma, &v.khoa, &v.moi, None).await?,
@@ -552,6 +624,43 @@ async fn ket_thuc(pool: &PgPool, v: &Viec, ls: &[(usize, MaintenanceRow)], admin
         _ => {}
     }
     xong(pool, v, admin).await
+}
+
+/// Sheet đã có nội dung mới: app đổi dấu vân tay theo, để lượt đồng bộ sau không thêm dòng lặp.
+async fn doi_dau_bao_tri(pool: &PgPool, v: &Viec) -> Result<(), LoiGhi> {
+    let (dau, moi) = (v.khoa.strip_prefix(logic::DONG).unwrap_or_default(), dau_moi_cua(v));
+    if dau == moi || moi.is_empty() {
+        return Ok(());
+    }
+    let w = routing::writer_with(lookup::BAO_TRI, pool).map_err(LoiGhi::Dung)?;
+    let mut tx = w.pool.begin().await?;
+    // Lượt đồng bộ chen vào giữa lúc ghi và lúc đổi dấu đã đọc dòng này từ Sheet về: giữ dòng của người nhập
+    sqlx::query("DELETE FROM maintenance_log_entries WHERE fingerprint = $2 AND EXISTS (SELECT 1 FROM maintenance_log_entries WHERE fingerprint = $1)").bind(dau).bind(moi).execute(&mut *tx).await?;
+    sqlx::query("UPDATE maintenance_log_entries SET fingerprint = $2 WHERE fingerprint = $1").bind(dau).bind(moi).execute(&mut *tx).await?;
+    tx.commit().await?;
+    // Xóa hoặc sửa tiếp sau này vẫn nhận ra dòng này đã có trên Sheet
+    sqlx::query("UPDATE sheet_cho_ghi SET khoa = $3 WHERE kind = $1 AND viec = 'THEM' AND khoa = $2 AND trang_thai = 'DA_GHI'").bind(BAO_TRI).bind(dau).bind(moi).execute(pool).await?;
+    Ok(())
+}
+
+/// Admin bỏ phần sửa: dòng trong app về lại như trên Sheet.
+async fn tra_lan_cu(pool: &PgPool, v: &Viec) -> Result<(), LoiGhi> {
+    let Some(mut cu) = v.du_lieu.as_ref().map(|d| d["cu"].clone()) else { return Ok(()) };
+    // Thiết bị đổi ID trong lúc chờ duyệt: trả về theo ID đang dùng
+    if let Some(ma) = cu["equipment_code"].as_str() {
+        cu["equipment_code"] = BangMa::doc(pool).await?.nay(ma).into();
+    }
+    let w = routing::writer_with(lookup::BAO_TRI, pool).map_err(LoiGhi::Dung)?;
+    sqlx::query(
+        "UPDATE maintenance_log_entries l SET equipment_code = c.equipment_code, performed_on = c.performed_on, form = c.form, content = c.content, \
+             performed_by = c.performed_by, helper = c.helper, note = c.note \
+         FROM jsonb_populate_record(NULL::maintenance_log_entries, $1) c WHERE l.fingerprint = $2",
+    )
+    .bind(cu)
+    .bind(v.khoa.strip_prefix(logic::DONG).unwrap_or_default())
+    .execute(&w.pool)
+    .await?;
+    Ok(())
 }
 
 async fn xong(pool: &PgPool, v: &Viec, admin: Option<Uuid>) -> Result<(), LoiGhi> {
@@ -645,6 +754,7 @@ pub async fn bo(pool: &PgPool, v: &Viec, admin: Uuid) -> Result<(), LoiGhi> {
     match v.viec.as_str() {
         // Năng Lượng chỉ đổi số trong app sau khi Sheet đã đổi, nên không có gì phải trả lại
         _ if la_nang_luong(&v.kind) => {}
+        "SUA" if v.khoa.starts_with(logic::DONG) && v.kind == BAO_TRI => tra_lan_cu(pool, v).await?,
         "SUA" if v.khoa.starts_with(logic::DONG) => dong_sua::dat_app(pool, v, true).await?,
         "SUA" => {
             let ve = if v.trang_thai == "XUNG_DOT" { &v.tren_sheet } else { &v.cu };

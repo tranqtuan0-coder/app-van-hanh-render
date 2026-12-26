@@ -267,7 +267,8 @@ async fn fresh_database_gets_defaults_and_each_gate_is_independent() {
     apps::set_feature_enabled(&pool, admin, "maintenance.history_delete", true).await.unwrap();
     apps::set_feature_enabled(&pool, admin, "maintenance.history_add", false).await.unwrap();
     assert_eq!(c.status("POST", &post_("add_history_entry"), &editor_tok).await, 403);
-    assert_eq!(c.status("POST", &post_("history_device_options"), &editor_tok).await, 403);
+    // Danh sách thiết bị cho form dùng chung cho Thêm và Sửa: chính hàm kiểm hai quyền đó
+    assert_eq!(c.status("POST", &post_("history_device_options"), &editor_tok).await, 200);
     assert_eq!(c.status("POST", &post_("delete_history_entry"), &editor_tok).await, 200);
     apps::set_feature_enabled(&pool, admin, "maintenance.history_add", true).await.unwrap();
 

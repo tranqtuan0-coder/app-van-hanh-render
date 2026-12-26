@@ -12,7 +12,9 @@ const CHIP_TABLE: &str = "block w-fit max-w-full truncate whitespace-nowrap roun
 const CHIP_CARD: &str = "inline-block max-w-[10rem] truncate whitespace-nowrap rounded-full bg-[#efeeea] px-[7px] py-px align-middle text-[0.6875rem] text-ui-ink-2";
 const TH: &str = "border-b border-ui-line-soft px-2 py-1 text-left text-xs font-semibold leading-[1.35] text-ui-muted";
 const TD: &str = "border-b border-ui-line-soft px-2 py-1 align-middle leading-[1.35]";
+const EDIT_TABLE: &str = "h-7 whitespace-nowrap rounded-md border border-ui-line bg-ui-surface px-2 text-xs text-ui-ink";
 const DELETE_TABLE: &str = "h-7 whitespace-nowrap rounded-md border border-ui-line bg-ui-surface px-2 text-xs text-ui-late-ink";
+const EDIT_CARD: &str = "h-9 whitespace-nowrap rounded-md border border-ui-line bg-ui-surface px-2.5 text-xs text-ui-ink";
 const DELETE_CARD: &str = "h-9 whitespace-nowrap rounded-md border border-ui-line bg-ui-surface px-2.5 text-xs text-ui-late-ink";
 const UNKNOWN_TITLE: &str = "ID chưa có trong danh sách thiết bị";
 
@@ -64,11 +66,13 @@ fn name_text(item: &HistoryItem) -> String {
 }
 
 #[component]
-pub fn BangLichSu(data: HistoryPageData, q: PlanQueryHandle, on_delete: Callback<HistoryItem>) -> impl IntoView {
+pub fn BangLichSu(data: HistoryPageData, q: PlanQueryHandle, on_edit: Callback<HistoryItem>, on_delete: Callback<HistoryItem>) -> impl IntoView {
     let HistoryPageData { items, total, page, page_size, can_delete, .. } = data;
     let empty = items.is_empty();
+    let (co_sua, hai_nut) = (items.iter().any(|i| i.editable), can_delete && items.iter().any(|i| i.editable));
+    let co_nut = can_delete || co_sua;
     // Column widths in % (sum 100). The spec has Ngày 8 / Kỳ kế tiếp 8 / Xóa 3, too narrow for "dd/mm/yyyy" and the Xóa button.
-    let content_width = if can_delete { "w-[17%]" } else { "w-[23%]" };
+    let content_width = if co_nut { "w-[17%]" } else { "w-[23%]" };
 
     let table_rows = items
         .iter()
@@ -85,15 +89,16 @@ pub fn BangLichSu(data: HistoryPageData, q: PlanQueryHandle, on_delete: Callback
             let who = dash(&item.performed_by);
             let content = dash(&item.content);
             let next_class = if item.next_overdue && !item.next_due.is_empty() { "text-ui-late-ink" } else { "text-ui-ink-2" };
-            let action = can_delete.then(|| {
-                let target = item.clone();
-                view! {
-                    <td class=format!("{TD} text-right")>
-                        <button type="button" class=DELETE_TABLE on:click=move |_| on_delete.run(target.clone())>
-                            "Xóa"
-                        </button>
-                    </td>
-                }
+            let action = co_nut.then(|| {
+                let sua = item.editable.then(|| {
+                    let target = item.clone();
+                    view! { <button type="button" class=EDIT_TABLE on:click=move |_| on_edit.run(target.clone())>"Sửa"</button> }
+                });
+                let xoa = can_delete.then(|| {
+                    let target = item.clone();
+                    view! { <button type="button" class=DELETE_TABLE on:click=move |_| on_delete.run(target.clone())>"Xóa"</button> }
+                });
+                view! { <td class=format!("{TD} text-right")><span class="inline-flex gap-1">{sua}{xoa}</span></td> }
             });
             view! {
                 <tr>
@@ -145,13 +150,16 @@ pub fn BangLichSu(data: HistoryPageData, q: PlanQueryHandle, on_delete: Callback
                 let title = g.clone();
                 view! { <span class="max-w-[10rem] truncate text-xs text-ui-muted" title=title>{g}</span> }
             });
-            let action = can_delete.then(|| {
-                let target = item.clone();
-                view! {
-                    <button type="button" class=DELETE_CARD on:click=move |_| on_delete.run(target.clone())>
-                        "Xóa"
-                    </button>
-                }
+            let action = co_nut.then(|| {
+                let sua = item.editable.then(|| {
+                    let target = item.clone();
+                    view! { <button type="button" class=EDIT_CARD on:click=move |_| on_edit.run(target.clone())>"Sửa"</button> }
+                });
+                let xoa = can_delete.then(|| {
+                    let target = item.clone();
+                    view! { <button type="button" class=DELETE_CARD on:click=move |_| on_delete.run(target.clone())>"Xóa"</button> }
+                });
+                view! { <span class="inline-flex gap-1.5">{sua}{xoa}</span> }
             });
             let body = match (item.form.trim().is_empty(), item.content.trim().is_empty()) {
                 (true, true) => "—".to_string().into_any(),
@@ -209,7 +217,7 @@ pub fn BangLichSu(data: HistoryPageData, q: PlanQueryHandle, on_delete: Callback
                             <th scope="col" class=format!("{TH} {content_width}")>"Nội dung"</th>
                             <th scope="col" class=format!("{TH} w-[11%]")>"Người thực hiện"</th>
                             <th scope="col" class=format!("{TH} w-[10%]")>"Kỳ kế tiếp"</th>
-                            {can_delete.then(|| view! { <th scope="col" class=format!("{TH} w-[6%]")><span class="sr-only">"Xóa"</span></th> })}
+                            {co_nut.then(|| view! { <th scope="col" class=format!("{TH} {}", if hai_nut { "w-[6.5rem]" } else { "w-[6%]" })><span class="sr-only">"Sửa, xóa"</span></th> })}
                         </tr>
                     </thead>
                     <tbody>{table_rows}</tbody>
@@ -244,6 +252,7 @@ mod tests {
             known: true,
             next_due: String::new(),
             next_overdue: false,
+            editable: false,
         }
     }
 

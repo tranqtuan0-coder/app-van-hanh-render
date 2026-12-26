@@ -221,7 +221,7 @@ pub fn ChonNhieuBang(
         <div class="flex flex-col gap-3" data-testid="nhieu-bang">
             {sheet.then(|| view! {
                 <div class="flex flex-col gap-1.5">
-                    <label class="flex flex-col gap-1 text-[0.8125rem] font-semibold text-ui-ink">"Link Google Sheet, mỗi dòng một file"
+                    <label class="flex flex-col gap-1 text-[0.8125rem] font-semibold text-ui-ink">"Link Google Sheet, file Excel hoặc thư mục trên Drive, mỗi dòng một link"
                         <textarea rows="2" class="w-full rounded-lg border border-ui-line-strong bg-ui-surface px-3 py-2 text-[0.8125rem] font-normal text-ui-ink" autocomplete="off" spellcheck="false" data-testid="o-link"
                             placeholder="https://docs.google.com/spreadsheets/d/…" prop:value=move || link.get() on:input=move |e| link.set(event_target_value(&e))></textarea>
                     </label>

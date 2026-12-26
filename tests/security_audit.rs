@@ -14,6 +14,8 @@ const SELF_CHECKED: &[&str] = &["current_user", "xem_thu_thoat", "login", "logou
 
 /// Mọi người dùng đã đăng nhập (kể cả Viewer): chỉ ĐỌC dữ liệu.
 const USER: &[&str] = &[
+    "repair_device_options",
+    "history_device_options",
     // Thẻ tự tạo: phần sau tự kiểm quyền xem, nhập của từng thẻ (`the_moi/server/tests.rs`)
     "the_moi_tong_quan",
     "the_moi_danh_sach",
@@ -92,12 +94,9 @@ const USER: &[&str] = &[
 
 /// Editor và Admin: GHI dữ liệu bảo trì.
 const EDITOR: &[&str] = &[
-    "create_equipment",
-    "update_equipment",
     "hide_equipment",
     "delete_history_entry",
     "delete_repair_entry",
-    "remove_equipment_photo",
     "tool_cd_tra_lai",  // quyền `tool.cd_ghi` do lớp `guard` kiểm
     "tool_dlc_khoi_phuc", // quyền `tool.dlc_sua` do lớp `guard` kiểm
     "tool_dlc_tra_ve",
@@ -143,9 +142,12 @@ const EDITOR: &[&str] = &[
 /// (`feature_allowed`), không cần ngoại lệ trên vai trò: "Sửa chữa thiết bị" (người dùng chọn 1b).
 const USER_BY_FEATURE: &[(&str, &str)] =
     &[
-        ("repair_device_options", "maintenance.repair_add"),
+        ("create_equipment", "maintenance.equipment_add"),
+        ("update_equipment", "maintenance.equipment_update"),
+        ("remove_equipment_photo", "maintenance.equipment_update"),
+        ("update_repair_entry", "maintenance.repair_update"),
+        ("update_history_entry", "maintenance.history_update"),
         ("add_repair_entry", "maintenance.repair_add"),
-        ("history_device_options", "maintenance.history_add"), // L041
         ("add_history_entry", "maintenance.history_add"),
     ];
 
@@ -385,6 +387,10 @@ fn every_server_function_is_classified_and_guarded() {
             "Hàm `{name}` phải có trong FEATURE_FNS với khóa {key}"
         );
     }
+    // Danh sách thiết bị của form dùng chung cho Thêm và Sửa: phải có một trong hai quyền
+    for (f, hai) in [("repair_device_options", ["maintenance.repair_add", "maintenance.repair_update"]), ("history_device_options", ["maintenance.history_add", "maintenance.history_update"])] {
+        assert!(hai.iter().all(|k| body_of(f).contains(&format!("feature_allowed(&user, \"{k}\").await"))), "{f} phải kiểm {hai:?}");
+    }
     assert!(body_of("db_schema_warning").contains("require_admin().await"), "db_schema_warning chỉ được lộ cho Admin");
     for f in ["quet_qr", "quet_mo_form", "quet_gui_form"] {
         assert!(body_of(f).contains("request_user()") || body_of(f).contains("nguoi_quet()"), "{f} phải biết ai đang quét");
@@ -508,7 +514,7 @@ fn ho_so_guide_functions_check_login_role_and_feature() {
         let (guard, inner, key) = match name.as_str() {
             "hoso_hd_list" => ("auth::viewer().await?", "list", "hoso.guide"),
             "hoso_hd_file" => ("auth::viewer().await?", "file", "hoso.guide"),
-            "hoso_hd_options" => ("auth::editor().await?", "options", "hoso.guide_add"),
+            "hoso_hd_options" => ("auth::viewer().await?", "options", "hoso.guide_add"),
             other => panic!("hàm server mới chưa được kiểm quyền: {other}"),
         };
         assert!(part.starts_with("prefix = \"/api/hoso\")"), "{name}: phải có prefix /api/hoso");
@@ -520,7 +526,8 @@ fn ho_so_guide_functions_check_login_role_and_feature() {
     assert_eq!(n, 3, "số hàm server Hướng dẫn vận hành");
     let h = body(&srv, "add_handler");
     assert!(h.contains("http_user(&headers).await"), "add_handler phải kiểm phiên");
-    assert!(h.contains("user.role.can_edit()") && h.contains("feature_allowed(&user, \"hoso.guide_add\")"), "add_handler phải kiểm vai trò và tính năng hoso.guide_add");
+    assert!(h.contains("req.mode != \"new\" && !user.role.can_edit()"), "thêm file vào hướng dẫn có sẵn: từ Người quản trị");
+    assert!(h.contains("feature_allowed(&user, \"hoso.guide_add\")"), "add_handler phải kiểm vai trò và tính năng hoso.guide_add");
     assert_eq!(maintenance_dashboard::apps::feature_for_path("/ho-so/huong-dan/them"), Some("hoso.guide_add"));
 }
 

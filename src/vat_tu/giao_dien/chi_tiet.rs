@@ -18,7 +18,7 @@ use crate::vat_tu::logic::viet_so;
 #[derive(Clone)]
 enum Mo {
     Phieu(MoPhieu),
-    Sua(VatTu),
+    Sua(VatTu, bool),
     Xoa(ChiTiet),
     XoaPhieu(Phieu),
 }
@@ -57,7 +57,7 @@ pub fn ChiTietPage() -> impl IntoView {
             </Transition>
             {move || mo.get().map(|m| match m {
                 Mo::Phieu(m) => view! { <FormPhieu mo=m on_dong=dong on_xong=xong /> }.into_any(),
-                Mo::Sua(v) => view! { <FormVatTu sua=Some(v) on_dong=dong on_xong=Callback::new(move |_| xong.run(())) /> }.into_any(),
+                Mo::Sua(v, du) => view! { <FormVatTu sua=Some(v) du on_dong=dong on_xong=Callback::new(move |_| xong.run(())) /> }.into_any(),
                 Mo::Xoa(c) => view! { <XoaVatTu c on_dong=dong /> }.into_any(),
                 Mo::XoaPhieu(p) => view! { <XoaPhieu p on_dong=dong on_xong=xong /> }.into_any(),
             })}
@@ -70,7 +70,7 @@ fn than(c: ChiTiet, ghi: bool, kiem: bool, sua: bool, mo: RwSignal<Option<Mo>>, 
     let sv = StoredValue::new(c.clone());
     let nut = move |viec: &'static str, ten: &'static str, lop: &'static str| {
         view! {
-            <button type="button" class=lop on:click=move |_| mo.set(Some(Mo::Phieu(sv.with_value(|c| MoPhieu { viec, vat_tu: Some(c.vat_tu.clone()), kho: if c.vat_tu.kho.len() == 1 { c.vat_tu.kho[0].kho_id.clone() } else { String::new() } }))))>{ten}</button>
+            <button type="button" class=lop on:click=move |_| mo.set(Some(Mo::Phieu(sv.with_value(|c| MoPhieu { viec, vat_tu: Some(c.vat_tu.clone()), kho: if c.vat_tu.kho.len() == 1 { c.vat_tu.kho[0].kho_id.clone() } else { String::new() }, sua: None }))))>{ten}</button>
         }
     };
     let thong_tin = [("Loại", ten_loai(&v.loai).to_string()), ("Quy cách", v.quy_cach.clone()), ("Nhóm", v.nhom.clone()), ("Đơn vị tính", v.dvt.clone()), ("Mức tối thiểu", v.toi_thieu.map(viet_so).unwrap_or_default()), ("Cách tính tồn", ten_cach(&v.cach_dung).to_string()), ("Ghi chú", v.ghi_chu.clone())];
@@ -89,10 +89,8 @@ fn than(c: ChiTiet, ghi: bool, kiem: bool, sua: bool, mo: RwSignal<Option<Mo>>, 
             <h1 class="m-0 mr-auto text-xl font-bold [overflow-wrap:anywhere] md:text-[1.75rem]">{format!("{} · {}", v.ma, v.ten)}</h1>
             {ghi.then(|| view! { {nut("NHAP", "+ Nhập", NUT_CHINH)}{nut("XUAT", "+ Xuất", NUT_CHINH)}{nut("CHUYEN", "Chuyển kho", NUT_PHU)} })}
             {kiem.then(|| nut("KIEM", "Kiểm kê", NUT_PHU))}
-            {sua.then(|| view! {
-                <button type="button" class=NUT_PHU data-testid="sua" on:click=move |_| mo.set(Some(Mo::Sua(sv.with_value(|c| c.vat_tu.clone()))))>"Sửa"</button>
-                <button type="button" class=NUT_XOA data-testid="xoa" on:click=move |_| mo.set(Some(Mo::Xoa(sv.get_value())))>"Xóa"</button>
-            })}
+            {c.editable.then(|| view! { <button type="button" class=NUT_PHU data-testid="sua" on:click=move |_| mo.set(Some(Mo::Sua(sv.with_value(|c| c.vat_tu.clone()), sua)))>"Sửa"</button> })}
+            {sua.then(|| view! { <button type="button" class=NUT_XOA data-testid="xoa" on:click=move |_| mo.set(Some(Mo::Xoa(sv.get_value())))>"Xóa"</button> })}
         </header>
         <div class="grid grid-cols-1 gap-3 md:grid-cols-[17rem_minmax(0,1fr)] md:items-start md:gap-4">
             <section class="rounded-xl border border-ui-line bg-ui-surface p-3.5 [&_button]:w-full">
@@ -117,7 +115,7 @@ fn than(c: ChiTiet, ghi: bool, kiem: bool, sua: bool, mo: RwSignal<Option<Mo>>, 
                         }
                         let n = ls.len() as i64;
                         view! {
-                            <BangPhieu ds=ls co_ten=false on_xoa=sua.then(|| Callback::new(move |p| mo.set(Some(Mo::XoaPhieu(p))))) />
+                            <BangPhieu ds=ls co_ten=false on_sua=Callback::new(move |p| mo.set(Some(Mo::Phieu(MoPhieu::sua(p))))) on_xoa=sua.then(|| Callback::new(move |p| mo.set(Some(Mo::XoaPhieu(p))))) />
                             {(tong > n).then(|| view! { <p class="m-0 px-4 pb-3 text-xs text-ui-muted">{format!("Hiện {n} lượt gần nhất")}</p> })}
                         }.into_any()
                     })}
@@ -129,8 +127,16 @@ fn than(c: ChiTiet, ghi: bool, kiem: bool, sua: bool, mo: RwSignal<Option<Mo>>, 
 
 /// Các lần nhập, xuất, chuyển, kiểm. `co_ten`: có cột vật tư.
 #[component]
-pub fn BangPhieu(ds: Vec<Phieu>, co_ten: bool, on_xoa: Option<Callback<Phieu>>) -> impl IntoView {
-    let nut_xoa = move |p: &Phieu| on_xoa.map(|x| { let p = StoredValue::new(p.clone()); view! { <button type="button" class=NUT_NHO aria-label="Xóa lượt này" on:click=move |_| x.run(p.get_value())>"Xóa"</button> } });
+pub fn BangPhieu(ds: Vec<Phieu>, co_ten: bool, on_sua: Callback<Phieu>, on_xoa: Option<Callback<Phieu>>) -> impl IntoView {
+    let nut = move |p: &Phieu| {
+        let (sua, p) = (p.editable, StoredValue::new(p.clone()));
+        view! {
+            <span class="inline-flex gap-1.5">
+                {sua.then(|| view! { <button type="button" class=NUT_NHO aria-label="Sửa lượt này" on:click=move |_| on_sua.run(p.get_value())>"Sửa"</button> })}
+                {on_xoa.map(|x| view! { <button type="button" class=NUT_NHO aria-label="Xóa lượt này" on:click=move |_| x.run(p.get_value())>"Xóa"</button> })}
+            </span>
+        }
+    };
     let ten = |p: &Phieu| {
         let (href, ten) = (format!("/vat-tu/{}", p.vat_tu_id), p.ten.clone());
         view! { <A href=href attr:class="font-semibold text-ui-accent no-underline">{ten}</A> }
@@ -154,7 +160,7 @@ pub fn BangPhieu(ds: Vec<Phieu>, co_ten: bool, on_xoa: Option<Callback<Phieu>>) 
                         <td class=O_BANG>{noi_dung_phieu(p)}</td>
                         <td class="px-2.5 py-1.5">{anh(p)}</td>
                         <td class=O_BANG>{p.nguoi.clone()}</td>
-                        <td class="px-2.5 py-1.5 text-right">{nut_xoa(p)}</td>
+                        <td class="px-2.5 py-1.5 text-right">{nut(p)}</td>
                     </tr>
                 }).collect_view()}</tbody>
             </table>
@@ -165,7 +171,7 @@ pub fn BangPhieu(ds: Vec<Phieu>, co_ten: bool, on_xoa: Option<Callback<Phieu>>) 
                 {co_ten.then(|| ten(p))}
                 <span class="text-ui-ink-2 [overflow-wrap:anywhere]">{[kho_phieu(p), noi_dung_phieu(p)].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ")}</span>
                 {anh(p)}
-                <div class="flex items-center justify-between gap-2 text-xs text-ui-muted"><span>{p.nguoi.clone()}</span>{nut_xoa(p)}</div>
+                <div class="flex items-center justify-between gap-2 text-xs text-ui-muted"><span>{p.nguoi.clone()}</span>{nut(p)}</div>
             </li>
         }).collect_view()}</ul>
     }

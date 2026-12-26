@@ -56,7 +56,7 @@ impl Default for HistoryFilter {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct HistoryItem {
     pub id: String,
     /// dd/mm/yyyy
@@ -78,6 +78,9 @@ pub struct HistoryItem {
     /// Chỉ ở dòng gần nhất của thiết bị có tần suất: ngày bảo trì gần nhất + tần suất (dd/mm/yyyy). Rỗng = không có.
     pub next_due: String,
     pub next_overdue: bool,
+    /// Người đang xem sửa được dòng này (`server::han_sua`)
+    #[serde(default)]
+    pub editable: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -164,8 +167,11 @@ pub async fn history_page(q: PlanQuery) -> Result<Option<HistoryPageData>, Serve
         page: q.page,
         page_size: HISTORY_PAGE_SIZE,
     };
-    let (rows, facets) = tokio::try_join!(history::list(db::pool(), year, &filter, today), history::facets(db::pool(), year, &filter)).map_err(db_error)?;
+    let (mut rows, facets) = tokio::try_join!(history::list(db::pool(), year, &filter, today), history::facets(db::pool(), year, &filter)).map_err(db_error)?;
     let can_add = feature_allowed(&user, "maintenance.history_add").await?;
+    if feature_allowed(&user, "maintenance.history_update").await? {
+        history::sua_duoc(db::pool(), &user, &mut rows.items).await.map_err(db_error)?;
+    }
     let can_delete = user.role.can_edit() && feature_allowed(&user, "maintenance.history_delete").await?;
     Ok(Some(HistoryPageData {
         year,
@@ -214,8 +220,8 @@ pub async fn history_device_options() -> Result<HistoryFormOptions, ServerFnErro
     use crate::server::{db, history};
 
     let user = require_user().await?;
-    if !feature_allowed(&user, "maintenance.history_add").await? {
-        return Err(ServerFnError::new("Bạn không có quyền thêm lần bảo trì."));
+    if !feature_allowed(&user, "maintenance.history_add").await? && !feature_allowed(&user, "maintenance.history_update").await? {
+        return Err(ServerFnError::new("Bạn không có quyền thêm, sửa lần bảo trì."));
     }
     let (devices, helpers) = tokio::try_join!(history::device_options(db::pool()), crate::server::nguoi_ho_tro::support_people(db::pool())).map_err(db_error)?;
     Ok(HistoryFormOptions { devices, me: user.full_name, helpers })
@@ -233,26 +239,64 @@ pub async fn add_history_entry(
     note: String,
 ) -> Result<MutationResult, ServerFnError> {
     use crate::api::auth::{feature_allowed, require_user};
-    use crate::server::history::{self, HistoryError, NewEntry};
-    use crate::server::{auto_plan, db};
 
     // Theo dòng "Thêm lần bảo trì" ở Cài đặt giao diện, gồm cả Người theo dõi (L041); Xóa vẫn chỉ Người quản trị trở lên.
     let user = require_user().await?;
     if !feature_allowed(&user, "maintenance.history_add").await? {
         return Ok(MutationResult::failure("Bạn không có quyền thêm lịch sử bảo trì."));
     }
+    luu_lan(user, None, crate::server::history::NewEntry { code, date, form, content, performed_by, helper, note }).await
+}
+
+/// Sửa một lần bảo trì (`HistoryItem::editable`).
+#[server(prefix = "/api/maintenance")]
+#[allow(clippy::too_many_arguments)]
+pub async fn update_history_entry(
+    id: String,
+    code: String,
+    date: String,
+    form: String,
+    content: String,
+    performed_by: String,
+    helper: String,
+    note: String,
+) -> Result<MutationResult, ServerFnError> {
+    use crate::api::auth::{feature_allowed, require_user};
+
+    let user = require_user().await?;
+    if !feature_allowed(&user, "maintenance.history_update").await? {
+        return Ok(MutationResult::failure("Bạn không có quyền sửa lịch sử bảo trì."));
+    }
+    luu_lan(user, Some(id), crate::server::history::NewEntry { code, date, form, content, performed_by, helper, note }).await
+}
+
+#[cfg(feature = "ssr")]
+async fn luu_lan(user: crate::server::auth::users::AuthUser, id: Option<String>, mut e: crate::server::history::NewEntry) -> Result<MutationResult, ServerFnError> {
+    use crate::server::history::{self, HistoryError};
+    use crate::server::{auto_plan, db};
+
     let pool = db::pool();
     let today = auto_plan::today(pool).await.map_err(db_error)?;
     // Để trống "Người thực hiện" = người tạo; "Người hỗ trợ" chỉ nhận người của bộ phận đã chọn ở Cài đặt giao diện
-    let performed_by = if performed_by.trim().is_empty() { user.full_name.clone() } else { performed_by };
-    if !helper.trim().is_empty() {
-        let list = crate::server::nguoi_ho_tro::support_people(pool).await.map_err(db_error)?.unwrap_or_default();
-        if let Some(la) = helper.split(", ").find(|h| !list.iter().any(|x| x.trim() == h.trim())) {
+    if e.performed_by.trim().is_empty() {
+        e.performed_by = user.full_name.clone();
+    }
+    if !e.helper.trim().is_empty() {
+        // Người đang ghi ở dòng cũ thì giữ được, dù nay không còn trong bộ phận đó
+        let mut list = match &id {
+            Some(id) => history::nguoi_ho_tro_cu(pool, id).await.map_err(db_error)?,
+            None => Vec::new(),
+        };
+        list.extend(crate::server::nguoi_ho_tro::support_people(pool).await.map_err(db_error)?.unwrap_or_default());
+        if let Some(la) = e.helper.split(", ").find(|h| !list.iter().any(|x| x.trim() == h.trim())) {
             return Ok(MutationResult::failure(format!("\"{}\" không có trong danh sách người hỗ trợ. Đóng form, mở lại rồi chọn lại.", la.trim())));
         }
     }
-    let entry = NewEntry { code, date, form, content, performed_by, helper, note };
-    match history::add_entry(pool, user.id, entry, today).await {
+    let luu = match &id {
+        Some(id) => history::update_entry(pool, &user, id, e, today).await,
+        None => history::add_entry(pool, user.id, e, today).await,
+    };
+    match luu {
         Ok(message) => {
             crate::server::ghi_sheet::ghi_nen(pool, crate::server::ghi_sheet::BAO_TRI);
             Ok(MutationResult { ok: true, message, code: String::new() })

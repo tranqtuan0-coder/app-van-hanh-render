@@ -5,16 +5,19 @@ use std::time::Duration;
 
 use serde_json::Value;
 
-use crate::server::chuyen_doi::nguon::KHOA;
-use crate::server::sheets::{self, SheetError};
-use crate::tool::kieu_chen_anh::{AnhDrive, MB_TOI_DA};
+use crate::api::nhieu_bang::{AnhDrive, MB_DRIVE as MB_TOI_DA};
+use crate::server::sheets::{self, GoogleApp, SheetError};
 
+/// Khóa Google của mọi tool đọc link (chọn ở Quản trị › Google).
+const KHOA: GoogleApp = GoogleApp::CommonData;
 const QUYEN: &str = "https://www.googleapis.com/auth/drive";
 const MIME_SHEET: &str = "application/vnd.google-apps.spreadsheet";
 const MIME_XLSX: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 /// Số ảnh liệt kê trong một thư mục.
 const THU_MUC_TOI_DA: usize = 5000;
-pub(super) const MIME_THU_MUC: &str = "application/vnd.google-apps.folder";
+/// Số file bảng liệt kê trong một thư mục.
+const BANG_TOI_DA: usize = 100;
+pub const MIME_THU_MUC: &str = "application/vnd.google-apps.folder";
 
 pub struct Drive {
     c: reqwest::Client,
@@ -34,6 +37,15 @@ pub struct Tin {
 impl Tin {
     pub fn la_sheet(&self) -> bool {
         self.mime == MIME_SHEET
+    }
+
+    pub fn la_thu_muc(&self) -> bool {
+        self.mime == MIME_THU_MUC
+    }
+
+    /// Google Sheet, hoặc file có đuôi đọc được thành bảng.
+    pub fn la_bang(&self) -> bool {
+        self.la_sheet() || self.ten.rsplit_once('.').is_some_and(|(_, d)| crate::api::nhieu_bang::DUOI_BANG.contains(&d.to_lowercase().as_str()))
     }
 }
 
@@ -113,7 +125,25 @@ impl Drive {
         Ok(Self::tin_tu(&self.json(self.c.get(format!("{}/drive/v3/files/{id}", self.goc)).query(&[("fields", F)])).await?))
     }
 
-    async fn tai(&self, id: &str, mb: usize) -> Result<Vec<u8>, String> {
+    /// Google Sheet, Excel, CSV nằm ngay trong thư mục, theo tên: (ID, thông tin). `bool`: còn file nữa chưa lấy.
+    pub async fn bang_trong(&self, thu_muc: &str) -> Result<(Vec<(String, Tin)>, bool), String> {
+        let q = format!("'{thu_muc}' in parents and trashed = false and mimeType != '{MIME_THU_MUC}'");
+        let r = self.c.get(format!("{}/drive/v3/files", self.goc)).query(&[
+            ("q", q.as_str()),
+            ("fields", "nextPageToken,files(id,name,mimeType,size)"),
+            ("orderBy", "name_natural"),
+            ("pageSize", "1000"),
+            ("includeItemsFromAllDrives", "true"),
+        ]);
+        let v = self.json(r).await?;
+        let mut ds: Vec<(String, Tin)> =
+            v["files"].as_array().into_iter().flatten().filter_map(|f| Some((f["id"].as_str()?.to_string(), Self::tin_tu(f)))).filter(|(_, t)| t.la_bang()).collect();
+        let con = ds.len() > BANG_TOI_DA || v["nextPageToken"].is_string();
+        ds.truncate(BANG_TOI_DA);
+        Ok((ds, con))
+    }
+
+    pub async fn tai(&self, id: &str, mb: usize) -> Result<Vec<u8>, String> {
         self.doc_het(self.c.get(format!("{}/drive/v3/files/{id}", self.goc)).query(&[("alt", "media")]), mb).await
     }
 

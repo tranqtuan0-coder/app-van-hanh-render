@@ -17,7 +17,9 @@ const TH: &str = "border-b border-ui-line-soft px-2 py-1 text-left text-xs font-
 const TD: &str = "border-b border-ui-line-soft px-2 py-1 align-top leading-[1.35]";
 const SUB: &str = "block text-xs text-ui-muted [overflow-wrap:anywhere]";
 pub(super) const UNKNOWN_TITLE: &str = "ID chưa có trong danh sách thiết bị";
+const EDIT_TABLE: &str = "h-7 whitespace-nowrap rounded-md border border-ui-line bg-ui-surface px-2 text-xs text-ui-ink";
 const DELETE_TABLE: &str = "h-7 whitespace-nowrap rounded-md border border-ui-line bg-ui-surface px-2 text-xs text-ui-late-ink";
+pub(super) const EDIT_CARD: &str = "h-9 whitespace-nowrap rounded-md border border-ui-line bg-ui-surface px-2.5 text-xs text-ui-ink";
 pub(super) const DELETE_CARD: &str = "h-9 whitespace-nowrap rounded-md border border-ui-line bg-ui-surface px-2.5 text-xs text-ui-late-ink";
 pub(super) const SOURCE_NOTE: &str = "text-[0.6875rem] text-[#8a9098]";
 
@@ -83,16 +85,22 @@ fn type_chip(item: &RepairHistoryItem) -> Option<impl IntoView> {
 }
 
 #[component]
-pub fn BangSuaChua(data: RepairPageData, q: PlanQueryHandle, on_delete: Callback<RepairHistoryItem>) -> impl IntoView {
+pub fn BangSuaChua(data: RepairPageData, q: PlanQueryHandle, on_edit: Callback<RepairHistoryItem>, on_delete: Callback<RepairHistoryItem>) -> impl IntoView {
     let RepairPageData { items, total, page, page_size, missing, can_delete, .. } = data;
     let empty = items.is_empty();
-    let (device_width, work_width) = if can_delete { ("w-[12%]", "w-[14%]") } else { ("w-[15%]", "w-[17%]") };
+    let (co_sua, hai_nut) = (items.iter().any(|i| i.editable), can_delete && items.iter().any(|i| i.editable));
+    let co_nut = can_delete || co_sua;
+    let (device_width, work_width) = if co_nut { ("w-[12%]", "w-[14%]") } else { ("w-[15%]", "w-[17%]") };
 
     let table_rows = items
         .iter()
         .map(|item| {
-            let action = can_delete.then(|| {
-                let cell = if item.deletable {
+            let action = co_nut.then(|| {
+                let sua = item.editable.then(|| {
+                    let target = item.clone();
+                    view! { <button type="button" class=EDIT_TABLE on:click=move |_| on_edit.run(target.clone())>"Sửa"</button> }
+                });
+                let cell = if can_delete && item.deletable {
                     let target = item.clone();
                     view! {
                         <button type="button" class=DELETE_TABLE on:click=move |_| on_delete.run(target.clone())>
@@ -100,11 +108,13 @@ pub fn BangSuaChua(data: RepairPageData, q: PlanQueryHandle, on_delete: Callback
                         </button>
                     }
                     .into_any()
-                } else {
+                } else if can_delete {
                     let (text, title) = source_note(item);
                     view! { <span class=SOURCE_NOTE title=title>{text}</span> }.into_any()
+                } else {
+                    ().into_any()
                 };
-                view! { <td class=format!("{TD} text-right")>{cell}</td> }
+                view! { <td class=format!("{TD} text-right")><span class="inline-flex gap-1">{sua}{cell}</span></td> }
             });
             view! {
                 <tr>
@@ -138,7 +148,7 @@ pub fn BangSuaChua(data: RepairPageData, q: PlanQueryHandle, on_delete: Callback
 
     let cards = items
         .iter()
-        .map(|item| view! { <TheSuaChua item=item.clone() can_delete=can_delete on_delete=on_delete /> })
+        .map(|item| view! { <TheSuaChua item=item.clone() can_delete=can_delete on_edit=on_edit on_delete=on_delete /> })
         .collect_view();
 
     view! {
@@ -157,7 +167,7 @@ pub fn BangSuaChua(data: RepairPageData, q: PlanQueryHandle, on_delete: Callback
                             <th scope="col" class=format!("{TH} {work_width}")>"Xử lý"</th>
                             <th scope="col" class=format!("{TH} w-[13%]")>"Sau sửa chữa"</th>
                             <th scope="col" class=format!("{TH} w-[9%]")>"Người nhập"</th>
-                            {can_delete.then(|| view! { <th scope="col" class=format!("{TH} w-[6%]")><span class="sr-only">"Xóa"</span></th> })}
+                            {co_nut.then(|| view! { <th scope="col" class=format!("{TH} {}", if hai_nut { "w-[6.5rem]" } else { "w-[6%]" })><span class="sr-only">"Sửa, xóa"</span></th> })}
                         </tr>
                     </thead>
                     <tbody>{table_rows}</tbody>

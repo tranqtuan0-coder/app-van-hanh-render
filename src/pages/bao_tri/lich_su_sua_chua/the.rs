@@ -3,7 +3,7 @@
 
 use leptos::prelude::*;
 
-use super::bang::{source_note, DELETE_CARD, SOURCE_NOTE, UNKNOWN_TITLE};
+use super::bang::{source_note, DELETE_CARD, EDIT_CARD, SOURCE_NOTE, UNKNOWN_TITLE};
 use crate::api::repair_history::RepairHistoryItem;
 
 const CHIP_CARD: &str = "inline-block max-w-[10rem] truncate whitespace-nowrap rounded-full bg-[#efeeea] px-[7px] py-px align-middle text-[0.6875rem] text-ui-ink-2";
@@ -35,7 +35,7 @@ pub(super) fn footer(item: &RepairHistoryItem) -> String {
 }
 
 #[component]
-pub fn TheSuaChua(item: RepairHistoryItem, can_delete: bool, on_delete: Callback<RepairHistoryItem>) -> impl IntoView {
+pub fn TheSuaChua(item: RepairHistoryItem, can_delete: bool, on_edit: Callback<RepairHistoryItem>, on_delete: Callback<RepairHistoryItem>) -> impl IntoView {
     // 3a: Xóa only on rows added by hand; other rows say where they come from (only when Delete is on for the user).
     let action = if can_delete && item.deletable {
         let target = item.clone();
@@ -51,6 +51,10 @@ pub fn TheSuaChua(item: RepairHistoryItem, can_delete: bool, on_delete: Callback
     } else {
         ().into_any()
     };
+    let sua = item.editable.then(|| {
+        let target = item.clone();
+        view! { <button type="button" class=EDIT_CARD on:click=move |_| on_edit.run(target.clone())>"Sửa"</button> }
+    });
     let name_class = if item.known || item.code.is_empty() {
         "min-w-0 truncate text-[0.9375rem] font-semibold text-ui-ink"
     } else {
@@ -83,7 +87,7 @@ pub fn TheSuaChua(item: RepairHistoryItem, can_delete: bool, on_delete: Callback
         <li class="flex flex-col gap-[3px] border-t border-ui-line-soft px-3 py-2.5 first:border-t-0">
             <div class="flex items-center justify-between gap-2">
                 <span class="text-xs text-ui-muted">{item.recorded_on.clone()}</span>
-                {action}
+                <span class="inline-flex items-center gap-1.5">{sua}{action}</span>
             </div>
             <div class="flex min-w-0 items-baseline gap-2">
                 {id}

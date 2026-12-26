@@ -40,7 +40,7 @@ pub async fn dong_cua(pool: &PgPool, f: &FileNangLuong, p: Period) -> Result<(Ve
     let ngay = rows
         .into_iter()
         .map(|(d, su_kien, nguoi_nhap, so)| {
-            let mut n = Ngay { ngay: Day::from(d).dmy(), su_kien, nguoi_nhap, line: None, so, muc: lich.cua(d).and_then(|m| tb.muc(m.loai, m.line)) };
+            let mut n = Ngay { ngay: Day::from(d).dmy(), su_kien, nguoi_nhap, line: None, so, muc: lich.cua(d).and_then(|m| tb.muc(m.loai, m.line)), editable: false };
             kiem::dien_ngay(f, &lich, d, &mut n);
             n
         })
@@ -144,14 +144,18 @@ pub async fn the_trang_chu() -> Result<Option<TheTrangChu>, ServerFnError> {
 /// Trang số liệu của một file (vị trí trong `FILES`).
 pub async fn so_lieu(file: usize, ky: Option<String>, nam: Option<i32>) -> Result<Option<SoLieu>, ServerFnError> {
     let f = &FILES[file];
-    if !duoc_xem(f.feature).await? {
+    let toi = require_user().await?;
+    if !feature_allowed(&toi, f.feature).await? {
         return Ok(None);
     }
     let pool = crate::server::db::pool();
     let p = PeriodQuery::from_raw(ky.as_deref(), nam).resolve(Day::from(today_vn()));
-    let (ngay, trung_binh) = dong_cua(pool, f, p).await.map_err(loi_he_thong)?;
+    let (mut ngay, trung_binh) = dong_cua(pool, f, p).await.map_err(loi_he_thong)?;
     let co_nguon = co_nguon(pool, Some(f.kind)).await.map_err(loi_he_thong)?;
-    let (nhap, cho) = tokio::try_join!(super::nhap::nguon_nhap(pool, f), super::nhap::dang_cho(pool, f)).map_err(loi_he_thong)?;
+    let (nhap, mut cho, cua) = tokio::try_join!(super::nhap::nguon_nhap(pool, f), super::nhap::dang_cho(pool, f), super::nhap::ngay_cua_minh(pool, f, &toi)).map_err(loi_he_thong)?;
+    let duoc = |ngay: &String| toi.role.can_edit() || cua.contains(ngay);
+    ngay.iter_mut().for_each(|n| n.editable = duoc(&n.ngay));
+    cho.iter_mut().for_each(|c| c.cua_minh = duoc(&c.ngay));
     let tu_lich = kiem::cai_dat(pool).await.map_err(loi_he_thong)?.tu_ngay.to_string();
     Ok(Some(SoLieu { tu_lich, co_nguon, ky: p.label(), ngay, trung_binh, nhap: nhap.is_some(), hom_nay: today_vn().to_string(), cho }))
 }

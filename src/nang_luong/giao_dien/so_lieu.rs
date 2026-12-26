@@ -94,6 +94,7 @@ fn khung(file: usize, data: DuLieu) -> impl IntoView {
                         }
                         Ok(Some(d)) => {
                             tu_lich.set(d.tu_lich.clone());
+                            let sua = (nhap && d.ngay.iter().any(|n| n.editable)).then_some(on_sua);
                             let dau = format!("{} · {} ngày có số liệu", d.ky, d.ngay.len());
                             view! {
                                 <div class="flex flex-col gap-1.5 rounded-xl border border-ui-line bg-ui-surface px-4 py-2 text-sm">
@@ -104,8 +105,8 @@ fn khung(file: usize, data: DuLieu) -> impl IntoView {
                                     {dong_trung_binh(&d.trung_binh, f.don_vi)}
                                 </div>
                                 {move || mo.get().then(|| view! {
-                                    {bang(f, &d.ngay, nhap.then_some(on_sua))}
-                                    <div class="flex flex-col gap-2.5 md:hidden">{d.ngay.iter().map(|n| the_ngay(f, n, nhap.then_some(on_sua))).collect_view()}</div>
+                                    {bang(f, &d.ngay, sua)}
+                                    <div class="flex flex-col gap-2.5 md:hidden">{d.ngay.iter().map(|n| the_ngay(f, n, sua)).collect_view()}</div>
                                 })}
                             }
                             .into_any()
@@ -164,7 +165,7 @@ fn bang(f: &'static FileNangLuong, ngay: &[Ngay], on_sua: Option<Callback<Ngay>>
                     {so}
                     {(!f.co_su_kien).then(|| view! { <td class=format!("{O} whitespace-nowrap text-right tabular-nums")>{line_sanh(n)}</td> })}
                     <td class=format!("{O} hidden min-w-20 [overflow-wrap:anywhere] xl:table-cell")>{nguoi_nhap(&n.nguoi_nhap)}</td>
-                    {on_sua.map(|s| view! { <td class=format!("{O} sticky right-0 z-[5] bg-ui-surface text-right")>{nut_sua(n, s)}</td> })}
+                    {on_sua.map(|s| view! { <td class=format!("{O} sticky right-0 z-[5] bg-ui-surface text-right")>{n.editable.then(|| nut_sua(n, s))}</td> })}
                 </tr>
             }
         })
@@ -250,7 +251,7 @@ fn the_ngay(f: &'static FileNangLuong, n: &Ngay, on_sua: Option<Callback<Ngay>>)
             {phan_con_lai}
             <div class="flex items-center justify-between gap-2 empty:hidden">
                 {(!n.nguoi_nhap.is_empty()).then(|| view! { <span class="text-xs text-ui-muted">"User nhập: "{nguoi_nhap(&n.nguoi_nhap)}</span> })}
-                {on_sua.map(|s| view! { <span class="ml-auto">{nut_sua(n, s)}</span> })}
+                {on_sua.filter(|_| n.editable).map(|s| view! { <span class="ml-auto">{nut_sua(n, s)}</span> })}
             </div>
         </article>
     }

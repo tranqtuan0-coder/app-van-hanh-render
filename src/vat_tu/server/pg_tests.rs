@@ -4,7 +4,7 @@ use sqlx::postgres::PgPoolOptions;
 use sqlx::types::Uuid;
 use sqlx::PgPool;
 
-use super::ghi::{ghi_phieu, luu_cach, luu_kho, luu_vat_tu, xoa_vat_tu, Loi};
+use super::ghi::{ghi_phieu, doi_phieu, luu_cach, luu_kho, luu_vat_tu, xoa_vat_tu, Loi};
 use super::{anh, doc, nhap_sheet, NHOM};
 use crate::components::ui::day::Day;
 use crate::components::ui::period::PeriodQuery;
@@ -272,4 +272,31 @@ async fn gop_nhieu_tab() {
     assert_eq!((v.dvt.as_str(), v.con), ("Cái", Some(16.0)));
     let k = nhap_sheet::chay(&p, bang(), &[], true).await.unwrap();
     assert_eq!((k.them, k.kiem, k.nhap, k.xuat, k.luot_da_co), (0, 0, 0, 0, 7));
+}
+
+#[tokio::test]
+async fn sua_lan_nhap_xuat_kiem() {
+    let Some((p, me)) = dung().await else { return };
+    use crate::server::auth::users::{AuthUser, Role};
+    let u = |id: Uuid, role| AuthUser { id, username: "x".into(), full_name: "x".into(), role, must_change_password: false, department_id: None, xem_thu: false };
+    let (toi, khac, sep) = (u(me, Role::Viewer), u(Uuid::from_u128(8), Role::Viewer), u(Uuid::from_u128(9), Role::Editor));
+    let (a, b) = (kho(&p, "Kho A").await, kho(&p, "Kho B").await);
+    let v = them(&p, "Bóng đèn", "", "10", &a).await;
+    let nhap = ghi_phieu(&p, me, "Thử", &ph("NHAP", &v, "5", &a, "")).await.unwrap().1.to_string();
+    let xuat = ghi_phieu(&p, me, "Thử", &ph("XUAT", &v, "12", &a, "")).await.unwrap().1.to_string();
+    assert_eq!(con(&p, &v).await.0, Some(3.0));
+
+    // Sửa tại chỗ, số còn tính lại; sửa làm kho âm thì từ chối
+    doi_phieu(&p, &toi, &xuat, &ph("XUAT", &v, "2", &a, "")).await.unwrap();
+    assert_eq!(con(&p, &v).await.0, Some(13.0));
+    assert!(cau(doi_phieu(&p, &toi, &xuat, &ph("XUAT", &v, "20", &a, "")).await).contains("không đủ"));
+    doi_phieu(&p, &toi, &nhap, &ph("NHAP", &v, "5", &b, "")).await.unwrap();
+    assert_eq!(con(&p, &v).await.1, [("Kho A".to_string(), 8.0), ("Kho B".to_string(), 5.0)]);
+
+    // Người khác, hoặc quá 24h ngày hôm sau: chỉ Người quản trị sửa được
+    assert_eq!(cau(doi_phieu(&p, &khac, &nhap, &ph("NHAP", &v, "6", &b, "")).await), crate::server::han_sua::HET_HAN);
+    sqlx::query("UPDATE vat_tu_phieu SET tao_luc = tao_luc - interval '2 days'").execute(&p).await.unwrap();
+    assert_eq!(cau(doi_phieu(&p, &toi, &nhap, &ph("NHAP", &v, "6", &b, "")).await), crate::server::han_sua::HET_HAN);
+    doi_phieu(&p, &sep, &nhap, &ph("NHAP", &v, "6", &b, "")).await.unwrap();
+    assert_eq!(con(&p, &v).await.0, Some(14.0));
 }

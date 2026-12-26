@@ -5,10 +5,10 @@
 
 use leptos::prelude::*;
 
-use crate::api::repair_history::{add_repair_entry, RepairDeviceChoice};
+use crate::api::repair_history::{add_repair_entry, update_repair_entry, RepairDeviceChoice, RepairHistoryItem};
 use crate::browser::scroll_into_view;
 use crate::components::toast::Toasts;
-use crate::components::ui::day::parse_iso;
+use crate::components::ui::day::{parse_dmy, parse_iso};
 use crate::components::ui::{DateInput, DeviceChoice, DevicePicker, Dialog, DialogActions, DialogSize};
 
 const LABEL: &str = "flex flex-col gap-1 text-[0.8125rem] text-ui-ink-3";
@@ -109,24 +109,30 @@ pub fn FormSuaChua(
     today: Option<String>,
     /// Name of the logged-in user ("Người nhập", read-only).
     entered_by: String,
+    /// Sửa dòng này; `None` = thêm mới.
+    sua: Option<RepairHistoryItem>,
     on_close: Callback<()>,
     on_saved: Callback<()>,
 ) -> impl IntoView {
     let toasts = expect_context::<Toasts>();
     let choices: Vec<DeviceChoice> = devices.iter().map(|d| DeviceChoice { code: d.code.clone(), name: d.name.clone() }).collect();
     let locations = StoredValue::new(devices.into_iter().map(|d| (d.code, d.location)).collect::<Vec<_>>());
-    let chosen = RwSignal::new(None::<DeviceChoice>);
+    let (id_sua, la_sua) = (sua.as_ref().map(|i| i.id.clone()), sua.is_some());
+    let cu = sua.unwrap_or_default();
+    let entered_by = if la_sua { cu.entered_by } else { entered_by };
+    let iso = |d: &str| parse_dmy(d).map(|d| d.iso());
+    let chosen = RwSignal::new(choices.iter().find(|d| la_sua && d.code == cu.code).cloned());
     let device_bad = RwSignal::new(false);
     let max_day = today.clone().unwrap_or_default();
-    let recorded = RwSignal::new(today.clone().unwrap_or_default());
+    let recorded = RwSignal::new(iso(&cu.recorded_on).or(today.clone()).unwrap_or_default());
     let recorded_bad = RwSignal::new(false);
-    let status = RwSignal::new(String::new());
-    let cause = RwSignal::new(String::new());
-    let solution = RwSignal::new(String::new());
-    let status_after = RwSignal::new(String::new());
-    let started = RwSignal::new(String::new());
+    let status = RwSignal::new(cu.status);
+    let cause = RwSignal::new(cu.cause);
+    let solution = RwSignal::new(cu.solution);
+    let status_after = RwSignal::new(cu.status_after);
+    let started = RwSignal::new(iso(&cu.started_on).unwrap_or_default());
     let started_bad = RwSignal::new(false);
-    let completed = RwSignal::new(String::new());
+    let completed = RwSignal::new(iso(&cu.completed_on).unwrap_or_default());
     let completed_bad = RwSignal::new(false);
     let error = RwSignal::new(load_failed.then(|| "Không tải được danh sách thiết bị. Đóng hộp rồi mở lại.".to_string()));
     let location = move || {
@@ -136,7 +142,13 @@ pub fn FormSuaChua(
     type Input = (String, String, String, String, String, String, String, String);
     let action = Action::new(move |input: &Input| {
         let (code, recorded, status, cause, solution, status_after, started, completed) = input.clone();
-        async move { add_repair_entry(code, recorded, status, cause, solution, status_after, started, completed).await }
+        let id = id_sua.clone();
+        async move {
+            match id {
+                Some(id) => update_repair_entry(id, code, recorded, status, cause, solution, status_after, started, completed).await,
+                None => add_repair_entry(code, recorded, status, cause, solution, status_after, started, completed).await,
+            }
+        }
     });
     let pending = action.pending();
     let show_error = move |message: String| {
@@ -194,7 +206,7 @@ pub fn FormSuaChua(
     };
 
     view! {
-        <Dialog title=TITLE size=DialogSize::Medium on_close=on_close>
+        <Dialog title=if la_sua { "Sửa lần sửa chữa" } else { TITLE } size=DialogSize::Medium on_close=on_close>
             <form class="flex flex-col gap-3 px-5 pb-5 pt-4" on:submit=on_submit novalidate=true>
                 <div class=LABEL>
                     <label for="sc-thiet-bi">"Thiết bị (ID)"</label>
@@ -285,7 +297,7 @@ pub fn FormSuaChua(
                 <DialogActions>
                     <button type="button" class=CANCEL on:click=move |_| on_close.run(())>"Hủy"</button>
                     <button type="submit" data-main="" class=SUBMIT disabled=move || pending.get()>
-                        {move || if pending.get() { "Đang lưu…" } else { "Thêm" }}
+                        {move || if pending.get() { "Đang lưu…" } else if la_sua { "Lưu" } else { "Thêm" }}
                     </button>
                 </DialogActions>
             </form>

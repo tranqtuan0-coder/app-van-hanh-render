@@ -10,6 +10,7 @@ use crate::api::auth::feature_allowed;
 use crate::api::equipment::MutationResult;
 use crate::server::auth::users::AuthUser;
 use crate::server::databases::routing;
+use crate::server::han_sua;
 use crate::server::import::text::clean;
 use crate::vat_tu::api::*;
 use crate::vat_tu::logic::{doc_so, viet_so};
@@ -71,6 +72,114 @@ pub async fn phieu(user: &AuthUser, p: &LuuPhieu) -> Result<DaLuu, ServerFnError
     tra(ghi_phieu(&w.pool, user.id, &user.full_name, p).await)
 }
 
+/// Số nào thành số còn sau lần đếm này, theo cách tính của vật tư.
+async fn chon_chot(c: &mut PgConnection, vat_tu: Uuid, theo_so: Option<f64>, dem: f64, chon: &str) -> Result<&'static str, Loi> {
+    let Some(ts) = theo_so.filter(|ts| (ts - dem).abs() >= 0.0005) else { return Ok("DEM") };
+    Ok(match (doc::cach_cua(c, vat_tu).await?.as_str(), chon) {
+        ("CHUAN", _) => "THIEU",
+        ("SO", "DEM") => "DEM",
+        ("SO", "SO") => "SO",
+        ("SO", _) => return Err(Loi::Chot(ts, format!("Đếm được {}, sổ ghi {}. Chọn số để chốt.", viet_so(dem), viet_so(ts)))),
+        _ => "DEM",
+    })
+}
+
+pub async fn sua_phieu(user: &AuthUser, id: &str, p: &LuuPhieu) -> Result<DaLuu, ServerFnError> {
+    let w = routing::writer(NHOM).map_err(ServerFnError::new)?;
+    let kq = doi_phieu(&w.pool, user, id, p).await;
+    drop(w);
+    match kq {
+        Ok((id, vat_tu, chu, theo_so, chot, cu)) => {
+            nhat_ky(user.id, Some(vat_tu), "UPDATE", format!("Sửa {chu}"), Some(cu)).await;
+            tra(Ok((format!("Đã sửa {chu}."), id, theo_so, chot.to_string())))
+        }
+        Err(e) => tra(Err(e)),
+    }
+}
+
+type DaDoi = (Uuid, Uuid, String, Option<f64>, &'static str, serde_json::Value);
+
+/// Sửa tại chỗ, thời điểm của lượt giữ nguyên nên số còn tự tính lại.
+pub async fn doi_phieu(pool: &PgPool, u: &AuthUser, id: &str, p: &LuuPhieu) -> Result<DaDoi, Loi> {
+    let id = Uuid::parse_str(id).map_err(|_| Loi::Bao("Không tìm thấy dòng này.".into()))?;
+    let mut tx = pool.begin().await?;
+    #[derive(sqlx::FromRow)]
+    struct Cu {
+        vat_tu_id: Uuid,
+        viec: String,
+        kho_id: Uuid,
+        kho_den: Option<Uuid>,
+        theo_so: Option<f64>,
+        nguoi_id: Option<Uuid>,
+        tao_luc: chrono::DateTime<chrono::Utc>,
+        ten: String,
+        ca_dong: serde_json::Value,
+    }
+    // Khóa vật tư trước, cùng thứ tự với `ghi_phieu`
+    let vt: Option<Uuid> = sqlx::query_scalar("SELECT id FROM vat_tu WHERE id = (SELECT vat_tu_id FROM vat_tu_phieu WHERE id = $1) FOR UPDATE").bind(id).fetch_optional(&mut *tx).await?;
+    let cu: Option<Cu> = sqlx::query_as(
+        "SELECT f.vat_tu_id, f.viec, f.kho_id, f.kho_den, f.theo_so::float8 AS theo_so, f.nguoi_id, f.tao_luc, v.ten, to_jsonb(f) - 'id' - 'stt' - 'vat_tu_id' - 'khoa_nhap' AS ca_dong \
+         FROM vat_tu_phieu f JOIN vat_tu v ON v.id = f.vat_tu_id WHERE f.id = $1 AND f.vat_tu_id = $2",
+    )
+    .bind(id)
+    .bind(vt)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(cu) = cu else { return bao("Dòng này đã được xóa.") };
+    if !han_sua::duoc_sua(u, cu.nguoi_id, cu.tao_luc) {
+        return bao(han_sua::HET_HAN);
+    }
+    let kiem = cu.viec == "KIEM";
+    let sl = so("Số lượng", &p.so_luong)?;
+    if sl == 0.0 && !kiem {
+        return bao("Số lượng phải lớn hơn 0.");
+    }
+    let dung_cho = chu("Dùng cho", &p.dung_cho, 200)?;
+    let ghi_chu = chu("Ghi chú", &p.ghi_chu, 500)?;
+    let tinh_trang = if kiem { p.tinh_trang.trim() } else { "" };
+    if !tinh_trang.is_empty() && !TINH_TRANG.contains(&tinh_trang) {
+        return bao("Tình trạng không hợp lệ.");
+    }
+    // Số theo sổ của lần đếm gắn với kho lúc đếm nên kiểm kê không đổi kho
+    let kho = if kiem { cu.kho_id } else { co_kho(&mut tx, &p.kho).await?.0 };
+    let den = if cu.viec == "CHUYEN" { Some(co_kho(&mut tx, &p.kho_den).await?.0) } else { None };
+    if den == Some(kho) {
+        return bao("Kho chuyển đến phải khác kho lấy ra.");
+    }
+    let chot = if kiem { chon_chot(&mut tx, cu.vat_tu_id, cu.theo_so, sl, &p.chot).await? } else { "DEM" };
+    let mut cac_kho = vec![cu.kho_id, kho];
+    cac_kho.extend(cu.kho_den.into_iter().chain(den));
+    cac_kho.sort();
+    cac_kho.dedup();
+    let mut truoc = Vec::new();
+    for k in &cac_kho {
+        truoc.push(doc::con_o_kho(&mut tx, cu.vat_tu_id, *k).await?.0.unwrap_or(0.0));
+    }
+    sqlx::query("UPDATE vat_tu_phieu SET so_luong = $2::float8::numeric, kho_id = $3, kho_den = $4, dung_cho = $5, ghi_chu = $6, tinh_trang = $7, chot = $8 WHERE id = $1")
+        .bind(id)
+        .bind(sl)
+        .bind(kho)
+        .bind(den)
+        .bind(dung_cho)
+        .bind(ghi_chu)
+        .bind(tinh_trang)
+        .bind(chot)
+        .execute(&mut *tx)
+        .await?;
+    if !kiem {
+        for (k, truoc) in cac_kho.iter().zip(truoc) {
+            let (con, da_kiem) = doc::con_o_kho(&mut tx, cu.vat_tu_id, *k).await?;
+            let con = con.unwrap_or(0.0);
+            if da_kiem && con < -0.0005 && con < truoc {
+                let ten: String = sqlx::query_scalar("SELECT ten FROM vat_tu_kho WHERE id = $1").bind(k).fetch_one(&mut *tx).await?;
+                return bao(format!("Sửa như vậy thì {ten} còn {}, không đủ cho các lượt đã xuất.", viet_so(con)));
+            }
+        }
+    }
+    tx.commit().await?;
+    Ok((id, cu.vat_tu_id, format!("lần {} {}: {}", ten_viec(&cu.viec).to_lowercase(), cu.ten, viet_so(sl)), cu.theo_so, chot, cu.ca_dong))
+}
+
 pub async fn ghi_phieu(pool: &PgPool, nguoi: Uuid, ten_nguoi: &str, p: &LuuPhieu) -> Result<(String, Uuid, Option<f64>, String), Loi> {
     let sl = so("Số lượng", &p.so_luong)?;
     let kiem = p.viec == "KIEM";
@@ -102,16 +211,7 @@ pub async fn ghi_phieu(pool: &PgPool, nguoi: Uuid, ten_nguoi: &str, p: &LuuPhieu
     }
     // Lần đếm đầu ở một kho là số ban đầu của kho đó, không có gì để so
     let theo_so = con.filter(|_| kiem && da_kiem);
-    let chot = match theo_so {
-        Some(ts) if (ts - sl).abs() >= 0.0005 => match (doc::cach_cua(&mut tx, id).await?.as_str(), p.chot.as_str()) {
-            ("CHUAN", _) => "THIEU",
-            ("SO", "DEM") => "DEM",
-            ("SO", "SO") => "SO",
-            ("SO", _) => return Err(Loi::Chot(ts, format!("Đếm được {}, sổ ghi {}. Chọn số để chốt.", viet_so(sl), viet_so(ts)))),
-            _ => "DEM",
-        },
-        _ => "DEM",
-    };
+    let chot = chon_chot(&mut tx, id, theo_so, sl, &p.chot).await?;
     // `clock_timestamp`: hai phiếu chờ nhau vẫn đúng thứ tự thời gian
     let moi: Uuid = sqlx::query_scalar(
         "INSERT INTO vat_tu_phieu (vat_tu_id, viec, so_luong, kho_id, kho_den, theo_so, tinh_trang, dung_cho, ghi_chu, nguoi_id, nguoi_ten, chot, luc, tao_luc) \
@@ -149,7 +249,33 @@ pub async fn ghi_phieu(pool: &PgPool, nguoi: Uuid, ten_nguoi: &str, p: &LuuPhieu
     ))
 }
 
+/// Quyền `vattu.sua` sửa mọi vật tư; quyền `vattu.them` chỉ sửa vật tư do mình thêm, còn trong hạn.
+pub async fn duoc_sua_vat_tu(user: &AuthUser, id: &str) -> Result<bool, ServerFnError> {
+    if sua_het(user).await? {
+        return Ok(true);
+    }
+    let Ok(id) = Uuid::parse_str(id) else { return Ok(false) };
+    Ok(feature_allowed(user, "vattu.them").await? && han_sua::cua_minh_theo_nhat_ky(crate::server::db::pool(), user, "vat_tu", id).await.map_err(loi_he_thong)?)
+}
+
+async fn sua_het(user: &AuthUser) -> Result<bool, ServerFnError> {
+    Ok(user.role.can_edit() && feature_allowed(user, "vattu.sua").await?)
+}
+
 pub async fn vat_tu(user: &AuthUser, v: &LuuVatTu) -> Result<DaLuu, ServerFnError> {
+    let mut v = v.clone();
+    if !sua_het(user).await? {
+        let duoc = if v.id.is_empty() { feature_allowed(user, "vattu.them").await? } else { duoc_sua_vat_tu(user, &v.id).await? };
+        if !duoc {
+            return Ok(DaLuu { message: if v.id.is_empty() { "Bạn không được thêm vật tư.".into() } else { format!("{} Vật tư này nhờ Người quản trị sửa.", han_sua::HET_HAN) }, ..Default::default() });
+        }
+        // Cách tính tồn thuộc quyền `vattu.sua`
+        v.cach = match Uuid::parse_str(&v.id) {
+            Ok(id) => sqlx::query_scalar("SELECT cach FROM vat_tu WHERE id = $1").bind(id).fetch_optional(&super::du_lieu()).await.map_err(loi_he_thong)?.unwrap_or_default(),
+            Err(_) => String::new(),
+        };
+    }
+    let v = &v;
     // Số đang có ghi thành một lần kiểm kê nên cần quyền kiểm kê
     if v.id.is_empty() && !v.so_dang_co.trim().is_empty() && !feature_allowed(user, "vattu.kiem_ghi").await? {
         return Ok(DaLuu { message: "Tài khoản này chưa có quyền kiểm kê, để trống Số đang có.".into(), ..Default::default() });

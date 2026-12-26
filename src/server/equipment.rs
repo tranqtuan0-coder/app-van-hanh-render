@@ -457,6 +457,7 @@ pub async fn list(main: &PgPool, filter: &EquipmentFilter) -> Result<EquipmentRo
             location,
             model_code,
             frequency_label,
+            editable: false,
         })
         .collect();
 
@@ -468,6 +469,25 @@ pub async fn list(main: &PgPool, filter: &EquipmentFilter) -> Result<EquipmentRo
         filter: EquipmentFilter { page, page_size, ..hoi.clone() },
         facets,
     })
+}
+
+/// Đánh dấu các thiết bị người này sửa được, trong số các dòng đang hiện.
+pub async fn sua_duoc(main: &PgPool, u: &crate::server::auth::users::AuthUser, items: &mut [EquipmentItem]) -> Result<(), sqlx::Error> {
+    if u.role.can_edit() {
+        items.iter_mut().for_each(|i| i.editable = true);
+        return Ok(());
+    }
+    let ids: Vec<Uuid> = items.iter().filter_map(|i| i.id.parse().ok()).collect();
+    let cua: Vec<String> = sqlx::query_scalar(
+        "SELECT DISTINCT entity_id::text FROM maintenance_history WHERE entity_type = 'equipment' AND action = 'CREATE' AND entity_id = ANY($1) AND user_id = $2 AND created_at >= $3",
+    )
+    .bind(&ids)
+    .bind(u.id)
+    .bind(crate::server::han_sua::tu_luc())
+    .fetch_all(main)
+    .await?;
+    items.iter_mut().for_each(|i| i.editable = cua.contains(&i.id));
+    Ok(())
 }
 
 type PageRow = (Uuid, String, String, String, Option<String>, Option<String>, Option<String>, String);

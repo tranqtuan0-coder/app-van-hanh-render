@@ -9,7 +9,9 @@ use sqlx::{PgPool, Postgres, QueryBuilder};
 use crate::api::plan::HistoryFacets;
 use crate::api::repair_history::{RepairDeviceChoice, RepairFilter, RepairHistoryItem, RepairRows, ID_LOG, ORIGIN_MANUAL};
 use crate::server::databases::lookup::{self, PHIEU, SUA_CHUA};
+use crate::server::auth::users::AuthUser;
 use crate::server::databases::routing;
+use crate::server::han_sua;
 use crate::server::history::period;
 use crate::server::import::text::{clean, clean_opt};
 use crate::server::sheet_sync::parse::parse_date;
@@ -161,6 +163,7 @@ pub async fn list(pool: &PgPool, year: i32, f: &RepairFilter) -> Result<RepairRo
                 known: r.known,
                 ticket: r.ticket,
                 deletable: r.manual,
+                editable: false,
             }
         })
         .collect();
@@ -323,10 +326,21 @@ pub fn check_dates(
     Ok((recorded, started, completed))
 }
 
-/// Thêm một lần sửa chữa (2a: chỉ trong app). `entered_by` = tên người đang đăng nhập (B8), do máy chủ điền.
-pub async fn add_entry(main: &PgPool, actor: Uuid, entered_by: &str, e: NewRepair, today: NaiveDate) -> Result<String, RepairError> {
-    let w = writer(main)?;
-    let pool = &w.pool;
+/// Ô của form đã kiểm, kèm thiết bị trong danh sách.
+struct DaKiem {
+    ma: String,
+    ten: String,
+    vi_tri: Option<String>,
+    recorded: NaiveDate,
+    started: Option<NaiveDate>,
+    completed: Option<NaiveDate>,
+    status: String,
+    cause: Option<String>,
+    solution: Option<String>,
+    status_after: Option<String>,
+}
+
+async fn kiem(pool: &PgPool, e: &NewRepair, today: NaiveDate) -> Result<DaKiem, RepairError> {
     let code = clean(&e.code);
     if code.is_empty() {
         return invalid("Hãy chọn thiết bị (ID).");
@@ -338,18 +352,24 @@ pub async fn add_entry(main: &PgPool, actor: Uuid, entered_by: &str, e: NewRepai
     let cause = limited("Nguyên nhân", &e.cause, 1000)?;
     let solution = limited("Phương án", &e.solution, 1000)?;
     let status_after = limited("Tình trạng sau sửa chữa", &e.status_after, 500)?;
-    let entered_by = limited("Người nhập", entered_by, 100)?;
-
     let device: Option<(String, String, Option<String>)> = sqlx::query_as(
         "SELECT code, name, location FROM equipment_lookup WHERE deleted_at IS NULL AND upper(code) = upper($1)",
     )
     .bind(&code)
     .fetch_optional(pool)
     .await?;
-    let Some((device_code, device_name, location)) = device else {
+    let Some((ma, ten, vi_tri)) = device else {
         return invalid(format!("Không tìm thấy thiết bị có ID \"{code}\" trong danh sách thiết bị."));
     };
+    Ok(DaKiem { ma, ten, vi_tri: vi_tri.filter(|l| !l.trim().is_empty()), recorded, started, completed, status, cause, solution, status_after })
+}
 
+/// Thêm một lần sửa chữa (2a: chỉ trong app). `entered_by` = tên người đang đăng nhập (B8), do máy chủ điền.
+pub async fn add_entry(main: &PgPool, actor: Uuid, entered_by: &str, e: NewRepair, today: NaiveDate) -> Result<String, RepairError> {
+    let w = writer(main)?;
+    let pool = &w.pool;
+    let k = kiem(pool, &e, today).await?;
+    let entered_by = limited("Người nhập", entered_by, 100)?;
     // Dấu vân tay riêng 'manual:<id>': đồng bộ Sheet (thêm / sửa theo dấu vân tay, không xóa) không bao giờ trùng.
     let mut tx = pool.begin().await?;
     let id: Uuid = sqlx::query_scalar(
@@ -359,27 +379,104 @@ pub async fn add_entry(main: &PgPool, actor: Uuid, entered_by: &str, e: NewRepai
          SELECT g.id, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'manual:' || g.id::text, 'manual', $12 \
          FROM (SELECT gen_random_uuid() AS id) g RETURNING id",
     )
-    .bind(&device_code)
-    .bind(recorded)
-    .bind(started)
-    .bind(completed)
-    .bind(&device_name)
-    .bind(location.filter(|l| !l.trim().is_empty()))
-    .bind(&status)
-    .bind(&cause)
-    .bind(&solution)
-    .bind(&status_after)
+    .bind(&k.ma)
+    .bind(k.recorded)
+    .bind(k.started)
+    .bind(k.completed)
+    .bind(&k.ten)
+    .bind(&k.vi_tri)
+    .bind(&k.status)
+    .bind(&k.cause)
+    .bind(&k.solution)
+    .bind(&k.status_after)
     .bind(&entered_by)
     .bind(actor)
     .fetch_one(&mut *tx)
     .await?;
     tx.commit().await?;
-    let summary = format!("Thêm lịch sử sửa chữa {device_code} ({device_name}) ngày {}", dmy1(recorded));
+    let summary = format!("Thêm lịch sử sửa chữa {} ({}) ngày {}", k.ma, k.ten, dmy1(k.recorded));
     // Đã lưu rồi: nhật ký lỗi mà báo lỗi thì người dùng thêm lại lần nữa
     if let Err(e) = audit(main, actor, id, "CREATE", &summary).await {
         tracing::error!("lịch sử sửa chữa: ghi nhật ký: {e:?}");
     }
-    Ok(format!("Đã thêm lần sửa chữa {device_code} ngày {}.", dmy1(recorded)))
+    Ok(format!("Đã thêm lần sửa chữa {} ngày {}.", k.ma, dmy1(k.recorded)))
+}
+
+/// Sửa một dòng thêm tay; người nhập giữ nguyên. Dòng của Sheet và của phiếu không sửa ở đây.
+pub async fn update_entry(main: &PgPool, u: &AuthUser, id: &str, e: NewRepair, today: NaiveDate) -> Result<String, RepairError> {
+    let Ok(id) = Uuid::parse_str(id.trim().strip_prefix(ID_LOG).unwrap_or_default()) else {
+        return invalid("Dòng này không sửa ở đây.");
+    };
+    let w = writer(main)?;
+    let pool = &w.pool;
+    let k = kiem(pool, &e, today).await?;
+    let mut tx = pool.begin().await?;
+    type Cu = (String, Option<Uuid>, chrono::DateTime<chrono::Utc>, Option<String>, NaiveDate, Option<String>);
+    let cu: Option<Cu> = sqlx::query_as("SELECT origin, created_by, created_at, equipment_code, recorded_on, status FROM repair_log_entries WHERE id = $1 FOR UPDATE")
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await?;
+    let Some((origin, chu, luc, ma_cu, ngay_cu, status_cu)) = cu else {
+        return invalid("Không tìm thấy dòng này (có thể đã bị xóa).");
+    };
+    if origin != ORIGIN_MANUAL {
+        return invalid("Dòng đọc từ Google Sheet: sửa trên Google Sheet.");
+    }
+    if !han_sua::duoc_sua(u, chu, luc) {
+        return invalid(han_sua::HET_HAN);
+    }
+    sqlx::query(
+        "UPDATE repair_log_entries SET equipment_code = $2, recorded_on = $3, started_on = $4, completed_on = $5, title = $6, location = $7, \
+             status = $8, cause = $9, solution = $10, status_after = $11 WHERE id = $1",
+    )
+    .bind(id)
+    .bind(&k.ma)
+    .bind(k.recorded)
+    .bind(k.started)
+    .bind(k.completed)
+    .bind(&k.ten)
+    .bind(&k.vi_tri)
+    .bind(&k.status)
+    .bind(&k.cause)
+    .bind(&k.solution)
+    .bind(&k.status_after)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    let summary = format!(
+        "Sửa lịch sử sửa chữa {} ngày {}: {} → {} ngày {}: {}",
+        ma_cu.unwrap_or_default(),
+        dmy1(ngay_cu),
+        status_cu.unwrap_or_default(),
+        k.ma,
+        dmy1(k.recorded),
+        k.status
+    );
+    if let Err(e) = audit(main, u.id, id, "UPDATE", &summary).await {
+        tracing::error!("lịch sử sửa chữa: ghi nhật ký: {e:?}");
+    }
+    Ok(format!("Đã sửa lần sửa chữa {} ngày {}.", k.ma, dmy1(k.recorded)))
+}
+
+/// Đánh dấu các dòng người này sửa được, trong số các dòng đang hiện.
+pub async fn sua_duoc(main: &PgPool, u: &AuthUser, items: &mut [RepairHistoryItem]) -> Result<(), sqlx::Error> {
+    if u.role.can_edit() {
+        items.iter_mut().for_each(|i| i.editable = i.deletable);
+        return Ok(());
+    }
+    let ids: Vec<Uuid> = items.iter().filter(|i| i.deletable).filter_map(|i| i.id.strip_prefix(ID_LOG)?.parse().ok()).collect();
+    if ids.is_empty() {
+        return Ok(());
+    }
+    let cua: Vec<String> = sqlx::query_scalar("SELECT $4 || id::text FROM repair_log_entries WHERE id = ANY($1) AND created_by = $2 AND created_at >= $3")
+        .bind(&ids)
+        .bind(u.id)
+        .bind(han_sua::tu_luc())
+        .bind(ID_LOG)
+        .fetch_all(&data(main))
+        .await?;
+    items.iter_mut().for_each(|i| i.editable = cua.contains(&i.id));
+    Ok(())
 }
 
 /// Xóa một dòng thêm tay (3a). `id` là id của trang (`log:<uuid>`) hoặc uuid trần; phiếu (`mr:`) và dòng Sheet bị từ chối.

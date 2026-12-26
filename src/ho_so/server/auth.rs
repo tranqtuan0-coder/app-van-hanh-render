@@ -13,15 +13,6 @@ pub async fn viewer() -> Result<AuthUser, ServerFnError> {
     crate::api::auth::require_user().await
 }
 
-/// Admin hoặc Editor: được thêm/gia hạn file.
-pub async fn editor() -> Result<AuthUser, ServerFnError> {
-    let u = viewer().await?;
-    if !u.role.can_edit() {
-        return Err(denied("Chỉ Admin hoặc Editor được thêm/gia hạn hồ sơ."));
-    }
-    Ok(u)
-}
-
 pub async fn admin() -> Result<AuthUser, ServerFnError> {
     let u = viewer().await?;
     if !u.role.is_admin() {
@@ -40,10 +31,10 @@ pub async fn http_user(headers: &HeaderMap) -> Option<AuthUser> {
 
 pub const NO_ADD: &str = "Bạn không có quyền thêm file / hồ sơ.";
 
-/// Quyền ở cửa sổ "Thêm file / hồ sơ": (Gia hạn `hoso.add`, Hạng mục mới `hoso.add_new`).
+/// Quyền ở cửa sổ "Thêm file / hồ sơ": (Gia hạn `hoso.add`, Hạng mục mới `hoso.add_new`). Gia hạn là đổi hồ sơ người khác lập nên chỉ Người quản trị trở lên.
 pub async fn add_rights(user: &AuthUser) -> Result<(bool, bool), ServerFnError> {
     use crate::api::auth::feature_allowed;
-    Ok((feature_allowed(user, "hoso.add").await?, feature_allowed(user, "hoso.add_new").await?))
+    Ok((user.role.can_edit() && feature_allowed(user, "hoso.add").await?, feature_allowed(user, "hoso.add_new").await?))
 }
 
 /// Mở file trên Drive: từ Chi tiết hồ sơ hoặc từ Hướng dẫn vận hành, có một trong hai quyền là đủ.

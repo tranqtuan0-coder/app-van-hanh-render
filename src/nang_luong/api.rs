@@ -162,6 +162,9 @@ pub struct Ngay {
     pub so: Vec<Option<f64>>,
     /// Trung bình tính cho riêng ngày này; `None` = chưa có gì để so
     pub muc: Option<f64>,
+    /// Người đang xem sửa được ngày này (`server::han_sua`)
+    #[serde(default)]
+    pub editable: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -192,6 +195,9 @@ pub struct DongCho {
     /// Ngày mới (tự ghi); không thì là sửa (chờ duyệt)
     pub moi: bool,
     pub xung_dot: bool,
+    /// Người đang xem bỏ được dòng này
+    #[serde(default)]
+    pub cua_minh: bool,
     /// "Chỉ số mới: 3.379" hoặc "Chỉ số mới: 3.379 → 3.380"
     pub noi_dung: String,
     pub loi: String,

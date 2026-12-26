@@ -67,7 +67,7 @@ pub const GHI: &[&str] = &[
     "dlc_luu_danh_sach", "dlc_doc_thu", "dlc_xem_tab", "dlc_xem_truoc", "dlc_luu_nguon", "preview_common_sync", "commit_common_sync", "create_equipment",
     "update_equipment", "hide_equipment", "remove_equipment_photo", "sheet_duyet_ghi", "sheet_bo_thay_doi", "sheet_ghi_lai", "preview_google_key", "add_google_key",
     "replace_google_key", "rename_google_key", "set_default_google_key", "delete_google_key", "check_google_key", "set_app_google_key",
-    "add_history_entry", "delete_history_entry", "mua_bat_chung", "mua_luu", "giao_dien_luu", "giao_dien_logo", "mua_xoa", "mua_tat_rieng", "add_repair_entry", "delete_repair_entry",
+    "add_history_entry", "update_history_entry", "delete_history_entry", "mua_bat_chung", "mua_luu", "giao_dien_luu", "giao_dien_logo", "mua_xoa", "mua_tat_rieng", "add_repair_entry", "update_repair_entry", "delete_repair_entry",
     "create_account", "update_account", "set_account_active", "reset_account_password", "delete_account", "unlock_account_login",
     "set_sheet_source_interval", "create_sheet_source", "sheet_source_tabs", "update_sheet_source", "set_sheet_source_active", "delete_sheet_source", "test_sheet_source",
     "preview_sheet_sync", "scan_mail", "refresh_mail", "mail_quet_dat", "mail_settings_save", "mail_settings_check", "confirm_party_match", "set_party_match",
@@ -82,7 +82,7 @@ pub const GHI: &[&str] = &[
     "tool_qrf_kiem", "tool_qrf_luu", "tool_qrf_xoa", "quet_gui_form", "tool_qr_nguon", "tool_qr_xem_tab", "tool_qr_tu_file", "tool_qr_kiem", "tool_qr_luu", "tool_qr_xoa", "tool_qr_doc_lai", "tool_qr_bat_tat", "tool_qrf_noi_luu", "tool_qrf_thu_lai",
     "tool_ca_mo", "tool_ca_ghi", "tool_ca_tra_lai",
     "tool_dm_sua", "tool_dm_goi_y", "tool_dm_bo_het", "tool_dm_xem_tab", "tool_dm_nhan", "tool_dm_chay", "tool_dm_lam_tiep", "tool_dm_tra_lai", "tool_dm_khac_doi", "tool_dm_khac_nhan", "tool_dm_lay_ten", "tool_dm_khac_tra_lai", "nangluong_luu", "nangluong_kiem_luu", "nangluong_bo",
-    "vattu_ghi_phieu", "vattu_ghi_kiem", "vattu_luu", "vattu_xoa", "vattu_xoa_phieu", "vattu_xoa_anh", "vattu_luu_kho", "vattu_luu_cach", "vattu_xem_tab", "vattu_doc_sheet",
+    "vattu_ghi_phieu", "vattu_ghi_kiem", "vattu_sua_phieu", "vattu_luu", "vattu_xoa", "vattu_xoa_phieu", "vattu_xoa_anh", "vattu_luu_kho", "vattu_luu_cach", "vattu_xem_tab", "vattu_doc_sheet",
     "the_moi_luu_dong", "the_moi_xoa_dong", "the_moi_xoa_tep", "the_moi_luu", "the_moi_xoa", "the_moi_xem_tab", "the_moi_doc_tab", "the_moi_dua_vao", "the_moi_dong_bo",
 ];
 

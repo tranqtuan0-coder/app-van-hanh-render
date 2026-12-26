@@ -11,7 +11,13 @@ use crate::vat_tu::logic::viet_so;
 
 /// `sua` = `None` là thêm mới. `on_xong` nhận id vật tư.
 #[component]
-pub fn FormVatTu(sua: Option<VatTu>, on_dong: Callback<()>, on_xong: Callback<String>) -> impl IntoView {
+pub fn FormVatTu(
+    sua: Option<VatTu>,
+    /// Có quyền `vattu.sua`: thấy ô Cách tính tồn
+    du: bool,
+    on_dong: Callback<()>,
+    on_xong: Callback<String>,
+) -> impl IntoView {
     let toasts = expect_context::<Toasts>();
     let hang = expect_context::<HangGuiAnh>();
     let la_sua = sua.is_some();
@@ -105,14 +111,14 @@ pub fn FormVatTu(sua: Option<VatTu>, on_dong: Callback<()>, on_xong: Callback<St
                         </div>
                     })}
                 </div>
-                <div>
+                {du.then(|| view! { <div>
                     <label for="vt-cach" class=NHAN>"Cách tính tồn"</label>
                     <select id="vt-cach" class=O on:change=move |e| cach.set(event_target_value(&e))>
                         <option value="" selected=cach.with_untracked(|c| c.is_empty())>"Theo loại, nhóm"</option>
                         {CACH.map(|(k, t, _)| view! { <option value=k selected=cach.with_untracked(|c| c == k)>{t}</option> }).collect_view()}
                     </select>
                     <p class="m-0 mt-1 text-xs text-ui-muted">{move || cach.with(|c| CACH.iter().find(|x| x.0 == c).map(|x| x.2))}</p>
-                </div>
+                </div> })}
                 {goi("vt-ds-nhom", |l| l.nhom)}
                 {goi("vt-ds-dvt", |l| l.dvt)}
                 {chu("vt-ghi-chu", "Ghi chú", ghi_chu, "", false, "")}

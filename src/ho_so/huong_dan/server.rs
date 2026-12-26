@@ -75,16 +75,16 @@ pub async fn device_names(pool: &PgPool, codes: &[String]) -> Result<Vec<(String
 pub fn view_of(guides: &Guides, groups: &[String], names: &[(String, String)], can_add: bool) -> HdView {
     let rows = logic::to_rows(guides, groups, names);
     let (counts, other) = logic::group_counts(&rows, groups);
-    HdView { configured: true, problem: None, devices: logic::device_options(&rows), groups: counts, other, rows, can_add }
+    HdView { configured: true, problem: None, devices: logic::device_options(&rows), groups: counts, other, rows, can_add, them_file: false }
 }
 
 fn empty(configured: bool, problem: Option<String>, can_add: bool) -> HdView {
-    HdView { configured, problem, rows: vec![], groups: vec![], other: 0, devices: vec![], can_add }
+    HdView { configured, problem, rows: vec![], groups: vec![], other: 0, devices: vec![], can_add, them_file: false }
 }
 
 pub async fn list(user: &AuthUser) -> Result<HdView, ServerFnError> {
     require_feature(user, "hoso.guide").await?;
-    let can_add = user.role.can_edit() && crate::api::auth::feature_allowed(user, "hoso.guide_add").await.unwrap_or(false);
+    let can_add = crate::api::auth::feature_allowed(user, "hoso.guide_add").await.unwrap_or(false);
     let s = store::load(&main_pool()).await.map_err(internal)?;
     if !s.has_sheet() {
         return Ok(empty(false, None, can_add));
@@ -110,7 +110,7 @@ pub async fn list(user: &AuthUser) -> Result<HdView, ServerFnError> {
     codes.sort();
     codes.dedup();
     let names = device_names(&eq, &codes).await.map_err(internal)?;
-    Ok(view_of(&guides, &groups, &names, can_add))
+    Ok(HdView { them_file: can_add && user.role.can_edit(), ..view_of(&guides, &groups, &names, can_add) })
 }
 
 pub async fn options(user: &AuthUser) -> Result<HdOptions, ServerFnError> {
@@ -324,7 +324,7 @@ pub async fn add_handler(Query(q): Query<AddQuery>, headers: HeaderMap, body: By
     let Some(user) = crate::ho_so::server::auth::http_user(&headers).await else {
         return outcome(StatusCode::UNAUTHORIZED, false, "Bạn chưa đăng nhập hoặc phiên đã hết hạn.".into());
     };
-    if !user.role.can_edit() || !crate::api::auth::feature_allowed(&user, "hoso.guide_add").await.unwrap_or(false) {
+    if !crate::api::auth::feature_allowed(&user, "hoso.guide_add").await.unwrap_or(false) {
         return outcome(StatusCode::FORBIDDEN, false, "Bạn không có quyền thêm hướng dẫn.".into());
     }
     if body.len() > MAX_UPLOAD_BYTES {
@@ -333,6 +333,9 @@ pub async fn add_handler(Query(q): Query<AddQuery>, headers: HeaderMap, body: By
     let Ok(req) = serde_json::from_str::<AddRequest>(&q.meta) else {
         return outcome(StatusCode::BAD_REQUEST, false, "Yêu cầu không hợp lệ.".into());
     };
+    if req.mode != "new" && !user.role.can_edit() {
+        return outcome(StatusCode::FORBIDDEN, false, "Bạn chỉ thêm được hướng dẫn mới.".into());
+    }
     let (group, device) = match resolve(&equipment_pool(), &req).await {
         Ok(Ok(x)) => x,
         Ok(Err(m)) => return outcome(StatusCode::UNPROCESSABLE_ENTITY, false, m),

@@ -29,6 +29,18 @@ pub async fn cua(main: &PgPool, ma: &[String]) -> Result<HashMap<String, String>
     Ok(rows.into_iter().map(|(m, id)| (m, id.to_string())).collect())
 }
 
+/// Người này được sửa thiết bị có mã `ma` không (`han_sua`). Không có thiết bị thì `dat` tự báo.
+pub async fn duoc_sua(main: &PgPool, u: &AuthUser, ma: &str) -> Result<bool, sqlx::Error> {
+    if u.role.can_edit() {
+        return Ok(true);
+    }
+    let id: Option<Uuid> = sqlx::query_scalar("SELECT id FROM equipment WHERE upper(code) = upper($1) AND deleted_at IS NULL").bind(ma.trim()).fetch_optional(&routing::pool_or(THIET_BI, main)).await?;
+    match id {
+        Some(id) => super::han_sua::duoc_sua_theo_nhat_ky(main, u, "equipment", id).await,
+        None => Ok(true),
+    }
+}
+
 /// Đổi (`anh` có nội dung) hoặc bỏ ảnh. `None` = không có thiết bị này.
 pub async fn dat(main: &PgPool, nguoi: Uuid, ma: &str, anh: Option<&[u8]>) -> Result<Option<()>, sqlx::Error> {
     let tb: Option<(Uuid, String)> = sqlx::query_as("SELECT id, code FROM equipment WHERE upper(code) = upper($1) AND deleted_at IS NULL")
@@ -78,9 +90,14 @@ pub async fn gui_len(Query(q): Query<Hoi>, headers: HeaderMap, than: Bytes) -> R
     let Some(user) = nguoi_dung(&headers).await else {
         return tra(StatusCode::UNAUTHORIZED, "Bạn chưa đăng nhập hoặc phiên đã hết hạn.");
     };
-    // Công tắc tính năng do lớp `guard` kiểm; ở đây kiểm vai trò
-    if !user.role.can_edit() {
-        return tra(StatusCode::FORBIDDEN, "Bạn không được dùng tính năng này.");
+    // Công tắc tính năng do lớp `guard` kiểm; ở đây kiểm đúng thiết bị được sửa
+    match duoc_sua(crate::server::db::pool(), &user, &q.ma).await {
+        Ok(true) => {}
+        Ok(false) => return tra(StatusCode::FORBIDDEN, crate::server::han_sua::HET_HAN),
+        Err(e) => {
+            tracing::error!("ảnh thiết bị: kiểm quyền: {e}");
+            return tra(StatusCode::INTERNAL_SERVER_ERROR, "Không lưu được ảnh, vui lòng thử lại.");
+        }
     }
     if than.len() > TOI_DA {
         return tra(StatusCode::PAYLOAD_TOO_LARGE, "Ảnh quá lớn.");

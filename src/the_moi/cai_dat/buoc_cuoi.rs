@@ -70,7 +70,7 @@ pub fn view(t: Tao) -> impl IntoView {
                 <thead class="text-xs text-ui-muted"><tr><th scope="col" class="px-2.5 py-2 text-left font-semibold">"Vai trò"</th><th scope="col" class="px-2.5 py-2 font-semibold">"Xem"</th><th scope="col" class="px-2.5 py-2 font-semibold">"Nhập"</th></tr></thead>
                 <tbody>{quyen}</tbody>
             </table>
-            <p class="m-0 mt-2 text-[0.8125rem] text-ui-muted">"Ai nhập dòng nào thì sửa, xóa được dòng đó. Admin và Người quản trị sửa, xóa được mọi dòng. Cho riêng từng người thì vào Cài đặt giao diện."</p>
+            <p class="m-0 mt-2 text-[0.8125rem] text-ui-muted">"Người theo dõi sửa, xóa được dòng mình nhập tới 24h ngày hôm sau. Admin và Người quản trị sửa, xóa được mọi dòng. Cho riêng từng người thì vào Cài đặt giao diện."</p>
         </section>
         {huong_dan(&[
             "Chọn vị trí của thẻ, menu và Trang chủ dùng chung thứ tự này.",

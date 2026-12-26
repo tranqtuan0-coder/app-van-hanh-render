@@ -118,9 +118,6 @@ pub async fn add_handler(Query(q): Query<AddQuery>, headers: HeaderMap, body: By
     let Some(user) = super::auth::http_user(&headers).await else {
         return outcome(StatusCode::UNAUTHORIZED, false, "Bạn chưa đăng nhập hoặc phiên đã hết hạn.".into(), None);
     };
-    if !user.role.can_edit() {
-        return outcome(StatusCode::FORBIDDEN, false, "Chỉ Admin hoặc Editor được thêm/gia hạn hồ sơ.".into(), None);
-    }
     // nhóm dữ liệu "ho_so" (bảng ho_so_log) đang chuyển sang database khác: chỉ xem, từ chối trước khi đụng tới Drive
     if let Err(m) = crate::server::databases::routing::writer("ho_so") {
         return outcome(StatusCode::CONFLICT, false, m, None);

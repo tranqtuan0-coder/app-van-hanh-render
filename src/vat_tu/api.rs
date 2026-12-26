@@ -138,6 +138,13 @@ pub struct Phieu {
     pub ghi_chu: String,
     pub nguoi: String,
     pub anh: Vec<String>,
+    #[serde(default)]
+    pub kho_id: String,
+    #[serde(default)]
+    pub kho_den_id: String,
+    /// Người đang xem sửa được dòng này (`server::han_sua`)
+    #[serde(default)]
+    pub editable: bool,
 }
 
 pub fn ten_viec(v: &str) -> &'static str {
@@ -177,6 +184,9 @@ pub struct ChiTiet {
     /// Tổng số lần nhập, xuất, chuyển, kiểm (lịch sử chỉ gửi 200 dòng gần nhất)
     pub so_phieu: i64,
     pub so_anh: i64,
+    /// Người đang xem sửa được thông tin vật tư này
+    #[serde(default)]
+    pub editable: bool,
 }
 
 /// Thêm (`id` rỗng) hoặc sửa một vật tư.
@@ -329,14 +339,21 @@ pub async fn vattu_lua_chon() -> Result<LuaChon, ServerFnError> {
 
 #[server(prefix = "/api/vattu")]
 pub async fn vattu_chi_tiet(id: String) -> Result<Option<ChiTiet>, ServerFnError> {
-    crate::api::auth::require_user().await?;
-    server::doc::chi_tiet(&id).await
+    let user = crate::api::auth::require_user().await?;
+    let mut c = server::doc::chi_tiet(&id).await?;
+    if let Some(c) = &mut c {
+        c.editable = server::ghi::duoc_sua_vat_tu(&user, &c.vat_tu.id).await?;
+        server::doc::sua_duoc(&user, &mut c.lich_su).await?;
+    }
+    Ok(c)
 }
 
 #[server(prefix = "/api/vattu")]
 pub async fn vattu_phieu(loc: LocPhieu) -> Result<TrangPhieu, ServerFnError> {
-    crate::api::auth::require_user().await?;
-    server::doc::phieu(&loc).await
+    let user = crate::api::auth::require_user().await?;
+    let mut t = server::doc::phieu(&loc).await?;
+    server::doc::sua_duoc(&user, &mut t.dong).await?;
+    Ok(t)
 }
 
 /// `thang`: "2026-12"; rỗng = tháng này.
@@ -365,9 +382,17 @@ pub async fn vattu_ghi_kiem(p: LuuPhieu) -> Result<DaLuu, ServerFnError> {
     server::ghi::phieu(&user, &p).await
 }
 
+/// Sửa một lần nhập, xuất, chuyển, kiểm: số lượng, kho, nội dung. Vật tư và việc giữ nguyên.
+#[server(prefix = "/api/vattu")]
+pub async fn vattu_sua_phieu(id: String, p: LuuPhieu) -> Result<DaLuu, ServerFnError> {
+    let user = crate::api::auth::require_user().await?;
+    server::ghi::sua_phieu(&user, &id, &p).await
+}
+
+/// Thêm, sửa vật tư: `vattu.sua`, hoặc `vattu.them` với vật tư của mình; kiểm trong `ghi::vat_tu`.
 #[server(prefix = "/api/vattu")]
 pub async fn vattu_luu(v: LuuVatTu) -> Result<DaLuu, ServerFnError> {
-    let user = crate::api::auth::require_editor().await?;
+    let user = crate::api::auth::require_user().await?;
     server::ghi::vat_tu(&user, &v).await
 }
 
@@ -381,7 +406,10 @@ pub async fn vattu_xoa(id: String) -> Result<MutationResult, ServerFnError> {
 /// Xóa ảnh của vật tư (đặt ảnh mới: `POST /vat-tu/anh`).
 #[server(prefix = "/api/vattu")]
 pub async fn vattu_xoa_anh(id: String) -> Result<MutationResult, ServerFnError> {
-    let user = crate::api::auth::require_editor().await?;
+    let user = crate::api::auth::require_user().await?;
+    if !server::ghi::duoc_sua_vat_tu(&user, &id).await? {
+        return Ok(MutationResult::failure("Bạn không được sửa vật tư này."));
+    }
     server::anh::xoa(&user, &id).await
 }
 

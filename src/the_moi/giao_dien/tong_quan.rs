@@ -7,6 +7,7 @@ use leptos_router::hooks::use_navigate;
 use super::bang::{bang_dong, theo_doi_anh, HopDong, MoDong};
 use super::chung::*;
 use crate::components::anh::nen::tham_so;
+use crate::components::nav::card_name;
 use crate::components::ui::{overview_page, use_period_query, NutAnHien, OSo, SectionCard};
 use crate::the_moi::api::*;
 
@@ -38,11 +39,20 @@ fn trang(m: DangMo) -> impl IntoView {
 fn than(t: TongQuanThe) -> AnyView {
     let Trang { m, hop, mo: (mo_gan, mo_gom) } = expect_context();
     let nhap = t.quyen.nhap.then(|| view! { <A href=m.duong("/nhap") attr:class=NUT_MAU>{format!("+ Nhập {}", t.the.goi)}</A> });
+    // Số lấy từ thẻ khác đứng nhóm riêng, có cả khi thẻ này chưa có dòng nào
+    let (khac, minh): (Vec<_>, Vec<_>) = t.the.so.iter().map(|s| s.trang_khac).zip(t.so).partition(|(k, _)| k.is_some());
+    let khac = (!khac.is_empty()).then(|| {
+        let o = khac.into_iter().map(|(k, (ten, so))| {
+            let nguon = k.map(|k| card_name(k.the().0)).unwrap_or_default();
+            view! { <div class="flex min-w-0 flex-col gap-1"><OSo label=ten chu=so class="flex-1" /><span class="px-1 text-xs text-ui-muted">{format!("Lấy từ {nguon}")}</span></div> }
+        }).collect_view();
+        view! { <section class="flex flex-col gap-2" data-testid="so-trang-khac"><h2 class="m-0 text-base font-semibold">"Số liệu từ trang khác"</h2><div class="grid grid-cols-2 gap-2 md:grid-cols-4 md:gap-3">{o}</div></section> }
+    });
     if !t.co_dong {
-        return view! { <div class="flex flex-col items-center gap-3 rounded-xl border border-ui-line bg-ui-surface p-8 text-sm text-ui-muted">"Chưa có dữ liệu"{nhap}</div> }.into_any();
+        return view! { <div class="flex flex-col items-center gap-3 rounded-xl border border-ui-line bg-ui-surface p-8 text-sm text-ui-muted">{format!("Chưa có {} nào", t.the.goi)}{nhap}</div>{khac} }.into_any();
     }
     // 1 đến 4 số chia đều một hàng, nhiều hơn thì 4 ô một hàng
-    let cot = ["", "md:grid-cols-1", "md:grid-cols-2", "md:grid-cols-3"].get(t.so.len()).copied().unwrap_or("md:grid-cols-4");
+    let cot = ["", "md:grid-cols-1", "md:grid-cols-2", "md:grid-cols-3"].get(minh.len()).copied().unwrap_or("md:grid-cols-4");
     let gom = t.gom.filter(|g| !g.dong.is_empty()).map(|g| {
         let (ten, scope) = (format!("Theo {}", g.cot.first().cloned().unwrap_or_default().to_lowercase()), t.ky.clone());
         let g = StoredValue::new(g);
@@ -76,7 +86,8 @@ fn than(t: TongQuanThe) -> AnyView {
     });
     view! {
         {nhap.map(|n| view! { <div class="flex justify-end">{n}</div> })}
-        {(!t.so.is_empty()).then(|| view! { <div class=format!("grid grid-cols-2 gap-2 md:gap-3 {cot}") data-testid="cac-so">{t.so.into_iter().map(|(ten, so)| view! { <OSo label=ten chu=so /> }).collect_view()}</div> })}
+        {(!minh.is_empty()).then(|| view! { <div class=format!("grid grid-cols-2 gap-2 md:gap-3 {cot}") data-testid="cac-so">{minh.into_iter().map(|(_, (ten, so))| view! { <OSo label=ten chu=so /> }).collect_view()}</div> })}
+        {khac}
         {gom}
         {gan}
     }

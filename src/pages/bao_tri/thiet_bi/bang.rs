@@ -38,6 +38,7 @@ pub fn BangSkeleton() -> impl IntoView {
 /// `can_update`: hiện nút Sửa ở từng dòng; bấm thì gọi `on_sua` với mã thiết bị.
 #[component]
 pub fn BangThietBi(data: EquipmentRows, can_update: bool, on_sua: Callback<String>) -> impl IntoView {
+    let can_update = can_update && data.items.iter().any(|i| i.editable);
     let navigate = use_navigate();
     let filter = data.filter.clone();
     let total_pages = data.total_pages();
@@ -123,7 +124,7 @@ pub fn BangThietBi(data: EquipmentRows, can_update: bool, on_sua: Callback<Strin
                         </div>
                         </div>
                     </a>
-                    {can_update.then(|| {
+                    {(can_update && item.editable).then(|| {
                         let ma = item.code.clone();
                         view! { <button type="button" class=format!("{NUT_SUA} mr-3") aria-label=format!("Sửa thiết bị {ma}") on:click=move |_| on_sua.run(ma.clone())>"Sửa"</button> }
                     })}
@@ -180,16 +181,18 @@ pub fn BangThietBi(data: EquipmentRows, can_update: bool, on_sua: Callback<Strin
                     <td class="whitespace-nowrap px-3 py-[5px] leading-[1.35]">{item.frequency_label}</td>
                     {can_update.then(|| view! {
                         <td class="px-3 py-[3px] text-right">
-                            <button
-                                type="button"
-                                class=NUT_SUA
-                                aria-label=format!("Sửa thiết bị {ma}")
-                                on:click=move |e| {
-                                    e.stop_propagation();
-                                    xem.ra();
-                                    on_sua.run(ma.clone());
-                                }
-                            >"Sửa"</button>
+                            {item.editable.then(|| view! {
+                                <button
+                                    type="button"
+                                    class=NUT_SUA
+                                    aria-label=format!("Sửa thiết bị {ma}")
+                                    on:click=move |e| {
+                                        e.stop_propagation();
+                                        xem.ra();
+                                        on_sua.run(ma.clone());
+                                    }
+                                >"Sửa"</button>
+                            })}
                         </td>
                     })}
                 </tr>

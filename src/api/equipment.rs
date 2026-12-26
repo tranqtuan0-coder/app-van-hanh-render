@@ -129,6 +129,9 @@ pub struct EquipmentItem {
     pub frequency_label: String,
     /// Id ảnh thiết bị (`/equipment/anh/<id>`)
     pub anh: Option<String>,
+    /// Người đang xem sửa được thiết bị này (`server::han_sua`)
+    #[serde(default)]
+    pub editable: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -250,6 +253,8 @@ pub struct EquipmentDetail {
     pub anh: Option<String>,
     pub plan: DevicePlan,
     pub history: Vec<HistoryEntry>,
+    #[serde(default)]
+    pub editable: bool,
 }
 
 /// Nguồn của một dòng kế hoạch/lịch, viết bằng tiếng Việt.
@@ -365,8 +370,10 @@ pub async fn list_equipment(filter: EquipmentFilter) -> Result<EquipmentRows, Se
     use crate::api::auth::require_user;
     use crate::server::db;
 
-    require_user().await?;
-    crate::server::equipment::list(db::pool(), &filter).await.map_err(db_error)
+    let user = require_user().await?;
+    let mut rows = crate::server::equipment::list(db::pool(), &filter).await.map_err(db_error)?;
+    crate::server::equipment::sua_duoc(db::pool(), &user, &mut rows.items).await.map_err(db_error)?;
+    Ok(rows)
 }
 
 /// Các giá trị có thể chọn trong ô lọc (và danh sách nhóm, Loại cho form thêm/sửa).
@@ -388,7 +395,7 @@ pub async fn get_equipment_detail(code: String) -> Result<Option<EquipmentDetail
     use crate::api::auth::require_user;
     use crate::server::db;
 
-    require_user().await?;
+    let user = require_user().await?;
     let pool = db::pool();
 
     let code = code.trim().to_string();
@@ -483,6 +490,7 @@ pub async fn get_equipment_detail(code: String) -> Result<Option<EquipmentDetail
     let anh = crate::server::anh_thiet_bi::cua(pool, std::slice::from_ref(&code)).await.map_err(db_error)?.into_values().next();
 
     Ok(Some(EquipmentDetail {
+        editable: crate::server::han_sua::duoc_sua_theo_nhat_ky(pool, &user, "equipment", id).await.map_err(db_error)?,
         anh,
         id: id.to_string(),
         version,
@@ -498,17 +506,20 @@ pub async fn get_equipment_detail(code: String) -> Result<Option<EquipmentDetail
     }))
 }
 
-/// Thêm thiết bị. Chỉ Editor và Admin.
+/// Thêm thiết bị.
 #[server(prefix = "/api/maintenance")]
 pub async fn create_equipment(input: EquipmentInput) -> Result<MutationResult, ServerFnError> {
-    use crate::api::auth::require_editor;
+    use crate::api::auth::{feature_allowed, require_user};
     use crate::server::db;
     use crate::server::equipment as service;
     use crate::server::equipment::ServiceError;
 
-    let Ok(user) = require_editor().await else {
+    let Ok(user) = require_user().await else {
         return Ok(MutationResult::failure(DENIED));
     };
+    if !feature_allowed(&user, "maintenance.equipment_add").await? {
+        return Ok(MutationResult::failure(DENIED));
+    }
     match service::create(db::pool(), user.id, &input).await {
         Ok(code) => {
             crate::server::ghi_sheet::ghi_nen(db::pool(), crate::server::ghi_sheet::THIET_BI);
@@ -519,7 +530,7 @@ pub async fn create_equipment(input: EquipmentInput) -> Result<MutationResult, S
     }
 }
 
-/// Sửa thiết bị. Chỉ Editor và Admin. `version` là phiên bản lúc mở form.
+/// Sửa thiết bị; Người theo dõi chỉ sửa thiết bị do mình thêm, còn trong hạn (`server::han_sua`). `version` là phiên bản lúc mở form.
 #[server(prefix = "/api/maintenance")]
 pub async fn update_equipment(
     id: String,
@@ -528,17 +539,23 @@ pub async fn update_equipment(
 ) -> Result<MutationResult, ServerFnError> {
     use sqlx::types::Uuid;
 
-    use crate::api::auth::require_editor;
-    use crate::server::db;
+    use crate::api::auth::{feature_allowed, require_user};
     use crate::server::equipment as service;
     use crate::server::equipment::ServiceError;
+    use crate::server::{db, han_sua};
 
-    let Ok(user) = require_editor().await else {
+    let Ok(user) = require_user().await else {
         return Ok(MutationResult::failure(DENIED));
     };
+    if !feature_allowed(&user, "maintenance.equipment_update").await? {
+        return Ok(MutationResult::failure(DENIED));
+    }
     let Ok(id) = id.parse::<Uuid>() else {
         return Ok(MutationResult::failure("Mã nội bộ của thiết bị không hợp lệ."));
     };
+    if !han_sua::duoc_sua_theo_nhat_ky(db::pool(), &user, "equipment", id).await.map_err(db_error)? {
+        return Ok(MutationResult::failure(han_sua::HET_HAN));
+    }
     match service::update(db::pool(), user.id, id, version, &input).await {
         Ok(code) => {
             use crate::server::ghi_sheet::{hang_cho, THIET_BI};
@@ -551,14 +568,20 @@ pub async fn update_equipment(
     }
 }
 
-/// Bỏ ảnh của thiết bị (gửi ảnh: `POST /equipment/anh`). Chỉ Editor và Admin.
+/// Bỏ ảnh của thiết bị (gửi ảnh: `POST /equipment/anh`).
 #[server(prefix = "/api/maintenance")]
 pub async fn remove_equipment_photo(code: String) -> Result<MutationResult, ServerFnError> {
-    use crate::api::auth::require_editor;
+    use crate::api::auth::{feature_allowed, require_user};
 
-    let Ok(user) = require_editor().await else {
+    let Ok(user) = require_user().await else {
         return Ok(MutationResult::failure(DENIED));
     };
+    if !feature_allowed(&user, "maintenance.equipment_update").await? {
+        return Ok(MutationResult::failure(DENIED));
+    }
+    if !crate::server::anh_thiet_bi::duoc_sua(crate::server::db::pool(), &user, &code).await.map_err(db_error)? {
+        return Ok(MutationResult::failure(crate::server::han_sua::HET_HAN));
+    }
     match crate::server::anh_thiet_bi::dat(crate::server::db::pool(), user.id, &code, None).await.map_err(db_error)? {
         Some(()) => Ok(MutationResult { ok: true, message: "Đã bỏ ảnh.".to_string(), code }),
         None => Ok(MutationResult::failure("Không tìm thấy thiết bị.")),
@@ -598,6 +621,7 @@ mod tests {
 
     fn rows(total: i64, page: i64, items: usize) -> EquipmentRows {
         let item = EquipmentItem {
+            editable: false,
             id: String::new(),
             code: String::new(),
             name: String::new(),

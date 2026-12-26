@@ -74,7 +74,7 @@ pub fn view(t: Tao) -> impl IntoView {
         <div class="grid items-start gap-4 lg:grid-cols-2">
             <section class=KHUNG_GOI_Y data-testid="goi-y-tinh"><h3 class=TIEU_DE>"Gợi ý theo các ô đã tạo"</h3><ul class="m-0 list-none p-0">{da}{goi_y}</ul></section>
             <section class=KHUNG_XANH data-testid="trang-khac"><h3 class=TIEU_DE>"Kết hợp số liệu từ trang khác"</h3><ul class="m-0 list-none p-0">{khac}</ul>
-                <p class="m-0 border-t border-ui-line pt-2.5 text-[0.8125rem] text-ui-muted">"Hiện cạnh số của thẻ này ở Tổng quan. Ai không được xem trang đó thì thấy dấu –."</p>
+                <p class="m-0 border-t border-ui-line pt-2.5 text-[0.8125rem] text-ui-muted">"Hiện ở Tổng quan của thẻ này, có ngay cả khi chưa nhập dòng nào. Ai không được xem trang đó thì thấy dấu –."</p>
             </section>
         </div>
         <section class=KHUNG data-testid="xem-truoc">
