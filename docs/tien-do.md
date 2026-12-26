@@ -43,7 +43,7 @@ Nhóm **D — code còn khác bản vẽ đã chốt** (đã có quyết định
 3. **MAINTENANCE REQUIRED / Sửa chữa** (`sua-chua.md` mục 4): 7 câu chốt + form một ô xong 22/12/2026 (mục 5). Xuất Excel / CSV xong (mục 5). Quyền tách riêng QT14, E5 xong (mục 5). Mục con menu xong. Còn: các câu hỏi ở cuối `sua-chua.md`.
 4. **Bảo trì** (`bao-tri.md` mục 5): xong bộ lọc có điều kiện, bỏ nhập CSV, ô ngày chung (mục 5). Xóa dòng trên Sheet sau khi Admin duyệt (B6, B7) xong (mục 5).
 
-Nhóm **C — chưa có code, phải hỏi kỹ từng phần trước khi viết**: Bảo trì màn hình Bổ sung thông tin. (Dữ liệu chung đợt 2, 3 và Form tự tạo đã xong, xem mục 5.)
+Nhóm C hết việc: cửa sổ Bổ sung thông tin nằm ở MAINTENANCE REQUIRED (không phải Bảo trì), đã có code 22/12/2026 (`bao_sua.rs`, mục 5). Dữ liệu chung đợt 2, 3 và Form tự tạo cũng đã xong (mục 5).
 
 ## 4. Chờ người dùng (không nhắc lại trong chat; chỉ ghi ở đây)
 
