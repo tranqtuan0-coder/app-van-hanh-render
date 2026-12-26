@@ -16,7 +16,7 @@ pub struct Picked {
 const MAX_SIDE: f64 = 1600.0;
 
 #[cfg(feature = "hydrate")]
-async fn ve(file: &web_sys::File, canh: f64) -> Result<web_sys::HtmlCanvasElement, String> {
+async fn ve(file: &web_sys::Blob, canh: f64) -> Result<web_sys::HtmlCanvasElement, String> {
     use wasm_bindgen::JsCast;
     use wasm_bindgen_futures::JsFuture;
 
@@ -68,7 +68,7 @@ pub async fn chon_png(ev: leptos::ev::Event, canh: f64) -> Result<Option<String>
 }
 
 #[cfg(feature = "hydrate")]
-async fn compress(file: &web_sys::File, canh: f64) -> Result<web_sys::Blob, String> {
+async fn compress(file: &web_sys::Blob, canh: f64) -> Result<web_sys::Blob, String> {
     use wasm_bindgen::{closure::Closure, JsCast, JsValue};
     use wasm_bindgen_futures::JsFuture;
     use web_sys::js_sys::Promise;
@@ -125,6 +125,79 @@ pub async fn pick_co(ev: leptos::ev::Event, room: usize, canh: f64) -> Result<Ve
     {
         let _ = (ev, room, canh);
         Err("Chỉ chọn được ảnh từ trình duyệt.".to_string())
+    }
+}
+
+/// Một ảnh gốc chưa nén: file người dùng chọn, hoặc ảnh tải từ một địa chỉ của app.
+#[derive(Clone)]
+pub struct AnhGoc {
+    pub ten: String,
+    #[cfg(feature = "hydrate")]
+    blob: web_sys::Blob,
+}
+
+/// Gộp dấu tiếng Việt rời (tên file từ iPhone, máy Mac) thành chữ liền để so tên đúng dấu.
+#[cfg(feature = "hydrate")]
+fn ten_gon(s: &str) -> String {
+    js_sys::JsString::from(s).normalize("NFC").into()
+}
+
+/// Các file vừa chọn, chưa đọc gì (dùng khi chọn nhiều ảnh, nén từng ảnh để báo tiến độ).
+pub fn cac_tep(ev: leptos::ev::Event) -> Vec<AnhGoc> {
+    #[cfg(feature = "hydrate")]
+    {
+        let input = leptos::prelude::event_target::<web_sys::HtmlInputElement>(&ev);
+        let ds = input.files().map(|l| (0..l.length()).filter_map(|i| l.get(i)).map(|f| AnhGoc { ten: ten_gon(&f.name()), blob: f.into() }).collect()).unwrap_or_default();
+        input.set_value("");
+        ds
+    }
+    #[cfg(not(feature = "hydrate"))]
+    {
+        let _ = ev;
+        vec![]
+    }
+}
+
+/// Tải một ảnh từ địa chỉ của app.
+pub async fn tai_ve(url: &str, ten: String) -> Result<AnhGoc, String> {
+    #[cfg(feature = "hydrate")]
+    {
+        use wasm_bindgen::JsCast;
+        use wasm_bindgen_futures::JsFuture;
+        const LOI: &str = "Không tải được ảnh.";
+        let r: web_sys::Response = JsFuture::from(leptos::prelude::window().fetch_with_str(url)).await.map_err(|_| "Không tải được ảnh. Kiểm tra kết nối mạng.")?.dyn_into().map_err(|_| LOI)?;
+        if !r.ok() {
+            let chu = JsFuture::from(r.text().map_err(|_| LOI)?).await.ok().and_then(|t| t.as_string()).filter(|t| t.len() < 300 && !t.contains('<'));
+            return Err(chu.unwrap_or_else(|| LOI.into()));
+        }
+        let blob = JsFuture::from(r.blob().map_err(|_| LOI)?).await.map_err(|_| LOI)?.dyn_into().map_err(|_| LOI)?;
+        Ok(AnhGoc { ten: ten_gon(&ten), blob })
+    }
+    #[cfg(not(feature = "hydrate"))]
+    {
+        let _ = (url, ten);
+        Err("Chỉ tải được từ trình duyệt.".to_string())
+    }
+}
+
+/// Nén một ảnh gốc. Trả về ảnh đã nén và giờ chụp ghi trong ảnh gốc (`gio_chup::doc`).
+pub async fn nen_mot(a: &AnhGoc, canh: f64) -> Result<(Picked, Option<String>), String> {
+    #[cfg(feature = "hydrate")]
+    {
+        use wasm_bindgen_futures::JsFuture;
+        // Thông tin chụp nằm ở đầu file
+        let gio = match a.blob.slice_with_i32_and_i32(0, 256 * 1024) {
+            Ok(d) => JsFuture::from(d.array_buffer()).await.ok().and_then(|b| super::gio_chup::doc(&web_sys::js_sys::Uint8Array::new(&b).to_vec())),
+            Err(_) => None,
+        };
+        let blob = compress(&a.blob, canh).await?;
+        let preview = web_sys::Url::create_object_url_with_blob(&blob).unwrap_or_default();
+        Ok((Picked { name: a.ten.clone(), preview, blob }, gio))
+    }
+    #[cfg(not(feature = "hydrate"))]
+    {
+        let _ = (a, canh);
+        Err("Chỉ nén được ảnh từ trình duyệt.".to_string())
     }
 }
 

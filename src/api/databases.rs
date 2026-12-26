@@ -50,6 +50,7 @@ pub const GROUPS: &[GroupDef] = &[
     GroupDef { code: "ho_so", app: "Hồ sơ", default_name: "Hồ sơ", tables: &["ho_so_log"] },
     GroupDef { code: "huong_dan_van_hanh", app: "Hồ sơ", default_name: "Hướng dẫn vận hành", tables: &[] },
     GroupDef { code: "so_lieu_nang_luong", app: "Năng Lượng", default_name: "Số liệu năng lượng", tables: &["nang_luong_ngay"] },
+    GroupDef { code: "vat_tu", app: "Vật tư", default_name: "Vật tư", tables: &["vat_tu", "vat_tu_cach", "vat_tu_kho", "vat_tu_phieu", "vat_tu_anh"] },
     GroupDef { code: "bang_dung_chung", app: "Dữ liệu chung", default_name: "Bảng dùng chung", tables: &["dlc_muc", "dlc_lan", "dlc_cu"] },
     GroupDef {
         code: SYSTEM_GROUP,
@@ -64,6 +65,7 @@ pub const GROUPS: &[GroupDef] = &[
             "anh_thiet_bi", "bong_bong_tin",
             "the_tu_tao", "the_tu_tao_dong", "the_tu_tao_tep",
             "qr_mau", "qr_ban", "qr_ma", "qr_quet", "qr_in", "qr_form", "qr_form_ban", "qr_form_gui", "qr_form_anh", "qr_tat", "qr_tat_ls", "qr_form_ghi",
+            "chen_anh_tep", "chen_anh_anh", "chen_anh_lan",
             "ma_thiet_bi", "doi_ma_lan", "doi_ma_dong", "doi_ma_nhap", "ten_khac_nhan", "ten_khac_lan",
             "_sqlx_migrations",
         ],
@@ -79,7 +81,7 @@ pub fn group(code: &str) -> Option<&'static GroupDef> {
 pub fn move_block(code: &str) -> Option<&'static str> {
     match code {
         SYSTEM_GROUP => Some("Luôn ở database chính"),
-        "tiec" | "ho_so" | "kho_cc_dc" | "so_lieu_nang_luong" | "bang_dung_chung" | "thiet_bi" | "lich_su_bao_tri" | "lich_su_sua_chua" | "phieu_yeu_cau" => None,
+        "tiec" | "ho_so" | "kho_cc_dc" | "so_lieu_nang_luong" | "vat_tu" | "bang_dung_chung" | "thiet_bi" | "lich_su_bao_tri" | "lich_su_sua_chua" | "phieu_yeu_cau" => None,
         c if group(c).is_some_and(|g| !g.tables.is_empty()) => Some(NOT_MOVABLE_YET),
         _ => Some("Chưa có bảng để chuyển."),
     }
@@ -102,6 +104,7 @@ pub fn read_only_phrase(code: &str) -> &'static str {
         "lich_su_bao_tri" => "không thêm, xóa, nhập, đồng bộ lịch sử bảo trì được",
         "lich_su_sua_chua" => "không đồng bộ lịch sử sửa chữa được",
         "so_lieu_nang_luong" => "không đồng bộ số liệu năng lượng được",
+        "vat_tu" => "không thêm, sửa, nhập, xuất, kiểm kê vật tư được",
         "phieu_yeu_cau" => "không báo, nhận, cập nhật phiếu yêu cầu được",
         _ => "không thêm, sửa, xóa dữ liệu được",
     }
@@ -117,6 +120,7 @@ pub fn reopen_phrase(code: &str) -> &'static str {
         "lich_su_bao_tri" => "thêm, xóa, nhập lịch sử bảo trì được như cũ",
         "lich_su_sua_chua" => "đồng bộ lịch sử sửa chữa được như cũ",
         "so_lieu_nang_luong" => "đồng bộ số liệu năng lượng được như cũ",
+        "vat_tu" => "thêm, sửa, nhập, xuất, kiểm kê vật tư được như cũ",
         "phieu_yeu_cau" => "báo, nhận, cập nhật phiếu yêu cầu được như cũ",
         _ => "thêm, sửa, xóa dữ liệu được như cũ",
     }

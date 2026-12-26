@@ -1231,6 +1231,13 @@ Ghi mọi lỗi từ lúc build đến lúc deploy tính năng. Quy tắc ghi: `
 - **Nguyên nhân:** bộ lọc chỉ nằm trong bộ nhớ của trang, không ghi lên địa chỉ như Danh sách thiết bị.
 - **Cách sửa:** `components/ui/giu_loc.rs` (`loc_dau` đọc, `giu_loc` ghi sau 0,25 giây, thay địa chỉ đang có). Trang danh sách mới dùng luôn hai hàm này.
 
+### L056. Đọc file Excel bỏ trống dòng, cột đầu thì số dòng, số cột bị lệch: Đã sửa, chờ người dùng xác nhận
+
+- **Hiện tượng:** file có dữ liệu bắt đầu từ B3 thì app coi là A1. Chèn ảnh theo số dòng đó sẽ vào sai dòng. Phát hiện khi viết test cho Chèn ảnh vào ô, trước khi đưa cho người dùng.
+- **Nguyên nhân:** `calamine::Range::used_cells()` đếm từ ô có dữ liệu đầu tiên, không phải từ A1.
+- **Cách sửa:** cộng `range.start()` trong `src/server/doc_bang.rs`. Áp dụng cho mọi nơi đọc file Excel: Chuyển đổi dữ liệu, xem file ở Hồ sơ.
+- **Bài học:** đọc vị trí ô bằng thư viện thì thử với file không bắt đầu từ A1, và đối chiếu bằng một thư viện khác.
+
 ### L054. Người theo dõi gửi thẳng yêu cầu thì ghi được số liệu Năng Lượng — Đã sửa
 
 - **Hiện tượng (25/12/2026, chạy thử nội bộ):** nút "+ Thêm ngày" đã ẩn với Người theo dõi, nhưng gửi thẳng `nangluong_luu` bằng phiên của họ thì máy chủ vẫn nhận và đưa lên Google Sheet.

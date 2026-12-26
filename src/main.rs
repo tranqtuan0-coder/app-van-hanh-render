@@ -197,6 +197,12 @@ async fn main() {
         .route("/equipment/anh/{id}", get(maintenance_dashboard::server::anh_thiet_bi::xem))
         .route("/events/xuat", get(maintenance_dashboard::event_visual::http::export_handler))
         .route("/ho-so/xuat", get(maintenance_dashboard::ho_so::http::export_handler))
+        .route("/vat-tu/xuat", get(maintenance_dashboard::vat_tu::http::export_handler))
+        .route(
+            "/vat-tu/anh",
+            axum::routing::post(maintenance_dashboard::vat_tu::http::gui_len).layer(axum::extract::DefaultBodyLimit::max(3 * 1024 * 1024)),
+        )
+        .route("/vat-tu/anh/{id}", get(maintenance_dashboard::vat_tu::http::xem))
         .route("/nang-luong/xuat", get(maintenance_dashboard::nang_luong::http::export_handler))
         // Tool hỗ trợ: thân yêu cầu là file Excel
         .route(
@@ -210,6 +216,18 @@ async fn main() {
             axum::routing::post(maintenance_dashboard::server::doi_ma::tep::tep).layer(axum::extract::DefaultBodyLimit::max(11 * 1024 * 1024)),
         )
         .route("/tool/doi-ma/xuat", get(maintenance_dashboard::server::doi_ma::tep::xuat))
+        // Chèn ảnh vào ô: nhận file Excel (tối đa 20 MB), ảnh đã nén ở trình duyệt; trả ảnh gốc, file đã chèn
+        .route(
+            "/tool/chen-anh/tep",
+            axum::routing::post(maintenance_dashboard::server::chen_anh::http::tep).layer(axum::extract::DefaultBodyLimit::max(21 * 1024 * 1024)),
+        )
+        .route(
+            "/tool/chen-anh/anh",
+            get(maintenance_dashboard::server::chen_anh::http::anh_goc)
+                .post(maintenance_dashboard::server::chen_anh::http::anh_len)
+                .layer(axum::extract::DefaultBodyLimit::max(3 * 1024 * 1024)),
+        )
+        .route("/tool/chen-anh/tai", get(maintenance_dashboard::server::chen_anh::http::tai))
         .route(
             "/tool/ma-qr/tep",
             axum::routing::post(maintenance_dashboard::server::ma_qr::tep::tep).layer(axum::extract::DefaultBodyLimit::max(11 * 1024 * 1024)),

@@ -6,7 +6,7 @@ use leptos::prelude::*;
 use leptos_router::hooks::use_navigate;
 
 use super::go_to;
-use super::xem_nhanh::{KhungXemNhanh, XemNhanh};
+use crate::components::anh::{KhungXemNhanh, XemNhanh};
 use crate::api::equipment::EquipmentRows;
 use crate::components::format::fmt_int;
 

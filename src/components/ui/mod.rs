@@ -26,7 +26,7 @@ pub mod tong_quan;
 pub use cong_tac::CongTac;
 pub use mau::mau_theo_ten;
 pub use muc_so::{chu_thich_muc, Muc};
-pub use card_frame::{APP_CELL, APP_CELL_LABEL, APP_FRAME, APP_STRIP, CardError, CardFrame, CardLoading, CardNote, CardProgress, CardStat, CardStats};
+pub use card_frame::{APP_CELL, APP_CELL_LABEL, APP_FRAME, APP_STRIP, CardError, CardFrame, CardLoading, CardNote, CardProgress, CardStat, CardStats, number_font_size};
 pub use date_input::DateInput;
 pub use device_picker::{DeviceChoice, DevicePicker};
 pub use dialog::{close_on_escape, Dialog, DialogActions, DialogSize};

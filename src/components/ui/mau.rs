@@ -9,6 +9,10 @@ const BANG_MAU: &[(&str, &str)] = &[
     // Vàng: sắp tới hạn, đang chờ người làm
     ("sắp đến hạn", "sac-vang"),
     ("sắp hết hạn", "sac-vang"),
+    ("sắp hết", "sac-vang"),
+    ("đã hết", "sac-do"),
+    ("cần mua thêm", "sac-do"),
+    ("chưa kiểm", "sac-xam"),
     ("cần gia hạn", "sac-vang"),
     ("cần kiểm tra", "sac-vang"),
     ("chờ xử lý", "sac-vang"),

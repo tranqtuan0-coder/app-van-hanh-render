@@ -3,7 +3,7 @@
 // KHỐI ỨNG DỤNG: ráp khối nền (`src/nen.rs`), khối thẻ (`src/the.rs`) và khối hỗ trợ (`src/ho_tro.rs`) thành app.
 pub use khoi_nen::{apps, browser, giao_dien, state};
 pub use khoi_ho_tro::tool;
-pub use khoi_the::{event_visual, ho_so, nang_luong, sua_chua};
+pub use khoi_the::{event_visual, ho_so, nang_luong, sua_chua, vat_tu};
 
 pub mod app;
 pub mod home;
@@ -28,7 +28,7 @@ pub mod components {
 // Code chỉ chạy phía server (database, đăng nhập...) nằm trong module này
 #[cfg(feature = "ssr")]
 pub mod server {
-    pub use khoi_ho_tro::server::{chuyen_doi, doi_ma, ma_qr};
+    pub use khoi_ho_tro::server::{chen_anh, chuyen_doi, doi_ma, ma_qr};
     pub use khoi_the::server::*;
 
     pub mod bong_bong;

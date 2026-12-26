@@ -422,6 +422,6 @@ Cập nhật 16/12/2026 (F10):
 
 **Yêu cầu cho Thêm thẻ:** "việc hướng dẫn và gợi ý phải ghi rõ": gợi ý sẵn bảng dữ liệu; gợi ý nơi lưu (Google Sheet, Excel, database) và cách lưu; gợi ý phép tính; lấy số liệu từ nhiều trang. Bản vẽ 4 bước có gợi ý (theo dõi gì, các ô, nơi lưu, tính toán): **người dùng duyệt 25/12/2026**. Gợi ý lấy từ mẫu và quy tắc viết sẵn.
 
-## Thẻ Vật tư (người dùng, 26/12/2026: "Làm 1 thẻ có tên là vật tư đi")
+## Thẻ Vật tư
 
-Trạng thái: **chưa viết code**, đã gửi bản vẽ, chờ người dùng chọn. Bản vẽ: trang chủ, Tổng quan, Danh sách vật tư, Chi tiết, Nhập xuất, Kiểm kê. Số còn lại = lần kiểm kê gần nhất của kho + nhập − xuất sau đó (đề xuất, chưa chốt).
+Xem `docs/giao-dien/vat-tu.md`.

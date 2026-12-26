@@ -1743,6 +1743,8 @@ dependencies = [
  "leptos_router",
  "png",
  "qrcode",
+ "quick-xml",
+ "reqwest",
  "rqrr",
  "serde",
  "serde_json",

@@ -18,6 +18,7 @@ pub fn mau_goc(khoa: &str) -> &'static str {
         "events" => "#4b4f9c",
         "hoso" => "#1d5fa3",
         "nangluong" => "#1d7a46",
+        "vattu" => "#8a5a1f",
         _ => MAU_GOC,
     }
 }
