@@ -2,10 +2,10 @@
 
 use leptos::prelude::*;
 
-use super::so_sanh::{chenh_text, dong_trung_binh};
+use super::so_sanh::{chenh_text, dong_trung_binh, nguoi_nhap};
 use super::SoSanhText;
 use crate::components::ui::{chu_thich_muc, mau_theo_ten, overview_page, use_period_query, BlockGrid, Muc, NutAnHien, SectionCard, APP_FRAME, APP_STRIP};
-use crate::nang_luong::api::{nangluong_overview, BatThuong, BieuDo, Dong, OSo, SoSanh, TongQuan};
+use crate::nang_luong::api::{nangluong_overview, BatThuong, BieuDo, Dong, KieuBatThuong, OSo, SoSanh, TongQuan};
 use crate::nang_luong::cot::So;
 use crate::nang_luong::logic::{tron, viet_so};
 
@@ -62,10 +62,37 @@ fn o_so(o: OSo) -> impl IntoView {
     }
 }
 
-/// Chỉ hiện khi có lỗi (bản vẽ `NangLuong_BatThuong`). Bấm một dòng: mở trang số liệu của file, đúng tháng.
+/// Nhãn của một dòng bất thường: chữ và mũi tên đi kèm màu.
+fn nhan_kieu(k: KieuBatThuong) -> (&'static str, &'static str) {
+    match k {
+        KieuBatThuong::Cao => ("▲ Cao", "bg-ui-late-bg text-ui-late-ink"),
+        KieuBatThuong::Thap => ("▼ Thấp", "bg-ui-low-bg text-ui-low-ink"),
+        KieuBatThuong::Lech => ("≠ Lịch tiệc", "bg-ui-count-2-bg text-ui-count-2-ink"),
+    }
+}
+
+/// Chỉ hiện khi có lỗi (bản vẽ `NangLuong_BatThuong`): hai nhóm Điện, Nước. Bấm một dòng: mở trang số liệu của file, đúng tháng.
 fn khung_bat_thuong(ds: Vec<BatThuong>, ky: &str, mo: RwSignal<bool>) -> impl IntoView {
     let ten = format!("⚠ {} dòng số liệu bất thường · {ky}", ds.len());
+    let (dien, nuoc): (Vec<_>, Vec<_>) = ds.into_iter().partition(|b| b.dien);
+    let nhom = StoredValue::new([("Điện", "sac-vang", dien), ("Nước", "sac-xanh-duong", nuoc)]);
+    let mo_nhom = [RwSignal::new(true), RwSignal::new(true)];
+    let cac_nhom = move || nhom.get_value().into_iter().zip(mo_nhom).filter(|(n, _)| !n.2.is_empty()).map(|((ten, sac, ds), mo)| nhom_bat_thuong(ten, sac, ds, mo)).collect_view();
+    view! {
+        <section class="rounded-xl border border-ui-count-3-ink/40 bg-ui-surface px-4 py-2.5" data-testid="bat-thuong">
+            <div class="flex items-center justify-between gap-2">
+                <h2 class="m-0 text-sm font-semibold text-ui-count-3-ink">{ten}</h2>
+                <NutAnHien mo/>
+            </div>
+            {move || mo.get().then(|| view! { <div class="mt-2 flex flex-col gap-3 text-[0.8125rem]">{cac_nhom()}</div> })}
+        </section>
+    }
+}
+
+fn nhom_bat_thuong(ten: &'static str, sac: &'static str, ds: Vec<BatThuong>, mo: RwSignal<bool>) -> impl IntoView {
+    let dem = [KieuBatThuong::Cao, KieuBatThuong::Thap, KieuBatThuong::Lech].map(|k| (k, ds.iter().filter(|b| b.kieu == k).count()));
     let ds = StoredValue::new(ds);
+    let nhan = |k: KieuBatThuong, chu: String| view! { <span class=format!("justify-self-start whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-bold {}", nhan_kieu(k).1)>{chu}</span> };
     let bang = move || {
         ds.get_value()
             .into_iter()
@@ -73,11 +100,12 @@ fn khung_bat_thuong(ds: Vec<BatThuong>, ky: &str, mo: RwSignal<bool>) -> impl In
                 let href = format!("/nang-luong/{}?ky={}&nam={}", b.slug, b.ky, b.nam);
                 view! {
                     <li class="border-t border-ui-line-soft first:border-t-0">
-                        <a href=href class="noi-3d nen -mx-2 grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 gap-y-0.5 px-2 py-2 text-ui-ink no-underline md:grid-cols-[6rem_9rem_minmax(0,1fr)_8rem]">
+                        <a href=href class="noi-3d nen grid grid-cols-[5.5rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 px-3 py-2 text-ui-ink no-underline lg:grid-cols-[5.5rem_8rem_6rem_minmax(0,1fr)_minmax(0,12.5rem)]">
                             <span class="tabular-nums">{b.ngay}</span>
                             <span class="font-semibold">{b.ten}</span>
-                            <span class="col-span-2 text-ui-count-3-ink [overflow-wrap:anywhere] md:col-span-1">{b.loi}</span>
-                            <span class="col-span-2 text-ui-muted empty:hidden md:col-span-1 md:text-right">{b.nguoi_nhap}</span>
+                            {nhan(b.kieu, nhan_kieu(b.kieu).0.into())}
+                            <span class="col-span-3 min-w-0 [overflow-wrap:anywhere] lg:col-span-1">{b.loi}</span>
+                            <span class="col-span-3 min-w-0 text-ui-muted [overflow-wrap:anywhere] empty:hidden lg:col-span-1 lg:text-right">{(!b.nguoi_nhap.is_empty()).then(|| nguoi_nhap(&b.nguoi_nhap))}</span>
                         </a>
                     </li>
                 }
@@ -85,13 +113,14 @@ fn khung_bat_thuong(ds: Vec<BatThuong>, ky: &str, mo: RwSignal<bool>) -> impl In
             .collect_view()
     };
     view! {
-        <section class="rounded-xl border border-ui-count-3-ink/40 bg-ui-surface px-4 py-2.5" data-testid="bat-thuong">
-            <div class="flex items-center justify-between gap-2">
-                <h2 class="m-0 text-sm font-semibold text-ui-count-3-ink">{ten}</h2>
-                <NutAnHien mo/>
+        <div class=format!("overflow-hidden rounded-lg border border-(--app) {sac}") data-testid="nhom-bat-thuong">
+            <div class="flex flex-wrap items-center gap-2 bg-(--app-bg) px-3 py-1.5">
+                <h3 class="m-0 mr-1 text-sm font-bold text-ui-ink">{format!("{ten} · {} dòng", ds.with_value(Vec::len))}</h3>
+                {dem.into_iter().filter(|x| x.1 > 0).map(|(k, n)| nhan(k, format!("{} {n}", nhan_kieu(k).0))).collect_view()}
+                <span class="ml-auto"><NutAnHien mo/></span>
             </div>
-            {move || mo.get().then(|| view! { <ul class="m-0 mt-2 list-none p-0 text-[0.8125rem]">{bang()}</ul> })}
-        </section>
+            {move || mo.get().then(|| view! { <ul class="m-0 list-none p-0">{bang()}</ul> })}
+        </div>
     }
 }
 

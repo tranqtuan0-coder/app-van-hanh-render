@@ -161,7 +161,7 @@ pub(super) fn LayAnh(ctx: Ctx) -> impl IntoView {
             <div class="grid grid-cols-4 gap-3">
                 {the(Nguon::May, "Từ máy, điện thoại", "Chọn nhiều ảnh một lần")}
                 {the(Nguon::Drive, "Link thư mục, link ảnh", "Dán link thư mục Google Drive, hoặc link từng ảnh trên Drive, trên web")}
-                {the(Nguon::Link, "Link ảnh có trong bảng", "File ở bước 1 có cột link ảnh. Ảnh vào đúng dòng có link")}
+                {the(Nguon::Link, "Link ảnh có trong bảng", "Có cột ghi link ảnh hoặc tên file ảnh. Cùng file, cùng sheet ở bước 1 thì ảnh vào đúng dòng có link")}
                 {the(Nguon::Excel, "Trong một file bảng khác", "Lấy ảnh hoặc link ảnh trong file Excel, Google Sheet khác")}
             </div>
             {move || match nguon.get() {
@@ -180,14 +180,12 @@ pub(super) fn LayAnh(ctx: Ctx) -> impl IntoView {
                         <button type="submit" class=format!("{NUT_PHU} h-9!") disabled=move || ban.get() || mo_thu_muc.pending().get() || link.with(|l| l.trim().is_empty())>{move || if mo_thu_muc.pending().get() { "Đang mở…" } else { "Lấy ảnh" }}</button>
                     </form>
                 }.into_any(),
-                Nguon::Link => match ctx.tep.get() {
-                    None => view! { <p class="m-0 text-[0.8125rem] text-ui-warn-ink">"Mở file ở bước 1 trước."</p> }.into_any(),
-                    Some(t) => view! { <ChiaSe quyen="Người xem" /> <TuBang ctx=ctx t=t cung=true ban=ban lay=Callback::new(move |v: Vec<Tai>| lay(v.into_iter().map(Cho::Tai).collect())) /> }.into_any(),
-                },
-                Nguon::Excel => view! {
+                // Hai mục cùng một khung: ô dán link file, chọn sheet, thư mục ảnh. Bỏ trống link thì là file ở bước 1
+                n => view! {
                     <ChiaSe quyen="Người xem" />
+                    {(n == Nguon::Link).then(|| view! { <span class="text-sm font-semibold">"File có cột link ảnh"</span> })}
                     <form class="flex flex-wrap items-center gap-2" on:submit=move |ev| { ev.prevent_default(); mo_khac.dispatch(link_khac.get_untracked()); }>
-                        <input type="text" class=format!("{O_NHAP} min-w-96 flex-1") aria-label="Link file có ảnh" placeholder="Dán link file Excel, Google Sheet trên Drive" prop:value=move || link_khac.get() on:input=move |ev| link_khac.set(event_target_value(&ev)) />
+                        <input type="text" class=format!("{O_NHAP} min-w-96 flex-1") aria-label="Link file có ảnh" placeholder=if n == Nguon::Link { "Bỏ trống: dùng file ở bước 1. File khác: dán link vào đây" } else { "Dán link file Excel, Google Sheet trên Drive" } prop:value=move || link_khac.get() on:input=move |ev| link_khac.set(event_target_value(&ev)) />
                         <button type="submit" class=format!("{NUT_PHU} h-9!") disabled=move || ban.get() || mo_khac.pending().get() || link_khac.with(|l| l.trim().is_empty())>{move || if mo_khac.pending().get() { "Đang mở…" } else { "Mở file" }}</button>
                         <span class="text-[0.8125rem] text-ui-muted">"hoặc"</span>
                         <input type="file" aria-label="Chọn file Excel có ảnh" accept=DUOI class="text-[0.8125rem]" disabled=move || ban.get()
@@ -197,7 +195,23 @@ pub(super) fn LayAnh(ctx: Ctx) -> impl IntoView {
                                 leptos::task::spawn_local(async move { match gui_tep(f, t).await { Ok(t) => kho.set(Some(t)), Err(e) => loi.set(e) } });
                             } />
                     </form>
-                    {move || kho.get().map(|t| view! { <TuBang ctx=ctx t=t cung=false ban=ban lay=Callback::new(move |v: Vec<Tai>| lay(v.into_iter().map(Cho::Tai).collect())) /> })}
+                    {move || {
+                        let lay = Callback::new(move |v: Vec<Tai>| lay(v.into_iter().map(Cho::Tai).collect()));
+                        match (kho.get(), ctx.tep.get().filter(|_| n == Nguon::Link)) {
+                            (Some(t), _) => view! {
+                                <div class="flex items-center gap-2">
+                                    <span class=format!("{NHAN} {XANH}") data-testid="file-anh">{format!("✓ {}", t.ten)}</span>
+                                    {(n == Nguon::Link).then(|| view! { <button type="button" class=NUT_PHU disabled=move || ban.get() on:click=move |_| { kho.set(None); link_khac.set(String::new()); }>"Dùng file ở bước 1"</button> })}
+                                </div>
+                                <TuBang ctx=ctx t=t cung=false chi_link=n == Nguon::Link ban=ban lay />
+                            }.into_any(),
+                            (None, Some(t)) => view! {
+                                <div><span class=format!("{NHAN} {XANH}") data-testid="file-anh">{format!("✓ File ở bước 1: {}", t.ten)}</span></div>
+                                <TuBang ctx=ctx t=t cung=true chi_link=true ban=ban lay />
+                            }.into_any(),
+                            _ => ().into_any(),
+                        }
+                    }}
                 }.into_any(),
             }}
             {move || tien.get().map(|(x, t)| view! {
@@ -248,11 +262,19 @@ pub(super) fn LayAnh(ctx: Ctx) -> impl IntoView {
     }
 }
 
-/// Chọn trang, cột có ảnh hoặc link ảnh, cột dùng đặt tên ảnh. `cung`: chính file và trang đang chèn, ảnh vào đúng dòng có link.
+/// Chọn sheet, cột có ảnh hoặc link ảnh, cột dùng đặt tên ảnh. `cung`: chính file đang chèn; chọn đúng sheet đang chèn thì ảnh vào đúng dòng có link.
+/// `chi_link`: chỉ lấy link, không lấy ảnh có sẵn trong ô.
 #[component]
-fn TuBang(ctx: Ctx, t: TepMo, cung: bool, #[prop(into)] ban: Signal<bool>, lay: Callback<Vec<Tai>>) -> impl IntoView {
-    let rieng = RwSignal::new(sheet_dau(&t.trang));
-    let trang = Signal::derive(move || if cung { ctx.trang.get() } else { rieng.get() });
+fn TuBang(ctx: Ctx, t: TepMo, cung: bool, chi_link: bool, #[prop(into)] ban: Signal<bool>, lay: Callback<Vec<Tai>>) -> impl IntoView {
+    let trang = RwSignal::new(sheet_dau(&t.trang));
+    // Cùng file: theo sheet ở bước 1, đổi riêng được
+    Effect::new(move |_| {
+        let t = ctx.trang.get();
+        if cung && !t.is_empty() && trang.get_untracked() != t {
+            trang.set(t);
+        }
+    });
+    let cung_sheet = move || cung && trang.get() == ctx.trang.get();
     // Cột nguồn: (là link, cột); `None` = ảnh ở mọi cột
     let (cot, cot_ten) = (RwSignal::new(None::<(bool, usize)>), RwSignal::new(None::<usize>));
     // Lựa chọn của người dùng ở một trang, giữ lại khi bảng được đọc lại
@@ -275,21 +297,29 @@ fn TuBang(ctx: Ctx, t: TepMo, cung: bool, #[prop(into)] ban: Signal<bool>, lay: 
     let ten_tep = StoredValue::new(t.ten.clone());
     // Thư mục Drive chứa các file ảnh ghi tên trong bảng
     let (thu_muc, loi_tm) = (RwSignal::new(String::new()), RwSignal::new(String::new()));
+    // Cột chỉ ghi tên file ảnh, cột link AppSheet
+    let cot_file = RwSignal::new((std::collections::BTreeSet::<usize>::new(), std::collections::BTreeSet::<usize>::new()));
+    let can_tm = Memo::new(move |_| cot.get().is_some_and(|(l, c)| l && cot_file.with(|x| x.0.contains(&c))));
+    let co_tm = Memo::new(move |_| cot.get().is_some_and(|(l, c)| l && cot_file.with(|x| x.1.contains(&c))));
     view! {
         <div class="flex flex-col gap-2" data-testid=if cung { "link-trong-bang" } else { "anh-tu-excel" }>
-            {(!cung).then(|| view! {
-                {chon_sheet(t.trang.clone(), move || rieng.get(), || false, move |x| rieng.set(x))}
-            })}
+            {chon_sheet(t.trang.clone(), move || trang.get(), || false, move |x| trang.set(x))}
+            <Show when=move || chi_link || can_tm.get() || co_tm.get()>
+                <label class="flex flex-wrap items-center gap-2 text-sm font-semibold" data-testid="thu-muc-anh">
+                    {move || if can_tm.get() { "Link thư mục Drive chứa ảnh" } else { "Link thư mục Drive chứa ảnh (khi cột chỉ ghi tên file ảnh, hoặc link AppSheet không tải được)" }}
+                    <input type="text" class=format!("{O_NHAP} min-w-96 flex-1") aria-label="Thư mục Drive chứa ảnh" placeholder="Dán link thư mục, ảnh tìm theo tên file ghi ở từng dòng" prop:value=move || thu_muc.get() on:input=move |ev| thu_muc.set(event_target_value(&ev)) />
+                </label>
+            </Show>
             {move || match bang.get() {
-                None => view! { <p class="m-0 text-[0.8125rem] text-ui-muted">"Đang đọc file…"</p> }.into_any(),
+                None => view! { <p class="m-0 text-[0.8125rem] text-ui-muted">{move || format!("Đang đọc sheet “{}”…", trang.get())}</p> }.into_any(),
                 Some(Err(e)) => view! { <ErrorNotice title="Không đọc được sheet này." message=e /> }.into_any(),
-                Some(Ok(None)) => cung.then(|| view! { <p class="m-0 text-[0.8125rem] text-ui-warn-ink">"Chọn sheet ở bước 1 trước."</p> }).into_any(),
+                Some(Ok(None)) => ().into_any(),
                 Some(Ok(Some((b, l)))) => {
-                    let tieu_de = if cung { ctx.tieu_de.get() } else { b.tieu_de };
+                    let tieu_de = if cung_sheet() { ctx.tieu_de.get() } else { b.tieu_de };
                     let l: Vec<LinkTrongO> = l.into_iter().filter(|x| x.dong as usize > tieu_de).collect();
-                    let anh = if cung { vec![] } else { b.anh.clone() };
+                    let anh = if chi_link { vec![] } else { b.anh.clone() };
                     if l.is_empty() && anh.is_empty() {
-                        return view! { <p class="m-0 text-[0.8125rem] text-ui-warn-ink">{if cung { "Sheet này không có link ảnh, không có tên file ảnh." } else { "Sheet này không có ảnh, không có link ảnh." }}</p> }.into_any();
+                        return view! { <p class="m-0 text-[0.8125rem] text-ui-warn-ink">{if chi_link { "Sheet này không có link ảnh, không có tên file ảnh. Chọn sheet khác." } else { "Sheet này không có ảnh, không có link ảnh." }}</p> }.into_any();
                     }
                     let ten = ten_cot(&b, tieu_de);
                     let nhan = |i: usize| ten.get(i).cloned().unwrap_or_else(|| chu_cot(i));
@@ -315,7 +345,7 @@ fn TuBang(ctx: Ctx, t: TepMo, cung: bool, #[prop(into)] ban: Signal<bool>, lay: 
                     let chon_ten = ten.iter().enumerate().map(|(i, t)| view! { <option value=i.to_string() selected=doan == Some(i)>{t.clone()}</option> }).collect_view();
                     let kho = StoredValue::new((b, l, anh));
                     // Dòng đã có ảnh ở cột nhận, hoặc ảnh của dòng đó đã lấy rồi
-                    let bo_qua = move |d: u32| cung && {
+                    let bo_qua = move |d: u32| cung_sheet() && {
                         let (tep, trang) = (id.get_value(), trang.get());
                         let da_co = !ctx.chon.with(|c| c.thay) && ctx.bang.with(|b| b.as_ref().is_some_and(|b| b.anh.iter().any(|a| a.dong == d && Some(a.cot as usize) == ctx.cot.get())));
                         da_co || ctx.anh.with(|v| v.iter().any(|a| a.dong.as_ref().is_some_and(|x| x.dong == d && x.tep == tep && x.trang == trang)))
@@ -325,7 +355,7 @@ fn TuBang(ctx: Ctx, t: TepMo, cung: bool, #[prop(into)] ban: Signal<bool>, lay: 
                     let ds = Memo::new_with_compare(move |_| kho.with_value(|(b, l, anh)| match cot.get() {
                         Some((true, c)) => l.iter().filter(|x| x.cot as usize == c && !bo_qua(x.dong)).map(|x| {
                             let o = dia_chi(x.cot, x.dong);
-                            Tai { goc: x.link.clone(), url: format!("{ANH}?link={}", tham_so(&x.link)), ten: dat_ten(b, x.dong, &o), chup: String::new(), o, dong: cung.then(|| DongCua { tep: id.get_value(), trang: trang.get(), dong: x.dong }), ..Default::default() }
+                            Tai { goc: x.link.clone(), url: format!("{ANH}?link={}", tham_so(&x.link)), ten: dat_ten(b, x.dong, &o), chup: String::new(), o, dong: cung_sheet().then(|| DongCua { tep: id.get_value(), trang: trang.get(), dong: x.dong }), ..Default::default() }
                         }).collect::<Vec<_>>(),
                         k => anh.iter().filter(|a| k.is_none_or(|k| k.1 == a.cot as usize)).map(|a| {
                             let o = dia_chi(a.cot, a.dong);
@@ -334,8 +364,7 @@ fn TuBang(ctx: Ctx, t: TepMo, cung: bool, #[prop(into)] ban: Signal<bool>, lay: 
                     }), |_, _| true);
                     let vat = move || kho.with_value(|(_, _, anh)| anh.iter().filter(|a| a.vat && cot.get().is_none_or(|k| k == (false, a.cot as usize))).count());
                     let nhieu_link = move || kho.with_value(|(_, l, _)| l.iter().filter(|x| Some((true, x.cot as usize)) == cot.get() && x.so > 1).count());
-                    let trong = |s: std::collections::BTreeSet<usize>| Memo::new(move |_| cot.get().is_some_and(|(l, c)| l && s.contains(&c)));
-                    let (can_tm, co_tm) = (trong(la_file), trong(appsheet));
+                    cot_file.set((la_file, appsheet));
                     let tim = Action::new(move |ds: &Vec<Tai>| {
                         let ds = ds.clone();
                         loi_tm.set(String::new());
@@ -350,12 +379,6 @@ fn TuBang(ctx: Ctx, t: TepMo, cung: bool, #[prop(into)] ban: Signal<bool>, lay: 
                     let thieu_tm = move || can_tm.get() && thu_muc.with(|t| t.trim().is_empty());
                     let bam = move || { let d = ds.get_untracked(); if can_tm.get_untracked() || (co_tm.get_untracked() && thu_muc.with_untracked(|t| !t.trim().is_empty())) { tim.dispatch(d); } else { lay.run(d) } };
                     view! {
-                        <Show when=move || can_tm.get() || co_tm.get()>
-                            <label class="flex flex-wrap items-center gap-2 text-sm font-semibold" data-testid="thu-muc-anh">
-                                {move || if can_tm.get() { "Thư mục Drive chứa ảnh" } else { "Thư mục Drive chứa ảnh (khi link AppSheet không tải được)" }}
-                                <input type="text" class=format!("{O_NHAP} min-w-96 flex-1") aria-label="Thư mục Drive chứa ảnh" placeholder="Dán link thư mục, ảnh tìm theo tên file ghi ở từng dòng" prop:value=move || thu_muc.get() on:input=move |ev| thu_muc.set(event_target_value(&ev)) />
-                            </label>
-                        </Show>
                         {loi_view(loi_tm)}
                         <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm font-semibold">
                             <label class="flex items-center gap-2">"Lấy ảnh ở cột"
@@ -364,7 +387,7 @@ fn TuBang(ctx: Ctx, t: TepMo, cung: bool, #[prop(into)] ban: Signal<bool>, lay: 
                             <label class="flex items-center gap-2">"Đặt tên ảnh theo cột"
                                 <select class=CHON aria-label="Đặt tên ảnh theo cột" on:change=move |ev| { let c = event_target_value(&ev).parse().ok(); chon_ten_cot.set_value(Some((trang.get_untracked(), c))); cot_ten.set(c); }><option value="">"Không"</option>{chon_ten}</select>
                             </label>
-                            {cung.then(|| view! {
+                            {move || cung_sheet().then(|| view! {
                                 <label class="flex cursor-pointer items-center gap-2">
                                     <input type="checkbox" class="size-4" prop:checked=move || ctx.chon.with(|c| c.thay) on:change=move |ev| { let c = event_target_checked(&ev); ctx.chon.update(|k| k.thay = c); } />
                                     "Thay cả ô đã có ảnh"
@@ -374,7 +397,7 @@ fn TuBang(ctx: Ctx, t: TepMo, cung: bool, #[prop(into)] ban: Signal<bool>, lay: 
                         </div>
                         <Show when=move || vat().gt(&0)><p class="m-0 text-[0.8125rem] text-ui-warn-ink" data-testid="anh-vat">{move || format!("{} ảnh nằm vắt qua hai dòng, không chắc là của thiết bị nào nên app không tự ghép. Chọn ô cho từng ảnh ở bước 3.", vat())}</p></Show>
                         <Show when=move || nhieu_link().gt(&0)><p class="m-0 text-[0.8125rem] text-ui-warn-ink">{move || format!("{} ô có nhiều link: chỉ lấy link đầu của mỗi ô.", nhieu_link())}</p></Show>
-                        <Show when=move || cung && cot.get().is_some_and(|c| Some(c.1) == ctx.cot.get())>
+                        <Show when=move || cung_sheet() && cot.get().is_some_and(|c| Some(c.1) == ctx.cot.get())>
                             <p class="m-0 text-[0.8125rem] text-ui-warn-ink" data-testid="trung-cot">"Cột nhận ảnh ở bước 1 cũng là cột chứa link: ảnh sẽ nằm đè lên chữ của link."</p>
                         </Show>
                     }.into_any()

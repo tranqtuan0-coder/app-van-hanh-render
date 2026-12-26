@@ -179,9 +179,10 @@ async fn loai_ngay_tu_lich_tiec_va_so_bat_thuong() {
     // No event: 01, 03–10, 13 = 10 ngày, trung bình (9 × 100 + 500) / 10 = 140
     assert_eq!(
         tq.bat_thuong.iter().map(|b| (b.ngay.as_str(), b.loi.as_str())).collect::<Vec<_>>(),
-        [("13/12/2026", "Cao bất thường: 500 Kw, hơn trung bình 360 Kw (257%). Trung bình ngày No event: 140 Kw"), ("02/12/2026", "Số line sảnh ghi 5, Lịch tiệc: 6")]
+        [("13/12/2026", "500 Kw, hơn trung bình 360 Kw (257%). Trung bình ngày No event: 140 Kw"), ("02/12/2026", "Số line sảnh ghi 5, Lịch tiệc: 6")]
     );
-    use crate::nang_luong::api::Dong;
+    use crate::nang_luong::api::{Dong, KieuBatThuong};
+    assert!(tq.bat_thuong.iter().map(|b| (b.dien, b.kieu)).eq([(true, KieuBatThuong::Cao), (true, KieuBatThuong::Lech)]));
     let do_: Vec<_> = tq.bieu_do[0].dong.iter().filter_map(|x| if let Dong::So { nhan, bat_thuong: true, .. } = x { Some(nhan.as_str()) } else { None }).collect();
     assert_eq!(do_, ["13/12"], "chỉ tô ngày có số bất thường");
 

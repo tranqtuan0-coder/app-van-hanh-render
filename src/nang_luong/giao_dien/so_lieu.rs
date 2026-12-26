@@ -4,7 +4,7 @@
 use leptos::prelude::*;
 
 use super::nhap::{DangCho, FormNgay, Mo};
-use super::so_sanh::{chenh_text, dong_trung_binh};
+use super::so_sanh::{chenh_text, dong_trung_binh, nguoi_nhap};
 use crate::components::ui::{errors_visible, use_period_query, ExportButtons, LoadError, NutAnHien, PeriodSelect};
 use crate::nang_luong::api::{nangluong_dien, nangluong_nuoc_cap, nangluong_nuoc_thai, nangluong_w_cafe, Ngay, SoLieu};
 use crate::nang_luong::cot::{Cot, FileNangLuong, So, DIEN, FILES, SO_LINE, NUOC_CAP, NUOC_THAI, W_CAFE};
@@ -141,8 +141,8 @@ fn nut_sua(n: &Ngay, on_sua: Callback<Ngay>) -> impl IntoView {
 
 fn bang(f: &'static FileNangLuong, ngay: &[Ngay], on_sua: Option<Callback<Ngay>>) -> impl IntoView {
     // Hàng tên cột và cột Ngày đứng yên khi cuộn; màn hẹp hơn bảng thì giữ chuột kéo ngang (`keo-bang.js`)
-    const DAU: &str = "sticky top-0 z-10 border-b border-ui-line bg-ui-surface px-1.5 py-2 align-bottom font-semibold";
-    const O: &str = "border-t border-ui-line-soft px-1.5 py-2";
+    const DAU: &str = "sticky top-0 z-10 border-b border-ui-line bg-ui-surface px-1 py-2 align-bottom 2xl:px-1.5 font-semibold";
+    const O: &str = "border-t border-ui-line-soft px-1 py-2 2xl:px-1.5";
     let dau = |ten: &'static str, phai: bool| view! { <th scope="col" class=format!("{DAU} {}", if phai { "text-right" } else { "text-left" })>{ten}</th> };
     let hang = ngay
         .iter()
@@ -153,17 +153,17 @@ fn bang(f: &'static FileNangLuong, ngay: &[Ngay], on_sua: Option<Callback<Ngay>>
                 .enumerate()
                 .map(|(k, c)| {
                     let dam = if k == f.tong || Some(k) == f.tien { "font-semibold" } else { "" };
-                    let chenh = n.so.get(k).copied().flatten().filter(|_| k == f.tong).map(|v| view! { <div class="text-[0.6875rem] font-normal">{chenh_text(v, n.muc)}</div> });
+                    let chenh = n.so.get(k).copied().flatten().filter(|_| k == f.tong).map(|v| view! { <div class="text-[0.6875rem] font-normal [&_span]:whitespace-normal">{chenh_text(v, n.muc)}</div> });
                     view! { <td class=format!("{O} whitespace-nowrap text-right tabular-nums {dam}")>{gia_tri(n, k, c)}{chenh}</td> }
                 })
                 .collect_view();
             view! {
                 <tr>
                     <td class=format!("{O} sticky left-0 z-[5] whitespace-nowrap bg-ui-surface pl-3 font-semibold")>{n.ngay.clone()}</td>
-                    <td class=format!("{O} min-w-16 [overflow-wrap:anywhere]")>{n.su_kien.clone()}</td>
+                    <td class=format!("{O} min-w-14 [overflow-wrap:anywhere]")>{n.su_kien.clone()}</td>
                     {so}
                     {(!f.co_su_kien).then(|| view! { <td class=format!("{O} whitespace-nowrap text-right tabular-nums")>{line_sanh(n)}</td> })}
-                    <td class=format!("{O} min-w-16 [overflow-wrap:anywhere]")>{n.nguoi_nhap.clone()}</td>
+                    <td class=format!("{O} hidden min-w-20 [overflow-wrap:anywhere] xl:table-cell")>{nguoi_nhap(&n.nguoi_nhap)}</td>
                     {on_sua.map(|s| view! { <td class=format!("{O} sticky right-0 z-[5] bg-ui-surface text-right")>{nut_sua(n, s)}</td> })}
                 </tr>
             }
@@ -178,7 +178,7 @@ fn bang(f: &'static FileNangLuong, ngay: &[Ngay], on_sua: Option<Callback<Ngay>>
                         {dau("Sự kiện", false)}
                         {f.so.iter().map(|c| dau(c.ten, true)).collect_view()}
                         {(!f.co_su_kien).then(|| dau("Số line sảnh", true))}
-                        {dau("User nhập", false)}
+                        <th scope="col" class=format!("{DAU} hidden text-left xl:table-cell")>"User nhập"</th>
                         {on_sua.map(|_| view! { <th class=format!("{DAU} right-0 z-20!")></th> })}
                     </tr>
                 </thead>
@@ -249,7 +249,7 @@ fn the_ngay(f: &'static FileNangLuong, n: &Ngay, on_sua: Option<Callback<Ngay>>)
             <div class="grid grid-cols-2 gap-2">{to(f.tong)}{f.tien.map(to)}</div>
             {phan_con_lai}
             <div class="flex items-center justify-between gap-2 empty:hidden">
-                {(!n.nguoi_nhap.is_empty()).then(|| view! { <span class="text-xs text-ui-muted">{format!("User nhập: {}", n.nguoi_nhap)}</span> })}
+                {(!n.nguoi_nhap.is_empty()).then(|| view! { <span class="text-xs text-ui-muted">"User nhập: "{nguoi_nhap(&n.nguoi_nhap)}</span> })}
                 {on_sua.map(|s| view! { <span class="ml-auto">{nut_sua(n, s)}</span> })}
             </div>
         </article>

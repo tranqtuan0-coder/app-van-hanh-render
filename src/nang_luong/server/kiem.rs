@@ -16,8 +16,8 @@ use crate::components::ui::day::Day;
 use crate::components::ui::tong_quan::due_label;
 use crate::components::ui::{Period, PeriodQuery, TodoItem, Tone};
 use crate::event_visual::api::{tiec_theo_ngay, TiecTheoNgay};
-use crate::nang_luong::api::{BatThuong, KiemCaiDat, KiemLuu, MucKy, Ngay, TrungBinhLoai};
-use crate::nang_luong::cot::{FileNangLuong, So, DIEN, FILES, KINDS, SO_LINE};
+use crate::nang_luong::api::{BatThuong, KieuBatThuong, KiemCaiDat, KiemLuu, MucKy, Ngay, TrungBinhLoai};
+use crate::nang_luong::cot::{FileNangLuong, So, DIEN, FILES, KINDS, SO_LINE, W_CAFE};
 use crate::nang_luong::kiem::{LoaiNgay, Nguong, TrungBinh, LOAI_NGAY};
 use crate::nang_luong::logic::{tron, viet_so, MucNgay};
 use crate::server::auto_plan::today_vn;
@@ -205,9 +205,9 @@ pub struct Thay {
     pub dong: BatThuong,
 }
 
-fn dong(file: usize, ngay: NaiveDate, loi: String, nguoi: &str) -> BatThuong {
+fn dong(file: usize, ngay: NaiveDate, kieu: KieuBatThuong, loi: String, nguoi: &str) -> BatThuong {
     let f = &FILES[file];
-    BatThuong { ngay: Day::from(ngay).dmy(), slug: f.slug.into(), ky: format!("t{}", ngay.month()), nam: ngay.year(), ten: f.ten.into(), loi, nguoi_nhap: nguoi.into() }
+    BatThuong { ngay: Day::from(ngay).dmy(), slug: f.slug.into(), ky: format!("t{}", ngay.month()), nam: ngay.year(), ten: f.ten.into(), dien: matches!(file, DIEN | W_CAFE), kieu, loi, nguoi_nhap: nguoi.into() }
 }
 
 impl Kiem {
@@ -220,17 +220,17 @@ impl Kiem {
                 let Some(cao) = t.bat_thuong(x.loai, x.line, x.so, self.nguong[k]) else { continue };
                 let muc = t.muc(x.loai, x.line).unwrap_or_default();
                 let viet = |v: f64| format!("{} {}", viet_so(tron(v), So::Luong), f.don_vi);
-                let (ten, hon) = if cao { ("Cao", "hơn") } else { ("Thấp", "kém") };
+                let (kieu, hon) = if cao { (KieuBatThuong::Cao, "hơn") } else { (KieuBatThuong::Thap, "kém") };
                 let cach_tinh = match (t.cua(x.loai).mot_line, x.line.filter(|l| *l > 0.0)) {
                     (Some(l), Some(n)) => format!("{}: {} line × {} = {}", x.loai.ten(), viet_so(n, So::Luong), viet(l), viet(muc)),
                     _ => format!("Trung bình ngày {}: {}", x.loai.ten(), viet(muc)),
                 };
-                let loi = format!("{ten} bất thường: {} {}, {hon} trung bình {} ({}%). {cach_tinh}", viet_so(x.so, So::Luong), f.don_vi, viet((x.so - muc).abs()), ((x.so - muc).abs() * 100.0 / muc).round());
-                ra.push(Thay { file: k, ngay: x.ngay, so: true, dong: dong(k, x.ngay, loi, &x.nguoi) });
+                let loi = format!("{} {}, {hon} trung bình {} ({}%). {cach_tinh}", viet_so(x.so, So::Luong), f.don_vi, viet((x.so - muc).abs()), ((x.so - muc).abs() * 100.0 / muc).round());
+                ra.push(Thay { file: k, ngay: x.ngay, so: true, dong: dong(k, x.ngay, kieu, loi, &x.nguoi) });
             }
         }
         for (ngay, loi, nguoi) in &self.lech {
-            ra.push(Thay { file: DIEN, ngay: *ngay, so: false, dong: dong(DIEN, *ngay, loi.clone(), nguoi) });
+            ra.push(Thay { file: DIEN, ngay: *ngay, so: false, dong: dong(DIEN, *ngay, KieuBatThuong::Lech, loi.clone(), nguoi) });
         }
         ra.sort_by(|a, b| b.ngay.cmp(&a.ngay).then(a.file.cmp(&b.file)));
         ra

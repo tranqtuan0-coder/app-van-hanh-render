@@ -116,7 +116,9 @@ body {
     transform: translateY(-3px) scale(1.02);
     box-shadow: 0 1px 0 rgb(255 255 255 / 0.9) inset, 0 10px 20px -6px rgb(22 32 42 / 0.38), 0 0 0 1px rgb(22 32 42 / 0.08);
   }
+  /* Dòng rộng hết khung: phóng to thì lòi ra ngoài khung */
   .noi-3d.nen:hover {
+    transform: translateY(-2px);
     background-color: var(--color-ui-surface);
   }
 }
@@ -185,6 +187,9 @@ body {
   --color-ui-bar-future: #5bb0e5;
   --color-ui-late-bg: #fdeae2;
   --color-ui-late-ink: #9a3412;
+  /* Số thấp bất thường */
+  --color-ui-low-bg: #e1edf9;
+  --color-ui-low-ink: #1a4f8a;
   --color-ui-due-bg: #efeeea;
   /* Lịch tiệc: màu buổi (sáng vàng, chiều tím), màu sảnh, màu vòng số tiệc, nhãn BEO (bản mẫu LichTiecThang) */
   --color-ui-am: #e0a526;

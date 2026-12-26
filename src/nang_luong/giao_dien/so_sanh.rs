@@ -34,6 +34,11 @@ pub(super) fn chenh_text(so: f64, muc: Option<f64>) -> impl IntoView {
     })
 }
 
+/// Người nhập là email thì hiện phần trước "@", rê chuột thấy đủ.
+pub(super) fn nguoi_nhap(n: &str) -> impl IntoView {
+    view! { <span title=n.to_string()>{n.split('@').next().unwrap_or_default().to_string()}</span> }
+}
+
 /// Trung bình từng loại ngày trong kỳ đang lọc: "Event 84 Kw/line · 3.100 Kw/ngày (12 ngày)".
 pub(super) fn dong_trung_binh(ds: &[MucKy], don_vi: &str) -> impl IntoView {
     let viet = |v: f64| viet_so(tron(v), So::Luong);

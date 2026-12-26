@@ -84,6 +84,14 @@ pub struct TongQuan {
     pub bat_thuong: Vec<BatThuong>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum KieuBatThuong {
+    Cao,
+    Thap,
+    /// Số line, sự kiện khác Lịch tiệc
+    Lech,
+}
+
 /// Một dòng của khung "số liệu bất thường".
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct BatThuong {
@@ -95,7 +103,9 @@ pub struct BatThuong {
     pub nam: i32,
     /// "Nước thủy cục"
     pub ten: String,
-    /// "Cao bất thường: 312 m³, hơn trung bình 162 m³ (108%). Event: 10 line × 15 m³ = 150 m³"
+    pub dien: bool,
+    pub kieu: KieuBatThuong,
+    /// "312 m³, hơn trung bình 162 m³ (108%). Event: 10 line × 15 m³ = 150 m³"
     pub loi: String,
     pub nguoi_nhap: String,
 }

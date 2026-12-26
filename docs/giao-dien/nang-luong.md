@@ -34,6 +34,7 @@ Trạng thái: **đã chốt giao diện (người dùng xác nhận 16/12/2026,
 > 6. Đối chiếu chỉ xét có tiệc hay không có tiệc; chữ "Setup" gõ tay không bị coi là lệch với ngày không có tiệc.
 > 7. Ô "Cần xử lý hôm nay" có một dòng "Số liệu bất thường · Tháng …" kèm số dòng bất thường, cột Hạn là ngày mới nhất; bật sẵn.
 > 8. Khung bất thường thu gọn khi mở trang; bấm một dòng mở trang số liệu đúng tháng.
+> 9. Khung bất thường chia hai nhóm Điện (Điện, Điện W Cafe) và Nước (Nước thủy cục, Nước thải); nhãn ▲ Cao màu cam, ▼ Thấp màu xanh dương, ≠ Lịch tiệc màu vàng (người dùng 26/12/2026: "Tô màu phân biệt cao thấp, phân loại ra điện, nước"). Người nhập là email thì hiện phần trước @, rê chuột thấy đủ (điểm tự chọn).
 
 **Để trống, chờ bổ sung (người dùng 23/12/2026: "phần nào chưa có thì để trống. chờ bổ sung"):**
 
