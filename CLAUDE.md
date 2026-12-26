@@ -3,7 +3,7 @@
 Dự án: app nội bộ quản lý kỹ thuật (Rust, Leptos 0.8, axum, sqlx 0.8 Postgres/Neon, deploy Render gói free).
 
 ## Đọc theo thứ tự
-1. `docs/tien-do.md` — đã làm / đang làm / làm tiếp gì. Không làm trùng việc ở mục "Đã xong".
+1. `docs/tien-do.md` — đã làm / đang làm / làm tiếp gì. Không làm trùng việc ở mục "Đã xong". Mọi việc còn lại: `docs/viec-con-lai.md`.
 2. `docs/quy-trinh-repo.md` — quy tắc bắt buộc (repo, deploy, ghi lỗi, tối ưu code mục 5.1, cách làm việc mục 7).
 3. `read.md` — kiến trúc code và Nhật ký lỗi (L001…).
 4. `docs/giao-dien/tieu-chuan-thiet-ke.md` — **tiêu chuẩn thiết kế chung, đọc trước khi vẽ hoặc viết giao diện**; rồi `docs/giao-dien/<ứng dụng>.md` — giao diện đã chốt của phần sắp làm.

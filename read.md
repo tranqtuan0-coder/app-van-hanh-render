@@ -558,7 +558,7 @@ Câu trả lời chốt ở `docs/giao-dien/quan-tri.md` mục D ("Phần 2 – 
 - **Chuyển dữ liệu:** A4 (b) mỗi database phụ giữ một nhóm (`one_group_per_extra`, tính cả bản cũ chờ kiểm tra và lượt đang chuyển). Chép cấu trúc thêm: sequence do giá trị mặc định dùng mà không thuộc cột (mã phiếu `SC-YYYY-NNNNNN`: tạo nếu thiếu, đặt đúng giá trị nguồn) và extension mà chỉ mục cần (`pg_trgm` của Danh sách thiết bị).
 - **Test** (`src/server/databases/phan2_tests.rs`, cần `TEST_DATABASE_URL`, `TEST_TARGET_DATABASE_URL`, `TEST_EXTRA_DATABASE_URL`, cả ba bị XÓA SẠCH): đọc Lịch sử bảo trì, kế hoạch, Lịch sử sửa chữa (cả lọc theo nhóm), danh sách chọn thiết bị, Danh sách thiết bị khi tất cả ở database chính, rồi chuyển nhóm sang 2 database phụ và so sánh **bằng nhau** (2 cách chia); bản sao cập nhật sau khi thêm/ẩn thiết bị; mã phiếu chạy tiếp; A4 từ chối.
 - **Gói SỬA CHỮA:** được phép dùng thêm `crate::server::databases` (`tests/sua_chua_isolation.rs`, `ALLOWED_OUTWARD`).
-- **Chưa làm:** F3 (quy tắc Sheet Chờ duyệt) làm phần riêng; B4 không có đường xóa hẳn thiết bị nên chưa có hộp "Thử lại / Vẫn xóa". Cảnh báo trùng mã khác tên (ghi chú B1, B2): mục 9v.
+- F3 (quy tắc Sheet Chờ duyệt): đã làm, mục 9o. B4 không có đường xóa hẳn thiết bị nên chưa có hộp "Thử lại / Vẫn xóa". Cảnh báo trùng mã khác tên (ghi chú B1, B2): mục 9v.
 
 ## 9l. Cố định tiêu đề khi cuộn, tự tải lại sau lỗi, Lịch tháng, thẻ 1 CHECKS-CC-DC (nhánh `giao-dien-co-dinh-tieu-de`, 20/12/2026, chờ người dùng duyệt)
 

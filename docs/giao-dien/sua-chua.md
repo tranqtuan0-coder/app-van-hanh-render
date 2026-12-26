@@ -1,7 +1,7 @@
 # Giao diện màn hình chức năng Sửa chữa — "MAINTENANCE REQUIRED" (đã chốt)
 
 Tài liệu này ghi lại giao diện các màn hình chức năng của ứng dụng Sửa chữa đã được chốt trên bản vẽ (canvas).
-Đây là căn cứ để viết code giao diện sau này. **Giao diện đã chốt.** Phần nào đã có code, phần nào còn lại: `docs/tien-do.md` mục 3, 5. Khi viết code cho phần nào phải đọc lại phần đó.
+Đây là căn cứ để viết code giao diện sau này. **Giao diện đã chốt.** Phần nào đã có code, phần nào còn lại: `docs/viec-con-lai.md`, `docs/tien-do.md` mục 5. Khi viết code cho phần nào phải đọc lại phần đó.
 
 Bản vẽ gốc nằm ở `docs/giao-dien/ban-mau/`: các file `.dc.html` chép từ canvas, chỉ để tham khảo, cần trình xem canvas mới hiển thị đúng.
 Quy tắc chung (bộ lọc cùng dòng tiêu đề, bỏ chữ giải thích, ngày dd/mm/yyyy, chọn thiết bị chỉ trong danh sách, quy tắc điện thoại) giống `bao-tri.md` mục 1.

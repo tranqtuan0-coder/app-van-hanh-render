@@ -1,17 +1,17 @@
 # TIẾN ĐỘ VÀ BÀN GIAO (đọc file này đầu tiên)
 
 > Mục đích: người mới (hoặc AI mới) đọc trong vài phút là biết **đã làm gì, đang làm gì, làm gì tiếp**, không làm trùng.
-> **Quy tắc:** xong mỗi phần (merge vào `main`) hoặc người dùng trả lời một câu hỏi → **cập nhật file này ngay** (mục 1–4), ghi ngày và commit. Không xóa dòng cũ ở mục 5; chỉ chuyển việc từ mục 2/3 xuống mục 5.
+> **Quy tắc:** xong mỗi phần (merge vào `main`) hoặc người dùng trả lời một câu hỏi → **cập nhật file này và `docs/viec-con-lai.md` ngay**, ghi ngày và commit. Không xóa dòng cũ ở mục 5.
 
 **Cập nhật lần cuối:** 26/12/2026 (xem commit mới nhất của `main`).
 
-> **Chế độ tự làm (anh yêu cầu 22/12/2026):** "Task có sẵn, em tự lên lịch làm. Xong phần nào tự làm tiếp cho đến khi hoàn thành; hết token thì khi có lại tự chạy. Chỉ hỏi anh khi cần anh chốt." → Làm lần lượt mục 3 (nhóm D trước); việc cần chốt thì ghi câu hỏi (có đề xuất) vào mục 4 rồi chuyển việc khác. Có lịch kiểm tra tự động 2 giờ/lần trong phiên Claude Code đang làm.
+> **Chế độ tự làm (anh yêu cầu 22/12/2026):** "Task có sẵn, em tự lên lịch làm. Xong phần nào tự làm tiếp cho đến khi hoàn thành; hết token thì khi có lại tự chạy. Chỉ hỏi anh khi cần anh chốt." → Làm lần lượt nhóm A của `docs/viec-con-lai.md`; việc cần chốt thì ghi câu hỏi (có đề xuất) vào nhóm B rồi chuyển việc khác. Có lịch kiểm tra tự động 2 giờ/lần trong phiên Claude Code đang làm.
 
 ## 0. Đọc theo thứ tự này
 
 (`CLAUDE.md` ở thư mục gốc trỏ về đây; Claude Code tự đọc file đó khi mở repo.)
 
-1. File này.
+1. File này, rồi `docs/viec-con-lai.md` (mọi việc chưa làm, chờ chốt, chờ duyệt).
 2. `docs/quy-trinh-repo.md`: quy tắc bắt buộc (phần đầu file, mục 5.1 tối ưu code, mục 7 cách làm việc với người dùng).
 3. `read.md`: kiến trúc code (mục 1–12) và **Nhật ký lỗi** (L001…; trạng thái từng lỗi).
 4. `docs/giao-dien/<ứng dụng>.md`: giao diện đã chốt của ứng dụng sắp làm (mục "Khác biệt với code" = việc còn phải làm).
@@ -39,49 +39,13 @@
 | **Thẻ Vật tư** (`docs/giao-dien/vat-tu.md`), gồm ba cách tính tồn | đã merge vào `main` 26/12/2026 | Người dùng 26/12/2026 đồng ý merge. Lấy nhiều tab một lượt từ Google Sheet, đọc tab nhập, xuất: người dùng đồng ý merge 26/12/2026; tab nhập, xuất mới thử bằng dữ liệu giả. Chưa đẩy lên Render, chưa đo RAM build |
 | **Tool Chèn ảnh vào ô** (`tool-chep-anh.md`) | đã merge vào `main` 26/12/2026 | Người dùng 26/12/2026: "kiểm tra 1 lần nữa ca tool đã làm có hoạt động tốt hay không. làm xong kiểm tra tự merge lại". Kiểm lại Chuyển đổi dữ liệu, Đổi ID, Tạo mã QR, Dữ liệu chung trên trình duyệt: chạy được. Còn chờ người dùng thử trên file nháp Google thật |
 
-## 3. Việc tiếp theo (thứ tự người dùng đồng ý 22/12/2026)
+## 3. Việc tiếp theo
 
-Nhóm **D — code còn khác bản vẽ đã chốt** (đã có quyết định trong docs → làm luôn, không hỏi lại). Danh sách đã kiểm bằng ảnh chụp app bản `bc76473` (21/12/2026):
+Xem `docs/viec-con-lai.md` nhóm A. Nhóm D của bản vẽ (22/12/2026) và nhóm C đã làm hết, xem mục 5.
 
-1. **Lịch tiệc + CHECKS-CC-DC** — giao diện theo bản vẽ xong (mục 5). CHECKS-CC-DC bản điện thoại xong (mục 5). Từ khóa BEO của nhóm (4a) xong 24/12/2026.
-2. **Hồ sơ** — nhóm D, trang Hướng dẫn vận hành và phần giao diện còn lại xong (mục 5).
-3. **MAINTENANCE REQUIRED / Sửa chữa** (`sua-chua.md` mục 4): 7 câu chốt + form một ô xong 22/12/2026 (mục 5). Xuất Excel / CSV xong (mục 5). Quyền tách riêng QT14, E5 xong (mục 5). Mục con menu xong. Còn: các câu hỏi ở cuối `sua-chua.md`.
-4. **Bảo trì** (`bao-tri.md` mục 5): xong bộ lọc có điều kiện, bỏ nhập CSV, ô ngày chung (mục 5). Xóa dòng trên Sheet sau khi Admin duyệt (B6, B7) xong (mục 5).
+## 4. Chờ người dùng (không nhắc lại trong chat)
 
-Nhóm C hết việc: cửa sổ Bổ sung thông tin nằm ở MAINTENANCE REQUIRED (không phải Bảo trì), đã có code 22/12/2026 (`bao_sua.rs`, mục 5). Dữ liệu chung đợt 2, 3 và Form tự tạo cũng đã xong (mục 5).
-
-## 4. Chờ người dùng (không nhắc lại trong chat; chỉ ghi ở đây)
-
-- Build lại Render khi có phút build (mục 1, L045).
-- **Hồ sơ, ảnh sửa chữa lên Google Drive (25/12/2026, L051):** đề xuất A: nút "Kết nối Google Drive", Admin đăng nhập một lần, file tính vào dung lượng tài khoản đó; B: Shared drive (cần Google Workspace).
-- **Ảnh (25/12/2026):** (1) màn nào chưa ưng; (2) nơi lưu ảnh, đề xuất: Google Drive, ghi link vào cột HÌNH ẢNH có sẵn, không thêm cột.
-- **Ghi Sheet sau khi đã duyệt trên app (25/12/2026):** có bỏ bước duyệt lần hai ở Chờ duyệt ghi Sheet không. Bản hiện tại vẫn duyệt từng dòng (`tool-ho-tro.md` mục 4).
-- Đổi quyền email khóa Google thành **Người chỉnh sửa** ở 4 file Năng Lượng và các file Dữ liệu chung đặt Hai chiều, rồi thử một ngày với Sheet thật.
-- Duyệt 8 điểm tự chọn Đổi ID thiết bị và 5 điểm "Tên, ID khác nhau" (`tool-ho-tro.md` mục 4).
-- Xác nhận các lỗi "Đã sửa, chờ người dùng xác nhận" trong `read.md`: L005, L007–L022, L025–L041. L006 chờ thử chạy local. L023 (Google 403) chờ kiểm chia sẻ Sheet/Drive; L024 (ExclusiveLock) chờ xem `DATABASE_URL` trên Render có `-pooler` không.
-- Duyệt 11 điểm tự chọn Năng Lượng (`nang-luong.md`, đầu file).
-- Duyệt 7 điểm tự chọn và bổ sung 5 phần để trống của ghi ngược Sheet (`quan-tri.md` mục 1).
-- Ghi ngược Sheet cần Service Account có quyền **Người chỉnh sửa** ở Sheet Danh sách thiết bị và Lịch sử bảo trì.
-- Duyệt 8 điểm tự chọn số liệu bất thường (`nang-luong.md`, đầu file, 24/12/2026).
-- Năng Lượng G5: tên cột "Chỉ số điện tòa nhà".
-- Bảo vệ khóa JSON trong repo (so nhánh cũ `banquet-source-in-settings`): (6) `classify` coi lỗi HTML 400 là `BadRange` (`src/server/sheets.rs`); (7) `.dockerignore` thêm `secrets`, `google-sa*.json`, `*service-account*.json`; (8) `.gitignore` thêm `*service-account*.json`. Người dùng chưa chọn.
-- So các nhánh cũ chưa merge với `main` (23/12/2026): `check-thiet-bi` đã có đủ trong `main`; `fix-segmented-wrap` bỏ; `fix-plan-filters-clone` không cần nữa; `task-104-sheet-sources-ui` còn đoạn README hướng dẫn khóa JSON và mẫu `.env.example` chưa có trong `main` (lỗi HTML 400 trùng ý (6)); `banquet-source-in-settings` còn 3 ý (6)–(8) ở trên.
-
-- Duyệt 4 điểm tự chọn form Bảo trì thiết bị (`bao-tri.md`, 23/12/2026).
-- Duyệt 5 điểm tự chọn Tổng quan Lịch tiệc (`tong-quan.md` mục 4, 23/12/2026).
-- Duyệt 9 điểm tự chọn Hồ sơ (`ho-so.md` mục 4).
-- Duyệt 3 điểm tự chọn Lịch tuần, Mô phỏng (`lich-tiec.md` mục 4, ngày 22/12/2026).
-- Duyệt điểm tự chọn Hướng dẫn vận hành (15 điểm, `ho-so.md` mục 2 "Hướng dẫn vận hành").
-- Duyệt điểm tự chọn biểu đồ Tổng quan Bảo trì (`tong-quan.md`, dưới "Hoàn thành theo tuần").
-- Duyệt điểm tự chọn khung ảnh dùng chung (12 điểm, `read.md` mục 9n "Điểm tự chọn").
-- **Sửa chữa:** còn chờ:
-  1. Nhãn "Chờ nhà thầu" trên thẻ: đề xuất giữ.
-  2. Duyệt điểm tự chọn Sửa chữa (`sua-chua.md` mục 4, các dòng "Điểm tự chọn" ngày 22/12/2026 và "Cách nhận dòng").
-- Duyệt 3 điểm tự chọn nút Xuất của Sửa chữa (`sua-chua.md`, câu 7).
-- Duyệt 3 điểm tự chọn tách quyền Sửa chữa (`sua-chua.md`, câu 4).
-- Duyệt 3 điểm tự chọn CHECKS-CC-DC bản điện thoại (`lich-tiec.md`).
-- Duyệt 6 điểm tự chọn ô "Cần xử lý hôm nay" (`tong-quan.md`).
-- Duyệt 13 điểm tự chọn và trả lời 3 câu hỏi của Tạo mã QR code (`tool-ho-tro.md`, mục "code đợt 1", 24/12/2026).
+Gom về `docs/viec-con-lai.md` nhóm B, C, D (người dùng 26/12/2026: "gom về 1 docs").
 
 ## 5. Đã xong gần đây (để không làm trùng)
 

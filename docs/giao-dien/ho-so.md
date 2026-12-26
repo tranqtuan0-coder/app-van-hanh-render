@@ -1,7 +1,7 @@
 # Giao diện màn hình chức năng Hồ sơ (đã chốt)
 
 Tài liệu này ghi lại giao diện các màn hình chức năng của ứng dụng Hồ sơ đã chốt trên bản vẽ (canvas).
-**Giao diện đã chốt.** Phần nào đã có code, phần nào còn lại: `docs/tien-do.md` mục 3, 5. Khi viết code cho phần nào phải đọc lại phần đó.
+**Giao diện đã chốt.** Phần nào đã có code, phần nào còn lại: `docs/viec-con-lai.md`, `docs/tien-do.md` mục 5. Khi viết code cho phần nào phải đọc lại phần đó.
 
 - Bản vẽ gốc nằm ở `docs/giao-dien/ban-mau/` (các file `.dc.html`, cần trình xem canvas mới hiển thị đúng).
 - Quy tắc chung giống `bao-tri.md` mục 1:
@@ -91,7 +91,7 @@ Trang mới, bố cục giống Danh sách hồ sơ.
   12. Không ghi bảng `ho_so_log` (bảng chỉ nhận renew/new_item, thêm loại phải có migration); chỉ ghi log server.
   13. Đọc Sheet mỗi lần mở trang (không nhớ tạm 1 giờ như Danh sách hồ sơ) để thêm xong thấy ngay.
   14. ~~Menu Hồ sơ chưa có mục Tổng quan~~: đã có 23/12/2026 (`tong-quan.md`).
-  15. Font Be Vietnam Pro, chữ thường chỉ áp cho trang này (`.ho-so .hd`); trang Hồ sơ cũ vẫn font Inter (việc "Chưa làm" ở mục 4).
+  15. Font Be Vietnam Pro, chữ thường chỉ áp cho trang này (`.ho-so .hd`); ~~trang Hồ sơ cũ vẫn font Inter~~ trang Hồ sơ cũng đã dùng Be Vietnam Pro.
 
 > 🔒 **CHỐT Hướng dẫn vận hành (22/12/2026):** trang theo chốt nguồn 22/12/2026, 668 test qua, chụp ảnh máy tính 1366×860 và iPhone 13 với Google giả · `src/ho_so/huong_dan/`, `src/ho_so/{mod,api,upload}.rs`, `src/app.rs`, `src/apps.rs`, `src/components/nav.rs`, `src/main.rs`, `public/ho-so.css`, commit `5af7b97`
 

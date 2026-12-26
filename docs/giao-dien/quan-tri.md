@@ -21,7 +21,7 @@ Tài liệu này ghi lại giao diện các màn hình Quản trị đã chốt 
 **Để trống, chờ bổ sung (ghi ngược Sheet):**
 
 - ID bị sửa trên Sheet (1a): không có cột ẩn trên Sheet thì chưa có cách nhận ra đó là thiết bị cũ; hiện coi là thiết bị mới.
-- Sửa một lần bảo trì: app chưa có chức năng sửa.
+- ~~Sửa một lần bảo trì: app chưa có chức năng sửa.~~ Đã có 26/12/2026.
 - ~~Nhóm "Dữ liệu chung" ở ô lọc: app chưa có phần đó, luôn là 0.~~ Đã có: ô lọc gồm Bảo trì, Dữ liệu chung, Năng Lượng, mỗi nhóm có số dòng (`cho_duyet.rs`).
 - Nhiều nguồn cùng loại đang bật: dòng mới chờ và báo "chưa rõ ghi vào file nào"; chưa có ô chọn nguồn lúc thêm.
 - Lần bảo trì, thiết bị thêm tay trước khi có chức năng này: không tự ghi bù lên Sheet.
