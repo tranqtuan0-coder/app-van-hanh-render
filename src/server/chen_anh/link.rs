@@ -4,10 +4,10 @@ use std::collections::BTreeMap;
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use super::drive::{doc_link, Drive};
+use super::drive::{doc_link, Drive, MIME_THU_MUC};
 use super::xlsx::Tep;
 use crate::server::security::is_internal_ip;
-use crate::tool::kieu_chen_anh::LinkTrongO;
+use crate::tool::kieu_chen_anh::{AnhDrive, LinkTrongO};
 
 /// Một ảnh tải về tối đa.
 const MB_ANH_GOC: usize = 25;
@@ -74,6 +74,71 @@ fn cua_drive(u: &reqwest::Url) -> bool {
     matches!(u.host_str(), Some("drive.google.com" | "docs.google.com" | "drive.usercontent.google.com"))
 }
 
+/// Số link ảnh dán một lần; nhiều hơn thì để trong cột của bảng.
+const DAN_TOI_DA: usize = 100;
+
+/// Tên ảnh lấy từ đuôi link: ".../TB-001.jpg?w=200" → "TB-001.jpg".
+fn ten_tu_link(l: &str) -> String {
+    let u = reqwest::Url::parse(l).ok();
+    let cuoi = u.as_ref().and_then(|u| u.path_segments()?.rev().find(|s| !s.is_empty()).map(String::from));
+    let Some(c) = cuoi else { return l.chars().take(80).collect() };
+    // Chữ có dấu trong link viết dạng %C3%A1
+    let (o, mut b, mut i) = (c.as_bytes(), Vec::with_capacity(c.len()), 0);
+    while i < o.len() {
+        match (o[i] == b'%').then(|| u8::from_str_radix(c.get(i + 1..i + 3)?, 16).ok()).flatten() {
+            Some(v) => {
+                b.push(v);
+                i += 3;
+            }
+            None => {
+                b.push(o[i]);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8(b).unwrap_or(c)
+}
+
+/// Link người dùng dán vào ô lấy ảnh: link thư mục Google Drive, link từng ảnh trên Drive hoặc trên web. `true` = còn ảnh chưa lấy.
+pub async fn cac_anh(s: &str) -> Result<(Vec<AnhDrive>, bool), String> {
+    let mut l = link_trong_chu(s);
+    if l.is_empty() {
+        // Dán thẳng ID, hoặc link thiếu https://
+        doc_link(s)?;
+        l.push(s.trim().to_string());
+    }
+    if l.len() > DAN_TOI_DA {
+        return Err(format!("Mỗi lần dán tối đa {DAN_TOI_DA} link. Nhiều hơn thì chọn “Link ảnh có trong bảng”."));
+    }
+    let (mut ra, mut con, mut drive) = (Vec::new(), false, None::<Drive>);
+    for (k, x) in l.iter().enumerate() {
+        crate::server::tien_do::bao("Đang mở link", k, if l.len() > 1 { l.len() } else { 0 });
+        if reqwest::Url::parse(x).is_ok_and(|u| !cua_drive(&u)) {
+            ra.push(AnhDrive { ten: ten_tu_link(x), link: x.clone(), ..Default::default() });
+            continue;
+        }
+        let id = doc_link(x)?;
+        let d = match drive.take() {
+            Some(d) => d,
+            None => Drive::noi().await?,
+        };
+        let t = d.tin(&id).await?;
+        if t.mime == MIME_THU_MUC {
+            let (a, c) = d.anh_trong(&id).await?;
+            ra.extend(a);
+            con |= c;
+        } else if t.mime.starts_with("image/") {
+            ra.push(AnhDrive { id, ten: t.ten, ..Default::default() });
+        } else if t.la_sheet() || t.ten.to_lowercase().contains(".xls") {
+            return Err(format!("\"{}\" là file bảng. Chọn “Trong một file bảng khác” rồi dán link này.", t.ten));
+        } else {
+            return Err(format!("\"{}\" không phải ảnh, cũng không phải thư mục.", t.ten));
+        }
+        drive = Some(d);
+    }
+    Ok((ra, con))
+}
+
 /// Tải ảnh theo link. Link Google Drive đọc bằng khóa của app; link khác tải thẳng, không cho trỏ vào mạng nội bộ.
 pub async fn tai(link: &str) -> Result<Vec<u8>, String> {
     let mut u = reqwest::Url::parse(link.trim()).map_err(|_| "Link không hợp lệ.")?;
@@ -89,6 +154,12 @@ pub async fn tai(link: &str) -> Result<Vec<u8>, String> {
         if r.status().is_redirection() {
             let toi = r.headers().get(reqwest::header::LOCATION).and_then(|l| l.to_str().ok()).ok_or("Link chuyển hướng sai.")?;
             u = u.join(toi).map_err(|_| "Link chuyển hướng sai.")?;
+            // Link rút gọn của một ảnh trên Drive: đọc bằng khóa của app
+            if cua_drive(&u) && !u.path().contains("/folders/") {
+                if let Ok(id) = doc_link(u.as_str()) {
+                    return Drive::noi().await?.anh(&id).await;
+                }
+            }
             continue;
         }
         match ma {
@@ -184,6 +255,16 @@ mod tests {
         let l: Vec<_> = cac_link(&b, TEN, 3000, 80).unwrap().into_iter().map(|x| (x.dong, x.cot, x.link, x.so)).collect();
         assert_eq!(l, [(1, 1, "https://a.vn/1.jpg".to_string(), 2), (2, 1, "https://a.vn/2.jpg?a=1&b=2".into(), 1), (3, 1, "https://a.vn/3.jpg".into(), 1)]);
         assert!(cac_link(&b, TEN, 2, 80).unwrap().len() == 1, "ngoài số dòng đọc được thì bỏ");
+    }
+
+    #[tokio::test]
+    async fn dan_link_anh_tren_web() {
+        let (a, con) = cac_anh("https://a.vn/anh/TB-001.jpg?w=200\nhttps://a.vn/M%C3%A1y%20b%C6%A1m.png").await.unwrap();
+        assert_eq!(a.iter().map(|x| x.ten.as_str()).collect::<Vec<_>>(), ["TB-001.jpg", "Máy bơm.png"]);
+        assert!(!con && a[0].id.is_empty() && a[0].link == "https://a.vn/anh/TB-001.jpg?w=200");
+        assert_eq!(ten_tu_link("https://a.vn/100%"), "100%");
+        assert!(cac_anh("abc").await.is_err());
+        assert!(cac_anh(&(0..101).map(|i| format!("https://a.vn/{i}.jpg ")).collect::<String>()).await.is_err());
     }
 
     #[tokio::test]

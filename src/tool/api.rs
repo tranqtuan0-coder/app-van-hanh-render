@@ -459,11 +459,11 @@ pub async fn tool_ca_link(tep: String, trang: String) -> Result<Result<Vec<LinkT
     ca::viec::cac_link(pool(), me.id, &tep, trang).await.map_err(loi_db)
 }
 
-/// Ảnh trong một thư mục Google Drive; `true` = còn ảnh chưa lấy.
+/// Ảnh theo link dán vào: thư mục Google Drive, từng ảnh trên Drive, trên web; `true` = còn ảnh chưa lấy.
 #[server(prefix = "/api/tool")]
 pub async fn tool_ca_thu_muc(link: String) -> Result<Result<(Vec<AnhDrive>, bool), String>, ServerFnError> {
     crate::api::auth::require_editor().await?;
-    Ok(async { ca::drive::Drive::noi().await?.anh_trong(&ca::drive::doc_link(&link)?).await }.await)
+    Ok(ca::link::cac_anh(&link).await)
 }
 
 /// Chạy trong tác vụ riêng: người dùng đóng trang thì vẫn ghi cho xong.

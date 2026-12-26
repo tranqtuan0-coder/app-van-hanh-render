@@ -120,3 +120,11 @@ Lưu file `.xlsx` thành Google Sheet và dùng thêm Apps Script để đặt �
 - Xếp lần lượt mà tên ảnh trùng ID, tên của dòng khác (hoặc chỉ gần giống): **không chèn**, báo "Tên ảnh là của dòng 5, không phải dòng 6".
 - Ảnh trong file nguồn nằm vắt qua hai dòng: không đặt tên theo dòng nào, không tự ghép, người dùng chọn ô (`AnhCo::vat`).
 - [Chưa xác minh] trường hợp cụ thể người dùng gặp thuộc cách nào; ba điểm trên là các đường có thể gây sai tìm thấy trong code.
+
+## Ô dán link nhận cả link ảnh (người dùng, 26/12/2026)
+
+"Lúc nãy a lấy link tool không nhận"
+
+- Ô **Link thư mục, link ảnh** (trước là "Thư mục Google Drive", chỉ nhận thư mục) nhận: link thư mục Drive, link một ảnh trên Drive, link ảnh trên web. Mỗi lần tối đa 100 link; nhiều hơn thì dùng cột link trong bảng.
+- Dán nhầm link file bảng thì báo đúng chỗ cần chọn. Link rút gọn dẫn về ảnh trên Drive thì đọc bằng khóa của app.
+- [Chưa xác minh] link người dùng đã dán là loại nào.

@@ -25,7 +25,7 @@ fn is_public(path: &str) -> bool {
 
 /// Chưa đăng nhập vẫn đi tiếp: trang mở ra khi quét mã QR và chỗ nhận ảnh của form.
 fn mo_khi_chua_dang_nhap(path: &str) -> bool {
-    path == "/quet/anh" || path == "/tien-do" || path.strip_prefix("/q/").is_some_and(|m| !m.is_empty() && m.bytes().all(|b| b.is_ascii_alphanumeric()))
+    path == "/quet/anh" || path.strip_prefix("/q/").is_some_and(|m| !m.is_empty() && m.bytes().all(|b| b.is_ascii_alphanumeric()))
 }
 
 /// Yêu cầu này có tính là "đang dùng app" không: không tính file tĩnh và việc trang tự hỏi số thông báo khi để mở.
@@ -101,7 +101,7 @@ mod tests {
 
     #[test]
     fn chi_trang_quet_mo_khi_chua_dang_nhap() {
-        for p in ["/q/K7M2QX", "/quet/anh", "/tien-do"] {
+        for p in ["/q/K7M2QX", "/quet/anh"] {
             assert!(mo_khi_chua_dang_nhap(p), "{p}");
         }
         for p in ["/", "/q", "/q/", "/q/a/b", "/q/../settings", "/quet", "/quet/anh/1", "/tool/ma-qr", "/tool/ma-qr/anh-form/1"] {

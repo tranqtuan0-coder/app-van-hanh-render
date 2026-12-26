@@ -78,6 +78,9 @@ pub struct AnhDrive {
     pub ten: String,
     /// "2026:12:21 10:30:05" hoặc rỗng
     pub chup: String,
+    /// Ảnh ngoài Google Drive: link của ảnh (`id` rỗng)
+    #[serde(default)]
+    pub link: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

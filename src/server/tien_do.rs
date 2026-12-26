@@ -6,13 +6,13 @@ use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
 
 use axum::extract::{Query, Request};
-use axum::http::{header, Method};
+use axum::http::{header, Method, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
-use axum::Json;
+use axum::{Extension, Json};
 use serde::{Deserialize, Serialize};
 
-use crate::server::auth::xem_thu;
+use crate::server::auth::{session::RequestUser, xem_thu};
 
 const TOI_DA: usize = 2_000;
 
@@ -127,8 +127,12 @@ pub struct Hoi {
     ma: String,
 }
 
-/// `GET /tien-do?ma=`: bước đang làm, `null` = không có gì để hiện. Mã do trình duyệt tự tạo, không đoán được.
-pub async fn xem(Query(h): Query<Hoi>) -> Response {
+/// `GET /tien-do?ma=`: bước đang làm, `null` = chưa có gì để hiện. Chỉ Admin xem (người dùng, 26/12/2026: "Hiện thanh chỉ admin
+/// thôi"); vai trò khác nhận 403 và trình duyệt không hiện thanh.
+pub async fn xem(nguoi: Option<Extension<RequestUser>>, Query(h): Query<Hoi>) -> Response {
+    if !nguoi.is_some_and(|Extension(RequestUser(u))| u.role.is_admin()) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
     let b = KHO.lock().ok().and_then(|k| k.get(&h.ma).cloned().flatten());
     ([(header::CACHE_CONTROL, "no-store")], Json(b)).into_response()
 }

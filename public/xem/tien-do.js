@@ -1,5 +1,5 @@
 // Lưu lâu thì hiện tiến độ: yêu cầu gửi quá 1 giây chưa xong thì hỏi máy chủ đang làm tới đâu (`src/server/tien_do.rs`) và hiện
-// thanh ở cuối màn hình. File từ 1 MB gửi lên thì đếm số MB đã gửi. Yêu cầu chỉ đọc: máy chủ không trả bước nào thì không hiện.
+// thanh ở cuối màn hình. Chỉ Admin thấy: máy chủ quyết định, vai trò khác nhận 403. File từ 1 MB gửi lên thì đếm số MB đã gửi. Yêu cầu chỉ đọc: máy chủ không trả bước nào thì không hiện.
 (function () {
   'use strict';
   if (window.__tienDo || !window.fetch) return;
@@ -43,7 +43,7 @@
   }
   function ve() {
     // Việc gửi trước đang có bước thì hiện trước
-    var v = cac.filter(function (x) { return x.buoc && Date.now() - x.luc >= CHO; })[0];
+    var v = cac.filter(function (x) { return x.duoc && x.buoc && Date.now() - x.luc >= CHO; })[0];
     if (!v) { if (hop) hop.remove(); return; }
     dungHop();
     var b = v.buoc, biet = b.tong > 0, giay = Math.floor((Date.now() - v.luc) / 1000);
@@ -59,19 +59,24 @@
     hen = null;
     if (!cac.length) return ve();
     cac.forEach(function (v) {
-      if (v.gui || v.hoi || Date.now() - v.luc < CHO - 100) return;
+      // Đang gửi file: chỉ hỏi một lần xem tài khoản này có được hiện thanh không
+      if (v.hoi || v.duoc === false || (v.gui && v.duoc) || Date.now() - v.luc < CHO - 100) return;
       v.hoi = true;
-      goc.call(window, '/tien-do?ma=' + v.ma, { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (b) {
+      goc.call(window, '/tien-do?ma=' + v.ma, { cache: 'no-store' }).then(function (r) {
+        if (!r.ok || r.redirected) { v.duoc = false; return null; }
+        return r.json().then(function (b) { v.duoc = true; return b; });
+      }).then(function (b) {
         v.hoi = false;
         // Giữa hai bước máy chủ chưa kịp ghi: giữ bước trước
-        if (b && !v.gui) { v.buoc = b; ve(); }
+        if (b && !v.gui) v.buoc = b;
+        ve();
       }).catch(function () { v.hoi = false; });
     });
     ve();
     hen = setTimeout(nhip, NHIP);
   }
   function mo(ma) {
-    var v = { ma: ma, luc: Date.now(), buoc: null, gui: false, hoi: false };
+    var v = { ma: ma, luc: Date.now(), buoc: null, duoc: undefined, gui: false, hoi: false };
     cac.push(v);
     if (!hen) hen = setTimeout(nhip, CHO);
     return v;

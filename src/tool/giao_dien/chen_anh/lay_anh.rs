@@ -126,7 +126,7 @@ pub(super) fn LayAnh(ctx: Ctx) -> impl IntoView {
                 Ok(Ok((ds, _))) if ds.is_empty() => loi.set("Thư mục này không có ảnh.".into()),
                 Ok(Ok((ds, con))) => {
                     let n = ds.len();
-                    lay(ds.into_iter().map(|a| Cho::Tai(Tai { url: format!("{ANH}?drive={}", tham_so(&a.id)), ten: a.ten, chup: a.chup, ..Default::default() })).collect());
+                    lay(ds.into_iter().map(|a| Cho::Tai(Tai { url: if a.link.is_empty() { format!("{ANH}?drive={}", tham_so(&a.id)) } else { format!("{ANH}?link={}", tham_so(&a.link)) }, ten: a.ten, chup: a.chup, ..Default::default() })).collect());
                     if con {
                         ctx.toasts.push(false, format!("Thư mục có hơn {n} ảnh, chỉ lấy {n} ảnh đầu theo tên."));
                     }
@@ -155,7 +155,7 @@ pub(super) fn LayAnh(ctx: Ctx) -> impl IntoView {
             <h2 class=H2>"2. Lấy ảnh ở đâu"</h2>
             <div class="grid grid-cols-4 gap-3">
                 {the(Nguon::May, "Từ máy, điện thoại", "Chọn nhiều ảnh một lần")}
-                {the(Nguon::Drive, "Thư mục Google Drive", "Dán link thư mục ảnh")}
+                {the(Nguon::Drive, "Link thư mục, link ảnh", "Dán link thư mục Google Drive, hoặc link từng ảnh trên Drive, trên web")}
                 {the(Nguon::Link, "Link ảnh có trong bảng", "File ở bước 1 có cột link ảnh. Ảnh vào đúng dòng có link")}
                 {the(Nguon::Excel, "Trong một file bảng khác", "Lấy ảnh hoặc link ảnh trong file Excel, Google Sheet khác")}
             </div>
@@ -171,7 +171,7 @@ pub(super) fn LayAnh(ctx: Ctx) -> impl IntoView {
                 Nguon::Drive => view! {
                     <ChiaSe quyen="Người xem" />
                     <form class="flex flex-wrap items-center gap-2" on:submit=move |ev| { ev.prevent_default(); mo_thu_muc.dispatch(link.get_untracked()); }>
-                        <input type="text" class=format!("{O_NHAP} min-w-96 flex-1") aria-label="Link thư mục ảnh" placeholder="Dán link thư mục Google Drive" prop:value=move || link.get() on:input=move |ev| link.set(event_target_value(&ev)) />
+                        <textarea rows="3" class="min-w-96 flex-1 rounded-lg border border-ui-line-strong bg-ui-surface px-3 py-2 text-sm text-ui-ink" aria-label="Link thư mục, link ảnh" placeholder="Dán link thư mục Google Drive hoặc link ảnh. Nhiều link thì mỗi link một dòng" prop:value=move || link.get() on:input=move |ev| link.set(event_target_value(&ev))></textarea>
                         <button type="submit" class=format!("{NUT_PHU} h-9!") disabled=move || ban.get() || mo_thu_muc.pending().get() || link.with(|l| l.trim().is_empty())>{move || if mo_thu_muc.pending().get() { "Đang mở…" } else { "Lấy ảnh" }}</button>
                     </form>
                 }.into_any(),

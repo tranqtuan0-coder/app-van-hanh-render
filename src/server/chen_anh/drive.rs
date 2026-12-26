@@ -14,7 +14,7 @@ const MIME_SHEET: &str = "application/vnd.google-apps.spreadsheet";
 const MIME_XLSX: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 /// Số ảnh liệt kê trong một thư mục.
 const THU_MUC_TOI_DA: usize = 5000;
-const MIME_THU_MUC: &str = "application/vnd.google-apps.folder";
+pub(super) const MIME_THU_MUC: &str = "application/vnd.google-apps.folder";
 
 pub struct Drive {
     c: reqwest::Client,
@@ -188,7 +188,7 @@ impl Drive {
                 r = r.query(&[("pageToken", t)]);
             }
             let v = self.json(r).await?;
-            ra.extend(v["files"].as_array().into_iter().flatten().map(|f| AnhDrive { id: s(&f["id"]), ten: s(&f["name"]), chup: s(&f["imageMediaMetadata"]["time"]) }));
+            ra.extend(v["files"].as_array().into_iter().flatten().map(|f| AnhDrive { id: s(&f["id"]), ten: s(&f["name"]), chup: s(&f["imageMediaMetadata"]["time"]), ..Default::default() }));
             sau = v["nextPageToken"].as_str().map(String::from);
             if sau.is_none() || ra.len() >= THU_MUC_TOI_DA {
                 return Ok((ra, sau.is_some()));

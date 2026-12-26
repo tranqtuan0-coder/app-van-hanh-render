@@ -137,6 +137,7 @@ Người làm tự chọn, người dùng đã xem ảnh và chốt cả bản n
 
 "thêm tiến độ khi thực hiện các thao tác lưu lâu"
 
+- **Chỉ Admin thấy thanh này** (người dùng, 26/12/2026: "Hiện thanh chỉ admin thôi"); máy chủ trả 403 cho vai trò khác.
 - Yêu cầu ghi quá 1 giây chưa xong thì thanh tiến độ hiện ở cuối màn hình, mọi trang, không phải thêm gì ở từng nút.
 - Biết tổng số thì ghi `340/1.000 · 34%`; chưa biết thì ghi số giây đã chạy. **Không tự đặt số phần trăm.**
 - File từ 1 MB gửi lên thì ghi số MB đã gửi. Ảnh gửi từng tấm thì trang tự đếm ("Đang gửi ảnh 1/3").
