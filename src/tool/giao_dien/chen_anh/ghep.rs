@@ -244,12 +244,16 @@ fn ChonO(ctx: Ctx, i: usize, kh: Memo<Vec<Result<u32, String>>>, dong: Callback<
     // Ô nào đang có ảnh sắp chèn
     let da: std::collections::HashSet<u32> = kh.with_untracked(|k| k.iter().filter_map(|x| x.clone().ok()).collect());
     let da = StoredValue::new(da);
+    // Dòng gợi ý đứng đầu bảng
+    let goi = StoredValue::new(ctx.bang.with_untracked(|b| b.as_ref().map(|b| ctx.chon.with_untracked(|c| goi_y(b, ctx.tieu_de.get_untracked(), &a.ten, c))).unwrap_or_default()));
     let ds = move || {
         let t = tim.get().to_lowercase();
         let cot = ctx.cot.get();
         ctx.bang.with(|b| b.as_ref().map(|b| {
             let mut v: Vec<(u32, String, &'static str)> = Vec::new();
-            for d in ctx.tieu_de.get() + 1..b.dong.len() {
+            let goi = goi.get_value();
+            for d in goi.iter().map(|d| *d as usize).chain((ctx.tieu_de.get() + 1..b.dong.len()).filter(|d| !goi.contains(&(*d as u32)))) {
+                if d >= b.dong.len() { continue; }
                 if v.len() > VE { break; }
                 let khop = if t.is_empty() { b.dong[d].iter().any(|c| !c.trim().is_empty()) } else { (d + 1).to_string() == t || b.dong[d].iter().any(|c| c.to_lowercase().contains(&t)) };
                 if khop {
@@ -273,10 +277,10 @@ fn ChonO(ctx: Ctx, i: usize, kh: Memo<Vec<Result<u32, String>>>, dong: Callback<
                 </div>
                 <div class="bang-cuon max-h-[50vh] overflow-auto"><table class=BANG><tbody>
                     {move || { let v = ds(); let nhieu = v.len() > VE; let trong = v.is_empty(); view! {
-                        {v.into_iter().take(VE).map(|(d, t, n)| view! { <tr>
+                        {v.into_iter().take(VE).map(|(d, t, n)| view! { <tr class=if goi.with_value(|g| g.contains(&d)) { "bg-ui-accent-bg" } else { "" }>
                             <td class=format!("{TD} font-semibold")>{ctx.cot.get().map(chu_cot).unwrap_or_default()}{d + 1}</td>
                             <td class=TD>{t}</td>
-                            <td class=TD>{(!n.is_empty()).then(|| view! { <span class=format!("{NHAN} {XAM}")>{n}</span> })}</td>
+                            <td class=format!("{TD} whitespace-nowrap")>{goi.with_value(|g| g.contains(&d)).then(|| view! { <span class=format!("{NHAN} {XANH} mr-1") data-testid="goi-y">"Gợi ý"</span> })}{(!n.is_empty()).then(|| view! { <span class=format!("{NHAN} {XAM}")>{n}</span> })}</td>
                             <td class=format!("{TD} text-right")><button type="button" class=NUT_PHU aria-label=format!("Chọn dòng {}", d + 1) on:click=move |_| dat(Some(d))>"Chọn"</button></td>
                         </tr> }).collect_view()}
                         {nhieu.then(|| view! { <tr><td colspan="4" class="p-2 text-[0.8125rem] text-ui-muted">"Còn dòng nữa, gõ để tìm."</td></tr> })}

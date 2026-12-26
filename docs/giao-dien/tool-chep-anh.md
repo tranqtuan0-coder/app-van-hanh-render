@@ -129,6 +129,12 @@ Lưu file `.xlsx` thành Google Sheet và dùng thêm Apps Script để đặt �
 - Dán nhầm link file bảng thì báo đúng chỗ cần chọn. Link rút gọn dẫn về ảnh trên Drive thì đọc bằng khóa của app.
 - [Chưa xác minh] link người dùng đã dán là loại nào.
 
+## Tên ảnh của AppSheet, dòng gợi ý (người dùng 26/12/2026: "nếu gợi ý được thì mở ô dòng đó phải nằm đầu tiên")
+
+- Tên `mã.TÊN CỘT.6 số.jpg` là tên AppSheet đặt: phần đầu là mã, trùng trọn với ID của một dòng thì ảnh vào dòng đó. Hai ảnh cùng mã thì để người dùng chọn.
+- Bảng có cột ghi tên file ảnh thì dòng ghi đúng tên file được ưu tiên hơn mã trong tên ảnh. Dòng trùng mã nhưng ghi file khác thì không tự chèn.
+- Bảng Chọn ô: các dòng gợi ý đứng đầu, nền xanh, nhãn "Gợi ý"; sau đó mới tới các dòng còn lại.
+
 ## Bước 2 có ô dán link và chọn sheet (người dùng 26/12/2026: "chỗ chèn link và tab chọn đâu")
 
 Mục "Link ảnh có trong bảng" luôn hiện: ô dán link file (bỏ trống = file ở bước 1), các sheet để bấm, ô dán link thư mục Drive chứa ảnh. Cùng file và cùng sheet với bước 1 thì ảnh vào đúng dòng có link; file khác hoặc sheet khác thì ghép theo ID, tên ở bước 3.

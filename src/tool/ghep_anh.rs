@@ -230,6 +230,20 @@ fn ten_goc(ten: &str) -> &str {
     }
 }
 
+/// Mã trong tên ảnh do AppSheet đặt: "AT00039.LINK HINH.070547.jpg" → "AT00039" (mã, tên cột, 6 số).
+fn ma_appsheet(ten: &str) -> Option<&str> {
+    let (dau, so) = ten_goc(ten).rsplit_once('.')?;
+    let (ma, cot) = dau.rsplit_once('.')?;
+    (so.len() == 6 && so.chars().all(|c| c.is_ascii_digit()) && cot.chars().any(char::is_alphabetic) && !ma.trim().is_empty()).then_some(ma)
+}
+
+/// Tên file ảnh bỏ thư mục và đuôi, chữ thường; `None` = không phải tên file ảnh.
+fn ten_file(s: &str) -> Option<String> {
+    let t = s.trim().rsplit(['/', '\\']).next()?;
+    let (a, d) = t.rsplit_once('.')?;
+    (!a.is_empty() && ["jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif"].contains(&d.to_lowercase().as_str())).then(|| a.to_lowercase())
+}
+
 /// Tên ảnh, giá trị một ô: đã tách sẵn để so nhiều lần.
 struct Ten {
     goc: String,
@@ -338,12 +352,15 @@ pub fn ghep(anh: &[Anh], dong: &[Dong], c: CanCu) -> Vec<Result<u32, String>> {
     for (i, a) in anh.iter().enumerate() {
         let mut ung: Vec<usize> = (0..dong.len()).collect();
         if c.theo_chu {
-            let ten = Ten::moi(ten_goc(&a.ten));
+            let appsheet = ma_appsheet(&a.ten);
+            let ten = Ten::moi(appsheet.unwrap_or_else(|| ten_goc(&a.ten)));
             // Mọi cột căn cứ phải có trong tên ảnh, ít nhất một cột khớp chắc chắn
             let diem: Vec<(usize, Khop)> = ten_dong
                 .iter()
                 .enumerate()
                 .filter_map(|(j, d)| Some((j, d.iter().map(|o| khop(&ten, o)).collect::<Option<Vec<_>>>()?.into_iter().max()?)))
+                // Tên do AppSheet đặt có trọn mã ở đầu: chỉ chứa mã thôi là mã khác
+                .map(|(j, k)| (j, if appsheet.is_some() && k == Khop::CoMa { Khop::Ngo } else { k }))
                 .collect();
             let cao = diem.iter().map(|x| x.1).max();
             ung = diem.iter().filter(|x| Some(x.1) == cao).map(|x| x.0).collect();
@@ -354,6 +371,14 @@ pub fn ghep(anh: &[Anh], dong: &[Dong], c: CanCu) -> Vec<Result<u32, String>> {
                     _ => format!("Gần giống {} dòng, hãy chọn ô", ung.len()),
                 });
                 continue;
+            }
+            // AppSheet giữ cả ảnh cũ của cùng một dòng: không biết ảnh nào đang dùng
+            if let Some(ma) = appsheet {
+                let n = anh.iter().filter(|x| ma_appsheet(&x.ten).is_some_and(|m| m.eq_ignore_ascii_case(ma))).count();
+                if n > 1 {
+                    kq[i] = Err(format!("Có {n} ảnh cùng mã {ma}, hãy chọn ảnh đúng"));
+                    continue;
+                }
             }
             // Tên ảnh còn nhắc tới mã của dòng khác ("TB-10 TB-001"): không biết lấy mã nào
             if cao == Some(Khop::CoMa) {
@@ -465,6 +490,56 @@ fn so_ten(a: &str, b: &str) -> std::cmp::Ordering {
     cat(a).cmp(&cat(b))
 }
 
+/// Bảng có cột ghi tên file ảnh ("ẢNH/AT00002.LINK HINH.022202.jpg"): dòng ghi đúng tên file là dòng của ảnh, chắc hơn mã
+/// trong tên ảnh (mã có thể đã đổi sau khi chụp).
+fn theo_ten_file(b: &BangXem, dung: &[usize], anh: &[Anh], kq: &mut [Result<u32, String>]) {
+    let (mut cua, mut file_cua) = (HashMap::<String, Vec<u32>>::new(), HashMap::<u32, &str>::new());
+    for d in dung {
+        for o in &b.dong[*d] {
+            let Some(t) = ten_file(o) else { continue };
+            let v = cua.entry(t).or_default();
+            if !v.contains(&(*d as u32)) {
+                v.push(*d as u32);
+            }
+            file_cua.entry(*d as u32).or_insert(o.trim().rsplit(['/', '\\']).next().unwrap_or_default());
+        }
+    }
+    if cua.is_empty() {
+        return;
+    }
+    let ten: Vec<Option<String>> = anh.iter().map(|a| ten_file(&a.ten)).collect();
+    for (i, k) in kq.iter_mut().enumerate() {
+        let Some(t) = &ten[i] else { continue };
+        *k = match cua.get(t).map(Vec::as_slice) {
+            Some([_]) if ten.iter().filter(|x| x.as_ref() == Some(t)).count() > 1 => Err("Có nhiều ảnh cùng tên file này, hãy chọn ảnh đúng".into()),
+            Some([d]) => Ok(*d),
+            Some(v) => Err(format!("Tên file này ghi ở {} dòng, hãy chọn ô", v.len())),
+            // Mã giống nhưng dòng đó đang ghi file khác: ảnh cũ, hoặc mã đã đổi sang thiết bị khác
+            None => match (&*k, ma_appsheet(&anh[i].ten)) {
+                (Ok(d), Some(_)) if file_cua.contains_key(d) => Err(format!("Dòng {} ghi file ảnh khác: {}", d + 1, file_cua[d])),
+                _ => continue,
+            },
+        };
+    }
+}
+
+/// Các dòng có thể là của ảnh, giống nhất đứng trước: để hiện đầu bảng chọn ô.
+pub fn goi_y(b: &BangXem, tieu_de: usize, ten: &str, c: &ChonGhep) -> Vec<u32> {
+    let (file, t) = (ten_file(ten), Ten::moi(ma_appsheet(ten).unwrap_or_else(|| ten_goc(ten))));
+    let mut v: Vec<(u8, u32)> = (tieu_de + 1..b.dong.len())
+        .filter_map(|d| {
+            let r = &b.dong[d];
+            if file.is_some() && r.iter().any(|o| ten_file(o) == file) {
+                return Some((0, d as u32));
+            }
+            let cao = [c.id, c.ten].into_iter().flatten().filter_map(|k| khop(&t, &Ten::moi(r.get(k)?))).max()?;
+            Some((if cao == Khop::Ngo { 2 } else { 1 }, d as u32))
+        })
+        .collect();
+    v.sort();
+    v.into_iter().map(|x| x.1).collect()
+}
+
 /// Dòng nhận từng ảnh (đếm từ 0), hoặc lý do chưa chèn. `tay`: dòng người dùng tự chọn; `Some(None)` = bỏ ảnh này.
 pub fn ke_hoach(b: &BangXem, tieu_de: usize, cot: usize, anh: &[Anh], tay: &[Option<Option<u32>>], c: &ChonGhep) -> Vec<Result<u32, String>> {
     let cot_n = cot as u32;
@@ -525,6 +600,9 @@ pub fn ke_hoach(b: &BangXem, tieu_de: usize, cot: usize, anh: &[Anh], tay: &[Opt
             ghep(anh, &ds, CanCu { theo_chu: c.id.is_some() || c.ten.is_some(), theo_gio: c.ngay.is_some(), lech: c.lech_phut * 60 })
         }
     };
+    if c.cach == Cach::CanCu && c.ngay.is_none() && (c.id.is_some() || c.ten.is_some()) {
+        theo_ten_file(b, &dung, anh, &mut kq);
+    }
     for (k, t) in kq.iter_mut().zip(tay) {
         match t {
             Some(Some(d)) => *k = Ok(*d),
@@ -625,6 +703,28 @@ mod tests {
         // Căn cứ cả ID lẫn tên
         let d = dong(&[(&["A5", "Quạt"], ""), (&["A5", "Đèn"], "")]);
         assert_eq!(chay(&["A5 den.jpg", "A5.jpg"], &d, true, false), [Some(2), None]);
+    }
+
+    #[test]
+    fn ten_anh_appsheet() {
+        let d = dong(&[(&["AT00039"], ""), (&["AT00040"], ""), (&["AT0004"], ""), (&["N139498"], "")]);
+        assert_eq!(chay(&["AT00039.LINK HINH.070547.jpg", "at00040.LINK HINH.023343.jpg", "N139498.LINK HINH.1.jpg", "X AT0004.LINK HINH.000001.jpg"], &d, true, false), [Some(1), Some(2), None, None]);
+        // Hai ảnh của cùng một mã: không biết ảnh nào mới
+        assert_eq!(chay(&["AT00039.LINK HINH.070547.jpg", "AT00039.LINK HINH.080000.jpg"], &d, true, false), [None, None]);
+
+        let mut b = BangXem { dong: ["ID|TÊN|LINK HINH|ẢNH", "A1|Tủ|ẢNH/N9.LINK HINH.000001.jpg|", "A2|Kệ|ẢNH/A2.LINK HINH.000002.jpg|", "A3|Ghế||", "A4|Bàn|x/T.png|", "A5|Đèn|x/T.png|"].iter().map(|r| r.split('|').map(String::from).collect()).collect(), ..Default::default() };
+        let c = ChonGhep { cach: Cach::CanCu, id: Some(0), ten: None, ngay: None, gio: None, lech_phut: 0, thu_tu: ThuTu::Ten, thay: false };
+        let ds: Vec<Anh> = ["N9.LINK HINH.000001.jpg", "A2.LINK HINH.000009.jpg", "A3.LINK HINH.000003.jpg", "T.jpg", "A2.LINK HINH.000002.jpg"].map(anh).into();
+        let k = ke_hoach(&b, 0, 3, &ds[..4], &[None; 4], &c);
+        assert_eq!(k, [Ok(1), Err("Dòng 3 ghi file ảnh khác: A2.LINK HINH.000002.jpg".into()), Ok(3), Err("Tên file này ghi ở 2 dòng, hãy chọn ô".into())]);
+        assert_eq!(ke_hoach(&b, 0, 3, &ds[4..], &[None], &c), [Ok(2)]);
+        assert_eq!(goi_y(&b, 0, "N9.LINK HINH.000001.jpg", &c), [1]);
+        // Gợi ý ở xa vẫn có, dòng khớp chắc đứng trước dòng gần giống
+        b.dong.extend((0..300).map(|i| vec![format!("Z{i}")]));
+        b.dong.push(vec!["AT-7".into()]);
+        b.dong.insert(1, vec!["AT".into()]);
+        assert_eq!(goi_y(&b, 0, "AT-7 1.jpg", &c), [1, 307]);
+        assert_eq!(goi_y(&b, 0, "AT-7.jpg", &c), [307, 1]);
     }
 
     #[test]

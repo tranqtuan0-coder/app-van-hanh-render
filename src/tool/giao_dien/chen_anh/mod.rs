@@ -9,7 +9,7 @@ mod noi_chen;
 use leptos::prelude::*;
 
 use super::super::api::*;
-use super::super::ghep_anh::{ke_hoach, thang_truoc, tu_chu, tu_exif, Anh, Cach, ChonGhep, Luc, ThuTu};
+use super::super::ghep_anh::{goi_y, ke_hoach, thang_truoc, tu_chu, tu_exif, Anh, Cach, ChonGhep, Luc, ThuTu};
 use super::super::kieu_chen_anh::*;
 use super::chuyen_doi::{loi_view, Hoi, BANG, H2, NHAN, O_NHAP, VANG, XAM, XANH};
 use super::{KHUNG, NUT_CHINH, NUT_PHU, TD, TH};
@@ -152,7 +152,7 @@ impl Ctx {
             let Some(b) = b else { return };
             // Cột "LINK HINH", "URL HÌNH" chứa link, không phải chỗ đặt ảnh
             let co_link = |i: &usize| b.dong.get(td).and_then(|d| d.get(*i)).is_some_and(|t| { let t = t.to_lowercase(); t.contains("link") || t.contains("url") || t.contains("đường dẫn") });
-            self.cot.set(["ảnh", "hình", "hình ảnh", "hinh", "image", "photo", "picture"].iter().find_map(|t| doan_cot_loc(b, td, &[t], &|i| !co_link(&i))));
+            self.cot.set(["ảnh", "hình", "hình ảnh", "hinh", "image", "photo", "picture", "anh"].iter().find_map(|t| doan_cot_loc(b, td, &[t], &|i| !co_link(&i))));
             let id = doan_cot(b, td, &["id", "mã", "code"]);
             let ten = doan_cot(b, td, &["tên", "hạng mục", "name"]);
             self.chon.update(|c| {
