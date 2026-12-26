@@ -14,63 +14,77 @@ use crate::server::auto_plan::today_vn;
 use crate::vat_tu::api::*;
 use crate::vat_tu::logic::{gon, Muc};
 
-/// Số còn của từng vật tư ở từng kho = lần kiểm kê gần nhất + nhập - xuất sau đó. Kho chưa kiểm kê thì tính từ 0.
-/// `$1` = NULL (mọi vật tư) hoặc id một vật tư.
+/// Số còn của từng vật tư ở từng kho = số đã chốt ở lần kiểm kê gần nhất + nhập - xuất sau đó. Kho chưa kiểm kê thì tính từ 0.
+/// Ba cách tính tồn chỉ khác nhau ở số được chốt lúc kiểm kê (`ghi::ghi_phieu`), nên đổi cách tính không làm đổi số cũ.
+/// `$1` = NULL (mọi vật tư) hoặc id một vật tư; `$2` = NULL (bây giờ) hoặc chỉ tính các lượt trước lúc đó.
 const SO_CON: &str = "WITH goc AS ( \
-       SELECT DISTINCT ON (vat_tu_id, kho_id) vat_tu_id, kho_id, luc, stt, so_luong FROM vat_tu_phieu \
-       WHERE viec = 'KIEM' AND ($1::uuid IS NULL OR vat_tu_id = $1) ORDER BY vat_tu_id, kho_id, luc DESC, stt DESC), \
+       SELECT DISTINCT ON (vat_tu_id, kho_id) vat_tu_id, kho_id, luc, stt, CASE chot WHEN 'DEM' THEN so_luong ELSE theo_so END AS so_luong, \
+       CASE chot WHEN 'THIEU' THEN so_luong - theo_so ELSE 0 END AS lech FROM vat_tu_phieu \
+       WHERE viec = 'KIEM' AND ($1::uuid IS NULL OR vat_tu_id = $1) AND ($2::timestamptz IS NULL OR luc < $2) ORDER BY vat_tu_id, kho_id, luc DESC, stt DESC), \
      doi AS ( \
        SELECT vat_tu_id, kho_id, luc, stt, CASE WHEN viec = 'NHAP' THEN so_luong ELSE -so_luong END AS so FROM vat_tu_phieu \
-       WHERE viec <> 'KIEM' AND ($1::uuid IS NULL OR vat_tu_id = $1) \
-       UNION ALL SELECT vat_tu_id, kho_den, luc, stt, so_luong FROM vat_tu_phieu WHERE viec = 'CHUYEN' AND ($1::uuid IS NULL OR vat_tu_id = $1)), \
+       WHERE viec <> 'KIEM' AND ($1::uuid IS NULL OR vat_tu_id = $1) AND ($2::timestamptz IS NULL OR luc < $2) \
+       UNION ALL SELECT vat_tu_id, kho_den, luc, stt, so_luong FROM vat_tu_phieu WHERE viec = 'CHUYEN' AND ($1::uuid IS NULL OR vat_tu_id = $1) AND ($2::timestamptz IS NULL OR luc < $2)), \
      cap AS (SELECT vat_tu_id, kho_id FROM goc UNION SELECT vat_tu_id, kho_id FROM doi) \
-     SELECT c.vat_tu_id, c.kho_id, (coalesce(max(g.so_luong), 0) + coalesce(sum(d.so), 0))::float8 AS con, max(g.luc) AS kiem \
+     SELECT c.vat_tu_id, c.kho_id, (coalesce(max(g.so_luong), 0) + coalesce(sum(d.so), 0))::float8 AS con, max(g.luc) AS kiem, coalesce(max(g.lech), 0)::float8 AS lech \
      FROM cap c LEFT JOIN goc g USING (vat_tu_id, kho_id) \
      LEFT JOIN doi d ON d.vat_tu_id = c.vat_tu_id AND d.kho_id = c.kho_id AND (g.luc IS NULL OR (d.luc, d.stt) > (g.luc, g.stt)) \
      GROUP BY c.vat_tu_id, c.kho_id";
 
-type DongCon = (Uuid, Uuid, f64, Option<DateTime<Utc>>);
+type DongCon = (Uuid, Uuid, f64, Option<DateTime<Utc>>, f64);
 
-/// Số còn ở một kho: `(số, đã kiểm kê ở kho nào đó chưa)`.
-pub async fn con_o_kho(c: &mut PgConnection, vat_tu: Uuid, kho: Uuid) -> Result<(f64, bool), sqlx::Error> {
-    let ds: Vec<DongCon> = sqlx::query_as(SO_CON).bind(Some(vat_tu)).fetch_all(c).await?;
-    Ok((ds.iter().find(|d| d.1 == kho).map_or(0.0, |d| d.2), ds.iter().any(|d| d.3.is_some())))
+/// Cách tính đang áp dụng: riêng vật tư → nhóm → loại → mặc định (vật tư theo kiểm kê, dụng cụ theo số ban đầu).
+const CACH_DUNG: &str = "coalesce(nullif(v.cach, ''), (SELECT c.cach FROM vat_tu_cach c WHERE c.loai = v.loai AND c.nhom = v.nhom), \
+     (SELECT c.cach FROM vat_tu_cach c WHERE c.loai = v.loai AND c.nhom = ''), CASE v.loai WHEN 'DC' THEN 'CHUAN' ELSE 'KIEM' END)";
+
+pub async fn cach_cua(c: &mut PgConnection, vat_tu: Uuid) -> Result<String, sqlx::Error> {
+    sqlx::query_scalar(&format!("SELECT {CACH_DUNG} FROM vat_tu v WHERE v.id = $1")).bind(vat_tu).fetch_one(c).await
+}
+
+/// Số còn ở một kho (`None` = kho này chưa có lượt nào của vật tư) và vật tư đã kiểm kê ở kho nào đó chưa.
+pub async fn con_o_kho(c: &mut PgConnection, vat_tu: Uuid, kho: Uuid) -> Result<(Option<f64>, bool), sqlx::Error> {
+    let ds: Vec<DongCon> = sqlx::query_as(SO_CON).bind(Some(vat_tu)).bind(None::<DateTime<Utc>>).fetch_all(c).await?;
+    Ok((ds.iter().find(|d| d.1 == kho).map(|d| d.2), ds.iter().any(|d| d.3.is_some())))
 }
 
 fn gio_vn(t: DateTime<Utc>) -> chrono::NaiveDateTime {
     t.naive_utc() + chrono::Duration::hours(7)
 }
 
-type DongVatTu = (Uuid, String, String, String, String, String, String, Option<f64>, String, i32, Option<Uuid>);
+type DongVatTu = (Uuid, String, String, String, String, String, String, Option<f64>, String, i32, Option<Uuid>, String, String);
 
 /// Mọi vật tư (hoặc một), kèm số còn từng kho; xếp theo tên.
 pub async fn tat_ca(p: &PgPool, mot: Option<Uuid>) -> Result<Vec<VatTu>, sqlx::Error> {
-    let vt = sqlx::query_as::<_, DongVatTu>(
-        "SELECT v.id, v.ma, v.ten, v.quy_cach, v.nhom, v.loai, v.dvt, v.toi_thieu::float8, v.ghi_chu, v.ban, a.id \
+    let cau = format!(
+        "SELECT v.id, v.ma, v.ten, v.quy_cach, v.nhom, v.loai, v.dvt, v.toi_thieu::float8, v.ghi_chu, v.ban, a.id, v.cach, {CACH_DUNG} \
          FROM vat_tu v LEFT JOIN vat_tu_anh a ON a.vat_tu_id = v.id AND a.phieu_id IS NULL WHERE $1::uuid IS NULL OR v.id = $1",
-    )
-    .bind(mot)
+    );
+    let vt = sqlx::query_as::<_, DongVatTu>(&cau).bind(mot)
     .fetch_all(p);
-    let con = sqlx::query_as::<_, DongCon>(SO_CON).bind(mot).fetch_all(p);
+    let con = sqlx::query_as::<_, DongCon>(SO_CON).bind(mot).bind(None::<DateTime<Utc>>).fetch_all(p);
     let kho = sqlx::query_as::<_, (Uuid, String)>("SELECT id, ten FROM vat_tu_kho").fetch_all(p);
     let (vt, con, kho) = futures_util::try_join!(vt, con, kho)?;
     let kho: HashMap<Uuid, String> = kho.into_iter().collect();
     let mut theo: HashMap<Uuid, Vec<ConKho>> = HashMap::new();
-    for (v, k, con, kiem) in con {
+    for (v, k, con, kiem, lech) in con {
         let kiem = kiem.map(|t| gio_vn(t).format("%d/%m/%Y").to_string()).unwrap_or_default();
-        theo.entry(v).or_default().push(ConKho { kho_id: k.to_string(), kho: kho.get(&k).cloned().unwrap_or_default(), con, kiem });
+        theo.entry(v).or_default().push(ConKho { kho_id: k.to_string(), kho: kho.get(&k).cloned().unwrap_or_default(), con, kiem, lech });
     }
     let mut ra: Vec<VatTu> = vt
         .into_iter()
-        .map(|(id, ma, ten, quy_cach, nhom, loai, dvt, toi_thieu, ghi_chu, ban, anh)| {
+        .map(|(id, ma, ten, quy_cach, nhom, loai, dvt, toi_thieu, ghi_chu, ban, anh, cach, cach_dung)| {
             let mut kho = theo.remove(&id).unwrap_or_default();
             kho.sort_by(|a, b| b.con.total_cmp(&a.con).then_with(|| a.kho.cmp(&b.kho)));
             let con = kho.iter().any(|k| !k.kiem.is_empty()).then(|| kho.iter().map(|k| k.con).sum());
-            VatTu { id: id.to_string(), ma, ten, quy_cach, nhom, loai, dvt, toi_thieu, ghi_chu, anh: anh.map(|a| a.to_string()), con, kho, ban }
+            VatTu { id: id.to_string(), ma, ten, quy_cach, nhom, loai, dvt, toi_thieu, ghi_chu, anh: anh.map(|a| a.to_string()), con, kho, cach, cach_dung, ban }
         })
         .collect();
     ra.sort_by_cached_key(|v| (gon(&v.ten), v.ma.clone()));
     Ok(ra)
+}
+
+pub fn co_lech(v: &VatTu) -> bool {
+    v.kho.iter().any(|k| k.lech != 0.0)
 }
 
 /// Lọc như ô chọn trên trang; dùng chung cho danh sách và file xuất.
@@ -83,7 +97,7 @@ pub fn loc(ds: Vec<VatTu>, l: &Loc) -> Vec<VatTu> {
                 && (l.loai.is_empty() || v.loai == l.loai)
                 && (l.nhom.is_empty() || v.nhom == l.nhom)
                 && (l.kho.is_empty() || v.kho.iter().any(|k| k.kho_id == l.kho && k.con != 0.0))
-                && (l.muc.is_empty() || Muc::cua(v.con, v.toi_thieu).ma() == l.muc)
+                && (l.muc.is_empty() || if l.muc == "lech" { co_lech(v) } else { Muc::cua(v.con, v.toi_thieu).ma() == l.muc })
         })
         .collect()
 }
@@ -119,6 +133,7 @@ struct DongPhieu {
     dvt: String,
     so_luong: f64,
     theo_so: Option<f64>,
+    chot: String,
     kho: String,
     kho_den: Option<String>,
     luc: DateTime<Utc>,
@@ -129,7 +144,7 @@ struct DongPhieu {
     anh: Vec<Uuid>,
 }
 
-const COT_PHIEU: &str = "SELECT f.id, f.viec, f.vat_tu_id, v.ma, v.ten, v.dvt, f.so_luong::float8 AS so_luong, f.theo_so::float8 AS theo_so, k.ten AS kho, d.ten AS kho_den, \
+const COT_PHIEU: &str = "SELECT f.id, f.viec, f.vat_tu_id, v.ma, v.ten, v.dvt, f.so_luong::float8 AS so_luong, f.theo_so::float8 AS theo_so, f.chot, k.ten AS kho, d.ten AS kho_den, \
      f.luc, f.dung_cho, f.tinh_trang, f.ghi_chu, f.nguoi_ten, ARRAY(SELECT a.id FROM vat_tu_anh a WHERE a.phieu_id = f.id ORDER BY a.tao_luc) AS anh \
      FROM vat_tu_phieu f JOIN vat_tu v ON v.id = f.vat_tu_id JOIN vat_tu_kho k ON k.id = f.kho_id LEFT JOIN vat_tu_kho d ON d.id = f.kho_den";
 
@@ -149,6 +164,7 @@ fn sang_phieu(d: DongPhieu) -> Phieu {
         dvt: d.dvt,
         so_luong: d.so_luong,
         theo_so: d.theo_so,
+        chot: d.chot,
         kho: d.kho,
         kho_den: d.kho_den.unwrap_or_default(),
         luc: ngay_gio(d.luc),
@@ -229,40 +245,112 @@ pub async fn kiem_ke(kho: &str, thang: &str) -> Result<BangKiem, ServerFnError> 
     let thang_nay = (dau.year(), dau.month()) == (hom_nay.year(), hom_nay.month());
     let p = du_lieu();
     let cu: Vec<NaiveDate> =
-        sqlx::query_scalar("SELECT DISTINCT date_trunc('month', luc AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS t FROM vat_tu_phieu WHERE viec = 'KIEM' ORDER BY t DESC").fetch_all(&p).await.map_err(loi_he_thong)?;
+        sqlx::query_scalar("SELECT DISTINCT date_trunc('month', luc AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS t FROM vat_tu_phieu ORDER BY t DESC").fetch_all(&p).await.map_err(loi_he_thong)?;
     let nay = hom_nay.with_day(1).unwrap_or(hom_nay);
     let cac_thang = std::iter::once(nay).chain(cu.into_iter().filter(|t| *t < nay)).map(|t| (t.format("%Y-%m").to_string(), format!("Tháng {}/{}", t.month(), t.year()))).collect();
     let Ok(id) = Uuid::parse_str(kho) else { return Ok(BangKiem { thang_nay, cac_thang, ..Default::default() }) };
-    let sau = dau.checked_add_months(chrono::Months::new(1)).unwrap_or(dau);
-    type Dem = (Uuid, f64, Option<f64>, String, String, DateTime<Utc>);
+    let (kho, dong) = bang_kiem(&p, id, dau).await.map_err(loi_he_thong)?;
+    Ok(BangKiem { kho, dong, thang_nay, cac_thang })
+}
+
+/// Bảng kiểm kê một kho trong tháng bắt đầu từ `dau`.
+pub async fn bang_kiem(p: &PgPool, id: Uuid, dau: NaiveDate) -> Result<(String, Vec<DongKiem>), sqlx::Error> {
+    let (tu, den) = (dau_ngay(dau), dau_ngay(dau.checked_add_months(chrono::Months::new(1)).unwrap_or(dau)));
+    type Dem = (Uuid, f64, Option<f64>, String, String, String, DateTime<Utc>);
     let dem = sqlx::query_as::<_, Dem>(
-        "SELECT DISTINCT ON (vat_tu_id) vat_tu_id, so_luong::float8, theo_so::float8, tinh_trang, nguoi_ten, luc FROM vat_tu_phieu \
+        "SELECT DISTINCT ON (vat_tu_id) vat_tu_id, so_luong::float8, theo_so::float8, chot, tinh_trang, nguoi_ten, luc FROM vat_tu_phieu \
          WHERE viec = 'KIEM' AND kho_id = $1 AND luc >= $2 AND luc < $3 ORDER BY vat_tu_id, luc DESC, stt DESC",
     )
     .bind(id)
-    .bind(dau_ngay(dau))
-    .bind(dau_ngay(sau))
-    .fetch_all(&p);
-    let ten = sqlx::query_scalar::<_, String>("SELECT ten FROM vat_tu_kho WHERE id = $1").bind(id).fetch_optional(&p);
-    let (vt, dem, ten) = futures_util::try_join!(tat_ca(&p, None), dem, ten).map_err(loi_he_thong)?;
+    .bind(tu)
+    .bind(den)
+    .fetch_all(p);
+    // Tính theo kiểm kê mà tháng này không đếm: kỳ kế tiếp có đếm
+    let sau = sqlx::query_as::<_, (Uuid, f64, DateTime<Utc>)>(
+        "SELECT DISTINCT ON (vat_tu_id) vat_tu_id, so_luong::float8, luc FROM vat_tu_phieu WHERE viec = 'KIEM' AND kho_id = $1 AND luc >= $2 ORDER BY vat_tu_id, luc, stt DESC",
+    )
+    .bind(id)
+    .bind(den)
+    .fetch_all(p);
+    let doi = sqlx::query_as::<_, (Uuid, f64, f64)>(
+        "SELECT vat_tu_id, coalesce(sum(so_luong) FILTER (WHERE viec = 'NHAP' OR kho_den = $1), 0)::float8, \
+         coalesce(sum(so_luong) FILTER (WHERE viec IN ('XUAT', 'CHUYEN') AND kho_id = $1), 0)::float8 \
+         FROM vat_tu_phieu WHERE viec <> 'KIEM' AND (kho_id = $1 OR kho_den = $1) AND luc >= $2 AND luc < $3 GROUP BY vat_tu_id",
+    )
+    .bind(id)
+    .bind(tu)
+    .bind(den)
+    .fetch_all(p);
+    let con = |luc: DateTime<Utc>| sqlx::query_as::<_, DongCon>(SO_CON).bind(None::<Uuid>).bind(Some(luc)).fetch_all(p);
+    let ten = sqlx::query_scalar::<_, String>("SELECT ten FROM vat_tu_kho WHERE id = $1").bind(id).fetch_optional(p);
+    let (vt, dem, sau, doi, con_dau, con_cuoi, ten) = futures_util::try_join!(tat_ca(p, None), dem, sau, doi, con(tu), con(den), ten)?;
+    let ngay = |t: DateTime<Utc>| gio_vn(t).format("%d/%m/%Y").to_string();
+    let o_kho = |ds: Vec<DongCon>| ds.into_iter().filter(|d| d.1 == id).map(|d| (d.0.to_string(), (d.2, d.3))).collect::<HashMap<_, _>>();
+    let (con_dau, con_cuoi) = (o_kho(con_dau), o_kho(con_cuoi));
     let mut dem: HashMap<String, Dem> = dem.into_iter().map(|d| (d.0.to_string(), d)).collect();
+    let sau: HashMap<String, (f64, String)> = sau.into_iter().map(|d| (d.0.to_string(), (d.1, ngay(d.2)))).collect();
+    let doi: HashMap<String, (f64, f64)> = doi.into_iter().map(|d| (d.0.to_string(), (d.1, d.2))).collect();
     let dong = vt
         .into_iter()
         .filter_map(|v| {
-            let con = v.kho.iter().find(|k| k.kho_id == kho).map(|k| k.con);
             let d = dem.remove(&v.id);
-            // Tháng cũ: chỉ hiện lượt đã đếm, vì số theo sổ hiện tại không phải số của tháng đó
-            if d.is_none() && (!thang_nay || con.is_none_or(|c| c == 0.0)) {
+            let truoc = con_dau.get(&v.id).map(|c| c.0);
+            let cuoi = con_cuoi.get(&v.id).copied();
+            let (nhap, xuat) = doi.get(&v.id).copied().unwrap_or_default();
+            let theo_kiem = d.is_none() && v.cach_dung == "KIEM";
+            // Kỳ kế tiếp có đếm; chưa có thì kỳ trước gần nhất (sau đó không nhập xuất thì hai số bằng nhau)
+            let lay_ky = theo_kiem.then(|| sau.get(&v.id).cloned().or_else(|| cuoi.and_then(|(so, kiem)| Some((so, ngay(kiem?)))))).flatten();
+            let trong = [truoc, cuoi.map(|c| c.0), lay_ky.as_ref().map(|l| l.0)].into_iter().flatten().all(|c| c == 0.0);
+            if d.is_none() && trong && nhap == 0.0 && xuat == 0.0 {
                 return None;
             }
-            let (theo_so, so, tinh_trang, nguoi, luc) = match d {
-                Some((_, so, ts, tt, ng, luc)) => (ts, Some(so), tt, ng, ngay_gio(luc)),
-                None => (con, None, String::new(), String::new(), String::new()),
+            let (theo_so, so, chot, tinh_trang, nguoi, luc) = match d {
+                Some((_, so, ts, ch, tt, ng, luc)) => (ts, Some(so), ch, tt, ng, ngay_gio(luc)),
+                None => (cuoi.map(|c| c.0), None, String::new(), String::new(), String::new(), String::new()),
             };
-            Some(DongKiem { vat_tu_id: v.id, ma: v.ma, ten: v.ten, dvt: v.dvt, anh: v.anh, theo_so, dem: so, tinh_trang, nguoi, luc })
+            Some(DongKiem { vat_tu_id: v.id, ma: v.ma, ten: v.ten, dvt: v.dvt, anh: v.anh, cach: v.cach_dung, truoc, nhap, xuat, theo_so, dem: so, chot, lay_ky, tinh_trang, nguoi, luc })
         })
         .collect();
-    Ok(BangKiem { kho: ten.unwrap_or_default(), dong, thang_nay, cac_thang })
+    Ok((ten.unwrap_or_default(), dong))
+}
+
+/// Đề xuất cách tính cho một loại, một nhóm. `ghi` = số lượt nhập, xuất, chuyển trong 90 ngày.
+pub fn de_xuat(loai: &str, ghi: i64) -> (&'static str, String) {
+    match (loai, ghi) {
+        ("DC", _) => ("CHUAN", "Đồ dùng lại nhiều lần, thiếu thì phải tìm".into()),
+        (_, 0) => ("KIEM", "90 ngày qua chưa ghi nhập, xuất".into()),
+        (_, n) => ("SO", format!("90 ngày qua có {n} lượt nhập, xuất")),
+    }
+}
+
+pub async fn cach_tinh() -> Result<Vec<DongCach>, ServerFnError> {
+    cach_tinh_cua(&du_lieu()).await.map_err(loi_he_thong)
+}
+
+pub async fn cach_tinh_cua(p: &PgPool) -> Result<Vec<DongCach>, sqlx::Error> {
+    let nhom = sqlx::query_as::<_, (String, String, i64, i64)>(
+        "SELECT v.loai, v.nhom, count(DISTINCT v.id), count(f.id) FROM vat_tu v \
+         LEFT JOIN vat_tu_phieu f ON f.vat_tu_id = v.id AND f.viec <> 'KIEM' AND f.luc > now() - interval '90 days' GROUP BY v.loai, v.nhom ORDER BY v.nhom",
+    )
+    .fetch_all(p);
+    let chon = sqlx::query_as::<_, (String, String, String)>("SELECT loai, nhom, cach FROM vat_tu_cach").fetch_all(p);
+    let (nhom, chon) = futures_util::try_join!(nhom, chon)?;
+    let da_chon = |l: &str, n: &str| chon.iter().find(|c| c.0 == l && c.1 == n).map(|c| c.2.clone()).unwrap_or_default();
+    let mut ra = Vec::new();
+    for (loai, _) in LOAI {
+        let cua: Vec<_> = nhom.iter().filter(|n| n.0 == loai).collect();
+        let chung = Some(da_chon(loai, "")).filter(|c| !c.is_empty()).unwrap_or_else(|| if loai == "DC" { "CHUAN" } else { "KIEM" }.to_string());
+        let mut them = |nhom: &str, so: i64, ghi: i64| {
+            let cach = da_chon(loai, nhom);
+            let (dx, ly_do) = de_xuat(loai, ghi);
+            ra.push(DongCach { loai: loai.into(), nhom: nhom.into(), so_vat_tu: so, dung: if cach.is_empty() { chung.clone() } else { cach.clone() }, cach, de_xuat: dx.into(), ly_do });
+        };
+        them("", cua.iter().map(|n| n.2).sum(), cua.iter().map(|n| n.3).sum());
+        for n in cua.iter().filter(|n| !n.1.is_empty()) {
+            them(&n.1, n.2, n.3);
+        }
+    }
+    Ok(ra)
 }
 
 pub async fn tong_quan(k: Option<String>, nam: Option<i32>) -> Result<TongQuan, ServerFnError> {
@@ -282,6 +370,7 @@ pub async fn tong_quan_cua(p: &PgPool, ky: Period) -> Result<TongQuan, sqlx::Err
     let (ds, so_xuat, nhieu) = futures_util::try_join!(tat_ca(p, None), so_xuat, nhieu)?;
     let muc = |m: Muc| ds.iter().filter(|v| Muc::cua(v.con, v.toi_thieu) == m).count() as i64;
     let (het, sap_het, chua_kiem) = (muc(Muc::Het), muc(Muc::SapHet), muc(Muc::ChuaKiem));
+    let lech = ds.iter().filter(|v| co_lech(v)).count() as i64;
     let so_vat_tu = ds.len() as i64;
     let mut can_mua: Vec<VatTu> = ds.into_iter().filter(|v| matches!(Muc::cua(v.con, v.toi_thieu), Muc::Het | Muc::SapHet)).collect();
     can_mua.sort_by_key(|v| Muc::cua(v.con, v.toi_thieu) == Muc::SapHet);
@@ -290,6 +379,7 @@ pub async fn tong_quan_cua(p: &PgPool, ky: Period) -> Result<TongQuan, sqlx::Err
         het,
         sap_het,
         chua_kiem,
+        lech,
         so_xuat,
         ky: ky.label(),
         can_mua,

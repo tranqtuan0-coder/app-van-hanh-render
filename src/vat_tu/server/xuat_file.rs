@@ -38,15 +38,16 @@ pub fn bang_danh_sach(ds: &[VatTu]) -> Table {
     Table {
         sheet_name: "Vật tư".into(),
         preamble: vec![],
-        headers: ["Mã", "Tên vật tư", "Quy cách", "Loại", "Nhóm", "Đơn vị tính", "Còn", "Mức tối thiểu", "Tình trạng", "Ở kho", "Ghi chú"].map(String::from).to_vec(),
+        headers: ["Mã", "Tên vật tư", "Quy cách", "Loại", "Nhóm", "Đơn vị tính", "Còn", "Mức tối thiểu", "Tình trạng", "Ở kho", "Kiểm kê lệch", "Cách tính tồn", "Ghi chú"].map(String::from).to_vec(),
         rows: ds
             .iter()
             .map(|v| {
                 let kho = v.kho.iter().filter(|k| k.con != 0.0).map(|k| format!("{}: {}", k.kho, so(Some(k.con)))).collect::<Vec<_>>().join("; ");
-                vec![v.ma.clone(), v.ten.clone(), v.quy_cach.clone(), ten_loai(&v.loai).into(), v.nhom.clone(), v.dvt.clone(), so(v.con), so(v.toi_thieu), Muc::cua(v.con, v.toi_thieu).ten().into(), kho, v.ghi_chu.clone()]
+                let lech = v.kho.iter().filter(|k| k.lech != 0.0).map(|k| format!("{}: {}", k.kho, so(Some(k.lech)))).collect::<Vec<_>>().join("; ");
+                vec![v.ma.clone(), v.ten.clone(), v.quy_cach.clone(), ten_loai(&v.loai).into(), v.nhom.clone(), v.dvt.clone(), so(v.con), so(v.toi_thieu), Muc::cua(v.con, v.toi_thieu).ten().into(), kho, lech, ten_cach(&v.cach_dung).into(), v.ghi_chu.clone()]
             })
             .collect(),
-        widths: vec![14.0, 40.0, 30.0, 18.0, 10.0, 12.0, 10.0, 14.0, 12.0, 40.0, 30.0],
+        widths: vec![14.0, 40.0, 30.0, 18.0, 10.0, 12.0, 10.0, 14.0, 12.0, 40.0, 24.0, 18.0, 30.0],
         centered_from: None,
         number_cols: vec![6, 7],
     }

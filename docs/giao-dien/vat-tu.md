@@ -11,6 +11,24 @@ Người dùng 26/12/2026: "Làm 1 thẻ có tên là vật tư đi". Đã gửi
 - Màn hình: thẻ Trang chủ (Đã hết, Sắp hết, Lượt xuất), Tổng quan, Danh sách vật tư, Chi tiết, Nhập xuất, Kiểm kê. Màu `#8a5a1f`.
 - Theo quy tắc chung: xóa là xóa thật, hộp hỏi ghi rõ mất bao nhiêu lượt, ảnh; bảng dài thu gọn khi mở trang; bảng nào cũng tạo được mã QR (nguồn "Vật tư › Danh sách vật tư" ở Tạo mẫu QR và Chuyển đổi dữ liệu).
 
+## Ba cách tính tồn (người dùng yêu cầu 26/12/2026, thay phần tính của 3a)
+
+Nguyên văn: "Có các cách đếm tồn kho như sau. Người dùng tự chọn: 1. Số liệu kiểm kê là số thực, số liệu không kiểm được thì lấy bằng kỳ kế tiếp gần nhất. 2. Số liệu tồn kho tháng trước trừ cho số lượng xuất + nhập tháng này. Số liệu kiểm kê dùng để chốt nên chọn số nào. 3. Số liệu ban đầu là số chuẩn, người dùng kiểm kê sai số liệu thì phải đi tìm lại cho đủ. 4. 1 vật tư có thể xuất hiện ở nhiều kho. 5. Người dùng có thể áp dụng linh hoạt các cách tính dựa trên loại vật tư (có đề xuất)".
+
+| Mã | Tên trong app | Khi kiểm kê lệch |
+|---|---|---|
+| `KIEM` | Theo kiểm kê | Lấy số đếm. Tháng không đếm thì hiện số của kỳ có đếm gần nhất |
+| `SO` | Theo sổ (tồn tháng trước + nhập − xuất) | App hỏi: Chốt số đếm hay Chốt số sổ |
+| `CHUAN` | Theo số ban đầu | Giữ số sổ, báo "Lệch −1" cho tới khi đếm lại khớp |
+
+Chọn theo loại, theo nhóm, hoặc riêng từng vật tư (riêng > nhóm > loại). Điểm tự chọn, chờ duyệt:
+
+- Mặc định: Vật tư theo kiểm kê; Thiết bị, dụng cụ theo số ban đầu.
+- Đề xuất theo quy tắc viết sẵn: dụng cụ → theo số ban đầu; vật tư có lượt nhập, xuất trong 90 ngày → theo sổ; không có → theo kiểm kê.
+- Đổi cách tính chỉ áp dụng từ lần kiểm kê sau, số đang có không đổi. Người quản trị trở lên được đổi.
+- "Kỳ kế tiếp gần nhất": lấy kỳ có đếm ngay sau; chưa có thì lấy kỳ trước gần nhất cộng nhập, trừ xuất.
+- Lần đếm đầu tiên ở một kho là số ban đầu của kho đó.
+
 ## Điểm tự chọn (chờ duyệt)
 
 1. Hết = còn 0. Sắp hết = còn bằng hoặc dưới Mức tối thiểu; vật tư không đặt mức thì không báo Sắp hết.

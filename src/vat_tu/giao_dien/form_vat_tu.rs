@@ -19,6 +19,7 @@ pub fn FormVatTu(sua: Option<VatTu>, on_dong: Callback<()>, on_xong: Callback<St
     let (id, ban_cu) = (StoredValue::new(cu.id.clone()), cu.ban);
     let o = |v: &str| RwSignal::new(v.to_string());
     let (ma, ten, quy_cach, nhom, loai, dvt, ghi_chu) = (o(&cu.ma), o(&cu.ten), o(&cu.quy_cach), o(&cu.nhom), o(&cu.loai), o(&cu.dvt), o(&cu.ghi_chu));
+    let cach = o(&cu.cach);
     let toi_thieu = RwSignal::new(cu.toi_thieu.map(viet_so).unwrap_or_default());
     let (dang_co, kho) = (o(""), o(""));
     let anh = RwSignal::new_local(Vec::<Picked>::new());
@@ -41,6 +42,7 @@ pub fn FormVatTu(sua: Option<VatTu>, on_dong: Callback<()>, on_xong: Callback<St
             ghi_chu: ghi_chu.get_untracked(),
             so_dang_co: dang_co.get_untracked(),
             kho: kho.get_untracked(),
+            cach: cach.get_untracked(),
         };
         let bo_anh = co_anh_cu && anh_cu.with_untracked(|a| a.is_none()) && anh.with_untracked(|a| a.is_empty());
         async move {
@@ -100,6 +102,14 @@ pub fn FormVatTu(sua: Option<VatTu>, on_dong: Callback<()>, on_xong: Callback<St
                             </select>
                         </div>
                     })}
+                </div>
+                <div>
+                    <label for="vt-cach" class=NHAN>"Cách tính tồn"</label>
+                    <select id="vt-cach" class=O on:change=move |e| cach.set(event_target_value(&e))>
+                        <option value="" selected=cach.with_untracked(|c| c.is_empty())>"Theo loại, nhóm"</option>
+                        {CACH.map(|(k, t, _)| view! { <option value=k selected=cach.with_untracked(|c| c == k)>{t}</option> }).collect_view()}
+                    </select>
+                    <p class="m-0 mt-1 text-xs text-ui-muted">{move || cach.with(|c| CACH.iter().find(|x| x.0 == c).map(|x| x.2))}</p>
                 </div>
                 {goi("vt-ds-nhom", |l| l.nhom)}
                 {goi("vt-ds-dvt", |l| l.dvt)}

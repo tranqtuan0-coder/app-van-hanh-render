@@ -4,13 +4,13 @@ use std::time::Duration;
 
 use leptos::prelude::*;
 
-use super::chung::{so_con, CauLoi, NHAN, NUT_CHINH, NUT_PHU, O};
+use super::chung::{so_con, ChonChot, CauLoi, NHAN, NUT_CHINH, NUT_PHU, O};
 use crate::components::anh::{AnhChon, HangGuiAnh, Picked};
 use crate::components::toast::Toasts;
 use crate::components::ui::{err_text, Dialog, DialogActions};
 use crate::sua_chua::api::{suachua_list, RepairFilter, TAB_IN_PROGRESS, TAB_OPEN};
 use crate::vat_tu::api::*;
-use crate::vat_tu::logic::viet_so;
+use crate::vat_tu::logic::{doc_so, viet_so};
 
 /// Đang mở cửa sổ nào, sẵn vật tư nào, kho nào.
 #[derive(Clone, Default)]
@@ -125,6 +125,9 @@ pub fn FormPhieu(mo: MoPhieu, on_dong: Callback<()>, on_xong: Callback<()>) -> i
         let chu = if v.con.is_none() { "Vật tư này chưa kiểm kê lần nào".to_string() } else { format!("Theo sổ kho này còn {} {}", viet_so(v.kho.iter().find(|x| x.kho_id == k).map_or(0.0, |x| x.con)), v.dvt) };
         Some(view! { <p class="m-0 mt-1 text-xs text-ui-muted" data-testid="con-kho">{chu}</p> })
     };
+    // Vật tư tính theo sổ mà đếm lệch: số theo sổ, chờ chọn số để chốt
+    let hoi_chot = RwSignal::new(None::<f64>);
+    let chot = RwSignal::new("");
     let luu = Action::new(move |_: &()| {
         let p = LuuPhieu {
             viec: viec.into(),
@@ -135,6 +138,7 @@ pub fn FormPhieu(mo: MoPhieu, on_dong: Callback<()>, on_xong: Callback<()>) -> i
             dung_cho: dung_cho.get_untracked(),
             tinh_trang: tinh_trang.get_untracked(),
             ghi_chu: ghi_chu.get_untracked(),
+            chot: chot.get_untracked().into(),
         };
         async move { if kiem { vattu_ghi_kiem(p).await } else { vattu_ghi_phieu(p).await } }
     });
@@ -146,7 +150,10 @@ pub fn FormPhieu(mo: MoPhieu, on_dong: Callback<()>, on_xong: Callback<()>) -> i
             toasts.push(true, r.message);
             on_xong.run(());
         }
-        Some(Ok(r)) => loi.set(Some(r.message)),
+        Some(Ok(r)) => {
+            hoi_chot.set(r.theo_so);
+            loi.set(Some(r.message));
+        }
         Some(Err(e)) => loi.set(Some(err_text(&e))),
         None => {}
     });
@@ -169,7 +176,7 @@ pub fn FormPhieu(mo: MoPhieu, on_dong: Callback<()>, on_xong: Callback<()>) -> i
     };
     view! {
         <Dialog title=ten on_close=on_dong>
-            <form class="flex flex-col gap-3 p-3 md:p-5" data-testid="form-phieu" on:submit=move |ev| { ev.prevent_default(); if !ban.get_untracked() { loi.set(None); luu.dispatch(()); } }>
+            <form class="flex flex-col gap-3 p-3 md:p-5" data-testid="form-phieu" on:submit=move |ev| { ev.prevent_default(); if !ban.get_untracked() { loi.set(None); hoi_chot.set(None); chot.set(""); luu.dispatch(()); } }>
                 <ChonVatTu chon />
                 <div>
                     {o_kho("vt-kho", if viec == "CHUYEN" { "Từ kho *" } else { "Kho *" }, kho)}
@@ -205,6 +212,7 @@ pub fn FormPhieu(mo: MoPhieu, on_dong: Callback<()>, on_xong: Callback<()>) -> i
                 </div>
                 <AnhChon picks=anh max=4 label="Ảnh" lop_nhan=NHAN />
                 <CauLoi loi />
+                {move || hoi_chot.get().zip(so.with(|s| doc_so(s))).map(|(theo_so, dem)| view! { <ChonChot dem theo_so ban chon=Callback::new(move |c| { chot.set(c); loi.set(None); hoi_chot.set(None); luu.dispatch(()); }) /> })}
                 <DialogActions>
                     <button type="button" class=NUT_PHU on:click=move |_| on_dong.run(())>"Hủy"</button>
                     <button type="submit" data-main="" class=NUT_CHINH disabled=move || ban.get() data-testid="luu-phieu">{move || if ban.get() { "Đang lưu…" } else { "Lưu" }}</button>

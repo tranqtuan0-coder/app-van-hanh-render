@@ -4,7 +4,7 @@ use sqlx::postgres::PgPoolOptions;
 use sqlx::types::Uuid;
 use sqlx::PgPool;
 
-use super::ghi::{ghi_phieu, luu_kho, luu_vat_tu, xoa_vat_tu, Loi};
+use super::ghi::{ghi_phieu, luu_cach, luu_kho, luu_vat_tu, xoa_vat_tu, Loi};
 use super::{anh, doc, nhap_sheet, NHOM};
 use crate::components::ui::day::Day;
 use crate::components::ui::period::PeriodQuery;
@@ -25,7 +25,7 @@ async fn dung() -> Option<(PgPool, Uuid)> {
 
 fn cau<T: std::fmt::Debug>(r: Result<T, Loi>) -> String {
     match r {
-        Err(Loi::Bao(s)) => s,
+        Err(Loi::Bao(s) | Loi::Chot(_, s)) => s,
         Err(Loi::Db(e)) => panic!("lỗi database: {e}"),
         Ok(v) => panic!("phải bị từ chối: {v:?}"),
     }
@@ -34,7 +34,7 @@ fn cau<T: std::fmt::Debug>(r: Result<T, Loi>) -> String {
 impl std::fmt::Debug for Loi {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Loi::Bao(s) => f.write_str(s),
+            Loi::Bao(s) | Loi::Chot(_, s) => f.write_str(s),
             Loi::Db(e) => write!(f, "{e}"),
         }
     }
@@ -177,4 +177,77 @@ async fn dua_tu_sheet_vao_khong_ghi_trung() {
     // Nguồn cho Tạo mẫu QR
     let t = crate::server::export::data::vat_tu(&p).await.unwrap();
     assert_eq!(t.rows, [["T1", "Loa", "", "Thiết bị, dụng cụ", "", "Cái"].map(String::from).to_vec()]);
+}
+
+#[tokio::test]
+async fn ba_cach_tinh_ton() {
+    let Some((p, me)) = dung().await else { return };
+    let a = kho(&p, "Kho A").await;
+    let b = kho(&p, "Kho B").await;
+    let ghi = |x: LuuPhieu| { let p = p.clone(); async move { ghi_phieu(&p, me, "Thử", &x).await } };
+    let v = them(&p, "Ổ cắm", "", "10", &a).await;
+    let cach = |id: String| { let p = p.clone(); async move { doc::tat_ca(&p, Some(id.parse().unwrap())).await.unwrap().pop().unwrap().cach_dung } };
+    assert_eq!(cach(v.clone()).await, "KIEM");
+    // 1. Theo kiểm kê: số đếm là số thật
+    ghi(ph("KIEM", &v, "9", &a, "")).await.unwrap();
+    assert_eq!(con(&p, &v).await.0, Some(9.0));
+
+    // 2. Theo sổ: lệch thì phải chọn số để chốt
+    luu_cach(&p, "VT", "", "SO").await.unwrap();
+    ghi(ph("NHAP", &v, "5", &a, "")).await.unwrap();
+    ghi(ph("XUAT", &v, "2", &a, "")).await.unwrap();
+    let dem = ph("KIEM", &v, "11", &a, "");
+    assert_eq!(cau(ghi(dem.clone()).await), "Đếm được 11, sổ ghi 12. Chọn số để chốt.");
+    assert_eq!(ghi(LuuPhieu { chot: "SO".into(), ..dem.clone() }).await.unwrap().3, "SO");
+    assert_eq!(con(&p, &v).await.0, Some(12.0));
+    ghi(ph("XUAT", &v, "1", &a, "")).await.unwrap();
+    assert_eq!(con(&p, &v).await.0, Some(11.0), "tính tiếp từ số sổ đã chốt");
+    ghi(LuuPhieu { chot: "DEM".into(), so_luong: "8".into(), ..dem.clone() }).await.unwrap();
+    assert_eq!(con(&p, &v).await.0, Some(8.0));
+    assert_eq!(ghi(LuuPhieu { so_luong: "8".into(), ..dem }).await.unwrap().3, "DEM", "khớp thì không hỏi");
+
+    // 3. Theo số ban đầu: giữ số sổ, báo lệch tới khi đếm lại khớp
+    luu_cach(&p, "VT", "", "CHUAN").await.unwrap();
+    ghi(ph("KIEM", &v, "6", &a, "")).await.unwrap();
+    let lay = |id: String| { let p = p.clone(); async move { doc::tat_ca(&p, Some(id.parse().unwrap())).await.unwrap().pop().unwrap() } };
+    let x = lay(v.clone()).await;
+    assert_eq!((x.con, x.kho[0].lech), (Some(8.0), -2.0));
+    let thieu = doc::loc(vec![x], &Loc { muc: "lech".into(), ..Default::default() });
+    assert_eq!(thieu.len(), 1);
+    // Lần đếm đầu ở kho khác là số ban đầu của kho đó
+    ghi(ph("KIEM", &v, "3", &b, "")).await.unwrap();
+    assert_eq!(con(&p, &v).await.0, Some(11.0));
+    ghi(ph("KIEM", &v, "8", &a, "")).await.unwrap();
+    assert!(!doc::co_lech(&lay(v.clone()).await));
+
+    // Riêng vật tư > nhóm > loại
+    let sua = |cach: &str, ban: i32| LuuVatTu { id: v.clone(), ban, ma: "VT-0001".into(), ten: "Ổ cắm".into(), loai: "VT".into(), nhom: "D".into(), cach: cach.into(), ..Default::default() };
+    luu_vat_tu(&p, me, "Thử", &sua("", 1)).await.unwrap();
+    luu_cach(&p, "VT", "D", "SO").await.unwrap();
+    assert_eq!(cach(v.clone()).await, "SO");
+    luu_vat_tu(&p, me, "Thử", &sua("KIEM", 2)).await.unwrap();
+    assert_eq!(cach(v.clone()).await, "KIEM");
+    luu_cach(&p, "VT", "D", "").await.unwrap();
+    let ds = doc::cach_tinh_cua(&p).await.unwrap();
+    assert_eq!(ds.iter().map(|d| (d.loai.as_str(), d.nhom.as_str(), d.cach.as_str(), d.dung.as_str(), d.de_xuat.as_str())).collect::<Vec<_>>(),
+        [("VT", "", "CHUAN", "CHUAN", "SO"), ("VT", "D", "", "CHUAN", "SO"), ("DC", "", "", "CHUAN", "CHUAN")]);
+}
+
+#[tokio::test]
+async fn bang_kiem_theo_thang() {
+    let Some((p, _)) = dung().await else { return };
+    let a = kho(&p, "Kho A").await;
+    let v = them(&p, "Ổ cắm", "", "", "").await;
+    let (vi, ai): (Uuid, Uuid) = (v.parse().unwrap(), a.parse().unwrap());
+    for (viec, so, luc) in [("KIEM", 10.0, "2026-09-10"), ("NHAP", 5.0, "2026-10-03"), ("XUAT", 2.0, "2026-10-20"), ("KIEM", 12.0, "2026-12-05")] {
+        sqlx::query("INSERT INTO vat_tu_phieu (vat_tu_id, viec, so_luong, kho_id, luc) VALUES ($1, $2, $3::float8::numeric, $4, $5::timestamptz)").bind(vi).bind(viec).bind(so).bind(ai).bind(format!("{luc}T09:00:00+07:00").parse::<chrono::DateTime<chrono::FixedOffset>>().unwrap()).execute(&p).await.unwrap();
+    }
+    let thang = |m: u32| { let p = p.clone(); async move { doc::bang_kiem(&p, ai, chrono::NaiveDate::from_ymd_opt(2026, m, 1).unwrap()).await.unwrap().1.pop() } };
+    assert!(thang(8).await.is_some_and(|d| d.lay_ky == Some((10.0, "10/09/2026".into()))), "chưa đếm thì lấy kỳ kế tiếp");
+    let t10 = thang(10).await.unwrap();
+    assert_eq!((t10.truoc, t10.nhap, t10.xuat, t10.theo_so, t10.dem), (Some(10.0), 5.0, 2.0, Some(13.0), None));
+    assert_eq!(t10.lay_ky, Some((12.0, "05/12/2026".into())));
+    assert_eq!(thang(12).await.unwrap().dem, Some(12.0));
+    luu_cach(&p, "VT", "", "SO").await.unwrap();
+    assert_eq!(thang(11).await.map(|d| (d.truoc, d.theo_so, d.lay_ky)), Some((Some(13.0), Some(13.0), None)));
 }

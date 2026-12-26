@@ -5,7 +5,7 @@ use leptos_router::components::A;
 
 use super::chung::{nhan_muc, TRONG};
 use crate::components::format::fmt_int;
-use crate::components::ui::{overview_page, use_period_query, BlockGrid, NutAnHien, SectionCard, StatGrid, StatTile};
+use crate::components::ui::{overview_page, use_period_query, BlockGrid, NutAnHien, SectionCard, StatTile};
 use crate::vat_tu::api::{vattu_overview, TongQuan, VatTu};
 use crate::vat_tu::logic::viet_so;
 
@@ -28,13 +28,14 @@ fn than(t: TongQuan) -> AnyView {
     let (so_mua, so_dung) = (t.can_mua.len(), t.dung_nhieu.len());
     let (mua, dung) = (StoredValue::new(t.can_mua), StoredValue::new(t.dung_nhieu));
     view! {
-        <StatGrid>
+        <div class="grid grid-cols-2 gap-2 md:grid-cols-3 md:gap-3 lg:grid-cols-6">
             <StatTile label="Số vật tư" value=t.so_vat_tu />
             <StatTile label="Đã hết" value=t.het warn={t.het > 0} />
             <StatTile label="Sắp hết" value=t.sap_het />
             <StatTile label="Chưa kiểm" value=t.chua_kiem />
+            <StatTile label="Kiểm kê lệch" value=t.lech warn={t.lech > 0} />
             <StatTile label="Lượt xuất" value=t.so_xuat />
-        </StatGrid>
+        </div>
         <BlockGrid>
             <SectionCard title="Cần mua thêm" scope=format!("{} vật tư", fmt_int(so_mua as i64)) action=view! { <NutAnHien mo=mo_mua/> }.into_any()>
                 {move || mo_mua.get().then(|| mua.with_value(|m| bang_mua(m)))}

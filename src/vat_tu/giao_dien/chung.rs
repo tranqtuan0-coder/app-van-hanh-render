@@ -6,7 +6,7 @@ use crate::components::anh::AnhMuc;
 use crate::components::toast::Toasts;
 use crate::components::ui::{err_text, Dialog, DialogActions};
 use crate::state::FeaturesContext;
-use crate::vat_tu::api::{ten_viec, vattu_xoa_phieu, Phieu};
+use crate::vat_tu::api::{ten_viec, vattu_xoa_phieu, Phieu, VatTu};
 use crate::vat_tu::logic::{viet_so, Muc};
 
 pub const O: &str = "h-11 w-full rounded-lg border border-ui-line-strong bg-ui-surface px-3 text-sm text-ui-ink focus:outline-none focus:ring-2 focus:ring-ui-accent/30";
@@ -36,6 +36,12 @@ pub fn nhan_muc(con: Option<f64>, toi_thieu: Option<f64>) -> impl IntoView {
         Muc::ChuaKiem => "bg-ui-due-bg text-ui-ink-3",
     };
     view! { <span class=format!("inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold {mau}")>{m.ten()}</span> }
+}
+
+/// "Lệch −2": kiểm kê lệch chưa tìm ra, cộng các kho.
+pub fn nhan_lech(v: &VatTu) -> Option<impl IntoView> {
+    let l: Vec<String> = v.kho.iter().filter(|k| k.lech != 0.0).map(|k| chu_lech(Some(0.0), k.lech)).collect();
+    (!l.is_empty()).then(|| view! { <span class="inline-block whitespace-nowrap rounded-full bg-ui-late-bg px-2 py-0.5 text-xs font-semibold text-ui-late-ink">{format!("Lệch {}", l.join(", "))}</span> })
 }
 
 pub fn nhan_viec(viec: &str) -> impl IntoView {
@@ -72,11 +78,33 @@ pub fn chu_lech(theo_so: Option<f64>, dem: f64) -> String {
     }
 }
 
+/// Hai nút chọn số để chốt khi đếm lệch (vật tư tính theo sổ). `chon` nhận DEM hoặc SO.
+#[component]
+pub fn ChonChot(dem: f64, theo_so: f64, #[prop(into)] ban: Signal<bool>, chon: Callback<&'static str>) -> impl IntoView {
+    let nut = move |ma: &'static str, chu: String| view! { <button type="button" class=NUT_NHO data-chot=ma disabled=move || ban.get() on:click=move |_| chon.run(ma)>{chu}</button> };
+    view! {
+        <span class="inline-flex flex-wrap items-center gap-1.5" data-testid="chon-chot">
+            {nut("DEM", format!("Chốt số đếm {}", viet_so(dem)))}
+            {nut("SO", format!("Chốt số sổ {}", viet_so(theo_so)))}
+        </span>
+    }
+}
+
+/// Lần đếm lệch được chốt thế nào; rỗng khi khớp hoặc lấy số đếm.
+pub fn chu_chot(chot: &str) -> &'static str {
+    match chot {
+        "SO" => "Chốt theo sổ",
+        "THIEU" => "Giữ số sổ, cần tìm lại",
+        _ => "",
+    }
+}
+
 /// Cột "Dùng cho" của một dòng; kiểm kê thì ghi độ lệch.
 pub fn noi_dung_phieu(p: &Phieu) -> String {
     let lech = if p.viec == "KIEM" { chu_lech(p.theo_so, p.so_luong) } else { String::new() };
     let lech = if lech.is_empty() || lech == "Khớp" { lech } else { format!("Lệch {lech}") };
-    [&lech, &p.dung_cho, &p.tinh_trang, &p.ghi_chu].into_iter().filter(|s| !s.is_empty()).cloned().collect::<Vec<_>>().join(" · ")
+    let chot = if p.viec == "KIEM" { chu_chot(&p.chot).to_string() } else { String::new() };
+    [&lech, &chot, &p.dung_cho, &p.tinh_trang, &p.ghi_chu].into_iter().filter(|s| !s.is_empty()).cloned().collect::<Vec<_>>().join(" · ")
 }
 
 pub fn anh_phieu(p: &Phieu) -> Vec<AnhMuc> {

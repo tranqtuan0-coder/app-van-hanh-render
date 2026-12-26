@@ -77,8 +77,8 @@ pub fn KiemKePage() -> impl IntoView {
                                     <div class="flex items-center justify-between gap-2 px-4 py-2 text-sm"><span class="font-semibold">{format!("{} · {} vật tư", b.kho, fmt_int(tong as i64))}</span><NutAnHien mo/></div>
                                     {move || mo.get().then(|| view! {
                                         <div class="px-1.5 pb-1.5 md:overflow-x-auto">
-                                            <table class="w-full border-collapse text-[0.8125rem] max-md:block md:min-w-[56rem]">
-                                                <thead class="text-xs text-ui-muted max-md:hidden"><tr>{["Ảnh", "Vật tư", "ĐVT", "Theo sổ", "Đếm được", "Lệch", "Tình trạng", "Người kiểm"].map(|t| view! { <th scope="col" class=format!("{DAU_COT} whitespace-nowrap")>{t}</th> }).collect_view()}</tr></thead>
+                                            <table class="w-full border-collapse text-[0.8125rem] max-md:block md:min-w-[68rem]">
+                                                <thead class="text-xs text-ui-muted max-md:hidden"><tr>{["Ảnh", "Vật tư", "ĐVT", "Đầu tháng", "Nhập", "Xuất", "Theo sổ", "Đếm được", "Lệch", "Tình trạng", "Người kiểm"].map(|t| view! { <th scope="col" class=format!("{DAU_COT} whitespace-nowrap")>{t}</th> }).collect_view()}</tr></thead>
                                                 <tbody class="max-md:block">{ds.get_value().into_iter().map(|d| view! { <Dong d kho=kho_ghi ghi toasts /> }).collect_view()}</tbody>
                                             </table>
                                         </div>
@@ -101,9 +101,11 @@ fn Dong(d: RwSignal<DongKiem>, kho: StoredValue<String>, ghi: bool, toasts: Toas
     let so = RwSignal::new(String::new());
     let tt = RwSignal::new(d.with_untracked(|d| d.tinh_trang.clone()));
     let sua = RwSignal::new(false);
+    // Tính theo sổ mà đếm lệch: số theo sổ, chờ chọn số để chốt
+    let hoi_chot = RwSignal::new(None::<f64>);
     let v = d.get_untracked();
-    let luu = Action::new(move |_: &()| {
-        vattu_ghi_kiem(LuuPhieu { viec: "KIEM".into(), vat_tu: d.with_untracked(|d| d.vat_tu_id.clone()), so_luong: so.get_untracked(), kho: kho.get_value(), tinh_trang: tt.get_untracked(), ..Default::default() })
+    let luu = Action::new(move |chot: &&'static str| {
+        vattu_ghi_kiem(LuuPhieu { viec: "KIEM".into(), vat_tu: d.with_untracked(|d| d.vat_tu_id.clone()), so_luong: so.get_untracked(), kho: kho.get_value(), tinh_trang: tt.get_untracked(), chot: chot.to_string(), ..Default::default() })
     });
     let ban = luu.pending();
     Effect::new(move |_| match luu.value().get() {
@@ -112,14 +114,18 @@ fn Dong(d: RwSignal<DongKiem>, kho: StoredValue<String>, ghi: bool, toasts: Toas
             d.update(|d| {
                 d.theo_so = r.theo_so;
                 d.dem = dem;
+                d.chot = r.chot;
+                d.lay_ky = None;
                 d.tinh_trang = tt.get_untracked();
                 d.nguoi = "Vừa lưu".into();
                 d.luc.clear();
             });
             sua.set(false);
+            hoi_chot.set(None);
             so.set(String::new());
             toasts.push(true, r.message);
         }
+        Some(Ok(r)) if r.theo_so.is_some() => hoi_chot.set(r.theo_so),
         Some(Ok(r)) => toasts.push(false, r.message),
         Some(Err(e)) => toasts.push(false, err_text(&e)),
         None => {}
@@ -127,25 +133,31 @@ fn Dong(d: RwSignal<DongKiem>, kho: StoredValue<String>, ghi: bool, toasts: Toas
     let nhap = Memo::new(move |_| ghi && (sua.get() || d.with(|d| d.dem.is_none())));
     let gui = move || {
         if !ban.get_untracked() && !so.with_untracked(|s| s.trim().is_empty()) {
-            luu.dispatch(());
+            luu.dispatch("");
         }
     };
     let ten = format!("Đếm được {}", v.ten);
     let dem = move || if nhap.get() {
         let ten = ten.clone();
         view! {
-            <span class="inline-flex items-center gap-1.5">
-                <input type="text" inputmode="decimal" autocomplete="off" aria-label=ten placeholder="Nhập số" class="h-9 w-24 rounded-lg border border-ui-line-strong bg-ui-surface px-2.5 text-sm" prop:value=move || so.get() on:input=move |e| so.set(event_target_value(&e)) on:keydown=move |e| if e.key() == "Enter" { gui() } />
-                {move || so.with(|s| !s.trim().is_empty()).then(|| view! { <button type="button" class="h-9 rounded-lg bg-ui-accent-2 px-3 text-xs font-semibold text-ui-surface disabled:opacity-60" disabled=move || ban.get() on:click=move |_| gui()>"Lưu"</button> })}
+            <span class="inline-flex flex-wrap items-center gap-1.5 max-md:justify-end">
+                <input type="text" inputmode="decimal" autocomplete="off" aria-label=ten placeholder="Nhập số" class="h-9 w-24 rounded-lg border border-ui-line-strong bg-ui-surface px-2.5 text-sm" prop:value=move || so.get() on:input=move |e| { hoi_chot.set(None); so.set(event_target_value(&e)) } on:keydown=move |e| if e.key() == "Enter" { gui() } />
+                {move || match hoi_chot.get().zip(so.with(|s| crate::vat_tu::logic::doc_so(s))) {
+                    Some((theo_so, dem)) => view! { <ChonChot dem theo_so ban chon=Callback::new(move |c| { luu.dispatch(c); }) /> }.into_any(),
+                    None => so.with(|s| !s.trim().is_empty()).then(|| view! { <button type="button" class="h-9 rounded-lg bg-ui-accent-2 px-3 text-xs font-semibold text-ui-surface disabled:opacity-60" disabled=move || ban.get() on:click=move |_| gui()>"Lưu"</button> }).into_any(),
+                }}
+                {move || d.with(|d| d.lay_ky.clone()).filter(|_| so.with(|s| s.trim().is_empty())).map(|(n, ngay)| view! { <span class="text-xs text-ui-muted" data-testid="lay-ky">{format!("Lấy {} của kỳ {ngay}", viet_so(n))}</span> })}
             </span>
         }.into_any()
     } else {
         let so = d.with(|d| d.dem.map(viet_so));
-        view! { <span class="inline-flex items-center gap-2"><b class="tabular-nums">{so}</b>{ghi.then(|| view! { <button type="button" class=NUT_NHO on:click=move |_| sua.set(true)>"Đếm lại"</button> })}</span> }.into_any()
+        let ky = d.with(|d| d.lay_ky.clone()).filter(|_| so.is_none()).map(|(n, ngay)| view! { <span class="text-xs text-ui-ink-2" data-testid="lay-ky"><b class="text-[0.8125rem] tabular-nums">{viet_so(n)}</b>{format!(" kỳ {ngay}")}</span> });
+        view! { <span class="inline-flex items-center gap-2">{ky}<b class="tabular-nums">{so}</b>{ghi.then(|| view! { <button type="button" class=NUT_NHO on:click=move |_| sua.set(true)>"Đếm lại"</button> })}</span> }.into_any()
     };
     let lech = move || d.with(|d| d.dem.map(|n| chu_lech(d.theo_so, n))).filter(|l| !l.is_empty()).map(|l| {
         let mau = if l == "Khớp" { "bg-ui-beo-bg text-ui-beo-ink" } else { "bg-ui-warn-bg text-ui-warn-ink" };
-        view! { <span class=format!("inline-block rounded-md px-2 py-0.5 text-xs font-semibold {mau}")>{l}</span> }
+        let chot = d.with(|d| chu_chot(&d.chot));
+        view! { <span class="inline-flex flex-col gap-0.5 max-md:items-end"><span class=format!("inline-block w-fit rounded-md px-2 py-0.5 text-xs font-semibold {mau}")>{l}</span>{(!chot.is_empty()).then(|| view! { <span class="text-xs text-ui-ink-2">{chot}</span> })}</span> }
     });
     let tinh_trang = move || if nhap.get() {
         view! {
@@ -162,9 +174,12 @@ fn Dong(d: RwSignal<DongKiem>, kho: StoredValue<String>, ghi: bool, toasts: Toas
     view! {
         <tr class="border-t border-ui-line-soft max-md:flex max-md:flex-col max-md:gap-1.5 max-md:px-2.5 max-md:py-3" data-testid="dong-kiem">
             <td class="md:px-2.5 md:py-1.5 max-md:empty:hidden">{anh}</td>
-            <td class="md:px-2.5 md:py-2 [overflow-wrap:anywhere]"><b class="font-semibold">{v.ten.clone()}</b><span class="block text-xs text-ui-muted">{v.ma.clone()}</span></td>
+            <td class="md:min-w-44 md:px-2.5 md:py-2 [overflow-wrap:anywhere]"><b class="font-semibold">{v.ten.clone()}</b><span class="block text-xs text-ui-muted">{format!("{} · {}", v.ma, ten_cach(&v.cach))}</span></td>
             <td class="px-2.5 py-2 max-md:hidden">{v.dvt.clone()}</td>
-            <td class=format!("{O_KIEM} tabular-nums") data-nhan="Theo sổ">{move || d.with(|d| d.theo_so.map(viet_so).unwrap_or_else(|| "Chưa có".into()))}</td>
+            <td class=format!("{O_KIEM} tabular-nums") data-nhan="Đầu tháng">{v.truoc.map(viet_so)}</td>
+            <td class=format!("{O_KIEM} tabular-nums") data-nhan="Nhập">{viet_so(v.nhap)}</td>
+            <td class=format!("{O_KIEM} tabular-nums") data-nhan="Xuất">{viet_so(v.xuat)}</td>
+            <td class=format!("{O_KIEM} tabular-nums font-semibold") data-nhan="Theo sổ">{move || d.with(|d| d.theo_so.map(viet_so).unwrap_or_else(|| "Chưa có".into()))}</td>
             <td class=O_KIEM data-nhan=format!("Đếm được ({})", v.dvt)>{dem}</td>
             <td class=format!("{O_KIEM} max-md:has-[span]:flex max-md:hidden") data-nhan="Lệch">{lech}</td>
             <td class=O_KIEM data-nhan="Tình trạng">{tinh_trang}</td>

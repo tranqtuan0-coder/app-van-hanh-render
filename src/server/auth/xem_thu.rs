@@ -37,7 +37,7 @@ pub const DOC: &[&str] = &[
     // Năng Lượng
     "nangluong_overview", "nangluong_kiem", "nangluong_home", "nangluong_dien", "nangluong_nuoc_cap", "nangluong_w_cafe", "nangluong_nuoc_thai", "nangluong_truoc",
     // Vật tư
-    "vattu_overview", "vattu_home", "vattu_danh_sach", "vattu_lua_chon", "vattu_chi_tiet", "vattu_phieu", "vattu_kiem_ke",
+    "vattu_overview", "vattu_home", "vattu_danh_sach", "vattu_lua_chon", "vattu_chi_tiet", "vattu_phieu", "vattu_kiem_ke", "vattu_cach_tinh",
     // Sửa chữa
     "suachua_list", "suachua_overview", "suachua_summary", "suachua_detail", "suachua_options", "suachua_search_devices", "suachua_badges",
     "suachua_assignees", "suachua_settings_get", "suachua_tech_department_get", "suachua_support_department_get",
@@ -80,7 +80,7 @@ pub const GHI: &[&str] = &[
     "tool_qrf_kiem", "tool_qrf_luu", "tool_qrf_xoa", "quet_gui_form", "tool_qr_nguon", "tool_qr_kiem", "tool_qr_luu", "tool_qr_xoa", "tool_qr_doc_lai", "tool_qr_bat_tat", "tool_qrf_noi_luu", "tool_qrf_thu_lai",
     "tool_ca_mo", "tool_ca_ghi", "tool_ca_tra_lai",
     "tool_dm_sua", "tool_dm_goi_y", "tool_dm_bo_het", "tool_dm_sheet", "tool_dm_chay", "tool_dm_lam_tiep", "tool_dm_tra_lai", "tool_dm_khac_doi", "tool_dm_khac_nhan", "tool_dm_lay_ten", "tool_dm_khac_tra_lai", "nangluong_luu", "nangluong_kiem_luu", "nangluong_bo",
-    "vattu_ghi_phieu", "vattu_ghi_kiem", "vattu_luu", "vattu_xoa", "vattu_xoa_phieu", "vattu_xoa_anh", "vattu_luu_kho", "vattu_doc_sheet",
+    "vattu_ghi_phieu", "vattu_ghi_kiem", "vattu_luu", "vattu_xoa", "vattu_xoa_phieu", "vattu_xoa_anh", "vattu_luu_kho", "vattu_luu_cach", "vattu_doc_sheet",
 ];
 
 /// Đường tải file xuất: có ghi nhật ký xuất file (ảnh mã QR: lịch sử in, tải) theo tên người dùng.

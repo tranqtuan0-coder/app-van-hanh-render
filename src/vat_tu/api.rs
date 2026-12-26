@@ -13,6 +13,31 @@ use crate::vat_tu::server;
 pub const LOAI: [(&str, &str); 2] = [("VT", "Vật tư"), ("DC", "Thiết bị, dụng cụ")];
 /// Như các giá trị trong bảng kiểm kê đang dùng
 pub const TINH_TRANG: [&str; 3] = ["Đang lưu kho", "Đang sử dụng", "Hư hỏng"];
+/// Cách tính tồn (người dùng 26/12/2026): (mã lưu, tên, giải thích)
+pub const CACH: [(&str, &str, &str); 3] = [
+    ("KIEM", "Theo kiểm kê", "Số đếm là số thật. Kỳ không đếm thì lấy kỳ có đếm gần nhất."),
+    ("SO", "Theo sổ", "Tồn tháng trước + nhập − xuất. Kiểm kê lệch thì chọn số để chốt."),
+    ("CHUAN", "Theo số ban đầu", "Giữ số sổ. Kiểm kê thiếu thì app báo cho tới khi tìm đủ."),
+];
+
+pub fn ten_cach(ma: &str) -> &'static str {
+    CACH.iter().find(|c| c.0 == ma).map_or("", |c| c.1)
+}
+
+/// Một dòng của cửa sổ Cách tính tồn: cả loại (`nhom` rỗng) hoặc một nhóm.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct DongCach {
+    pub loai: String,
+    pub nhom: String,
+    pub so_vat_tu: i64,
+    /// Rỗng = chưa chọn (nhóm theo loại, loại theo mặc định)
+    pub cach: String,
+    /// Cách đang áp dụng
+    pub dung: String,
+    pub de_xuat: String,
+    pub ly_do: String,
+}
+
 pub const MOI_TRANG: usize = 50;
 
 pub fn ten_loai(ma: &str) -> &'static str {
@@ -27,6 +52,8 @@ pub struct ConKho {
     pub con: f64,
     /// "13/12/2026"; rỗng = kho này chưa kiểm kê
     pub kiem: String,
+    /// Lần đếm gần nhất lệch mà vẫn giữ số sổ: đếm − sổ. 0 = không lệch
+    pub lech: f64,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -44,6 +71,10 @@ pub struct VatTu {
     /// `None` = chưa kiểm kê lần nào
     pub con: Option<f64>,
     pub kho: Vec<ConKho>,
+    /// Cách tính chọn riêng; rỗng = theo nhóm, theo loại
+    pub cach: String,
+    /// Cách đang áp dụng
+    pub cach_dung: String,
     pub ban: i32,
 }
 
@@ -54,7 +85,7 @@ pub struct Loc {
     pub loai: String,
     pub nhom: String,
     pub kho: String,
-    /// `logic::Muc::ma`
+    /// `logic::Muc::ma`, hoặc `lech` = kiểm kê lệch chưa tìm ra
     pub muc: String,
     pub trang: usize,
 }
@@ -96,6 +127,8 @@ pub struct Phieu {
     pub dvt: String,
     pub so_luong: f64,
     pub theo_so: Option<f64>,
+    /// Kiểm kê: DEM, SO, THIEU
+    pub chot: String,
     pub kho: String,
     pub kho_den: String,
     /// "26/12/2026 09:10"
@@ -161,6 +194,8 @@ pub struct LuuVatTu {
     pub dvt: String,
     pub toi_thieu: String,
     pub ghi_chu: String,
+    /// Rỗng = theo nhóm, theo loại
+    pub cach: String,
     /// Chỉ khi thêm: số đang có và ở kho nào (ghi thành một lần kiểm kê)
     pub so_dang_co: String,
     pub kho: String,
@@ -177,6 +212,8 @@ pub struct LuuPhieu {
     pub dung_cho: String,
     pub tinh_trang: String,
     pub ghi_chu: String,
+    /// Kiểm kê lệch của vật tư tính theo sổ: DEM hoặc SO
+    pub chot: String,
 }
 
 /// Lưu xong; `id` để gửi ảnh kèm theo.
@@ -185,8 +222,9 @@ pub struct DaLuu {
     pub ok: bool,
     pub message: String,
     pub id: String,
-    /// Kiểm kê: số theo sổ ngay trước khi đếm
+    /// Kiểm kê: số theo sổ ngay trước khi đếm. `ok` sai mà có số này = số đếm lệch, phải chọn số để chốt
     pub theo_so: Option<f64>,
+    pub chot: String,
 }
 
 /// Một dòng của trang Kiểm kê.
@@ -197,9 +235,17 @@ pub struct DongKiem {
     pub ten: String,
     pub dvt: String,
     pub anh: Option<String>,
-    /// Đã đếm trong tháng: số theo sổ ngay trước khi đếm. Chưa đếm: số đang còn theo sổ.
+    pub cach: String,
+    /// Tồn đầu tháng, nhập (cả chuyển đến), xuất (cả chuyển đi) trong tháng ở kho này
+    pub truoc: Option<f64>,
+    pub nhap: f64,
+    pub xuat: f64,
+    /// Đã đếm trong tháng: số theo sổ ngay trước khi đếm. Chưa đếm: số theo sổ cuối tháng (tháng này: bây giờ).
     pub theo_so: Option<f64>,
     pub dem: Option<f64>,
+    pub chot: String,
+    /// Tính theo kiểm kê mà tháng đang xem không đếm: lấy số của kỳ có đếm gần nhất (số, ngày)
+    pub lay_ky: Option<(f64, String)>,
     pub tinh_trang: String,
     pub nguoi: String,
     pub luc: String,
@@ -221,6 +267,8 @@ pub struct TongQuan {
     pub het: i64,
     pub sap_het: i64,
     pub chua_kiem: i64,
+    /// Kiểm kê lệch chưa tìm ra
+    pub lech: i64,
     pub so_xuat: i64,
     pub ky: String,
     pub can_mua: Vec<VatTu>,
@@ -350,6 +398,19 @@ pub async fn vattu_xoa_phieu(id: String) -> Result<MutationResult, ServerFnError
 pub async fn vattu_luu_kho(id: String, ten: String) -> Result<MutationResult, ServerFnError> {
     let user = crate::api::auth::require_editor().await?;
     server::ghi::kho(&user, &id, &ten).await
+}
+
+#[server(prefix = "/api/vattu")]
+pub async fn vattu_cach_tinh() -> Result<Vec<DongCach>, ServerFnError> {
+    crate::api::auth::require_user().await?;
+    server::doc::cach_tinh().await
+}
+
+/// `nhom` rỗng = cả loại; `cach` rỗng = bỏ chọn riêng.
+#[server(prefix = "/api/vattu")]
+pub async fn vattu_luu_cach(loai: String, nhom: String, cach: String) -> Result<MutationResult, ServerFnError> {
+    let user = crate::api::auth::require_editor().await?;
+    server::ghi::cach(&user, &loai, &nhom, &cach).await
 }
 
 /// Đọc một tab Google Sheet. `ghi` sai = chỉ xem trước. `cung`: các mã hai tên mà Admin xác nhận là cùng một món (cách nhau bằng dấu xuống dòng).

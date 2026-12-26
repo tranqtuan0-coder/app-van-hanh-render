@@ -17,6 +17,8 @@ use crate::vat_tu::logic::{doc_so, viet_so};
 /// Sai do người dùng nhập (câu báo) hoặc lỗi database.
 pub enum Loi {
     Bao(String),
+    /// Số đếm khác số sổ, phải chọn số để chốt
+    Chot(f64, String),
     Db(sqlx::Error),
 }
 
@@ -30,10 +32,11 @@ fn bao<T>(s: impl Into<String>) -> Result<T, Loi> {
     Err(Loi::Bao(s.into()))
 }
 
-fn tra(kq: Result<(String, Uuid, Option<f64>), Loi>) -> Result<DaLuu, ServerFnError> {
+fn tra(kq: Result<(String, Uuid, Option<f64>, String), Loi>) -> Result<DaLuu, ServerFnError> {
     match kq {
-        Ok((message, id, theo_so)) => Ok(DaLuu { ok: true, message, id: id.to_string(), theo_so }),
+        Ok((message, id, theo_so, chot)) => Ok(DaLuu { ok: true, message, id: id.to_string(), theo_so, chot }),
         Err(Loi::Bao(message)) => Ok(DaLuu { message, ..Default::default() }),
+        Err(Loi::Chot(so, message)) => Ok(DaLuu { message, theo_so: Some(so), ..Default::default() }),
         Err(Loi::Db(e)) => Err(loi_he_thong(e)),
     }
 }
@@ -41,7 +44,7 @@ fn tra(kq: Result<(String, Uuid, Option<f64>), Loi>) -> Result<DaLuu, ServerFnEr
 fn tra_gon(kq: Result<String, Loi>) -> Result<MutationResult, ServerFnError> {
     match kq {
         Ok(message) => Ok(MutationResult { ok: true, message, code: String::new() }),
-        Err(Loi::Bao(m)) => Ok(MutationResult::failure(m)),
+        Err(Loi::Bao(m) | Loi::Chot(_, m)) => Ok(MutationResult::failure(m)),
         Err(Loi::Db(e)) => Err(loi_he_thong(e)),
     }
 }
@@ -68,7 +71,7 @@ pub async fn phieu(user: &AuthUser, p: &LuuPhieu) -> Result<DaLuu, ServerFnError
     tra(ghi_phieu(&w.pool, user.id, &user.full_name, p).await)
 }
 
-pub async fn ghi_phieu(pool: &PgPool, nguoi: Uuid, ten_nguoi: &str, p: &LuuPhieu) -> Result<(String, Uuid, Option<f64>), Loi> {
+pub async fn ghi_phieu(pool: &PgPool, nguoi: Uuid, ten_nguoi: &str, p: &LuuPhieu) -> Result<(String, Uuid, Option<f64>, String), Loi> {
     let sl = so("Số lượng", &p.so_luong)?;
     let kiem = p.viec == "KIEM";
     if sl == 0.0 && !kiem {
@@ -93,14 +96,26 @@ pub async fn ghi_phieu(pool: &PgPool, nguoi: Uuid, ten_nguoi: &str, p: &LuuPhieu
     }
     let (con, da_kiem) = doc::con_o_kho(&mut tx, id, kho).await?;
     // Chưa kiểm kê lần nào thì chưa biết còn bao nhiêu, không chặn
-    if matches!(p.viec.as_str(), "XUAT" | "CHUYEN") && da_kiem && sl > con {
-        return bao(format!("{ten_kho} chỉ còn {} {dvt} theo sổ. Thực tế nhiều hơn thì kiểm kê kho này trước.", viet_so(con.max(0.0))));
+    let con_so = con.unwrap_or(0.0);
+    if matches!(p.viec.as_str(), "XUAT" | "CHUYEN") && da_kiem && sl > con_so {
+        return bao(format!("{ten_kho} chỉ còn {} {dvt} theo sổ. Thực tế nhiều hơn thì kiểm kê kho này trước.", viet_so(con_so.max(0.0))));
     }
-    let theo_so = (kiem && da_kiem).then_some(con);
+    // Lần đếm đầu ở một kho là số ban đầu của kho đó, không có gì để so
+    let theo_so = con.filter(|_| kiem && da_kiem);
+    let chot = match theo_so {
+        Some(ts) if (ts - sl).abs() >= 0.0005 => match (doc::cach_cua(&mut tx, id).await?.as_str(), p.chot.as_str()) {
+            ("CHUAN", _) => "THIEU",
+            ("SO", "DEM") => "DEM",
+            ("SO", "SO") => "SO",
+            ("SO", _) => return Err(Loi::Chot(ts, format!("Đếm được {}, sổ ghi {}. Chọn số để chốt.", viet_so(sl), viet_so(ts)))),
+            _ => "DEM",
+        },
+        _ => "DEM",
+    };
     // `clock_timestamp`: hai phiếu chờ nhau vẫn đúng thứ tự thời gian
     let moi: Uuid = sqlx::query_scalar(
-        "INSERT INTO vat_tu_phieu (vat_tu_id, viec, so_luong, kho_id, kho_den, theo_so, tinh_trang, dung_cho, ghi_chu, nguoi_id, nguoi_ten, luc, tao_luc) \
-         VALUES ($1, $2, $3::float8::numeric, $4, $5, $6::float8::numeric, $7, $8, $9, $10, $11, clock_timestamp(), clock_timestamp()) RETURNING id",
+        "INSERT INTO vat_tu_phieu (vat_tu_id, viec, so_luong, kho_id, kho_den, theo_so, tinh_trang, dung_cho, ghi_chu, nguoi_id, nguoi_ten, chot, luc, tao_luc) \
+         VALUES ($1, $2, $3::float8::numeric, $4, $5, $6::float8::numeric, $7, $8, $9, $10, $11, $12, clock_timestamp(), clock_timestamp()) RETURNING id",
     )
     .bind(id)
     .bind(&p.viec)
@@ -113,19 +128,24 @@ pub async fn ghi_phieu(pool: &PgPool, nguoi: Uuid, ten_nguoi: &str, p: &LuuPhieu
     .bind(ghi_chu)
     .bind(nguoi)
     .bind(ten_nguoi)
+    .bind(chot)
     .fetch_one(&mut *tx)
     .await?;
     tx.commit().await?;
+    let lech = theo_so.map_or(0.0, |ts| sl - ts);
     let sl = format!("{} {dvt}", viet_so(sl));
     Ok((
         match (p.viec.as_str(), den) {
             ("NHAP", _) => format!("Đã nhập {} {ten} vào {ten_kho}.", sl.trim()),
             ("XUAT", _) => format!("Đã xuất {} {ten} từ {ten_kho}.", sl.trim()),
             ("CHUYEN", Some(d)) => format!("Đã chuyển {} {ten} từ {ten_kho} sang {}.", sl.trim(), d.1),
+            _ if chot == "THIEU" => format!("Đã lưu số đếm {ten} ở {ten_kho}: {} {} {dvt}, cần tìm lại.", if lech < 0.0 { "thiếu" } else { "thừa" }, viet_so(lech.abs())),
+            _ if chot == "SO" => format!("Đã chốt {ten} ở {ten_kho} theo sổ: {} {dvt}.", viet_so(theo_so.unwrap_or_default())),
             _ => format!("Đã lưu số đếm {ten} ở {ten_kho}: {}.", sl.trim()),
         },
         moi,
         theo_so,
+        chot.to_string(),
     ))
 }
 
@@ -141,7 +161,7 @@ pub async fn vat_tu(user: &AuthUser, v: &LuuVatTu) -> Result<DaLuu, ServerFnErro
         Ok((message, id, cu)) => {
             let viec = if v.id.is_empty() { "CREATE" } else { "UPDATE" };
             nhat_ky(user.id, Some(id), viec, message.trim_start_matches("Đã ").trim_end_matches('.').replacen("thêm", "Thêm", 1).replacen("lưu", "Sửa", 1), cu).await;
-            tra(Ok((message, id, None)))
+            tra(Ok((message, id, None, String::new())))
         }
         Err(e) => tra(Err(e)),
     }
@@ -163,6 +183,9 @@ pub async fn luu_vat_tu(pool: &PgPool, nguoi: Uuid, ten_nguoi: &str, v: &LuuVatT
     if !LOAI.iter().any(|l| l.0 == v.loai) {
         return bao("Chọn loại.");
     }
+    if !v.cach.is_empty() && ten_cach(&v.cach).is_empty() {
+        return bao("Cách tính không hợp lệ.");
+    }
     let (quy_cach, nhom, dvt, ghi_chu) = (chu("Quy cách", &v.quy_cach, 300)?, chu("Nhóm", &v.nhom, 60)?, chu("Đơn vị tính", &v.dvt, 30)?, chu("Ghi chú", &v.ghi_chu, 500)?);
     let toi_thieu = if v.toi_thieu.trim().is_empty() { None } else { Some(so("Mức tối thiểu", &v.toi_thieu)?) };
     let mut tx = pool.begin().await?;
@@ -174,7 +197,7 @@ pub async fn luu_vat_tu(pool: &PgPool, nguoi: Uuid, ten_nguoi: &str, v: &LuuVatT
             let so: i64 = sqlx::query_scalar("SELECT coalesce(max(substring(upper(ma) FROM '^VT-([0-9]{1,9})$')::bigint), 0) + 1 FROM vat_tu").fetch_one(&mut *tx).await?;
             ma = format!("VT-{so:04}");
         }
-        let id: Uuid = sqlx::query_scalar("INSERT INTO vat_tu (ma, ten, quy_cach, nhom, loai, dvt, toi_thieu, ghi_chu) VALUES ($1, $2, $3, $4, $5, $6, $7::float8::numeric, $8) RETURNING id")
+        let id: Uuid = sqlx::query_scalar("INSERT INTO vat_tu (ma, ten, quy_cach, nhom, loai, dvt, toi_thieu, ghi_chu, cach) VALUES ($1, $2, $3, $4, $5, $6, $7::float8::numeric, $8, $9) RETURNING id")
             .bind(&ma)
             .bind(&ten)
             .bind(quy_cach)
@@ -183,6 +206,7 @@ pub async fn luu_vat_tu(pool: &PgPool, nguoi: Uuid, ten_nguoi: &str, v: &LuuVatT
             .bind(dvt)
             .bind(toi_thieu)
             .bind(ghi_chu)
+            .bind(&v.cach)
             .fetch_one(&mut *tx)
             .await
             .map_err(|e| trung_ma(e, &ma))?;
@@ -208,7 +232,7 @@ pub async fn luu_vat_tu(pool: &PgPool, nguoi: Uuid, ten_nguoi: &str, v: &LuuVatT
     if ma.is_empty() {
         return bao("Nhập mã.");
     }
-    sqlx::query("UPDATE vat_tu SET ma = $2, ten = $3, quy_cach = $4, nhom = $5, loai = $6, dvt = $7, toi_thieu = $8::float8::numeric, ghi_chu = $9, ban = ban + 1 WHERE id = $1")
+    sqlx::query("UPDATE vat_tu SET ma = $2, ten = $3, quy_cach = $4, nhom = $5, loai = $6, dvt = $7, toi_thieu = $8::float8::numeric, ghi_chu = $9, cach = $10, ban = ban + 1 WHERE id = $1")
         .bind(id)
         .bind(&ma)
         .bind(&ten)
@@ -218,6 +242,7 @@ pub async fn luu_vat_tu(pool: &PgPool, nguoi: Uuid, ten_nguoi: &str, v: &LuuVatT
         .bind(dvt)
         .bind(toi_thieu)
         .bind(ghi_chu)
+        .bind(&v.cach)
         .execute(&mut *tx)
         .await
         .map_err(|e| trung_ma(e, &ma))?;
@@ -311,6 +336,27 @@ pub async fn luu_kho(pool: &PgPool, id: &str, ten: &str) -> Result<String, Loi> 
     sqlx::query("UPDATE vat_tu_kho SET ten = $2 WHERE id = $1").bind(id).bind(&ten).execute(&mut *tx).await.map_err(trung)?;
     tx.commit().await?;
     Ok(format!("Đã đổi tên kho {cu} thành {ten}."))
+}
+
+/// Chọn cách tính tồn cho một loại hoặc một nhóm. Chỉ áp dụng từ lần kiểm kê sau, số đang có không đổi.
+pub async fn cach(user: &AuthUser, loai: &str, nhom: &str, cach: &str) -> Result<MutationResult, ServerFnError> {
+    if ten_loai(loai).is_empty() || (!cach.is_empty() && ten_cach(cach).is_empty()) {
+        return Ok(MutationResult::failure("Cách tính không hợp lệ."));
+    }
+    let nhom = clean(nhom);
+    let w = routing::writer(NHOM).map_err(ServerFnError::new)?;
+    luu_cach(&w.pool, loai, &nhom, cach).await.map_err(loi_he_thong)?;
+    drop(w);
+    let ai = if nhom.is_empty() { ten_loai(loai).to_string() } else { format!("{}, nhóm {nhom}", ten_loai(loai)) };
+    let ten = if !cach.is_empty() { ten_cach(cach) } else if nhom.is_empty() { "mặc định" } else { "theo loại" };
+    nhat_ky(user.id, None, "UPDATE", format!("Cách tính tồn của {ai}: {ten}"), None).await;
+    tra_gon(Ok(format!("{ai}: {}.", ten.to_lowercase())))
+}
+
+pub async fn luu_cach(p: &PgPool, loai: &str, nhom: &str, cach: &str) -> Result<(), sqlx::Error> {
+    let q = if cach.is_empty() { "DELETE FROM vat_tu_cach WHERE loai = $1 AND nhom = $2 AND $3 = ''" } else { "INSERT INTO vat_tu_cach (loai, nhom, cach) VALUES ($1, $2, $3) ON CONFLICT (loai, nhom) DO UPDATE SET cach = excluded.cach" };
+    sqlx::query(q).bind(loai).bind(nhom).bind(cach).execute(p).await?;
+    Ok(())
 }
 
 /// Nội dung cho nhật ký khi đưa dữ liệu từ Sheet vào.

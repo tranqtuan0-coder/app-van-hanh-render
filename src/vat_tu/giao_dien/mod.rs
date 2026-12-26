@@ -1,5 +1,6 @@
 //! Giao diện Vật tư: Tổng quan, Danh sách vật tư, Chi tiết, Nhập xuất, Kiểm kê.
 
+mod cach_tinh;
 mod chi_tiet;
 mod chung;
 mod danh_sach;

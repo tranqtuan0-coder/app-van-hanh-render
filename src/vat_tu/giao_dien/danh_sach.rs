@@ -4,6 +4,7 @@ use leptos::prelude::*;
 use leptos_router::components::A;
 use leptos_router::hooks::use_navigate;
 
+use super::cach_tinh::CachTinh;
 use super::chung::*;
 use super::form_phieu::{FormPhieu, MoPhieu};
 use super::form_vat_tu::FormVatTu;
@@ -55,7 +56,7 @@ pub fn DanhSachPage() -> impl IntoView {
     let data = Resource::new(move || (loc.get(), moi.get(), hang.theo_doi()), |(l, ..)| vattu_danh_sach(l));
     let lua = Resource::new(move || moi.get(), |_| vattu_lua_chon());
     let phieu = RwSignal::new(None::<MoPhieu>);
-    let (them, mo_kho, mo_sheet) = (RwSignal::new(false), RwSignal::new(false), RwSignal::new(false));
+    let (them, mo_kho, mo_sheet, mo_cach) = (RwSignal::new(false), RwSignal::new(false), RwSignal::new(false), RwSignal::new(false));
     let tai_lai = Callback::new(move |_: ()| moi.update(|n| *n += 1));
     let xuat = Signal::derive(move || {
         let l = loc.get();
@@ -82,7 +83,7 @@ pub fn DanhSachPage() -> impl IntoView {
     };
     let co_dinh = |ds: &[(&str, &str)]| ds.iter().map(|(k, t)| (k.to_string(), t.to_string())).collect::<Vec<_>>();
     let ds_loai = co_dinh(&LOAI);
-    let ds_muc = Muc::ALL.map(|m| (m.ma().to_string(), m.ten().to_string())).to_vec();
+    let ds_muc = Muc::ALL.iter().map(|m| (m.ma(), m.ten())).chain([("lech", "Kiểm kê lệch")]).map(|(k, t)| (k.to_string(), t.to_string())).collect::<Vec<_>>();
     view! {
         <div class="flex flex-col gap-3 px-1 pt-2 text-ui-ink md:gap-4 md:px-0 md:pt-3.5">
             <header class="flex flex-wrap items-center gap-2 md:gap-3">
@@ -91,6 +92,7 @@ pub fn DanhSachPage() -> impl IntoView {
                 <TheoQuyen feature="tool.qr"><A href="/tool/ma-qr" attr:class=format!("{NUT_PHU} hidden items-center no-underline md:inline-flex")>"In tem QR"</A></TheoQuyen>
                 <TheoQuyen feature="vattu.doc_sheet"><button type="button" class=NUT_PHU data-testid="tu-sheet" on:click=move |_| mo_sheet.set(true)>"Từ Google Sheet"</button></TheoQuyen>
                 <TheoQuyen feature="vattu.sua">
+                    <button type="button" class=NUT_PHU data-testid="nut-cach" on:click=move |_| mo_cach.set(true)>"Cách tính tồn"</button>
                     <button type="button" class=NUT_PHU data-testid="cac-kho" on:click=move |_| mo_kho.set(true)>"Kho"</button>
                     <button type="button" class=NUT_CHINH data-testid="them-vat-tu" on:click=move |_| them.set(true)>"+ Thêm vật tư"</button>
                 </TheoQuyen>
@@ -137,7 +139,7 @@ pub fn DanhSachPage() -> impl IntoView {
                                         <td class=format!("{O_BANG} whitespace-nowrap")>{v.dvt.clone()}</td>
                                         <td class=format!("{O_BANG} text-right font-bold tabular-nums")>{v.con.map(viet_so)}</td>
                                         <td class=format!("{O_BANG} text-right tabular-nums")>{v.toi_thieu.map(viet_so)}</td>
-                                        <td class=O_BANG>{nhan_muc(v.con, v.toi_thieu)}</td>
+                                        <td class=O_BANG><span class="inline-flex flex-wrap gap-1">{nhan_muc(v.con, v.toi_thieu)}{nhan_lech(&v)}</span></td>
                                         <td class="whitespace-nowrap px-2.5 py-1.5 text-right">{nut(&v)}</td>
                                     </tr>
                                 }
@@ -156,7 +158,7 @@ pub fn DanhSachPage() -> impl IntoView {
                                                 <span class="block text-xs text-ui-muted [overflow-wrap:anywhere]">{ma}{(!phu.is_empty()).then(|| format!(" · {phu}"))}</span>
                                             </span>
                                         </A>
-                                        <div class="flex items-center gap-2 text-sm">{nhan_muc(v.con, v.toi_thieu)}{v.con.is_some().then_some(view! { <b>{con}</b> })}<span class="ml-auto">{nut}</span></div>
+                                        <div class="flex items-center gap-2 text-sm">{nhan_muc(v.con, v.toi_thieu)}{nhan_lech(&v)}{v.con.is_some().then_some(view! { <b>{con}</b> })}<span class="ml-auto">{nut}</span></div>
                                     </article>
                                 }
                             };
@@ -187,6 +189,7 @@ pub fn DanhSachPage() -> impl IntoView {
             <KhungXemNhanh xem />
             {move || phieu.get().map(|m| view! { <FormPhieu mo=m on_dong=Callback::new(move |_| phieu.set(None)) on_xong=Callback::new(move |_| { phieu.set(None); tai_lai.run(()); }) /> })}
             {move || them.get().then(|| view! { <FormVatTu sua=None on_dong=Callback::new(move |_| them.set(false)) on_xong=Callback::new(move |_| { them.set(false); tai_lai.run(()); }) /> })}
+            {move || mo_cach.get().then(|| view! { <CachTinh on_dong=Callback::new(move |_| mo_cach.set(false)) on_doi=tai_lai /> })}
             {move || mo_kho.get().then(|| view! { <CacKho on_dong=Callback::new(move |_| mo_kho.set(false)) on_doi=tai_lai /> })}
             {move || mo_sheet.get().then(|| view! { <TuSheet on_dong=Callback::new(move |_| mo_sheet.set(false)) on_doi=tai_lai /> })}
         </div>

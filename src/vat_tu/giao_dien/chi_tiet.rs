@@ -73,7 +73,7 @@ fn than(c: ChiTiet, ghi: bool, kiem: bool, sua: bool, mo: RwSignal<Option<Mo>>, 
             <button type="button" class=lop on:click=move |_| mo.set(Some(Mo::Phieu(sv.with_value(|c| MoPhieu { viec, vat_tu: Some(c.vat_tu.clone()), kho: if c.vat_tu.kho.len() == 1 { c.vat_tu.kho[0].kho_id.clone() } else { String::new() } }))))>{ten}</button>
         }
     };
-    let thong_tin = [("Loại", ten_loai(&v.loai).to_string()), ("Quy cách", v.quy_cach.clone()), ("Nhóm", v.nhom.clone()), ("Đơn vị tính", v.dvt.clone()), ("Mức tối thiểu", v.toi_thieu.map(viet_so).unwrap_or_default()), ("Ghi chú", v.ghi_chu.clone())];
+    let thong_tin = [("Loại", ten_loai(&v.loai).to_string()), ("Quy cách", v.quy_cach.clone()), ("Nhóm", v.nhom.clone()), ("Đơn vị tính", v.dvt.clone()), ("Mức tối thiểu", v.toi_thieu.map(viet_so).unwrap_or_default()), ("Cách tính tồn", ten_cach(&v.cach_dung).to_string()), ("Ghi chú", v.ghi_chu.clone())];
     let con = match v.con {
         Some(n) => format!("Còn {} {}", viet_so(n), v.dvt).trim_end().to_string(),
         None => "Chưa kiểm kê".into(),
@@ -83,6 +83,7 @@ fn than(c: ChiTiet, ghi: bool, kiem: bool, sua: bool, mo: RwSignal<Option<Mo>>, 
         None => view! { <div class="flex h-24 items-center justify-center rounded-lg bg-ui-chip-soft text-sm text-ui-muted md:h-44">"Chưa có ảnh"</div> }.into_any(),
     };
     let kho = v.kho.clone();
+    let co_lech = kho.iter().any(|k| k.lech != 0.0);
     view! {
         <header class="flex flex-wrap items-center gap-2">
             <h1 class="m-0 mr-auto text-xl font-bold [overflow-wrap:anywhere] md:text-[1.75rem]">{format!("{} · {}", v.ma, v.ten)}</h1>
@@ -100,11 +101,11 @@ fn than(c: ChiTiet, ghi: bool, kiem: bool, sua: bool, mo: RwSignal<Option<Mo>>, 
             </section>
             <div class="flex min-w-0 flex-col gap-3 md:gap-4">
                 <section class="rounded-xl border border-ui-line bg-ui-surface px-4 py-3" data-testid="con">
-                    <div class="flex items-center gap-2"><h2 class="m-0 text-base font-bold">{con}</h2>{nhan_muc(v.con, v.toi_thieu)}</div>
+                    <div class="flex items-center gap-2"><h2 class="m-0 text-base font-bold">{con}</h2>{nhan_muc(v.con, v.toi_thieu)}{nhan_lech(&v)}</div>
                     {(!kho.is_empty()).then(|| view! {
                         <table class="mt-2 w-full border-collapse text-sm">
-                            <thead class="text-xs text-ui-muted"><tr>{["Kho", "Còn", "Kiểm kê gần nhất"].map(|t| view! { <th scope="col" class="border-b border-ui-line py-2 pr-3 text-left font-semibold">{t}</th> }).collect_view()}</tr></thead>
-                            <tbody>{kho.into_iter().map(|k| view! { <tr class="border-t border-ui-line-soft"><td class="py-2 pr-3 [overflow-wrap:anywhere]">{k.kho}</td><td class="py-2 pr-3 font-semibold tabular-nums">{viet_so(k.con)}</td><td class="py-2 text-ui-ink-2">{if k.kiem.is_empty() { "Chưa kiểm".to_string() } else { k.kiem }}</td></tr> }).collect_view()}</tbody>
+                            <thead class="text-xs text-ui-muted"><tr>{["Kho", "Còn", "Kiểm kê gần nhất"].into_iter().chain(co_lech.then_some("Cần tìm lại")).map(|t| view! { <th scope="col" class="border-b border-ui-line py-2 pr-3 text-left font-semibold">{t}</th> }).collect_view()}</tr></thead>
+                            <tbody>{kho.into_iter().map(|k| view! { <tr class="border-t border-ui-line-soft"><td class="py-2 pr-3 [overflow-wrap:anywhere]">{k.kho}</td><td class="py-2 pr-3 font-semibold tabular-nums">{viet_so(k.con)}</td><td class="py-2 text-ui-ink-2">{if k.kiem.is_empty() { "Chưa kiểm".to_string() } else { k.kiem }}</td>{co_lech.then(|| view! { <td class="py-2 font-semibold tabular-nums text-ui-late-ink">{(k.lech != 0.0).then(|| chu_lech(Some(0.0), k.lech))}</td> })}</tr> }).collect_view()}</tbody>
                         </table>
                     })}
                 </section>

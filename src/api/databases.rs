@@ -50,7 +50,7 @@ pub const GROUPS: &[GroupDef] = &[
     GroupDef { code: "ho_so", app: "Hồ sơ", default_name: "Hồ sơ", tables: &["ho_so_log"] },
     GroupDef { code: "huong_dan_van_hanh", app: "Hồ sơ", default_name: "Hướng dẫn vận hành", tables: &[] },
     GroupDef { code: "so_lieu_nang_luong", app: "Năng Lượng", default_name: "Số liệu năng lượng", tables: &["nang_luong_ngay"] },
-    GroupDef { code: "vat_tu", app: "Vật tư", default_name: "Vật tư", tables: &["vat_tu", "vat_tu_kho", "vat_tu_phieu", "vat_tu_anh"] },
+    GroupDef { code: "vat_tu", app: "Vật tư", default_name: "Vật tư", tables: &["vat_tu", "vat_tu_cach", "vat_tu_kho", "vat_tu_phieu", "vat_tu_anh"] },
     GroupDef { code: "bang_dung_chung", app: "Dữ liệu chung", default_name: "Bảng dùng chung", tables: &["dlc_muc", "dlc_lan", "dlc_cu"] },
     GroupDef {
         code: SYSTEM_GROUP,
