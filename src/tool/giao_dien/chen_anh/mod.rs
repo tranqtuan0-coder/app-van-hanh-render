@@ -71,6 +71,34 @@ struct Ctx {
     toasts: Toasts,
 }
 
+/// Chọn sheet của file có nhiều sheet: hiện đủ tên để bấm, không tự lấy sheet đầu.
+fn chon_sheet(cac: Vec<String>, nay: impl Fn() -> String + Copy + Send + Sync + 'static, khoa: impl Fn() -> bool + Copy + Send + Sync + 'static, chon: impl Fn(String) + Copy + Send + Sync + 'static) -> impl IntoView {
+    let n = cac.len();
+    view! {
+        <div class="flex flex-col gap-2" role="group" aria-label="Chọn sheet" data-testid="chon-sheet">
+            <span class="text-sm font-semibold">{move || if nay().is_empty() { format!("File có {n} sheet. Chọn sheet:") } else { "Sheet".to_string() }}</span>
+            <div class="flex flex-wrap gap-2">
+                {cac.into_iter().map(|x| {
+                    let (a, b, c) = (x.clone(), x.clone(), x.clone());
+                    view! {
+                        <button type="button" disabled=khoa aria-pressed=move || (nay() == a).to_string()
+                            class=move || format!("min-h-10 rounded-lg border px-4 py-2 text-sm font-semibold disabled:opacity-60 {}", if nay() == b { "border-2 border-ui-accent-2 bg-ui-accent-bg text-ui-accent" } else { "border-ui-line-strong bg-ui-surface text-ui-ink" })
+                            on:click=move |_| if nay() != c { chon(c.clone()) }>{x}</button>
+                    }
+                }).collect_view()}
+            </div>
+        </div>
+    }
+}
+
+/// File có một sheet thì mở luôn; nhiều sheet thì chờ người dùng chọn.
+fn sheet_dau(cac: &[String]) -> String {
+    match cac {
+        [t] => t.clone(),
+        _ => String::new(),
+    }
+}
+
 /// Chữ cái của cột: 0 → A.
 fn chu_cot(mut i: usize) -> String {
     let mut s = String::new();
@@ -97,9 +125,13 @@ fn ten_cot(b: &BangXem, tieu_de: usize) -> Vec<String> {
 
 /// Cột đầu tiên có tiêu đề chứa một trong các từ `tu` (chữ thường).
 fn doan_cot(b: &BangXem, tieu_de: usize, tu: &[&str]) -> Option<usize> {
+    doan_cot_loc(b, tieu_de, tu, &|_| true)
+}
+
+fn doan_cot_loc(b: &BangXem, tieu_de: usize, tu: &[&str], duoc: &dyn Fn(usize) -> bool) -> Option<usize> {
     let d = b.dong.get(tieu_de)?;
     tu.iter().find_map(|t| {
-        d.iter().position(|c| {
+        d.iter().enumerate().position(|(i, c)| duoc(i) && {
             let c = c.to_lowercase();
             c.split(|x: char| !x.is_alphanumeric()).collect::<Vec<_>>().join(" ").split(' ').any(|w| w == *t) || (t.contains(' ') && c.contains(t))
         })
@@ -107,12 +139,20 @@ fn doan_cot(b: &BangXem, tieu_de: usize, tu: &[&str]) -> Option<usize> {
 }
 
 impl Ctx {
+    /// "sheet “DM TS CD”, cột H · HÌNH ẢNH": chỗ ảnh sẽ vào.
+    fn noi_den(&self) -> String {
+        let cot = self.bang.with(|b| b.as_ref().zip(self.cot.get()).and_then(|(b, c)| ten_cot(b, self.tieu_de.get()).get(c).cloned())).unwrap_or_default();
+        format!("sheet “{}”, cột {cot}", self.trang.get())
+    }
+
     /// Đoán cột nhận ảnh, cột ID, tên, ngày theo tiêu đề; người dùng đổi được.
     fn doan(&self) {
         let td = self.tieu_de.get_untracked();
         self.bang.with_untracked(|b| {
             let Some(b) = b else { return };
-            self.cot.set(doan_cot(b, td, &["ảnh", "hình", "image", "photo", "picture"]));
+            // Cột "LINK HINH", "URL HÌNH" chứa link, không phải chỗ đặt ảnh
+            let co_link = |i: &usize| b.dong.get(td).and_then(|d| d.get(*i)).is_some_and(|t| { let t = t.to_lowercase(); t.contains("link") || t.contains("url") || t.contains("đường dẫn") });
+            self.cot.set(["ảnh", "hình", "hình ảnh", "hinh", "image", "photo", "picture"].iter().find_map(|t| doan_cot_loc(b, td, &[t], &|i| !co_link(&i))));
             let id = doan_cot(b, td, &["id", "mã", "code"]);
             let ten = doan_cot(b, td, &["tên", "hạng mục", "name"]);
             self.chon.update(|c| {

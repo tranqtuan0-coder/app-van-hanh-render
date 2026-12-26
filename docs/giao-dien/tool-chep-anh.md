@@ -128,3 +128,12 @@ Lưu file `.xlsx` thành Google Sheet và dùng thêm Apps Script để đặt �
 - Ô **Link thư mục, link ảnh** (trước là "Thư mục Google Drive", chỉ nhận thư mục) nhận: link thư mục Drive, link một ảnh trên Drive, link ảnh trên web. Mỗi lần tối đa 100 link; nhiều hơn thì dùng cột link trong bảng.
 - Dán nhầm link file bảng thì báo đúng chỗ cần chọn. Link rút gọn dẫn về ảnh trên Drive thì đọc bằng khóa của app.
 - [Chưa xác minh] link người dùng đã dán là loại nào.
+
+## Ảnh của AppSheet, chọn sheet (người dùng, 26/12/2026)
+
+"links anh này cũng là 1 dạng. rôid file có nhiều sheet thì làm sao chọn đúng sheet mà chèn."
+
+- Cột ghi **đường dẫn file ảnh** ("ẢNH DỤNG CỤ/AT00002.LINK HINH.022202.jpg"): dán link thư mục Drive chứa ảnh (hoặc thư mục cha), app tìm theo tên file ghi ở chính dòng đó, ảnh vào đúng dòng đó. **Không ghép theo ID trong tên ảnh**: trong file thật tên ảnh có khi khác ID của dòng. Hai file cùng tên thì không chọn, báo ở danh sách ảnh không lấy được.
+- **Link AppSheet** (`appsheet.com/image/getimageurl?…&fileName=…`): tải thẳng; không tải được thì dán thêm link thư mục Drive, app lấy tên file ở phần `fileName`. [Chưa xác minh] link AppSheet thật có tải được khi chưa đăng nhập hay không.
+- File nhiều sheet: hiện tên mọi sheet, **phải bấm chọn**, không tự lấy sheet đầu. Tên sheet và cột hiện ở phần Xem trước và ở hộp xác nhận trước khi ghi.
+- Cột tiêu đề có chữ link, url, đường dẫn thì không được đoán làm cột nhận ảnh.

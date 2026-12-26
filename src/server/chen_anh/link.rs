@@ -13,9 +13,15 @@ use crate::tool::kieu_chen_anh::{AnhDrive, LinkTrongO};
 const MB_ANH_GOC: usize = 25;
 const CHUYEN_TOI_DA: usize = 5;
 
+const APPSHEET: &str = "https://www.appsheet.com/image/getimageurl?";
+
 /// Các link http, https trong một đoạn chữ. Nhiều link cách nhau bằng khoảng trắng, xuống dòng, dấu phẩy, chấm phẩy.
 fn link_trong_chu(s: &str) -> Vec<String> {
     let thuong = s.to_ascii_lowercase();
+    // Link AppSheet viết tay có thể để nguyên khoảng trắng trong tên bảng, tên file: cả ô là một link
+    if thuong.trim_start().starts_with(APPSHEET) && thuong.matches("://").count() == 1 && !s.trim().contains('\n') {
+        return vec![s.trim().to_string()];
+    }
     let dau: Vec<usize> = thuong.match_indices("http").map(|x| x.0).filter(|i| ["http://", "https://"].iter().any(|d| thuong[*i..].starts_with(d))).collect();
     let mut ra: Vec<String> = Vec::new();
     let mut het = 0;
@@ -55,7 +61,13 @@ fn link_trong_cong_thuc(f: &str) -> Option<String> {
 pub fn cac_link(nd: &[u8], trang: &str, max_rows: u32, max_cols: u32) -> Result<Vec<LinkTrongO>, String> {
     let mut o: BTreeMap<(u32, u32), Vec<String>> = BTreeMap::new();
     for (d, c, s, cong_thuc) in crate::server::doc_bang::o_co_link(nd, trang, max_rows, max_cols)? {
-        let l = if cong_thuc { link_trong_cong_thuc(&s).into_iter().collect() } else { link_trong_chu(&s) };
+        let l = if cong_thuc {
+            link_trong_cong_thuc(&s).into_iter().collect()
+        } else if crate::server::doc_bang::la_file_anh(&s) {
+            vec![s.trim().to_string()]
+        } else {
+            link_trong_chu(&s)
+        };
         if !l.is_empty() {
             o.entry((d, c)).or_insert(l);
         }
@@ -68,6 +80,81 @@ pub fn cac_link(nd: &[u8], trang: &str, max_rows: u32, max_cols: u32) -> Result<
         }
     }
     Ok(o.into_iter().map(|((dong, cot), l)| LinkTrongO { dong, cot, so: l.len() as u32, link: l.into_iter().next().unwrap_or_default() }).collect())
+}
+
+/// Đường dẫn file ảnh của một ô: chính nó, hoặc phần `fileName` trong link AppSheet.
+fn duong_dan(s: &str) -> Option<String> {
+    let s = s.trim();
+    if crate::server::doc_bang::la_file_anh(s) {
+        return Some(s.replace('\\', "/"));
+    }
+    let u = reqwest::Url::parse(s).ok().filter(|u| u.host_str().is_some_and(|h| h.ends_with("appsheet.com")))?;
+    let f = u.query_pairs().find(|(k, _)| k.eq_ignore_ascii_case("fileName"))?.1.trim().to_string();
+    (!f.is_empty()).then_some(f)
+}
+
+/// Tìm file ảnh trong một thư mục Drive theo đường dẫn ghi ở từng ô. `thu_muc`: chính thư mục chứa ảnh, hoặc thư mục cha của nó.
+/// Trả về theo thứ tự `duong`: (ID ảnh, lỗi). Tên phải trùng cả tên file; hai file cùng tên thì không chọn.
+pub async fn tim_trong_thu_muc(thu_muc: &str, duong: &[String]) -> Result<Vec<(String, String)>, String> {
+    let d = Drive::noi().await?;
+    let goc = doc_link(thu_muc)?;
+    let ten_goc = d.ten_thu_muc(&goc).await?;
+    let cat: Vec<Option<(String, String)>> = duong.iter().map(|s| duong_dan(s).map(|p| p.rsplit_once('/').map_or((String::new(), p.clone()), |(a, b)| (a.to_string(), b.to_string())))).collect();
+    // Mỗi thư mục trong bảng: tên file (chữ thường) → các ID
+    let mut kho: BTreeMap<String, Result<BTreeMap<String, Vec<String>>, String>> = BTreeMap::new();
+    let cac: std::collections::BTreeSet<&String> = cat.iter().flatten().map(|x| &x.0).collect();
+    if cac.len() > 20 {
+        return Err("Cột này dẫn tới hơn 20 thư mục khác nhau. Hãy chọn cột khác.".into());
+    }
+    for tm in cac {
+        crate::server::tien_do::bao("Đang tìm ảnh trong thư mục Drive", 0, 0);
+        let mut id = goc.clone();
+        let mut buoc: Vec<&str> = tm.split('/').map(str::trim).filter(|x| !x.is_empty()).collect();
+        // Link người dùng dán có thể là thư mục cuối của đường dẫn, hoặc một thư mục nằm trên nó
+        if let Some(k) = buoc.iter().rposition(|b| b.to_lowercase() == ten_goc.to_lowercase()) {
+            buoc.drain(..=k);
+        }
+        let mut thieu = None;
+        for b in buoc {
+            match d.thu_muc_con(&id, b).await? {
+                Some(i) => id = i,
+                None => {
+                    thieu = Some(format!("Không thấy thư mục \"{b}\" trong \"{ten_goc}\"."));
+                    break;
+                }
+            }
+        }
+        let r = match thieu {
+            Some(e) => Err(e),
+            None => {
+                let (anh, con) = d.anh_trong(&id).await?;
+                if con {
+                    return Err(format!("Thư mục có hơn {} ảnh, app chưa tìm được hết.", anh.len()));
+                }
+                let mut m = BTreeMap::<String, Vec<String>>::new();
+                for a in anh {
+                    m.entry(a.ten.trim().to_lowercase()).or_default().push(a.id);
+                }
+                Ok(m)
+            }
+        };
+        kho.insert(tm.clone(), r);
+    }
+    let sai = |s: &str| (String::new(), s.to_string());
+    Ok(cat
+        .iter()
+        .map(|c| match c {
+            None => sai("Ô này không có tên file ảnh."),
+            Some((tm, f)) => match &kho[tm] {
+                Err(e) => sai(e),
+                Ok(m) => match m.get(&f.trim().to_lowercase()).map(Vec::as_slice) {
+                    None | Some([]) => sai(&format!("Không thấy file \"{f}\" trong thư mục.")),
+                    Some([i]) => (i.clone(), String::new()),
+                    Some(v) => sai(&format!("Thư mục có {} file cùng tên \"{f}\", không biết lấy file nào.", v.len())),
+                },
+            },
+        })
+        .collect())
 }
 
 fn cua_drive(u: &reqwest::Url) -> bool {
@@ -229,6 +316,19 @@ mod tests {
         ] {
             assert_eq!(link_trong_chu(s), r, "{s}");
         }
+    }
+
+    #[test]
+    fn duong_dan_appsheet() {
+        let l = "https://www.appsheet.com/image/getimageurl?appName=App-1&tableName=DM%20TS&fileName=%E1%BA%A2NH%2FTB1.LINK%20HINH.0222.jpg";
+        assert_eq!(duong_dan(l).as_deref(), Some("ẢNH/TB1.LINK HINH.0222.jpg"));
+        assert_eq!(duong_dan("ẢNH/TB1.LINK HINH.0222.jpg").as_deref(), Some("ẢNH/TB1.LINK HINH.0222.jpg"));
+        assert_eq!(duong_dan("https://a.vn/x.jpg?fileName=a.jpg"), None);
+        assert_eq!(duong_dan("Máy bơm 1.5"), None);
+        assert_eq!(link_trong_chu(l), [l]);
+        let trong = "https://www.appsheet.com/image/getimageurl?appName=A&tableName=DM TS&fileName=ẢNH CC/TB1.LINK HINH.jpg";
+        assert_eq!(link_trong_chu(trong), [trong]);
+        assert_eq!(duong_dan(trong).as_deref(), Some("ẢNH CC/TB1.LINK HINH.jpg"));
     }
 
     #[test]

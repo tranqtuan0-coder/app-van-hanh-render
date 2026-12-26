@@ -146,6 +146,7 @@ pub(super) fn Ghep(ctx: Ctx) -> impl IntoView {
         <section class=KHUNG data-testid="xem-truoc">
             <div class="flex flex-wrap items-center gap-2">
                 <h2 class=H2>"4. Xem trước"</h2>
+                <span class="text-sm font-semibold" data-testid="noi-den">{move || format!("Ảnh vào {}", ctx.noi_den())}</span>
                 <span class=format!("{NHAN} {XANH}") data-testid="se-chen">{move || format!("{} ảnh sẽ chèn", khop.get())}</span>
                 <Show when=move || so.get().lt(&khop.get())><span class="text-[0.8125rem] text-ui-muted">{move || format!("Lượt này ghi {} ảnh, phần còn lại ghi ở lượt sau.", so.get())}</span></Show>
                 <Show when=move || con.get().gt(&0)><span class=format!("{NHAN} {VANG}") data-testid="chua-khop">{move || format!("{} ảnh chưa khớp", con.get())}</span></Show>
@@ -173,7 +174,7 @@ pub(super) fn Ghep(ctx: Ctx) -> impl IntoView {
             let (ten, sheet) = ctx.tep.with_untracked(|t| t.as_ref().map(|t| (t.ten.clone(), t.sheet)).unwrap_or_default());
             view! {
                 <Hoi tieu_de="Ghi vào file trên Google Drive?" nut="Chèn ảnh" on_close=Callback::new(move |_| hoi.set(false)) on_ok=Callback::new(move |_| { hoi.set(false); ghi.dispatch(()); })>
-                    <p class="m-0 text-sm">{format!("Chèn {} ảnh vào {ten}. Link giữ nguyên.", so.get_untracked())}</p>
+                    <p class="m-0 text-sm">{format!("Chèn {} ảnh vào {ten}, {}. Link giữ nguyên.", so.get_untracked(), untrack(|| ctx.noi_den()))}</p>
                     <p class="m-0 text-sm">"Ai đang sửa file này thì nhờ họ dừng lại cho tới khi chèn xong."</p>
                     {sheet.then(|| view! { <p class="m-0 text-sm font-semibold text-ui-warn-ink">"Đây là Google Sheet: toàn bộ nội dung được thay bằng bản đã chèn ảnh. Apps Script, bộ lọc, ô đã khóa có thể mất."</p> })}
                 </Hoi>

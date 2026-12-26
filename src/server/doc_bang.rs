@@ -72,7 +72,14 @@ pub fn o_khac_nhau(a: &[u8], b: &[u8], ten: &str) -> Result<Option<(u32, u32)>, 
     Ok(khac.map(|(k, _)| (k.0, k.1)))
 }
 
-/// Chữ và công thức của các ô có địa chỉ web trong trang `ten`: (dòng, cột đếm từ 0, nội dung, là công thức).
+/// Chữ là tên hoặc đường dẫn một file ảnh: "ẢNH DỤNG CỤ/AT00002.LINK HINH.022202.jpg" (cách AppSheet lưu ảnh trong bảng).
+pub fn la_file_anh(s: &str) -> bool {
+    let s = s.trim();
+    let duoi = s.rsplit_once('.').map(|x| x.1.to_ascii_lowercase()).unwrap_or_default();
+    s.len() <= 400 && !s.contains("://") && !s.contains(['\n', '\r']) && matches!(duoi.as_str(), "jpg" | "jpeg" | "png" | "gif" | "webp" | "bmp")
+}
+
+/// Chữ và công thức của các ô có địa chỉ web hoặc đường dẫn file ảnh trong trang `ten`: (dòng, cột đếm từ 0, nội dung, là công thức).
 pub fn o_co_link(b: &[u8], ten: &str, max_rows: u32, max_cols: u32) -> Result<Vec<(u32, u32, String, bool)>, String> {
     use calamine::Reader;
     let loi = |_| "Không đọc được trang này.".to_string();
@@ -82,7 +89,7 @@ pub fn o_co_link(b: &[u8], ten: &str, max_rows: u32, max_cols: u32) -> Result<Ve
     let co = |s: &str| s.contains("://");
     let (r0, c0) = gia_tri.start().unwrap_or_default();
     let mut ra: Vec<_> = gia_tri.used_cells().filter_map(|(r, c, d)| match d {
-        calamine::Data::String(s) if co(s) => Some((r as u32 + r0, c as u32 + c0, s.to_string(), false)),
+        calamine::Data::String(s) if co(s) || la_file_anh(s) => Some((r as u32 + r0, c as u32 + c0, s.to_string(), false)),
         _ => None,
     }).collect();
     let (r0, c0) = cong_thuc.start().unwrap_or_default();

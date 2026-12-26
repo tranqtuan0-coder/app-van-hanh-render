@@ -466,6 +466,16 @@ pub async fn tool_ca_thu_muc(link: String) -> Result<Result<(Vec<AnhDrive>, bool
     Ok(ca::link::cac_anh(&link).await)
 }
 
+/// Tìm ảnh trong thư mục Drive theo đường dẫn ghi ở từng ô: (ID ảnh, lỗi) theo thứ tự `duong`.
+#[server(prefix = "/api/tool", input = leptos::server_fn::codec::Json)]
+pub async fn tool_ca_tim_anh(thu_muc: String, duong: Vec<String>) -> Result<Result<Vec<(String, String)>, String>, ServerFnError> {
+    crate::api::auth::require_editor().await?;
+    if duong.len() > 5000 {
+        return Ok(Err("Quá nhiều dòng trong một lượt.".into()));
+    }
+    Ok(ca::link::tim_trong_thu_muc(&thu_muc, &duong).await)
+}
+
 /// Chạy trong tác vụ riêng: người dùng đóng trang thì vẫn ghi cho xong.
 #[server(prefix = "/api/tool", input = leptos::server_fn::codec::Json)]
 pub async fn tool_ca_ghi(y: YeuCau) -> Result<KetQua, ServerFnError> {

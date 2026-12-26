@@ -551,6 +551,7 @@ pub const FEATURE_FNS: &[(&str, &str)] = &[
     ("tool_ca_mo", "tool.anh"),
     ("tool_ca_bang", "tool.anh"),
     ("tool_ca_link", "tool.anh"),
+    ("tool_ca_tim_anh", "tool.anh"),
     ("tool_ca_thu_muc", "tool.anh"),
     ("tool_ca_ghi", "tool.anh"),
     ("tool_ca_lich_su", "tool.anh"),

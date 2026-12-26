@@ -50,7 +50,7 @@ pub const DOC: &[&str] = &[
     "tool_cd_cac_bang", "tool_cd_khop", "tool_cd_so", "tool_cd_ke", "tool_cd_lich_su", "tool_cd_mot_lan", "tool_dlc_trung",
     "tool_qr_mau", "tool_qr_mot", "tool_qr_bang", "tool_qr_ma", "tool_qr_ma_het", "tool_qr_xem", "tool_qr_ls_ban", "tool_qr_ls_quet", "tool_qr_ls_in",
     "tool_qrf_cac", "tool_qrf_mot", "tool_qrf_ls", "tool_qr_ls_tat", "tool_qrf_da_gui", "quet_mo_form",
-    "tool_ca_email", "tool_ca_bang", "tool_ca_link", "tool_ca_thu_muc", "tool_ca_lich_su",
+    "tool_ca_email", "tool_ca_bang", "tool_ca_link", "tool_ca_tim_anh", "tool_ca_thu_muc", "tool_ca_lich_su",
     "tool_dm_trang", "tool_dm_xem", "tool_dm_lich_su", "tool_dm_mot_lan", "tool_dm_khac", "tool_dm_khac_lan",
 ];
 

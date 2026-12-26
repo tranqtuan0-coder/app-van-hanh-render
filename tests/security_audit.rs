@@ -124,6 +124,7 @@ const EDITOR: &[&str] = &[
     "tool_ca_mo",
     "tool_ca_bang",
     "tool_ca_link",
+    "tool_ca_tim_anh",
     "tool_ca_thu_muc",
     "tool_ca_ghi",
     "tool_ca_lich_su",

@@ -167,6 +167,27 @@ impl Drive {
         Ok(Self::tin_tu(&self.json(r).await?).dau)
     }
 
+    pub async fn ten_thu_muc(&self, id: &str) -> Result<String, String> {
+        let t = self.tin(id).await?;
+        if t.mime != MIME_THU_MUC {
+            return Err("Link này không phải thư mục Google Drive.".into());
+        }
+        Ok(t.ten)
+    }
+
+    /// ID của thư mục con tên `ten` (không phân biệt hoa thường).
+    pub async fn thu_muc_con(&self, cha: &str, ten: &str) -> Result<Option<String>, String> {
+        let q = format!("'{cha}' in parents and trashed = false and mimeType = '{MIME_THU_MUC}'");
+        let r = self.c.get(format!("{}/drive/v3/files", self.goc)).query(&[("q", q.as_str()), ("fields", "files(id,name)"), ("pageSize", "1000"), ("includeItemsFromAllDrives", "true")]);
+        let v = self.json(r).await?;
+        let cac: Vec<&str> = v["files"].as_array().into_iter().flatten().filter(|f| f["name"].as_str().is_some_and(|n| n.trim().to_lowercase() == ten.trim().to_lowercase())).filter_map(|f| f["id"].as_str()).collect();
+        match cac.as_slice() {
+            [] => Ok(None),
+            [i] => Ok(Some(i.to_string())),
+            _ => Err(format!("Có nhiều thư mục cùng tên \"{ten}\". Hãy dán link của đúng thư mục chứa ảnh.")),
+        }
+    }
+
     /// Ảnh trong một thư mục, theo tên. `bool`: còn ảnh nữa chưa lấy.
     pub async fn anh_trong(&self, thu_muc: &str) -> Result<(Vec<AnhDrive>, bool), String> {
         let t = self.tin(thu_muc).await?;

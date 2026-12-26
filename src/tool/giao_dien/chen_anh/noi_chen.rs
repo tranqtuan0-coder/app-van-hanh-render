@@ -31,9 +31,9 @@ pub(super) fn NoiChen(ctx: Ctx) -> impl IntoView {
     let nhan = move |r: Result<TepMo, String>| async move {
         let r = match r {
             Ok(t) => {
-                ctx.trang.set(t.trang.first().cloned().unwrap_or_default());
+                ctx.trang.set(sheet_dau(&t.trang));
                 ctx.tep.set(Some(t));
-                ctx.doc_bang(false).await
+                if ctx.trang.with_untracked(String::is_empty) { Ok(()) } else { ctx.doc_bang(false).await }
             }
             Err(e) => Err(e),
         };
@@ -100,12 +100,8 @@ pub(super) fn NoiChen(ctx: Ctx) -> impl IntoView {
             {loi_view(loi)}
             {move || ctx.tep.get().map(|t| view! {
                 <div><span class=format!("{NHAN} {XANH}") data-testid="ten-file">{format!("✓ {}", t.ten)}</span></div>
+                {chon_sheet(t.trang.clone(), move || ctx.trang.get(), move || ban.get(), doi_trang)}
                 <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm font-semibold">
-                    <label class="flex items-center gap-2">"Trang"
-                        <select class=CHON aria-label="Trang" disabled=move || ban.get() on:change=move |ev| doi_trang(event_target_value(&ev))>
-                            {t.trang.iter().map(|x| { let c = ctx.trang.with_untracked(|y| y == x); view! { <option value=x.clone() selected=c>{x.clone()}</option> } }).collect_view()}
-                        </select>
-                    </label>
                     <Show when=move || ctx.bang.with(Option::is_some)>
                         <label class="flex items-center gap-2">"Dòng tiêu đề"
                             <input type="number" min="1" class=format!("{O_NHAP} w-20") aria-label="Dòng tiêu đề" prop:value=move || (ctx.tieu_de.get() + 1).to_string()
