@@ -29,6 +29,7 @@
 
 | Việc | Ở đâu | Trạng thái |
 |---|---|---|
+| **Người theo dõi thêm, sửa dòng của mình tới 24h hôm sau; đọc link thư mục Drive; Tổng quan thẻ tự tạo luôn hiện số từ trang khác; ô chọn bộ phận mở lên trên khi hết chỗ** (`giao-dien/quan-tri.md`) | đã merge vào `main` 26/12/2026 | Người dùng yêu cầu 26/12/2026. 977 test đạt; RAM build đo tại `c0c0f3e` cao nhất 3.437 MB, mã thoát 0. Link thư mục Drive mới thử với Google giả. Chưa bấm thử trên màn hình: Hồ sơ, sửa dòng thẻ tự tạo. Chưa đẩy lên Render |
 | **Chèn ảnh: ghép ảnh theo tên file AppSheet dù tên gần giống, dòng gợi ý đứng đầu** (`tool-chep-anh.md`) | đã merge vào `main` 26/12/2026 | Người dùng yêu cầu 26/12/2026. 971 test đạt; RAM build đo tại `b5c8c35` cao nhất 3.428 MB, mã thoát 0. Chưa thử với AppSheet thật. Chưa đẩy lên Render |
 | **Năng Lượng: khung bất thường chia Điện, Nước, tô màu cao thấp, hết tràn khung; Chèn ảnh: ô dán link và chọn sheet ở bước 2** (`nang-luong.md`, `tool-chep-anh.md`) | đã merge vào `main` 26/12/2026 | Người dùng yêu cầu 26/12/2026. 970 test đạt; RAM build đo tại `5d68bff` cao nhất 3.427 MB, mã thoát 0. Chưa đẩy lên Render |
 | **Chèn ảnh: ảnh AppSheet theo tên file ghi ở từng dòng, bắt chọn sheet** (`tool-chep-anh.md`) | đã merge vào `main` 26/12/2026 | Người dùng đồng ý merge. 970 test đạt; RAM build đo tại `69a0672` cao nhất 3.407 MB, mã thoát 0. Thử với Google giả; chưa biết link AppSheet thật có tải thẳng được không. Chưa đẩy lên Render |
