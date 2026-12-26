@@ -238,6 +238,36 @@ Chia theo 3 dạng, mỗi dạng theo cấp bậc **chung → từng thẻ → t
 
 > 🔒 **CHỐT 5.1 (22/12/2026):** người dùng đồng ý cả mục, gồm 3 điểm Claude tự chọn: "phần code lớn" = thẻ/tính năng mới hoặc thư viện mới; ngưỡng báo trước khi merge = còn dư dưới 2 GB so với 8 GB; ý truy vấn database gọn · `docs/quy-trinh-repo.md`, commit 0c2b0ad
 
+### 5.2 Lấy dữ liệu dạng bảng: nhiều file, nhiều tab (người dùng yêu cầu 26/12/2026)
+
+> 🔒 "Việc nhiều tab áp dụng cho nhiều file nhiều nội dung khác nhau. Không chỉ riêng vật tư. Đây là điều kiện đầu tiên của tất cả file dạng bảng"
+
+Mọi chỗ trong app nhận Google Sheet hoặc file Excel phải:
+
+1. Nhận nhiều file, mỗi file nhiều tab; hiện hết các tab để tick, không bắt làm từng tab.
+2. Mỗi tab tự nhận nội dung theo tiêu đề cột; tab không dùng được thì ghi lý do.
+3. Xem trước chung rồi mới đưa vào, một lần cho tất cả. Dòng không đưa vào ghi rõ file, tab, số dòng, lý do. Làm lại không ghi trùng.
+
+Cách gộp (điểm tự chọn): cùng nội dung thì nối dòng; khác nội dung mà có chung cột mã thì ghép theo mã; không có gì chung thì để thành bảng riêng, không ép gộp.
+
+Phần dùng chung (26/12/2026), chỗ mới nhận dữ liệu dạng bảng thì gọi lại, không viết riêng:
+
+- Máy chủ `src/server/nhieu_bang.rs`: `xem` (các tab của nhiều file, nơi dùng đưa vào hàm nhận tab), `doc` (đọc đủ một tab). File Excel, CSV gửi lên `POST /bang/tep` được giữ tạm ở bảng `bang_tam`, `bang_tam_tab` (migration 0069) và có mã `tam:…` dùng như link; chỉ người gửi đọc được, quá 6 giờ thì xóa ở lần gửi file kế tiếp.
+- Giao diện `src/components/nhieu_bang.rs`: `ChonNhieuBang` và `NhieuBang::lam_tung_tab` (kết quả hiện ở từng tab).
+- Mức (điểm tự chọn): 10 link một lượt, file 10 MB, tab 20.000 dòng, 100 cột, nối tối đa 30 tab.
+
+| Chỗ | Nguồn | Nhiều tab thì |
+|---|---|---|
+| Vật tư › Từ Google Sheet, Excel | Sheet, Excel, CSV | Gộp theo mã vật tư, xem trước chung, đưa vào một lần |
+| Tool › Chuyển đổi dữ liệu | Sheet, Excel, CSV | Mỗi tab một nguồn (tối đa 20), hoặc nối thành một bảng chỉ đọc có cột "Lấy từ" |
+| Tool › Tạo mẫu QR, nguồn của form | Sheet, Excel, CSV | Nối thành một bảng. Sheet đọc lại được khi có thay đổi |
+| Tool › Đổi ID thiết bị | Sheet, Excel, CSV | Dồn vào bảng đang soạn |
+| Dữ liệu chung › + Thêm nhiều file, nhiều tab | Sheet | Mỗi tab một nguồn, cột tự ghép, xem trước rồi lưu. "+ Thêm nguồn" vẫn dùng khi phải tự ghép cột |
+| Nguồn của Bảo trì, Lịch tiệc, Năng Lượng | Sheet | Mỗi tab một nguồn, tự tìm hàng tiêu đề |
+| Thêm thẻ | | Chưa có code, dùng lại phần này |
+
+Chưa làm: Tool Chèn ảnh vào ô (mỗi lần một file, một tab), nơi lưu của form QR (ghi vào đúng một tab).
+
 ## 6. Cách viết hướng dẫn trong docs (bắt buộc)
 
 - Mỗi bước ghi rõ **vào từ đâu, bấm vào đâu, chọn gì** (vị trí trên màn hình, tên nút), như mục 2.1.

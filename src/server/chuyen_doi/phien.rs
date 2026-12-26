@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::types::{Json, Uuid};
 use sqlx::{PgConnection, PgPool};
 
-use super::nguon::{self, khong_ghi, NGUON_TOI_DA};
+use super::nguon::{self, khong_ghi, NGUON_TOI_DA, O_PHIEN};
 use super::tinh::{self, Nguon};
 use crate::tool::kieu::{Cach, Cap, CauHinh, KeXem, KetQua, KhopXem, Lenh, LocSo, Loai, NguonXem, PhuXem, Phien, Quyet, SoXem, MOI_TRANG};
 
@@ -100,8 +100,12 @@ fn xem_nguon(n: &Nguon, khong_ghi: String) -> NguonXem {
 pub async fn them_nguon(pool: &PgPool, me: Uuid, phien: &str, mut n: Nguon) -> Result<KetQua, sqlx::Error> {
     let mut tx = pool.begin().await?;
     let Some(m) = mo(&mut tx, me, phien).await? else { return Ok(KetQua::loi(KHONG_CO)) };
-    if m.nguon.len() as i64 >= NGUON_TOI_DA {
+    if m.nguon.len() >= NGUON_TOI_DA {
         return Ok(KetQua::loi(format!("Tối đa {NGUON_TOI_DA} nguồn một lần.")));
+    }
+    let o = |n: &Nguon| n.luoi.len() * n.rong();
+    if m.nguon.iter().map(o).sum::<usize>() + o(&n) > O_PHIEN {
+        return Ok(KetQua::loi(format!("Các nguồn cộng lại quá lớn. Tối đa {O_PHIEN} ô.")));
     }
     // Hai nguồn trùng tên thì đánh số để phân biệt trong lịch sử
     let goc = n.ten.clone();

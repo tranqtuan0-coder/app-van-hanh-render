@@ -7,7 +7,7 @@ use sqlx::PgPool;
 
 use super::form_ghi;
 use super::form_doc::{cot_can, rut, vi_tri, Rut};
-use super::mau::{self, doc_nguon, KetDoc};
+use super::mau::{self, doc_nguon};
 use crate::server::auth::users::AuthUser;
 use crate::server::chuyen_doi::nguon::ma_moi;
 use crate::tool::kieu::KetQua;
@@ -132,13 +132,12 @@ pub async fn kiem(pool: &PgPool, me: &AuthUser, quyen: &[String], mau_id: &str, 
             continue;
         }
         let r = match doc_nguon(pool, me, quyen, &g.nguon).await {
-            Ok(KetDoc::Xong(n)) => {
+            Ok(n) => {
                 if i > 0 {
                     ch.nguon[i - 1].nguon.ten = n.ten.clone();
                 }
                 rut(&n, &g.cot_ma, &can).map(|r| (r, n.ten.clone()))
             }
-            Ok(KetDoc::ChonTab(_)) => Err("Chưa chọn tab.".into()),
             Err(e) => Err(e),
         };
         match r {

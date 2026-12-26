@@ -13,7 +13,7 @@ use leptos_router::hooks::use_query_map;
 
 pub(super) use self::huong_dan::TaiKhoanGoogle;
 use self::huong_dan::{GioiThieu, HuongDanBuoc};
-pub(super) use self::nguon::{loi_view, ChonTab};
+pub(super) use self::nguon::loi_view;
 use super::super::api::*;
 use super::super::kieu::*;
 use super::{KHUNG, NUT_CHINH, NUT_LOC, NUT_PHU, TD, TH};

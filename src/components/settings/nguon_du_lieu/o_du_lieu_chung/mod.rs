@@ -15,6 +15,7 @@ use self::form_danh_sach::FormDanhSach;
 use self::them_nguon::ThemNguon;
 use super::chung::{AppTab, ShareInfo, ROW_GRID, SMALL_BTN_CLASS, SUBMIT_CLASS};
 use super::hang_nguon::HangNguon;
+use super::them_nhieu_nguon::{LoaiNguon, ThemNhieuNguon};
 use crate::api::du_lieu_chung::{dlc_danh_sach, dlc_muc, DanhSach, LocMuc, TrangMuc, KIND};
 use crate::api::sheet_sources::SheetSourceItem;
 use crate::components::equipment_table::ErrorNotice;
@@ -39,6 +40,7 @@ pub(super) enum CuaSo {
     TaoDanhSach,
     Cot(DanhSach),
     ThemNguon(DanhSach),
+    ThemNhieu(DanhSach),
     /// Danh sách, id nguồn
     SuaNguon(DanhSach, String),
 }
@@ -159,6 +161,7 @@ fn NhomDanhSach(
                     <a href=format!("{VE}&ds={}", d.id) class=format!("{SMALL_BTN_CLASS} inline-flex items-center no-underline")>"Xem mục"</a>
                     <button type="button" class=SMALL_BTN_CLASS on:click=move |_| cua_so.set(Some(CuaSo::Cot(kho.get_value())))>"Cột"</button>
                     <button type="button" class=SMALL_BTN_CLASS on:click=move |_| cua_so.set(Some(CuaSo::ThemNguon(kho.get_value())))>"+ Thêm nguồn"</button>
+                    <button type="button" class=SMALL_BTN_CLASS data-testid="them-nhieu" on:click=move |_| cua_so.set(Some(CuaSo::ThemNhieu(kho.get_value())))>"+ Thêm nhiều file, nhiều tab"</button>
                 </div>
             </div>
             {if co_nguon {
@@ -197,6 +200,7 @@ pub(super) fn CuaSoDlc(cua_so: RwSignal<Option<CuaSo>>, on_changed: Callback<()>
             CuaSo::TaoDanhSach => view! { <FormDanhSach dang=None on_close=on_close on_saved=on_saved /> }.into_any(),
             CuaSo::Cot(d) => view! { <FormDanhSach dang=Some(d) on_close=on_close on_saved=on_saved /> }.into_any(),
             CuaSo::ThemNguon(d) => view! { <ThemNguon ds=d id=String::new() on_close=on_close on_saved=on_saved /> }.into_any(),
+            CuaSo::ThemNhieu(d) => view! { <ThemNhieuNguon loai=LoaiNguon::DungChung(d) on_close=on_close on_saved=on_saved on_doi=on_changed /> }.into_any(),
             CuaSo::SuaNguon(d, id) => view! { <ThemNguon ds=d id=id on_close=on_close on_saved=on_saved /> }.into_any(),
         })
     }

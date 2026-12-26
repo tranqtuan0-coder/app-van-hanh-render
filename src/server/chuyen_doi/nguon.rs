@@ -13,6 +13,8 @@ use crate::server::auth::users::AuthUser;
 use crate::server::du_lieu_chung::{self as dlc, doc_sheet::ten_tab};
 use crate::server::export::data::{self, ExportError};
 use crate::server::export::Table;
+use crate::api::nhieu_bang::DAU_TAM;
+use crate::server::nhieu_bang;
 use crate::server::sheets::{self, GoogleApp};
 use crate::tool::kieu::{BangDb, Loai};
 
@@ -20,7 +22,11 @@ pub const DONG_TOI_DA: usize = 20_000;
 pub const COT_TOI_DA: usize = 100;
 /// Số ô tối đa của một nguồn, để máy chủ không hết bộ nhớ.
 const O_TOI_DA: usize = 400_000;
-pub const NGUON_TOI_DA: i64 = 6;
+pub const NGUON_TOI_DA: usize = 20;
+/// Số ô của mọi nguồn trong một bản nháp cộng lại.
+pub const O_PHIEN: usize = 6 * O_TOI_DA;
+/// Số tab nối được thành một bảng.
+const TAB_NOI: usize = 30;
 /// Khóa Google dùng cho tool này (chọn ở Quản trị › Google).
 pub const KHOA: GoogleApp = GoogleApp::CommonData;
 
@@ -78,56 +84,108 @@ fn nguon(loai: Loai, ten: String, dia_chi: Value, luoi: Vec<Vec<String>>) -> Res
     Ok(Nguon { id: ma_moi(), loai, ten, dia_chi, tieu_de, luoi })
 }
 
-/// Lưới đã đọc sẵn từ một file khác Excel (CSV).
-pub fn tu_luoi(ten: &str, luoi: Vec<Vec<String>>) -> Result<Nguon, String> {
-    nguon(Loai::Excel, ten.chars().take(80).collect(), json!({}), luoi_deu(luoi))
-}
-
-/// Các dòng của CSV có thể khác số ô.
+/// Các dòng có thể khác số ô.
 fn luoi_deu(mut luoi: Vec<Vec<String>>) -> Vec<Vec<String>> {
     let rong = luoi.iter().map(Vec::len).max().unwrap_or(0).min(COT_TOI_DA + 1);
     luoi.iter_mut().for_each(|r| r.resize(rong, String::new()));
     luoi
 }
 
-/// Kết quả đọc, hoặc các tab để người dùng chọn.
-pub enum Doc {
-    Xong(Nguon),
-    ChonTab(Vec<String>),
+/// Lưới đã đọc sẵn từ một file.
+pub fn tu_luoi(ten: &str, dia_chi: Value, luoi: Vec<Vec<String>>) -> Result<Nguon, String> {
+    nguon(Loai::Excel, ten.into(), dia_chi, luoi_deu(luoi))
 }
 
-pub async fn doc_sheet(link: &str, tab: &str) -> Result<Doc, String> {
+/// Một tab Google Sheet. `tab` rỗng thì file phải chỉ có một tab.
+async fn doc_sheet(link: &str, tab: &str) -> Result<Nguon, String> {
     let id = sheets::parse_sheet_input(link)?;
     let cau = |e, t: &str| dlc::doc_sheet::cau_loi(&e, &id, t);
     let tabs = sheets::tabs(KHOA, &id).await.map_err(|e| cau(e, tab))?;
     let tab = match (tabs.iter().find(|t| t.0 == tab), &tabs[..]) {
         (Some(t), _) => t,
-        (None, [mot]) => mot,
-        _ => return Ok(Doc::ChonTab(tabs.into_iter().map(|t| t.0).collect())),
+        (None, [mot]) if tab.is_empty() => mot,
+        _ if tab.is_empty() => return Err("Chưa chọn tab.".into()),
+        _ => return Err(format!("Không còn tab “{tab}” trong file.")),
     };
     let vung = ten_tab(&tab.0);
     let (luoi, file) = tokio::try_join!(sheets::fetch_values(KHOA, &id, &vung), sheets::ten_file(KHOA, &id)).map_err(|e| cau(e, &tab.0))?;
     let file: String = file.chars().take(80).collect();
-    nguon(Loai::Sheet, if file.is_empty() { tab.0.clone() } else { format!("{file} › {}", tab.0) }, json!({ "sheet": id, "tab": tab.0 }), luoi).map(Doc::Xong)
+    nguon(Loai::Sheet, if file.is_empty() { tab.0.clone() } else { format!("{file} › {}", tab.0) }, json!({ "sheet": id, "tab": tab.0 }), luoi)
 }
 
-/// Đọc file Excel trên luồng riêng. File không được lưu lại, chỉ lưu nội dung các ô.
-pub async fn doc_excel(ten_file: String, bytes: Vec<u8>, tab: String) -> Result<Doc, String> {
-    tokio::task::spawn_blocking(move || {
-        let b = crate::server::doc_bang::doc_toi_da(bytes, DONG_TOI_DA + 1, COT_TOI_DA + 1)?;
-        let mut co: Vec<_> = b.trang.into_iter().filter(|t| t.dong.len() > 1).collect();
-        let vi_tri = match (co.iter().position(|t| t.ten == tab), co.len()) {
-            (Some(i), _) => i,
-            (None, 0) => return Err("File này chưa có dữ liệu.".into()),
-            (None, 1) => 0,
-            _ => return Ok(Doc::ChonTab(co.into_iter().map(|t| t.ten).collect())),
-        };
-        let t = co.swap_remove(vi_tri);
-        let goc = ten_file.rsplit_once('.').map_or(ten_file.as_str(), |x| x.0).chars().take(80).collect::<String>();
-        nguon(Loai::Excel, format!("{goc} › {}", t.ten), json!({ "file": ten_file, "tab": t.ten }), t.dong).map(Doc::Xong)
-    })
-    .await
-    .map_err(|_| "Không đọc được file này.".to_string())?
+/// Một tab của Google Sheet hoặc của file đang giữ tạm (`tam:…`).
+pub async fn doc_tab(pool: &PgPool, me: Uuid, link: &str, tab: &str) -> Result<Nguon, String> {
+    if !link.starts_with(DAU_TAM) {
+        return doc_sheet(link, tab).await;
+    }
+    let (file, luoi) = nhieu_bang::doc(pool, KHOA, me, link, tab).await?;
+    tu_luoi(&format!("{} › {tab}", file.chars().take(80).collect::<String>()), json!({ "file": file, "tab": tab }), luoi)
+}
+
+/// Nhiều tab, nhiều file nối thành một bảng; một tab thì giữ nguyên.
+pub async fn doc_nhieu(pool: &PgPool, me: Uuid, chon: &[(String, String)]) -> Result<Nguon, String> {
+    if chon.is_empty() || chon.len() > TAB_NOI {
+        return Err(format!("Chọn từ 1 đến {TAB_NOI} tab."));
+    }
+    let mut ds = Vec::new();
+    let mut o = 0;
+    for (link, tab) in chon {
+        let n = doc_tab(pool, me, link, tab).await?;
+        o += n.luoi.len() * n.rong();
+        if o > O_TOI_DA {
+            return Err(format!("Các tab cộng lại quá lớn. Tối đa {O_TOI_DA} ô."));
+        }
+        ds.push(n);
+    }
+    noi(ds)
+}
+
+/// Cột app thêm khi nối nhiều tab: dòng này lấy từ file, tab nào.
+pub const COT_TU: &str = "Lấy từ";
+
+/// Nối dòng của nhiều bảng, ghép cột theo tên (không phân biệt hoa thường). Bảng không chung cột nào với bảng đầu thì không nối.
+pub fn noi(mut ds: Vec<Nguon>) -> Result<Nguon, String> {
+    if ds.len() < 2 {
+        return ds.pop().ok_or_else(|| "Chưa chọn tab.".to_string());
+    }
+    let khoa = |t: &str| t.trim().to_lowercase();
+    let mut cot: Vec<String> = (0..ds[0].rong()).map(|j| ds[0].ten_cot(j)).collect();
+    let so_dau = cot.len();
+    let mut dong: Vec<Vec<String>> = Vec::new();
+    for n in &ds {
+        // Hai cột cùng tên trong một bảng: cột sau đứng thành cột riêng, không đè cột trước
+        let mut vi_tri: Vec<usize> = Vec::new();
+        for j in 0..n.rong() {
+            let t = n.ten_cot(j);
+            let k = (0..cot.len()).find(|k| khoa(&cot[*k]) == khoa(&t) && !vi_tri.contains(k));
+            vi_tri.push(k.unwrap_or_else(|| {
+                cot.push(t);
+                cot.len() - 1
+            }));
+        }
+        if !vi_tri.iter().any(|k| *k < so_dau) {
+            return Err(format!("“{}” không có cột nào cùng tên với “{}” nên không nối được.", n.ten, ds[0].ten));
+        }
+        for r in n.luoi[n.tieu_de + 1..].iter().filter(|r| r.iter().any(|c| !c.is_empty())) {
+            let mut d = vec![String::new(); cot.len()];
+            vi_tri.iter().zip(r).for_each(|(k, c)| d[*k] = c.clone());
+            d.push(n.ten.clone());
+            dong.push(d);
+        }
+    }
+    let rong = cot.len();
+    for d in &mut dong {
+        let tu = d.pop().unwrap_or_default();
+        d.resize(rong, String::new());
+        d.push(tu);
+    }
+    cot.push(COT_TU.into());
+    let ten = format!("{} và {} tab khác", ds[0].ten, ds.len() - 1);
+    let tab: Vec<&String> = ds.iter().map(|n| &n.ten).collect();
+    let dia_chi = json!({ "file": ten, "noi": tab });
+    let mut n = nguon(Loai::Excel, ten, dia_chi, std::iter::once(cot).chain(dong).collect())?;
+    n.tieu_de = 0;
+    Ok(n)
 }
 
 /// Các bảng trên Database mà người này đọc được.
@@ -222,5 +280,31 @@ mod tests {
         assert_eq!(lam_deu(vec![r(&[" Tên ", "", ""]), r(&["Quạt", "4 "]), r(&["", ""])]).unwrap(), vec![r(&["Tên", ""]), r(&["Quạt", "4"])]);
         assert!(lam_deu(vec![r(&["Tên"])]).is_err());
         assert!(lam_deu(vec![r(&["x"]); DONG_TOI_DA + 1]).unwrap_err().contains("quá lớn"));
+    }
+
+    fn bang(ten: &str, d: &[&[&str]]) -> Nguon {
+        tu_luoi(ten, json!({}), d.iter().map(|r| r.iter().map(|c| c.to_string()).collect()).collect()).unwrap()
+    }
+
+    #[test]
+    fn noi_nhieu_tab_theo_ten_cot() {
+        let a = bang("T11", &[&["BÁO CÁO"], &["Mã", "Tên", "SL"], &["A1", "Bơm", "2"], &["", "", ""], &["A2", "Van", "3"]]);
+        let n = noi(vec![a.clone(), bang("T12", &[&["SL", "MÃ", "Ghi chú"], &["9", "A1", "mới"]])]).unwrap();
+        assert_eq!(n.luoi, [
+            ["Mã", "Tên", "SL", "Ghi chú", "Lấy từ"],
+            ["A1", "Bơm", "2", "", "T11"],
+            ["A2", "Van", "3", "", "T11"],
+            ["A1", "", "9", "mới", "T12"],
+        ]);
+        assert_eq!((n.tieu_de, n.loai), (0, Loai::Excel));
+        let e = noi(vec![a.clone(), bang("Điện", &[&["Ngày", "Kw"], &["1/1", "5"]])]).unwrap_err();
+        assert!(e.contains("Điện"), "{e}");
+        assert_eq!(noi(vec![a.clone()]).unwrap().luoi, a.luoi, "một tab thì giữ nguyên");
+    }
+
+    #[test]
+    fn noi_khong_de_len_cot_cung_ten() {
+        let a = bang("A", &[&["Mã", "Ngày", "Ngày"], &["1", "x", "y"]]);
+        assert_eq!(noi(vec![a.clone(), a]).unwrap().luoi[2], ["1", "x", "y", "A"]);
     }
 }

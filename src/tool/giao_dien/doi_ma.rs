@@ -6,11 +6,11 @@ use leptos::prelude::*;
 use super::super::api::*;
 use super::super::kieu::KetQua;
 use super::super::kieu_doi_ma::*;
-use super::chuyen_doi::{loi_view, ChonTab, Hoi, TaiKhoanGoogle, BANG, DO, H2, NHAN, O_NHAP, VANG, XAM, XANH};
+use super::chuyen_doi::{Hoi, TaiKhoanGoogle, BANG, DO, H2, NHAN, O_NHAP, VANG, XAM, XANH};
 use super::{KHUNG, NUT_CHINH, NUT_LOC, NUT_PHU, TD, TH};
 use crate::api::export::build;
 use crate::components::equipment_table::{ErrorNotice, TableSkeleton};
-use crate::components::gui_tep::{pick, send_fields, Picked};
+use crate::components::nhieu_bang::{ChonNhieuBang, DangDoc, NhieuBang};
 use crate::components::toast::Toasts;
 use crate::components::ui::{err_text, Dialog, DialogActions, ExportButtons, NutAnHien, PhanTrang, CHON};
 use crate::state::UserContext;
@@ -89,8 +89,8 @@ pub fn DoiMaPage() -> impl IntoView {
                         </div>
                         <ExportButtons path=XUAT feature="tool.doi_ma" query=Signal::stored(String::new()) />
                     </div>
-                    <Show when=move || them.get() == "excel"><NhanExcel ctx=ctx xong=dong_them /></Show>
-                    <Show when=move || them.get() == "sheet"><NhanSheet ctx=ctx xong=dong_them /></Show>
+                    <Show when=move || them.get() == "excel"><NhanBang sheet=false ctx=ctx xong=dong_them /></Show>
+                    <Show when=move || them.get() == "sheet"><NhanBang sheet=true ctx=ctx xong=dong_them /></Show>
                     <BoLoc ctx=ctx />
                     <BangSoan ctx=ctx />
                     <div class="flex flex-wrap items-center justify-end gap-2">
@@ -180,61 +180,36 @@ fn BangSoan(ctx: Ctx) -> impl IntoView {
 
 const COT_CAN: &str = "Bảng có cột “ID cũ” và cột “ID mới” hoặc “Tên mới”. Ô trống thì giữ nguyên.";
 
+/// Đưa bảng ID từ nhiều tab của nhiều Google Sheet hoặc nhiều file vào bảng đang soạn.
 #[component]
-fn NhanExcel(ctx: Ctx, xong: Callback<()>) -> impl IntoView {
-    let file: StoredValue<Option<(Picked, String)>, LocalStorage> = StoredValue::new_local(None);
-    let (loi, tab, ban) = (RwSignal::new(String::new()), RwSignal::new(Vec::<String>::new()), RwSignal::new(false));
-    let gui = move |t: String| {
-        let Some((f, ten)) = file.get_value() else { return };
-        loi.set(String::new());
-        ban.set(true);
+fn NhanBang(sheet: bool, ctx: Ctx, xong: Callback<()>) -> impl IntoView {
+    let n = NhieuBang::default();
+    let nhan = move |_| {
         leptos::task::spawn_local(async move {
-            let r = send_fields("/tool/doi-ma/tep", &[("file_name", &ten), ("tab", &t)], &f, 10).await;
-            ban.set(false);
-            match r {
-                Ok((true, m, _)) => { ctx.toasts.push(true, m); xong.run(()); }
-                Ok((_, _, Some(k))) if !k.is_empty() => tab.set(k.lines().map(String::from).collect()),
-                Ok((_, m, _)) | Err(m) => loi.set(m),
+            let (duoc, hong) = n.lam_tung_tab(true, |t| async move {
+                match tool_dm_nhan(t.link, t.tab.ten).await {
+                    Ok(k) if k.ok => Ok(k.message),
+                    Ok(k) => Err(k.message),
+                    Err(e) => Err(err_text(&e)),
+                }
+            }).await;
+            if hong == 0 {
+                ctx.toasts.push(true, format!("Đã đưa {duoc} tab vào bảng đang soạn."));
+                xong.run(());
+            } else {
+                ctx.moi.update(|m| *m += 1);
             }
         });
     };
     view! {
-        <div class=KHUNG data-testid="doi-ma-excel">
+        <div class=KHUNG data-testid=if sheet { "doi-ma-sheet" } else { "doi-ma-excel" }>
             <p class="m-0 text-[0.8125rem]">{COT_CAN}</p>
-            <input type="file" aria-label="Chọn file Excel" accept=".xlsx,.xlsm,.xls,.ods" class="text-[0.8125rem]" disabled=move || ban.get()
-                on:change=move |ev| if let Some((f, t, _)) = pick(ev) { file.set_value(Some((f, t))); tab.set(vec![]); gui(String::new()); } />
-            {move || ban.get().then(|| view! { <p class="m-0 text-[0.8125rem] text-ui-muted" role="status">"Đang đọc…"</p> })}
-            <ChonTab tab=tab ban=ban.into() on_chon=Callback::new(gui) />
-            {loi_view(loi)}
+            {sheet.then(|| view! { <TaiKhoanGoogle /> })}
+            <ChonNhieuBang n=n sheet=sheet excel=!sheet doc=Callback::new(|l| Box::pin(tool_dm_xem_tab(l)) as DangDoc) />
+            <Show when=move || n.tep.with(|t| !t.is_empty())>
+                <div><button type="button" class=NUT_CHINH data-testid="nhan-tab" disabled=move || n.ban.get() || n.so_chon() == 0 on:click=nhan>{move || if n.ban.get() { "Đang đọc…".to_string() } else { format!("Đưa {} tab vào bảng", n.so_chon()) }}</button></div>
+            </Show>
         </div>
-    }
-}
-
-#[component]
-fn NhanSheet(ctx: Ctx, xong: Callback<()>) -> impl IntoView {
-    let (link, loi, tab) = (RwSignal::new(String::new()), RwSignal::new(String::new()), RwSignal::new(Vec::<String>::new()));
-    let doc = Action::new(move |t: &String| {
-        let t = t.clone();
-        loi.set(String::new());
-        async move {
-            match tool_dm_sheet(link.get_untracked(), t).await {
-                Ok(k) if k.ok => { ctx.toasts.push(true, k.message); xong.run(()); }
-                Ok(k) if !k.tab.is_empty() => tab.set(k.tab),
-                Ok(k) => loi.set(k.message),
-                Err(e) => loi.set(err_text(&e)),
-            }
-        }
-    });
-    let ban = doc.pending();
-    view! {
-        <form class=KHUNG data-testid="doi-ma-sheet" on:submit=move |ev| { ev.prevent_default(); tab.set(vec![]); doc.dispatch(String::new()); }>
-            <p class="m-0 text-[0.8125rem]">{COT_CAN}</p>
-            <TaiKhoanGoogle />
-            <input type="text" class=O_NHAP aria-label="Link Google Sheet" placeholder="https://docs.google.com/spreadsheets/d/…" prop:value=move || link.get() on:input=move |ev| link.set(event_target_value(&ev)) />
-            <ChonTab tab=tab ban=ban.into() on_chon=Callback::new(move |t| { doc.dispatch(t); }) />
-            {loi_view(loi)}
-            <div><button type="submit" class=NUT_CHINH disabled=move || ban.get() || link.with(|l| l.trim().is_empty())>{move || if ban.get() { "Đang đọc…" } else { "Đọc Sheet" }}</button></div>
-        </form>
     }
 }
 

@@ -8,7 +8,7 @@ use sqlx::{PgPool, Postgres, QueryBuilder};
 use super::trang::{kiem, mot_tem, Tem};
 use super::ve::{noi_dung, Ma, MA_DAI_NHAT};
 use crate::server::auth::users::AuthUser;
-use crate::server::chuyen_doi::nguon::{self, Doc};
+use crate::server::chuyen_doi::nguon;
 use crate::server::chuyen_doi::tinh::Nguon;
 use crate::server::databases::{lookup::THIET_BI, routing};
 use crate::tool::kieu::{KetQua, Loai};
@@ -18,19 +18,15 @@ use crate::tool::kieu_qr::*;
 const GIA_TRI_LOC: usize = 50;
 const GIO: &str = "to_char(m.luc AT TIME ZONE 'Asia/Ho_Chi_Minh', 'DD/MM/YYYY HH24:MI')";
 
-pub(super) enum KetDoc {
-    Xong(Box<Nguon>),
-    ChonTab(Vec<String>),
-}
-
-pub(super) async fn doc_nguon(pool: &PgPool, me: &AuthUser, quyen: &[String], n: &NguonQr) -> Result<KetDoc, String> {
+pub(super) async fn doc_nguon(pool: &PgPool, me: &AuthUser, quyen: &[String], n: &NguonQr) -> Result<Nguon, String> {
     match n.loai {
-        Loai::Sheet => Ok(match nguon::doc_sheet(&n.link, &n.tab).await? {
-            Doc::Xong(n) => KetDoc::Xong(Box::new(n)),
-            Doc::ChonTab(t) => KetDoc::ChonTab(t),
-        }),
+        Loai::Sheet if n.link.trim().is_empty() => Err("Chọn tab.".into()),
+        Loai::Sheet => {
+            let chon: Vec<(String, String)> = std::iter::once((n.link.clone(), n.tab.clone())).chain(n.them.iter().cloned()).collect();
+            nguon::doc_nhieu(pool, me.id, &chon).await
+        }
         Loai::Db if n.bang.is_empty() => Err("Chọn bảng.".into()),
-        Loai::Db => nguon::doc_db(pool, &n.bang, me, quyen).await.map(|n| KetDoc::Xong(Box::new(n))),
+        Loai::Db => nguon::doc_db(pool, &n.bang, me, quyen).await,
         Loai::Excel => Err("Chọn file.".into()),
     }
 }
@@ -48,8 +44,7 @@ fn la_cot_ma(ten: &str) -> bool {
 /// "Kiểm tra nguồn": đọc được thì trả các cột.
 pub async fn kiem_nguon(pool: &PgPool, me: &AuthUser, quyen: &[String], n: &NguonQr) -> KiemNguon {
     let n = match doc_nguon(pool, me, quyen, n).await {
-        Ok(KetDoc::Xong(n)) => n,
-        Ok(KetDoc::ChonTab(tab)) => return KiemNguon { tab, message: "File có nhiều tab. Chọn một tab.".into(), ..Default::default() },
+        Ok(n) => n,
         Err(message) => return KiemNguon { message, ..Default::default() },
     };
     let (dau, dong) = tach(&n);
@@ -147,8 +142,7 @@ pub async fn kiem_mau(pool: &PgPool, me: &AuthUser, quyen: &[String], id: &str, 
     let mut cot_nguon = Vec::new();
     match doc_nguon(pool, me, quyen, &ch.nguon).await {
         Err(e) => them(false, "Nguồn mã", e),
-        Ok(KetDoc::ChonTab(_)) => them(false, "Nguồn mã", "Chưa chọn tab.".into()),
-        Ok(KetDoc::Xong(n)) => {
+        Ok(n) => {
             ch.nguon.ten = n.ten.clone();
             them(true, "Nguồn mã", format!("Đọc được {}", n.ten));
             let (dau, dong) = tach(&n);

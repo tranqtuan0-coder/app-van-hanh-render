@@ -103,6 +103,9 @@ pub async fn tool_dlc_dong_bo(nguon: String, luu: bool, xac_nhan: bool) -> Resul
 
 #[cfg(feature = "ssr")]
 use crate::server::chuyen_doi as cd;
+#[cfg(feature = "ssr")]
+use crate::server::nhieu_bang as nb;
+use crate::api::nhieu_bang::TepXem;
 use super::kieu::{BangDb, KeXem, KetQua, KhopXem, Lenh, LocLichSu, LocSo, MotLan, Phien, SoXem, TrangLichSu};
 
 /// Bản nháp đang làm của người gọi. `moi` = bỏ bản đang làm, bắt đầu lại.
@@ -115,13 +118,19 @@ pub async fn tool_cd_mo(moi: bool) -> Result<Phien, ServerFnError> {
     cd::phien::dang_lam(pool(), me.id, moi).await.map_err(loi_db)
 }
 
-/// Thêm một tab Google Sheet. `tab` rỗng và file có nhiều tab thì trả danh sách tab để chọn.
+/// Các tab của những link, file vừa thêm (mỗi dòng một link). Nhận mọi bảng có tiêu đề.
 #[server(prefix = "/api/tool")]
-pub async fn tool_cd_them_sheet(phien: String, link: String, tab: String) -> Result<KetQua, ServerFnError> {
+pub async fn tool_cd_xem_tab(links: String) -> Result<Vec<TepXem>, ServerFnError> {
     let me = crate::api::auth::require_user().await?;
-    Ok(match cd::nguon::doc_sheet(&link, &tab).await {
-        Ok(cd::nguon::Doc::Xong(n)) => cd::phien::them_nguon(pool(), me.id, &phien, n).await.map_err(loi_db)?,
-        Ok(cd::nguon::Doc::ChonTab(tab)) => KetQua { tab, message: "File có nhiều tab. Chọn một tab.".into(), ..Default::default() },
+    Ok(nb::xem(pool(), cd::nguon::KHOA, me.id, &links, |_, t, l| nb::nhan_chung(t, l)).await)
+}
+
+/// Thêm các tab đã chọn thành một nguồn. Nhiều tab thì nối dòng thành một bảng chỉ đọc.
+#[server(prefix = "/api/tool", input = server_fn::codec::Json)]
+pub async fn tool_cd_them_tab(phien: String, chon: Vec<(String, String)>) -> Result<KetQua, ServerFnError> {
+    let me = crate::api::auth::require_user().await?;
+    Ok(match cd::nguon::doc_nhieu(pool(), me.id, &chon).await {
+        Ok(n) => cd::phien::them_nguon(pool(), me.id, &phien, n).await.map_err(loi_db)?,
         Err(m) => KetQua::loi(m),
     })
 }
@@ -243,6 +252,23 @@ pub async fn tool_qr_bang() -> Result<(Vec<BangDb>, Option<String>), ServerFnErr
     let quyen = crate::api::auth::allowed_features(&me).await.map_err(loi_db)?;
     let bang = cd::nguon::cac_bang(pool(), &quyen).await.map_err(loi_db)?;
     Ok((bang, crate::server::sheets::service_account_email(cd::nguon::KHOA)))
+}
+
+/// Các tab của những link, file vừa thêm.
+#[server(prefix = "/api/tool")]
+pub async fn tool_qr_xem_tab(links: String) -> Result<Vec<TepXem>, ServerFnError> {
+    let me = crate::api::auth::require_editor().await?;
+    Ok(nb::xem(pool(), cd::nguon::KHOA, me.id, &links, |_, t, l| nb::nhan_chung(t, l)).await)
+}
+
+/// Đưa các tab đã chọn của file Excel, CSV vào app thành một bảng. `ma` = mã bảng. `danh_so`: app thêm cột mã đánh số.
+#[server(prefix = "/api/tool", input = server_fn::codec::Json)]
+pub async fn tool_qr_tu_file(chon: Vec<(String, String)>, danh_so: bool) -> Result<KetQua, ServerFnError> {
+    let me = crate::api::auth::require_editor().await?;
+    match cd::nguon::doc_nhieu(pool(), me.id, &chon).await {
+        Ok(n) => qr::tep::tao_bang(pool(), &me, &n, danh_so).await.map_err(loi_db),
+        Err(m) => Ok(KetQua::loi(m)),
+    }
 }
 
 #[server(prefix = "/api/tool")]
@@ -483,10 +509,29 @@ pub async fn tool_dm_bo_het() -> Result<KetQua, ServerFnError> {
     dm::soan::bo_het(pool(), me.id).await.map_err(loi_db)
 }
 
+/// Các tab của những link, file vừa thêm; chỉ tab có cột ID cũ, ID mới, Tên mới là lấy được.
 #[server(prefix = "/api/tool")]
-pub async fn tool_dm_sheet(link: String, tab: String) -> Result<KetQua, ServerFnError> {
+pub async fn tool_dm_xem_tab(links: String) -> Result<Vec<TepXem>, ServerFnError> {
     let me = crate::api::auth::require_editor().await?;
-    dm::tep::nhan(me.id, cd::nguon::doc_sheet(&link, &tab).await).await.map_err(loi_db)
+    Ok(nb::xem(pool(), cd::nguon::KHOA, me.id, &links, |_, t, l| {
+        let mut x = nb::nhan_chung(t, l);
+        match dm::soan::cot_bang(l) {
+            Some((i, ..)) if x.loi.is_empty() => x.hang = i + 1,
+            None if x.loi.is_empty() => x.loi = dm::soan::THIEU_COT.into(),
+            _ => {}
+        }
+        x
+    })
+    .await)
+}
+
+#[server(prefix = "/api/tool")]
+pub async fn tool_dm_nhan(link: String, tab: String) -> Result<KetQua, ServerFnError> {
+    let me = crate::api::auth::require_editor().await?;
+    match cd::nguon::doc_tab(pool(), me.id, &link, &tab).await {
+        Ok(n) => dm::soan::nhan(pool(), me.id, &n).await.map_err(loi_db),
+        Err(m) => Ok(KetQua::loi(m)),
+    }
 }
 
 #[server(prefix = "/api/tool")]

@@ -90,7 +90,7 @@ pub fn DanhSachPage() -> impl IntoView {
                 <h1 class="m-0 mr-auto text-2xl font-bold md:text-[1.75rem]">{crate::giao_dien::ten_muc("/vat-tu", "Danh sách vật tư")}</h1>
                 <ExportButtons query=xuat feature="vattu.export" path="/vat-tu/xuat" />
                 <TheoQuyen feature="tool.qr"><A href="/tool/ma-qr" attr:class=format!("{NUT_PHU} hidden items-center no-underline md:inline-flex")>"In tem QR"</A></TheoQuyen>
-                <TheoQuyen feature="vattu.doc_sheet"><button type="button" class=NUT_PHU data-testid="tu-sheet" on:click=move |_| mo_sheet.set(true)>"Từ Google Sheet"</button></TheoQuyen>
+                <TheoQuyen feature="vattu.doc_sheet"><button type="button" class=NUT_PHU data-testid="tu-sheet" on:click=move |_| mo_sheet.set(true)>"Từ Google Sheet, Excel"</button></TheoQuyen>
                 <TheoQuyen feature="vattu.sua">
                     <button type="button" class=NUT_PHU data-testid="nut-cach" on:click=move |_| mo_cach.set(true)>"Cách tính tồn"</button>
                     <button type="button" class=NUT_PHU data-testid="cac-kho" on:click=move |_| mo_kho.set(true)>"Kho"</button>

@@ -147,13 +147,18 @@ pub async fn goi_y(main: &PgPool, nguoi: Uuid, l: &LocDoi) -> Result<KetQua, sql
     Ok(KetQua { ok: true, message: if moi.is_empty() { "Không còn dòng nào cần gợi ý.".into() } else { format!("Đã gợi ý ID cho {} thiết bị.", moi.len()) }, ..Default::default() })
 }
 
+pub const THIEU_COT: &str = "Bảng phải có cột “ID cũ” và ít nhất một cột “ID mới” hoặc “Tên mới”.";
+
+/// (dòng tiêu đề, cột ID cũ, cột ID mới, cột tên mới), đếm từ 0.
+pub fn cot_bang(luoi: &[Vec<String>]) -> Option<(usize, usize, Option<usize>, Option<usize>)> {
+    let tim = |r: &[String], ten: &[&str]| r.iter().position(|c| ten.contains(&fold(c.trim()).as_str()));
+    let dau = luoi.iter().take(20).enumerate().find_map(|(i, r)| Some((i, tim(r, &["id cu", "ma cu"])?, tim(r, &["id moi", "ma moi"]), tim(r, &["ten moi"]))));
+    dau.filter(|d| d.2.is_some() || d.3.is_some())
+}
+
 /// Bảng 3 cột ID cũ, ID mới, Tên mới đưa vào từ Excel hoặc Google Sheet. Dòng có trong bảng thì thay dòng đang soạn.
 pub async fn nhan(main: &PgPool, nguoi: Uuid, n: &Nguon) -> Result<KetQua, sqlx::Error> {
-    let tim = |r: &[String], ten: &[&str]| r.iter().position(|c| ten.contains(&fold(c.trim()).as_str()));
-    let dau = n.luoi.iter().take(20).enumerate().find_map(|(i, r)| Some((i, tim(r, &["id cu", "ma cu"])?, tim(r, &["id moi", "ma moi"]), tim(r, &["ten moi"]))));
-    let Some((i, cu, moi, ten)) = dau.filter(|d| d.2.is_some() || d.3.is_some()) else {
-        return Ok(KetQua::loi("Bảng phải có cột “ID cũ” và ít nhất một cột “ID mới” hoặc “Tên mới”."));
-    };
+    let Some((i, cu, moi, ten)) = cot_bang(&n.luoi) else { return Ok(KetQua::loi(THIEU_COT)) };
     let (b, mut ra) = (doc(main, nguoi).await?, HashMap::<Uuid, (usize, String, String)>::new());
     let theo: HashMap<String, Uuid> = b.ds.iter().map(|t| (t.ma.to_uppercase(), t.id)).collect();
     let mut sai = Vec::new();

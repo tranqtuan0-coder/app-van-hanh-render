@@ -15,6 +15,7 @@ pub mod modal;
 pub mod bong_bong;
 pub mod mua;
 pub mod nav;
+pub mod nhieu_bang;
 pub mod page;
 pub mod plan_cell;
 pub mod slow_hint;
