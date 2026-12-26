@@ -117,5 +117,6 @@ Lưu file `.xlsx` thành Google Sheet và dùng thêm Apps Script để đặt �
 
 - Không thấy cột ID, tên trong bảng: mặc định là **Tự chọn từng ô**, không tự xếp lần lượt nữa.
 - **Lần lượt từ trên xuống** chỉ xếp theo thứ tự, app không biết ảnh của thiết bị nào. Muốn ghi phải tích ô xác nhận đã xem từng dòng; đổi lựa chọn hoặc thêm ảnh thì phải tích lại.
+- Xếp lần lượt mà tên ảnh trùng ID, tên của dòng khác (hoặc chỉ gần giống): **không chèn**, báo "Tên ảnh là của dòng 5, không phải dòng 6".
 - Ảnh trong file nguồn nằm vắt qua hai dòng: không đặt tên theo dòng nào, không tự ghép, người dùng chọn ô (`AnhCo::vat`).
 - [Chưa xác minh] trường hợp cụ thể người dùng gặp thuộc cách nào; ba điểm trên là các đường có thể gây sai tìm thấy trong code.

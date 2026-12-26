@@ -349,7 +349,7 @@ pub fn ghep(anh: &[Anh], dong: &[Dong], c: CanCu) -> Vec<Result<u32, String>> {
             ung = diem.iter().filter(|x| Some(x.1) == cao).map(|x| x.0).collect();
             if cao.is_none_or(|k| k == Khop::Ngo) {
                 kq[i] = Err(match ung.as_slice() {
-                    [] => "Không có dòng nào trùng tên ảnh".into(),
+                    [] => KHONG_TRUNG.into(),
                     [j] => format!("Chỉ gần giống dòng {}, hãy chọn ô", dong[*j].so + 1),
                     _ => format!("Gần giống {} dòng, hãy chọn ô", ung.len()),
                 });
@@ -446,6 +446,8 @@ pub struct ChonGhep {
     pub thay: bool,
 }
 
+const KHONG_TRUNG: &str = "Không có dòng nào trùng tên ảnh";
+
 /// So tên theo kiểu người đọc: "ảnh 2" trước "ảnh 10".
 fn so_ten(a: &str, b: &str) -> std::cmp::Ordering {
     let cat = |s: &str| {
@@ -489,6 +491,20 @@ pub fn ke_hoach(b: &BangXem, tieu_de: usize, cot: usize, anh: &[Anh], tay: &[Opt
             for i in tt {
                 if let Some(d) = trong.next() {
                     kq[i] = Ok(d);
+                }
+            }
+            // Tên ảnh đã nói rõ là của dòng khác thì không chèn vào dòng này
+            if c.id.is_some() || c.ten.is_some() {
+                let ds: Vec<Dong> = dung.iter().map(|d| Dong { so: *d as u32, chu: [c.id, c.ten].into_iter().flatten().map(|k| o(*d, Some(k)).to_string()).collect(), luc: None }).collect();
+                let theo_ten = ghep(anh, &ds, CanCu { theo_chu: true, theo_gio: false, lech: 0 });
+                for (k, t) in kq.iter_mut().zip(theo_ten) {
+                    let Ok(d) = *k else { continue };
+                    match t {
+                        Ok(dung) if dung != d => *k = Err(format!("Tên ảnh là của dòng {}, không phải dòng {}", dung + 1, d + 1)),
+                        // Tên giống nhiều dòng, chỉ gần giống: không chắc thì người dùng chọn ô
+                        Err(e) if e != KHONG_TRUNG => *k = Err(e),
+                        _ => {}
+                    }
                 }
             }
             kq
@@ -649,7 +665,7 @@ mod tests {
         let anh_ = |t: &[&str]| t.iter().map(|t| anh(t)).collect::<Vec<_>>();
         let chay = |t: &[&str], tay: &[Option<Option<u32>>], c: ChonGhep| ke_hoach(&b, 1, 2, &anh_(t), tay, &c);
         let k = chay(&["A1.jpg", "A2.jpg", "A4.jpg", "A5.jpg", "A9.jpg"], &[None; 5], mac.clone());
-        assert_eq!(k, [Ok(2), Err("Ô đã có ảnh".into()), Err("Ô đang bị ẩn trong file".into()), Ok(7), Err("Không có dòng nào trùng tên ảnh".into())]);
+        assert_eq!(k, [Ok(2), Err("Ô đã có ảnh".into()), Err("Ô đang bị ẩn trong file".into()), Ok(7), Err(KHONG_TRUNG.into())]);
         assert_eq!(chay(&["A2.jpg"], &[None], ChonGhep { thay: true, ..mac.clone() }), [Ok(3)]);
         // Tự chọn đè lên ghép tự động; hai ảnh một ô thì ảnh tự chọn được
         let k = chay(&["A1.jpg", "x.jpg", "A5.jpg"], &[None, Some(Some(2)), Some(None)], mac.clone());
@@ -657,6 +673,11 @@ mod tests {
         // Lần lượt: bỏ ô đã có ảnh, dòng trống, dòng ẩn, ô gộp chỉ một lần; sắp theo tên kiểu người đọc
         let l = ChonGhep { cach: Cach::LanLuot, thu_tu: ThuTu::Ten, ..mac.clone() };
         assert_eq!(chay(&["ảnh 10", "ảnh 2", "ảnh 1", "ảnh 11"], &[None; 4], l), [Ok(7), Ok(4), Ok(2), Err("Hết ô trống".into())]);
+        // Lần lượt nhưng tên ảnh nói là của dòng khác, hoặc hai ảnh cùng một mã: không chèn
+        let l = ChonGhep { cach: Cach::LanLuot, ..mac.clone() };
+        let k = chay(&["A1.jpg", "A5.jpg", "IMG_9.jpg"], &[None; 3], l.clone());
+        assert_eq!(k, [Ok(2), Err("Tên ảnh là của dòng 8, không phải dòng 5".into()), Ok(7)]);
+        assert!(chay(&["A1.jpg", "A1 (1).jpg"], &[None; 2], l)[1].is_err());
         // Thời gian chụp, giờ nằm riêng một cột
         let g = ChonGhep { id: None, ngay: Some(3), gio: Some(4), ..mac.clone() };
         assert_eq!(chay(&["20261221_080500.jpg", "20261222_090500.jpg", "20261223_120000.jpg"], &[None; 3], g), [Ok(2), Ok(4), Err("Không có dòng nào gần giờ chụp".into())]);
