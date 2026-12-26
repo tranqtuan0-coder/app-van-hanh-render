@@ -98,6 +98,7 @@ Khi viết code tạo mã QR phải đạt đủ 3 yếu tố:
 Hướng làm (đã duyệt 17/12/2026, đã viết code trên nhánh `tool-qr`):
 - **Tạo mã ngay trong app (server Rust)**, không gọi dịch vụ tạo QR bên ngoài. [Suy luận] Dịch vụ ngoài có thể chèn quảng cáo hoặc logo, giới hạn lượt, chậm, hay ngừng chạy; tạo trong app thì không phụ thuộc mạng ngoài.
 - **Ảnh QR dạng SVG** (in tem nét ở mọi cỡ), có thêm PNG khi tải ảnh.
+- **Mọi ảnh mã đều in ID và tên dưới mã** (PNG, SVG, ZIP, xem trước, ô Mã QR ở Chi tiết thiết bị), như tem. Người dùng 26/12/2026: "mã QR sao không thấy hiện ID và tên trong mã. nếu 1000 mã biết mã nào àm dán". Ảnh in đủ cả ID và tên, không cắt bớt. Mã chưa có tên thì màn xuất báo số mã thiếu tên. App tự chọn sẵn cột tên: "Tên…", rồi "Thiết bị", "Vật tư", rồi cột có chữ "tên".
 - **Mức sửa lỗi** của mã đủ cao để tem bị bẩn, trầy vẫn quét được; mã chỉ chứa đường dẫn ngắn tới app kèm mã, không chứa dữ liệu thiết bị.
 - **Kiểm tra trước khi in đồng loạt** theo quy tắc chung: tạo xong, app tự đọc lại từng mã để so với giá trị gốc.
 - Khi viết code, người viết đưa ra thư viện và lý do để duyệt: xem điểm tự chọn 1 ở mục dưới.
@@ -143,7 +144,7 @@ Form tự tạo đợt 1, đợt 2: hai mục dưới.
 3. Mức sửa lỗi Q (theo chuẩn QR, khôi phục được khoảng 25%). Mã dài tối đa 100 ký tự.
 4. **Đọc lại** ở độ nét máy in 203 dpi, đúng cỡ tem. Có một mã không đọc lại được thì khóa nút xuất. Ô nhỏ hơn 0,4 mm thì chỉ cảnh báo. Mỗi lần in / tải tối đa 1.000 mã.
 5. Tem mặc định 60 × 50 mm, A4 đứng, 3 × 5. Giấy A4, A5, đứng hoặc ngang. Mã in đủ; tên tối đa 2 dòng (tem ngang 3 dòng). Có viền mờ để cắt.
-6. Ảnh tải từng mã chỉ có mã QR, không có chữ.
+6. ~~Ảnh tải từng mã chỉ có mã QR, không có chữ.~~ Đổi 26/12/2026 theo yêu cầu người dùng: ảnh nào cũng có ID và tên dưới mã.
 7. ~~Một mã có nhiều tên khác nhau thì không cho lưu mẫu.~~ Đổi ở đợt 2 (24/12/2026): lấy tên ở dòng đầu, có nhắc. Dòng trùng hẳn thì gộp. Dòng không có mã thì bỏ qua và báo số dòng.
 8. Danh sách mã là bản chụp lúc lưu mẫu; nguồn đổi thì bấm **Đọc lại nguồn**. App tự chọn tối đa 3 cột làm bộ lọc (cột có 2–50 giá trị khác nhau).
 9. Hai quyền: `tool.qr` (xem, in, tải, lịch sử) và `tool.qr_sua` (tạo, sửa, xóa mẫu). Ban đầu chỉ Admin có. Ai có `tool.qr` đều xem được mã, tên trong mẫu và toàn bộ lịch sử.

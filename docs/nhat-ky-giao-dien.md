@@ -4,6 +4,7 @@ Mỗi lần đẩy code thêm một dòng ở **trên cùng** của bảng.
 
 | Ngày | Task | Màn | Thay đổi nhìn thấy | File chính | Cách kiểm nhanh |
 |---|---|---|---|---|---|
+| 2026-12-26 | — | TOOL HỖ TRỢ → Tạo mã QR code; Chi tiết thiết bị | Ảnh mã QR (PNG, SVG, ZIP, ô Mã QR) có **ID và tên dưới mã** | `src/server/ma_qr/anh.rs` | Mở một mẫu → Tải ảnh, mở file ra xem |
 | 2026-12-24 | — | 4 trang số liệu Năng Lượng, Chờ duyệt ghi Sheet | Nút **+ Thêm ngày**, **Sửa** từng ngày; khung "Chưa lên Google Sheet"; bộ lọc nhóm của Chờ duyệt có Năng Lượng | `src/nang_luong/giao_dien/{nhap,so_lieu}.rs`, `cho_duyet.rs` | NĂNG LƯỢNG → Nước thủy cục → + Thêm ngày |
 | 2026-12-24 | — | Danh sách thiết bị, Chi tiết thiết bị | Nút **Sửa** ở từng dòng; ô **Mã QR** cạnh Kế hoạch bảo trì (Tải ảnh, In tem, Tạo mã QR theo quyền) | `thiet_bi/bang.rs`, `chi_tiet/ma_qr.rs` | BẢO TRÌ → Danh sách thiết bị → Sửa; bấm một dòng → ô Mã QR |
 | 2026-12-24 | — | Dữ liệu chung (Cài đặt, Tool hỗ trợ) | Nguồn Hai chiều; Thêm, Sửa, Xóa mục; tab **Mã trùng**; Khôi phục, Trả về trước lần này; cột không nguồn nào ghép thì không hiện | `o_du_lieu_chung/xem_muc.rs`, `src/tool/giao_dien/{sua_muc,ma_trung,lich_su}.rs` | CÀI ĐẶT → Nguồn dữ liệu → Dữ liệu chung → Xem mục |

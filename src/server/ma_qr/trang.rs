@@ -101,7 +101,7 @@ fn tem_svg(s: &mut String, net: &mut BTreeSet<u16>, t: &Tem, (x, y): (f64, f64),
     Ok(())
 }
 
-fn cac_net(net: &BTreeSet<u16>) -> String {
+pub(super) fn cac_net(net: &BTreeSet<u16>) -> String {
     net.iter().map(|g| format!("<path id=\"n{g}\" d=\"{}\"/>", chu::net_svg(*g))).collect()
 }
 

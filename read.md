@@ -684,7 +684,7 @@ Câu trả lời chốt ở `docs/giao-dien/quan-tri.md` mục D ("Phần 2 – 
 - **Bảng** (nhóm Hệ thống, database chính): `qr_mau` (mẫu) · `qr_ban` (mỗi lần lưu / xóa / khôi phục một bản, giữ toàn bộ cài đặt) · `qr_ma` (bản chụp mã, tên, cột lọc) · `qr_quet` (lịch sử quét) · `qr_in` (lịch sử in, tải).
 - **Form tự tạo** (migration 0059: `qr_form`, `qr_form_ban`, `qr_form_gui`, `qr_form_anh`): luật ô ở `src/tool/kieu_form.rs` (máy chủ và trình duyệt dùng chung) · `form.rs` kiểm, lưu từng bản, cấp mã ô (không dùng lại mã ô đã bỏ) · `form_doc.rs` đọc nguồn theo mã, giữ tạm 1 phút · `form_gui.rs` mở, gửi, ảnh, bảng dữ liệu · `src/tool/quet.rs` hai hàm người quét gọi, **chạy được khi chưa đăng nhập** (chỉ form chọn "Không cần"). `/q/…` và `/quet/anh` đi qua `require_login` khi chưa đăng nhập, hàm phía sau tự kiểm.
 - **Đợt 2** (migration 0060): `form_ghi.rs` ghi dữ liệu gửi ra Google Sheet hoặc `cd_bang`; cột `qr_form_gui.ghi` ('' / cho / thu / xong), `qr_form_ghi` giữ lỗi, mã tra cứu, lượt đang chạy. `thu` = đã gửi mà chưa biết kết quả, lần sau tìm trên Sheet trước rồi mới ghi. Bộ lập lịch gọi `form_ghi::tick`. `bat_tat.rs` + `qr_tat`: tắt mã, **để riêng khỏi `qr_ma`** vì bảng đó viết lại mỗi lần đọc nguồn. `tep.rs`: file Excel, CSV thành một `cd_bang`.
-- **Lõi** `src/server/ma_qr/` (`khoi_ho_tro`): `ve.rs` tạo mã, PNG, SVG và đọc lại · `chu.rs` vẽ chữ bằng nét · `trang.rs` xếp tem, trang in, PDF · `tai.rs` hai đường dẫn `/tool/ma-qr/anh`, `/tool/ma-qr/tai` · `mau.rs` kiểm nguồn, lưu mẫu · `lich_su.rs`.
+- **Lõi** `src/server/ma_qr/` (`khoi_ho_tro`): `ve.rs` tạo mã và đọc lại · `anh.rs` ảnh PNG, SVG có ID và tên dưới mã · `chu.rs` vẽ chữ bằng nét · `trang.rs` xếp tem, trang in, PDF · `tai.rs` hai đường dẫn `/tool/ma-qr/anh`, `/tool/ma-qr/tai` · `mau.rs` kiểm nguồn, lưu mẫu · `lich_su.rs`.
 - **Đọc lại** (`Ma::doc_lai`): dựng điểm in ở 203 dpi, phóng 3 lần như camera chụp rồi mới giải mã. Đừng đọc thẳng ảnh 203 dpi: tem 30 mm bị báo hỏng oan 200/200 mã (test `co_tem_nao_tu_20_mm_cung_doc_lai_duoc`).
 - **Quét** `/q/<mẫu>?m=<mã>`: `src/pages/quet_qr.rs`, `src/api/quet_qr.rs`, `src/server/quet_qr.rs`. Người quét không cần quyền Tool hỗ trợ; form hiện theo quyền của người quét. Chưa đăng nhập thì tới `/login?next=…`; `duong_quet` (`src/browser.rs`) chỉ nhận đường dẫn `/q/…`.
 - **Thêm form có sẵn:** thêm vào `FORM` ở `src/api/quet_qr.rs` và đường dẫn ở `src/server/quet_qr.rs`.
@@ -1237,6 +1237,13 @@ Ghi mọi lỗi từ lúc build đến lúc deploy tính năng. Quy tắc ghi: `
 - **Nguyên nhân:** `calamine::Range::used_cells()` đếm từ ô có dữ liệu đầu tiên, không phải từ A1.
 - **Cách sửa:** cộng `range.start()` trong `src/server/doc_bang.rs`. Áp dụng cho mọi nơi đọc file Excel: Chuyển đổi dữ liệu, xem file ở Hồ sơ.
 - **Bài học:** đọc vị trí ô bằng thư viện thì thử với file không bắt đầu từ A1, và đối chiếu bằng một thư viện khác.
+
+### L057. Ảnh mã QR tải về không có ID và tên: Đã sửa, chờ người dùng xác nhận
+
+- **Hiện tượng:** ảnh PNG, SVG, ZIP và ô Mã QR ở Chi tiết thiết bị chỉ có hình mã. In nhiều mã thì không biết mã nào dán vào đâu.
+- **Nguyên nhân:** chữ chỉ được vẽ ở trang tem (In tem, PDF); phần tải ảnh vẽ riêng nên thiếu.
+- **Cách sửa:** `src/server/ma_qr/anh.rs` là chỗ duy nhất tạo ảnh một mã, luôn có ID và tên, và đọc lại đúng ảnh sẽ xuất.
+- **Bài học:** thứ in ra để dán ngoài thực tế thì nhìn bằng mắt phải biết là của cái nào.
 
 ### L054. Người theo dõi gửi thẳng yêu cầu thì ghi được số liệu Năng Lượng — Đã sửa
 
