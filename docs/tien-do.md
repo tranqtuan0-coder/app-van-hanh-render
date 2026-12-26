@@ -29,6 +29,7 @@
 
 | Việc | Ở đâu | Trạng thái |
 |---|---|---|
+| **Chèn ảnh: ghép ảnh theo tên file AppSheet dù tên gần giống, dòng gợi ý đứng đầu** (`tool-chep-anh.md`) | đã merge vào `main` 26/12/2026 | Người dùng yêu cầu 26/12/2026. 971 test đạt; RAM build đo tại `b5c8c35` cao nhất 3.428 MB, mã thoát 0. Chưa thử với AppSheet thật. Chưa đẩy lên Render |
 | **Năng Lượng: khung bất thường chia Điện, Nước, tô màu cao thấp, hết tràn khung; Chèn ảnh: ô dán link và chọn sheet ở bước 2** (`nang-luong.md`, `tool-chep-anh.md`) | đã merge vào `main` 26/12/2026 | Người dùng yêu cầu 26/12/2026. 970 test đạt; RAM build đo tại `5d68bff` cao nhất 3.427 MB, mã thoát 0. Chưa đẩy lên Render |
 | **Chèn ảnh: ảnh AppSheet theo tên file ghi ở từng dòng, bắt chọn sheet** (`tool-chep-anh.md`) | đã merge vào `main` 26/12/2026 | Người dùng đồng ý merge. 970 test đạt; RAM build đo tại `69a0672` cao nhất 3.407 MB, mã thoát 0. Thử với Google giả; chưa biết link AppSheet thật có tải thẳng được không. Chưa đẩy lên Render |
 | **Tiến độ khi lưu lâu (chỉ Admin thấy); Chèn ảnh trên 200 ảnh, lấy ảnh từ link, ảnh đúng thiết bị; đăng nhập tính 7 ngày từ lần dùng cuối** (`tieu-chuan-thiet-ke.md`, `tool-chep-anh.md`, `quan-tri.md`; migration 0072) | đã merge vào `main` 26/12/2026 | Người dùng đồng ý merge với điều kiện RAM dưới 4 GB: đo tại `7bebd3a` cao nhất 3.379 MB, mã thoát 0; 969 test đạt. Thử với Google giả, chưa thử với Google thật. Chưa đẩy lên Render |
