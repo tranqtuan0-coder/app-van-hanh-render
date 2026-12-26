@@ -422,7 +422,7 @@ Cập nhật 16/12/2026 (F10):
 
 **Yêu cầu cho Thêm thẻ:** "việc hướng dẫn và gợi ý phải ghi rõ": gợi ý sẵn bảng dữ liệu; gợi ý nơi lưu (Google Sheet, Excel, database) và cách lưu; gợi ý phép tính; lấy số liệu từ nhiều trang. Bản vẽ 4 bước có gợi ý (theo dõi gì, các ô, nơi lưu, tính toán): **người dùng duyệt 25/12/2026**. Gợi ý lấy từ mẫu và quy tắc viết sẵn.
 
-**Thêm thẻ, bản đã viết (26/12/2026, chờ người dùng duyệt ảnh):**
+> 🔒 **CHỐT (người dùng đồng ý 26/12/2026 sau khi xem ảnh):** Thêm thẻ và các điểm tự chọn dưới đây · `src/the_moi/`, commit `fba6976`.
 
 - 6 bước: Theo dõi gì, Các ô, Nơi lưu, Tính toán, File và ảnh, Trang chủ và quyền. Bước nào cũng có "Hướng dẫn bước này". Code: `src/the_moi/cai_dat/`.
 - Nơi lưu: trong app; trong app và ghi thêm dòng vào cuối Google Sheet (không thêm cột, không sửa dòng cũ); chỉ đọc từ Google Sheet. File Excel, CSV đưa vào một lần, nhiều file và nhiều tab cùng lúc được.
