@@ -381,6 +381,7 @@ Toàn bộ Lịch tiệc nằm trong `src/event_visual/` và chỉ lộ ra ngoà
 - Thêm/sửa Lịch tiệc: sửa trong gói; thêm hàm server mới phải xếp vào app `events` (`src/apps.rs`, `tests/app_isolation.rs`).
 - Phụ thuộc mới `server::sync_lock` (TASK-148): đường Banquet lấy khoá đồng bộ dùng chung số 5 (một khoá cho mọi nguồn Banquet) ở cả xem trước, bấm tay và lượt tự động.
 - Banquet nhiều nguồn (TASK-148, migration 0023 `banquet_events.source_id`): mỗi nguồn chỉ so/xóa/nạp lịch của mình + "dòng không rõ nguồn" (`source_id` NULL, nguồn đã xóa hoặc không còn là loại banquet). Nguồn khác đang tồn tại (kể cả đang tắt) không bị đụng. Tắt nguồn: giữ lịch. Xóa/đổi loại nguồn: lịch còn đó, bị thay ở lần đồng bộ Banquet kế tiếp (xem trước có cảnh báo). Không có khoá ngoại tới `sheet_sources` (cố ý).
+- Đồng bộ Banquet làm mất hơn một nửa số tiệc đang có (từ 10 tiệc trở lên) thì dừng, không ghi; Admin mở Đồng bộ app, xem trước, tick xác nhận mới chạy (26/12/2026, người dùng đồng ý). Đếm theo từng ngày nên sửa giờ, sảnh, số khách không bị tính là mất; dời sang ngày khác thì có tính (`banquet.rs::so_mat`).
 - Đã xóa hai hàm chết `banquet::fetch_rows`, `banquet::week_view` (không còn ai gọi; đọc sheet đi qua nguồn Google Sheet trong Cài đặt).
 - Cửa thứ sáu `khoi_dong` (21/12/2026, L025): bước sửa dữ liệu lúc khởi động `sua_ma_bo_phan_ccdc` (đổi mã bộ phận "KT" của 4 dòng tấm sân khấu / catwalk), gọi từ `src/main.rs` ngay sau bản cập nhật theo nhóm. `tests/lich_tiec_isolation.rs` có 6 cửa.
 

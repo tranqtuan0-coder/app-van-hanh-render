@@ -110,33 +110,33 @@ async fn banquet_sources_against_postgres() {
     let sheet_b = vec![header(), bq("5/1/2026", "Tiec B1", "Sanh 2")];
 
     // TC-01: A then B
-    run_rows(&pool, actor, &a, sheet_a.clone(), true).await.expect("commit A");
-    let p = run_rows(&pool, actor, &b, sheet_b.clone(), true).await.expect("commit B");
+    run_rows(&pool, actor, &a, sheet_a.clone(), true, false).await.expect("commit A");
+    let p = run_rows(&pool, actor, &b, sheet_b.clone(), true, false).await.expect("commit B");
     assert_eq!(p.not_in_sheet_total, 0, "{p:?}");
     assert_eq!((total(&pool).await, rows_of(&pool, &a).await, rows_of(&pool, &b).await, nulls(&pool).await), (3, 2, 1, 0));
 
     // TC-02: reverse order on an empty table
     sqlx::query("DELETE FROM banquet_events").execute(&pool).await.unwrap();
-    run_rows(&pool, actor, &b, sheet_b.clone(), true).await.expect("commit B first");
-    run_rows(&pool, actor, &a, sheet_a.clone(), true).await.expect("commit A second");
+    run_rows(&pool, actor, &b, sheet_b.clone(), true, false).await.expect("commit B first");
+    run_rows(&pool, actor, &a, sheet_a.clone(), true, false).await.expect("commit A second");
     assert_eq!((total(&pool).await, rows_of(&pool, &a).await, rows_of(&pool, &b).await), (3, 2, 1));
 
     // TC-03: A drops A2; B1 keeps the same id
     let b1_id: i64 = sqlx::query_scalar("SELECT id FROM banquet_events WHERE event_name = 'Tiec B1'").fetch_one(&pool).await.unwrap();
     let sheet_a1 = vec![header(), bq("3/1/2026", "Tiec A1", "Sanh 1")];
-    let p = run_rows(&pool, actor, &a, sheet_a1.clone(), true).await.expect("commit A again");
+    let p = run_rows(&pool, actor, &a, sheet_a1.clone(), true, false).await.expect("commit A again");
     assert_eq!(p.not_in_sheet_total, 1, "{p:?}");
     assert_eq!((total(&pool).await, named(&pool, "Tiec A2").await), (2, 0));
     let b1_after: i64 = sqlx::query_scalar("SELECT id FROM banquet_events WHERE event_name = 'Tiec B1'").fetch_one(&pool).await.unwrap();
     assert_eq!(b1_id, b1_after, "B rows must not be deleted and reinserted");
     // restore A2 for later cases
-    run_rows(&pool, actor, &a, sheet_a.clone(), true).await.unwrap();
+    run_rows(&pool, actor, &a, sheet_a.clone(), true, false).await.unwrap();
     assert_eq!((total(&pool).await, rows_of(&pool, &a).await, rows_of(&pool, &b).await), (3, 2, 1));
 
     // TC-04: preview B stays within B's scope
     let sheet_b2 = vec![header(), bq("5/1/2026", "Tiec B1", "Sanh 2"), bq("6/1/2026", "Tiec B2", "Sanh 2")];
     let (h0, t0) = (history(&pool).await, total(&pool).await);
-    let p = run_rows(&pool, actor, &b, sheet_b2, false).await.expect("preview B");
+    let p = run_rows(&pool, actor, &b, sheet_b2, false, false).await.expect("preview B");
     assert!(p.ok && !p.committed, "{p:?}");
     assert_eq!((p.new_rows, p.unchanged_rows, p.not_in_sheet_total), (1, 1, 0), "{p:?}");
     assert!(!p.not_in_sheet.iter().any(|s| s.contains("Tiec A")), "{p:?}");
@@ -145,30 +145,30 @@ async fn banquet_sources_against_postgres() {
 
     // TC-06: inactive source keeps its rows
     sqlx::query("UPDATE sheet_sources SET is_active = false WHERE id = $1").bind(b.id).execute(&pool).await.unwrap();
-    run_rows(&pool, actor, &a, sheet_a.clone(), true).await.expect("commit A while B inactive");
+    run_rows(&pool, actor, &a, sheet_a.clone(), true, false).await.expect("commit A while B inactive");
     assert_eq!((rows_of(&pool, &b).await, total(&pool).await), (1, 3));
     sqlx::query("UPDATE sheet_sources SET is_active = true WHERE id = $1").bind(b.id).execute(&pool).await.unwrap();
 
     // TC-07: deleted source -> rows stay until the next sync, with a warning
     let c = insert_source(&pool, "banquet", "Nguon C", &"c".repeat(30)).await;
-    run_rows(&pool, actor, &c, vec![header(), bq("7/1/2026", "Tiec C1", "Sanh 3")], true).await.expect("commit C");
+    run_rows(&pool, actor, &c, vec![header(), bq("7/1/2026", "Tiec C1", "Sanh 3")], true, false).await.expect("commit C");
     assert_eq!(total(&pool).await, 4);
     sqlx::query("DELETE FROM sheet_sources WHERE id = $1").bind(c.id).execute(&pool).await.unwrap();
     assert_eq!(named(&pool, "Tiec C1").await, 1, "rows of a deleted source stay right after deletion");
-    let p = run_rows(&pool, actor, &a, sheet_a.clone(), false).await.expect("preview A");
+    let p = run_rows(&pool, actor, &a, sheet_a.clone(), false, false).await.expect("preview A");
     assert_eq!(p.issues.len(), 1, "{p:?}");
     assert_eq!((p.issues[0].severity.as_str(), p.issues[0].line), ("WARNING", 0));
     assert!(p.issues[0].message.contains("1 dòng lịch cũ"), "{p:?}");
     assert!(p.not_in_sheet.iter().any(|s| s.contains("Tiec C1")), "{p:?}");
-    run_rows(&pool, actor, &a, sheet_a.clone(), true).await.expect("commit A after C deleted");
+    run_rows(&pool, actor, &a, sheet_a.clone(), true, false).await.expect("commit A after C deleted");
     assert_eq!((named(&pool, "Tiec C1").await, rows_of(&pool, &b).await, total(&pool).await), (0, 1, 3));
 
     // TC-08: kind change behaves like deletion
     let d = insert_source(&pool, "banquet", "Nguon D", &"d".repeat(30)).await;
-    run_rows(&pool, actor, &d, vec![header(), bq("8/1/2026", "Tiec D1", "Sanh 3")], true).await.expect("commit D");
+    run_rows(&pool, actor, &d, vec![header(), bq("8/1/2026", "Tiec D1", "Sanh 3")], true, false).await.expect("commit D");
     assert_eq!(named(&pool, "Tiec D1").await, 1);
     sqlx::query("UPDATE sheet_sources SET kind = 'equipment' WHERE id = $1").bind(d.id).execute(&pool).await.unwrap();
-    run_rows(&pool, actor, &a, sheet_a.clone(), true).await.expect("commit A after D changed kind");
+    run_rows(&pool, actor, &a, sheet_a.clone(), true, false).await.expect("commit A after D changed kind");
     assert_eq!((named(&pool, "Tiec D1").await, rows_of(&pool, &b).await), (0, 1));
 
     // TC-05: legacy rows without source (old-version INSERT has no source_id column)
@@ -185,13 +185,13 @@ async fn banquet_sources_against_postgres() {
         .expect("old-style insert works");
     }
     assert_eq!(nulls(&pool).await, 2);
-    let p = run_rows(&pool, actor, &a, sheet_a.clone(), false).await.expect("preview A legacy");
+    let p = run_rows(&pool, actor, &a, sheet_a.clone(), false, false).await.expect("preview A legacy");
     assert_eq!((p.new_rows, p.unchanged_rows, p.not_in_sheet_total), (1, 1, 1), "{p:?}");
     assert!(p.not_in_sheet.iter().any(|s| s.contains("Tiec X9")), "{p:?}");
     assert_eq!(p.issues.len(), 1, "{p:?}");
     assert!(p.issues[0].message.contains("2 dòng lịch cũ"), "{p:?}");
     assert_eq!((nulls(&pool).await, total(&pool).await), (2, 2));
-    run_rows(&pool, actor, &a, sheet_a.clone(), true).await.expect("commit A legacy");
+    run_rows(&pool, actor, &a, sheet_a.clone(), true, false).await.expect("commit A legacy");
     assert_eq!((nulls(&pool).await, rows_of(&pool, &a).await, named(&pool, "Tiec X9").await), (0, 2, 0));
     let replaced: Option<String> = sqlx::query_scalar(
         "SELECT after_data->>'unknown_replaced' FROM maintenance_history ORDER BY created_at DESC LIMIT 1",
@@ -200,7 +200,7 @@ async fn banquet_sources_against_postgres() {
     .await
     .unwrap();
     assert_eq!(replaced.as_deref(), Some("2"));
-    run_rows(&pool, actor, &b, sheet_b.clone(), true).await.expect("commit B");
+    run_rows(&pool, actor, &b, sheet_b.clone(), true, false).await.expect("commit B");
     assert_eq!((total(&pool).await, rows_of(&pool, &b).await), (3, 1));
 
     // TC-09: shared lock 5 held by another session -> Busy for preview and commit, nothing written
@@ -208,19 +208,19 @@ async fn banquet_sources_against_postgres() {
     let mut holder = pool.begin().await.unwrap();
     sqlx::query("SELECT pg_advisory_xact_lock(7310222, 5)").execute(&mut *holder).await.unwrap();
     for commit in [false, true] {
-        match run_rows(&pool, actor, &a, sheet_a.clone(), commit).await {
+        match run_rows(&pool, actor, &a, sheet_a.clone(), commit, false).await {
             Err(SyncError::Busy) => {}
             other => panic!("expected Busy (commit={commit}), got {other:?}"),
         }
     }
     assert_eq!((history(&pool).await, total(&pool).await), (h0, t0));
     holder.rollback().await.unwrap();
-    run_rows(&pool, actor, &a, sheet_a.clone(), true).await.expect("commit A after lock released");
+    run_rows(&pool, actor, &a, sheet_a.clone(), true, false).await.expect("commit A after lock released");
 
     // TC-10: lock 1 (equipment) does not block Banquet
     let mut holder = pool.begin().await.unwrap();
     sqlx::query("SELECT pg_advisory_xact_lock(7310222, 1)").execute(&mut *holder).await.unwrap();
-    run_rows(&pool, actor, &a, sheet_a.clone(), true).await.expect("Banquet not blocked by equipment lock");
+    run_rows(&pool, actor, &a, sheet_a.clone(), true, false).await.expect("Banquet not blocked by equipment lock");
     holder.rollback().await.unwrap();
 
     // TC-11: BEO pin survives other sources' syncs; text key (date/time/hall/name) unchanged
@@ -237,15 +237,15 @@ async fn banquet_sources_against_postgres() {
         .unwrap();
     let snap = "SELECT event_date::text || '|' || start_minutes || '|' || hall || '|' || event_name FROM banquet_events WHERE event_name = 'Tiec A1'";
     let before: String = sqlx::query_scalar(snap).fetch_one(&pool).await.unwrap();
-    run_rows(&pool, actor, &b, sheet_b.clone(), true).await.unwrap();
-    run_rows(&pool, actor, &a, sheet_a.clone(), true).await.unwrap();
+    run_rows(&pool, actor, &b, sheet_b.clone(), true, false).await.unwrap();
+    run_rows(&pool, actor, &a, sheet_a.clone(), true, false).await.unwrap();
     let after: String = sqlx::query_scalar(snap).fetch_one(&pool).await.unwrap();
     assert_eq!(before, after);
     assert_eq!(count(&pool, "SELECT count(*) FROM banquet_event_links WHERE banquet_key = 'k-test'").await, 1);
 
     // TC-12: sheet without valid date rows is blocked, nothing touched
     let (ra, rb, t0) = (rows_of(&pool, &a).await, rows_of(&pool, &b).await, total(&pool).await);
-    match run_rows(&pool, actor, &b, vec![header()], true).await {
+    match run_rows(&pool, actor, &b, vec![header()], true, false).await {
         Err(SyncError::Blocked(m)) => assert!(m.contains("giữ nguyên"), "{m}"),
         other => panic!("expected Blocked, got {other:?}"),
     }

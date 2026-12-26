@@ -68,7 +68,7 @@ pub fn SheetSyncModal(
         let id = id_for_commit.clone();
         let (confirm, hash) = (*confirm, hash.clone());
         async move {
-            if is_banquet { commit_banquet_sync(id).await } else if is_energy { commit_energy_sync(id, confirm).await } else if is_common { commit_common_sync(id, confirm).await } else { commit_sheet_sync(id, confirm, hash).await }
+            if is_banquet { commit_banquet_sync(id, confirm).await } else if is_energy { commit_energy_sync(id, confirm).await } else if is_common { commit_common_sync(id, confirm).await } else { commit_sheet_sync(id, confirm, hash).await }
         }
     });
     // Tick of the large-change confirmation; reset whenever a new preview arrives.

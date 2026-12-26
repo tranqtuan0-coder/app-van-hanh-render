@@ -306,13 +306,13 @@ async fn banquet_sync_writes_to_the_moved_group() {
     ];
     // while the group is moving: refused, nothing written
     let gate = routing::lock_writes("tiec").await;
-    let err = crate::event_visual::sync::run_rows(&w.main, w.me, &src, sheet.clone(), true).await.unwrap_err();
+    let err = crate::event_visual::sync::run_rows(&w.main, w.me, &src, sheet.clone(), true, false).await.unwrap_err();
     assert!(matches!(&err, SyncError::Blocked(m) if m == routing::READ_ONLY), "{err}");
     drop(gate);
     // the preview reads the moved group; the commit writes there, the change log stays on the main database
-    let p = crate::event_visual::sync::run_rows(&w.main, w.me, &src, sheet.clone(), false).await.unwrap();
+    let p = crate::event_visual::sync::run_rows(&w.main, w.me, &src, sheet.clone(), false, false).await.unwrap();
     assert_eq!(p.new_rows, 2);
-    crate::event_visual::sync::run_rows(&w.main, w.me, &src, sheet, true).await.unwrap();
+    crate::event_visual::sync::run_rows(&w.main, w.me, &src, sheet, true, false).await.unwrap();
     let on_target: i64 = sqlx::query_scalar("SELECT count(*) FROM banquet_events WHERE source_id = $1").bind(src_id).fetch_one(&w.target).await.unwrap();
     let on_main: i64 = sqlx::query_scalar("SELECT count(*) FROM banquet_events").fetch_one(&w.main).await.unwrap();
     let logged: i64 = sqlx::query_scalar("SELECT count(*) FROM maintenance_history WHERE entity_type = 'sheet_source' AND action = 'IMPORT'")
@@ -320,5 +320,21 @@ async fn banquet_sync_writes_to_the_moved_group() {
         .await
         .unwrap();
     assert_eq!((on_target, on_main, logged), (2, 0, 1));
+
+    // Mất hơn một nửa số tiệc: chưa xác nhận thì không ghi gì; đổi số khách thì không tính là mất
+    let lich = |tu: u32, den: u32, khach: &str| {
+        (tu..=den).map(|n| row(&["", "", &format!("{n:02}/12/2026"), "11:00", &format!("Tiệc {n}"), khach, "Sảnh A"])).collect::<Vec<_>>()
+    };
+    let chay = |s: Vec<Vec<String>>, xac_nhan: bool| crate::event_visual::sync::run_rows(&w.main, w.me, &src, s, true, xac_nhan);
+    let con = || async { sqlx::query_scalar::<_, i64>("SELECT count(*) FROM banquet_events WHERE source_id = $1").bind(src_id).fetch_one(&w.target).await.unwrap() };
+    assert!(chay(lich(1, 12, "100"), false).await.unwrap().ok);
+    assert!(chay(lich(1, 12, "150"), false).await.unwrap().ok, "chỉ đổi số khách");
+    let p = chay(lich(1, 5, "150"), false).await.unwrap();
+    assert!(!p.ok && !p.committed && p.confirm_reason.contains("7/12"), "{}", p.message);
+    assert_eq!(con().await, 12);
+    assert!(chay(lich(1, 6, "150"), false).await.unwrap().ok, "đúng một nửa thì vẫn chạy");
+    assert!(chay(lich(1, 12, "150"), false).await.unwrap().ok);
+    assert!(chay(lich(1, 5, "150"), true).await.unwrap().committed);
+    assert_eq!(con().await, 5);
     routing::set("tiec", None);
 }

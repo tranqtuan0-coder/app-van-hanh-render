@@ -158,7 +158,7 @@ pub async fn run_one(pool: &PgPool, actor: Uuid, id: Uuid, kind: &str) -> Option
             Err(SyncError::Busy) => return None,
         };
         crate::server::source_issues::ensure_gid(pool, &src, false).await;
-        return match crate::event_visual::sync::run_rows_as(pool, actor, &src, values, true, true).await {
+        return match crate::event_visual::sync::run_rows_as(pool, actor, &src, values, true, false, true).await {
             Ok(p) => Some(summary(&p)),
             Err(SyncError::Busy) => None,
             Err(e) => Some((false, e.to_string())),

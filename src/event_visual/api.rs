@@ -647,13 +647,14 @@ pub async fn upcoming_banquet(days: i32) -> Result<Vec<EventSummary>, ServerFnEr
 /// Xem trước đồng bộ lịch Banquet từ một nguồn Google Sheet loại `banquet` (chỉ ADMIN). Không ghi gì.
 #[server(prefix = "/api/events")]
 pub async fn preview_banquet_sync(source_id: String) -> Result<crate::api::sheet_sync::SyncPreview, ServerFnError> {
-    crate::event_visual::server::banquet::run_for_source(source_id, false).await
+    crate::event_visual::server::banquet::run_for_source(source_id, false, false).await
 }
 
 /// Đồng bộ thật: đọc lại sheet, kiểm tra lại từ đầu rồi xóa và nạp lại phần lịch Banquet của nguồn này (chỉ ADMIN).
+/// `confirm` = đã tick xác nhận khi mất hơn một nửa số tiệc.
 #[server(prefix = "/api/events")]
-pub async fn commit_banquet_sync(source_id: String) -> Result<crate::api::sheet_sync::SyncPreview, ServerFnError> {
-    crate::event_visual::server::banquet::run_for_source(source_id, true).await
+pub async fn commit_banquet_sync(source_id: String, confirm: bool) -> Result<crate::api::sheet_sync::SyncPreview, ServerFnError> {
+    crate::event_visual::server::banquet::run_for_source(source_id, true, confirm).await
 }
 /// CHECKS-CC-DC: kiểu dữ liệu và hàm server của thẻ (file riêng `api/ccdc.rs`).
 pub mod ccdc;
