@@ -21,7 +21,7 @@ Nguyên văn: "Có các cách đếm tồn kho như sau. Người dùng tự ch�
 | `SO` | Theo sổ (tồn tháng trước + nhập − xuất) | App hỏi: Chốt số đếm hay Chốt số sổ |
 | `CHUAN` | Theo số ban đầu | Giữ số sổ, báo "Lệch −1" cho tới khi đếm lại khớp |
 
-Chọn theo loại, theo nhóm, hoặc riêng từng vật tư (riêng > nhóm > loại). Điểm tự chọn, chờ duyệt:
+Chọn theo loại, theo nhóm, hoặc riêng từng vật tư (riêng > nhóm > loại). Điểm tự chọn, người dùng đồng ý 26/12/2026:
 
 - Mặc định: Vật tư theo kiểm kê; Thiết bị, dụng cụ theo số ban đầu.
 - Đề xuất theo quy tắc viết sẵn: dụng cụ → theo số ban đầu; vật tư có lượt nhập, xuất trong 90 ngày → theo sổ; không có → theo kiểm kê.
@@ -29,7 +29,7 @@ Chọn theo loại, theo nhóm, hoặc riêng từng vật tư (riêng > nhóm >
 - "Kỳ kế tiếp gần nhất": lấy kỳ có đếm ngay sau; chưa có thì lấy kỳ trước gần nhất cộng nhập, trừ xuất.
 - Lần đếm đầu tiên ở một kho là số ban đầu của kho đó.
 
-## Điểm tự chọn (chờ duyệt)
+## Điểm tự chọn (người dùng đồng ý 26/12/2026)
 
 1. Hết = còn 0. Sắp hết = còn bằng hoặc dưới Mức tối thiểu; vật tư không đặt mức thì không báo Sắp hết.
 2. Xuất, chuyển quá số còn theo sổ của kho thì không cho lưu, nhắc kiểm kê trước. Vật tư chưa kiểm kê lần nào thì không chặn.

@@ -31,6 +31,7 @@
 |---|---|---|
 | **Chèn ảnh, hiện ảnh.** Người dùng 25/12/2026: "Phần ảnh. Chèn ảnh, hiển thị ảnh tôi chưa hài lòng. Tôi chưa biết sheet lưu ở dạng nào" | nhánh `anh-mot-kieu` | Đang làm. Đợt này chỉ giao diện chèn và hiện ảnh, không đổi nơi lưu. Ảnh trên Sheet đang ở dạng nào: `read.md` mục 9n. Điểm chưa chốt: mục 4. Lỗi L047 (`read.md`) sửa cùng nhánh |
 | **Cài đặt mới** (người dùng 25/12/2026, `quan-tri.md` mục "Cài đặt mới"). Phần 1, 2 (Tài khoản của tôi, Nhật ký hoạt động) đã merge `e756b40` | nhánh `cai-dat-giao-dien` | Phần 4 (Cài đặt giao diện): code xong, chờ người dùng xem ảnh. Sau đó phần 3 (Cài đặt dữ liệu, Thêm thẻ) |
+| **Thẻ Vật tư** (`docs/giao-dien/vat-tu.md`), gồm ba cách tính tồn | đã merge vào `main` 26/12/2026 | Người dùng 26/12/2026 đồng ý merge. Đang làm tiếp: lấy nhiều tab một lượt từ Google Sheet, đọc tab nhập, xuất (nhánh `vat-tu`). Chưa đẩy lên Render, chưa đo RAM build |
 | **Tool Chèn ảnh vào ô** (`tool-chep-anh.md`) | đã merge vào `main` 26/12/2026 | Người dùng 26/12/2026: "kiểm tra 1 lần nữa ca tool đã làm có hoạt động tốt hay không. làm xong kiểm tra tự merge lại". Kiểm lại Chuyển đổi dữ liệu, Đổi ID, Tạo mã QR, Dữ liệu chung trên trình duyệt: chạy được. Còn chờ người dùng thử trên file nháp Google thật |
 
 ## 3. Việc tiếp theo (thứ tự người dùng đồng ý 22/12/2026)
