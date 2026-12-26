@@ -197,6 +197,12 @@ async fn main() {
         .route("/equipment/anh/{id}", get(maintenance_dashboard::server::anh_thiet_bi::xem))
         .route("/events/xuat", get(maintenance_dashboard::event_visual::http::export_handler))
         .route("/ho-so/xuat", get(maintenance_dashboard::ho_so::http::export_handler))
+        .route("/vat-tu/xuat", get(maintenance_dashboard::vat_tu::http::export_handler))
+        .route(
+            "/vat-tu/anh",
+            axum::routing::post(maintenance_dashboard::vat_tu::http::gui_len).layer(axum::extract::DefaultBodyLimit::max(3 * 1024 * 1024)),
+        )
+        .route("/vat-tu/anh/{id}", get(maintenance_dashboard::vat_tu::http::xem))
         .route("/nang-luong/xuat", get(maintenance_dashboard::nang_luong::http::export_handler))
         // Tool hỗ trợ: thân yêu cầu là file Excel
         .route(

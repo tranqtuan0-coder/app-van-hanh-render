@@ -1,0 +1,106 @@
+//! `GET /vat-tu/xuat?format=xlsx|csv&bang=danh-sach|phieu&<bộ lọc của trang>`.
+//! Quyền: `vattu.export` (lớp chặn theo đường dẫn) và quyền xem trang của bảng đó (kiểm ở đây).
+
+use axum::extract::Query;
+use axum::http::{HeaderMap, StatusCode};
+use axum::response::Response;
+use serde::Deserialize;
+
+use super::doc;
+use crate::api::export::ExportParams;
+use crate::server::export::{audit::DATASET_SUPPLIES, http as export, Table};
+use crate::vat_tu::api::*;
+use crate::vat_tu::logic::Muc;
+
+const DONG_TOI_DA: i64 = 50_000;
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct Hoi {
+    format: String,
+    bang: String,
+    tim: String,
+    loai: String,
+    nhom: String,
+    kho: String,
+    muc: String,
+    viec: String,
+    ky: Option<String>,
+    nam: Option<i32>,
+}
+
+/// Excel ghi thành ô số: "1234,5", không ngăn hàng nghìn.
+fn so(v: Option<f64>) -> String {
+    v.map(|v| ((v * 1000.0).round() / 1000.0).to_string().replace('.', ",")).unwrap_or_default()
+}
+
+pub fn bang_danh_sach(ds: &[VatTu]) -> Table {
+    Table {
+        sheet_name: "Vật tư".into(),
+        preamble: vec![],
+        headers: ["Mã", "Tên vật tư", "Quy cách", "Loại", "Nhóm", "Đơn vị tính", "Còn", "Mức tối thiểu", "Tình trạng", "Ở kho", "Ghi chú"].map(String::from).to_vec(),
+        rows: ds
+            .iter()
+            .map(|v| {
+                let kho = v.kho.iter().filter(|k| k.con != 0.0).map(|k| format!("{}: {}", k.kho, so(Some(k.con)))).collect::<Vec<_>>().join("; ");
+                vec![v.ma.clone(), v.ten.clone(), v.quy_cach.clone(), ten_loai(&v.loai).into(), v.nhom.clone(), v.dvt.clone(), so(v.con), so(v.toi_thieu), Muc::cua(v.con, v.toi_thieu).ten().into(), kho, v.ghi_chu.clone()]
+            })
+            .collect(),
+        widths: vec![14.0, 40.0, 30.0, 18.0, 10.0, 12.0, 10.0, 14.0, 12.0, 40.0, 30.0],
+        centered_from: None,
+        number_cols: vec![6, 7],
+    }
+}
+
+pub fn bang_phieu(ky: &str, ds: &[Phieu]) -> Table {
+    Table {
+        sheet_name: "Nhập xuất".into(),
+        preamble: vec![vec![format!("Vật tư · Nhập, xuất · {ky}")]],
+        headers: ["Lúc", "Việc", "Mã", "Tên vật tư", "Số lượng", "Đơn vị tính", "Kho", "Chuyển đến", "Dùng cho", "Ghi chú", "Người làm"].map(String::from).to_vec(),
+        rows: ds
+            .iter()
+            .map(|p| vec![p.luc.clone(), ten_viec(&p.viec).into(), p.ma.clone(), p.ten.clone(), so(Some(p.so_luong)), p.dvt.clone(), p.kho.clone(), p.kho_den.clone(), p.dung_cho.clone(), p.ghi_chu.clone(), p.nguoi.clone()])
+            .collect(),
+        widths: vec![17.0, 12.0, 14.0, 40.0, 10.0, 12.0, 18.0, 18.0, 24.0, 30.0, 20.0],
+        centered_from: None,
+        number_cols: vec![4],
+    }
+}
+
+pub async fn export_handler(Query(q): Query<Hoi>, headers: HeaderMap) -> Response {
+    let Some(user) = super::anh::nguoi_dung(&headers).await else {
+        return export::text_error(StatusCode::UNAUTHORIZED, "Bạn cần đăng nhập để tải dữ liệu.");
+    };
+    let phieu = q.bang == "phieu";
+    match crate::api::auth::feature_allowed(&user, if phieu { "vattu.phieu" } else { "vattu.view" }).await {
+        Ok(true) => {}
+        Ok(false) => return export::text_error(StatusCode::FORBIDDEN, "Bạn không được xem số liệu này."),
+        Err(_) => return export::text_error(StatusCode::INTERNAL_SERVER_ERROR, "Lỗi hệ thống, vui lòng thử lại sau."),
+    }
+    let xlsx = match q.format.as_str() {
+        "csv" => false,
+        "xlsx" => true,
+        _ => return export::text_error(StatusCode::BAD_REQUEST, "Định dạng không hợp lệ (chọn csv hoặc xlsx)."),
+    };
+    let p = super::du_lieu();
+    let doc = async {
+        if phieu {
+            let l = LocPhieu { ky: q.ky, nam: q.nam, viec: q.viec, kho: q.kho, tim: q.tim, trang: 1 };
+            let ky = doc::ten_ky(&l);
+            let (ds, _) = doc::cac_phieu(&p, &l, 0, DONG_TOI_DA).await?;
+            Ok::<_, sqlx::Error>((bang_phieu(&ky, &ds), "vat-tu-nhap-xuat", format!("Nhập, xuất · {ky}")))
+        } else {
+            let l = Loc { tim: q.tim, loai: q.loai, nhom: q.nhom, kho: q.kho, muc: q.muc, trang: 1 };
+            Ok((bang_danh_sach(&doc::loc(doc::tat_ca(&p, None).await?, &l)), "vat-tu", "Danh sách vật tư".to_string()))
+        }
+    };
+    let (bang, ten, status) = match doc.await {
+        Ok(b) => b,
+        Err(e) => {
+            super::loi_he_thong(e);
+            return export::text_error(StatusCode::INTERNAL_SERVER_ERROR, "Lỗi hệ thống, vui lòng thử lại sau.");
+        }
+    };
+    let nhat_ky = ExportParams { status, ..Default::default() };
+    export::send(crate::server::db::pool(), user.id, &user.username, DATASET_SUPPLIES, ten, bang, xlsx, &nhat_ky).await
+}

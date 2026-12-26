@@ -3,7 +3,7 @@
 // KHỐI ỨNG DỤNG: ráp khối nền (`src/nen.rs`), khối thẻ (`src/the.rs`) và khối hỗ trợ (`src/ho_tro.rs`) thành app.
 pub use khoi_nen::{apps, browser, giao_dien, state};
 pub use khoi_ho_tro::tool;
-pub use khoi_the::{event_visual, ho_so, nang_luong, sua_chua};
+pub use khoi_the::{event_visual, ho_so, nang_luong, sua_chua, vat_tu};
 
 pub mod app;
 pub mod home;

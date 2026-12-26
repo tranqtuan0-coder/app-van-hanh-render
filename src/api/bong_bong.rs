@@ -6,12 +6,13 @@ use serde::{Deserialize, Serialize};
 use crate::api::equipment::MutationResult;
 
 /// (ứng dụng, tính năng phải được dùng thì mới có bong bóng)
-pub const UNG_DUNG: [(&str, &str); 5] = [
+pub const UNG_DUNG: [(&str, &str); 6] = [
     ("maintenance", "maintenance.history_view"),
     ("suachua", "suachua.view"),
     ("events", "events.week"),
     ("hoso", "hoso.view"),
     ("nangluong", "nangluong.overview"),
+    ("vattu", "vattu.phieu"),
 ];
 
 /// Người nhận của một ứng dụng (màn Cài đặt giao diện).

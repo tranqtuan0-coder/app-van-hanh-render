@@ -35,6 +35,7 @@ pub async fn so(user: &AuthUser, dang_mo: &str) -> Result<SoMoi, ServerFnError> 
             "suachua" => crate::sua_chua::api::bong_bong(user, tu).await,
             "events" => crate::event_visual::api::bong_bong(tu).await,
             "hoso" => crate::ho_so::api::bong_bong(user.id, tu).await,
+            "vattu" => crate::vat_tu::api::bong_bong(user.id, tu).await,
             "nangluong" => crate::nang_luong::api::bong_bong(tu).await,
             _ => Ok(0),
         };

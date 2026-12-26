@@ -5,7 +5,6 @@ pub mod an_thiet_bi;
 mod bang;
 mod bo_loc;
 pub mod form_thiet_bi;
-mod xem_nhanh;
 
 use leptos::prelude::*;
 use leptos_router::hooks::{use_location, use_navigate};

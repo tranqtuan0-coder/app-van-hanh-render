@@ -1,0 +1,352 @@
+//! Kiểu dữ liệu và hàm server của Vật tư.
+
+use leptos::prelude::*;
+use serde::{Deserialize, Serialize};
+
+use crate::api::equipment::MutationResult;
+#[cfg(feature = "ssr")]
+pub use crate::vat_tu::server::bong_bong;
+#[cfg(feature = "ssr")]
+use crate::vat_tu::server;
+
+/// (mã lưu, tên hiện)
+pub const LOAI: [(&str, &str); 2] = [("VT", "Vật tư"), ("DC", "Thiết bị, dụng cụ")];
+/// Như các giá trị trong bảng kiểm kê đang dùng
+pub const TINH_TRANG: [&str; 3] = ["Đang lưu kho", "Đang sử dụng", "Hư hỏng"];
+pub const MOI_TRANG: usize = 50;
+
+pub fn ten_loai(ma: &str) -> &'static str {
+    LOAI.iter().find(|l| l.0 == ma).map_or("", |l| l.1)
+}
+
+/// Số còn ở một kho.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ConKho {
+    pub kho_id: String,
+    pub kho: String,
+    pub con: f64,
+    /// "13/12/2026"; rỗng = kho này chưa kiểm kê
+    pub kiem: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct VatTu {
+    pub id: String,
+    pub ma: String,
+    pub ten: String,
+    pub quy_cach: String,
+    pub nhom: String,
+    pub loai: String,
+    pub dvt: String,
+    pub toi_thieu: Option<f64>,
+    pub ghi_chu: String,
+    pub anh: Option<String>,
+    /// `None` = chưa kiểm kê lần nào
+    pub con: Option<f64>,
+    pub kho: Vec<ConKho>,
+    pub ban: i32,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Loc {
+    pub tim: String,
+    pub loai: String,
+    pub nhom: String,
+    pub kho: String,
+    /// `logic::Muc::ma`
+    pub muc: String,
+    pub trang: usize,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct TrangVatTu {
+    pub dong: Vec<VatTu>,
+    pub tong: usize,
+    pub trang: usize,
+    pub so_trang: usize,
+    /// Có vật tư nào trong app chưa (để phân biệt "chưa có" với "không tìm thấy")
+    pub tat_ca: usize,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Kho {
+    pub id: String,
+    pub ten: String,
+    /// Số phiếu đã ghi ở kho này
+    pub so_phieu: i64,
+}
+
+/// Cho các ô chọn.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct LuaChon {
+    pub kho: Vec<Kho>,
+    pub nhom: Vec<String>,
+    pub dvt: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Phieu {
+    pub id: String,
+    /// NHAP | XUAT | CHUYEN | KIEM
+    pub viec: String,
+    pub vat_tu_id: String,
+    pub ma: String,
+    pub ten: String,
+    pub dvt: String,
+    pub so_luong: f64,
+    pub theo_so: Option<f64>,
+    pub kho: String,
+    pub kho_den: String,
+    /// "26/12/2026 09:10"
+    pub luc: String,
+    pub dung_cho: String,
+    pub tinh_trang: String,
+    pub ghi_chu: String,
+    pub nguoi: String,
+    pub anh: Vec<String>,
+}
+
+pub fn ten_viec(v: &str) -> &'static str {
+    match v {
+        "NHAP" => "Nhập",
+        "XUAT" => "Xuất",
+        "CHUYEN" => "Chuyển kho",
+        _ => "Kiểm kê",
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct TrangPhieu {
+    pub dong: Vec<Phieu>,
+    pub tong: i64,
+    pub trang: i64,
+    pub so_trang: i64,
+    pub ky: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LocPhieu {
+    pub ky: Option<String>,
+    pub nam: Option<i32>,
+    /// Rỗng = Nhập, Xuất, Chuyển kho
+    pub viec: String,
+    pub kho: String,
+    pub tim: String,
+    pub trang: i64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ChiTiet {
+    pub vat_tu: VatTu,
+    pub lich_su: Vec<Phieu>,
+    /// Tổng số lần nhập, xuất, chuyển, kiểm (lịch sử chỉ gửi 200 dòng gần nhất)
+    pub so_phieu: i64,
+    pub so_anh: i64,
+}
+
+/// Thêm (`id` rỗng) hoặc sửa một vật tư.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LuuVatTu {
+    pub id: String,
+    pub ban: i32,
+    /// Trống khi thêm = app tự đặt VT-0001…
+    pub ma: String,
+    pub ten: String,
+    pub quy_cach: String,
+    pub nhom: String,
+    pub loai: String,
+    pub dvt: String,
+    pub toi_thieu: String,
+    pub ghi_chu: String,
+    /// Chỉ khi thêm: số đang có và ở kho nào (ghi thành một lần kiểm kê)
+    pub so_dang_co: String,
+    pub kho: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LuuPhieu {
+    pub viec: String,
+    pub vat_tu: String,
+    pub so_luong: String,
+    pub kho: String,
+    pub kho_den: String,
+    pub dung_cho: String,
+    pub tinh_trang: String,
+    pub ghi_chu: String,
+}
+
+/// Lưu xong; `id` để gửi ảnh kèm theo.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct DaLuu {
+    pub ok: bool,
+    pub message: String,
+    pub id: String,
+    /// Kiểm kê: số theo sổ ngay trước khi đếm
+    pub theo_so: Option<f64>,
+}
+
+/// Một dòng của trang Kiểm kê.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct DongKiem {
+    pub vat_tu_id: String,
+    pub ma: String,
+    pub ten: String,
+    pub dvt: String,
+    pub anh: Option<String>,
+    /// Đã đếm trong tháng: số theo sổ ngay trước khi đếm. Chưa đếm: số đang còn theo sổ.
+    pub theo_so: Option<f64>,
+    pub dem: Option<f64>,
+    pub tinh_trang: String,
+    pub nguoi: String,
+    pub luc: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct BangKiem {
+    pub kho: String,
+    pub dong: Vec<DongKiem>,
+    /// Tháng đang xem là tháng này: mới nhập số đếm được
+    pub thang_nay: bool,
+    /// Các tháng chọn được, mới nhất trước: ("2026-12", "Tháng 12/2026")
+    pub cac_thang: Vec<(String, String)>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct TongQuan {
+    pub so_vat_tu: i64,
+    pub het: i64,
+    pub sap_het: i64,
+    pub chua_kiem: i64,
+    pub so_xuat: i64,
+    pub ky: String,
+    pub can_mua: Vec<VatTu>,
+    /// (id, tên, đơn vị, số đã xuất trong kỳ)
+    pub dung_nhieu: Vec<(String, String, String, f64)>,
+}
+
+/// Đọc Google Sheet cũ: xem trước hoặc đã ghi xong.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct KetQuaDoc {
+    pub ok: bool,
+    pub message: String,
+    /// File có nhiều tab: chọn một
+    pub tab: Vec<String>,
+    /// "Danh mục" | "Kiểm kê"
+    pub kieu: String,
+    pub them: usize,
+    pub da_co: usize,
+    pub luot: usize,
+    pub luot_da_co: usize,
+    pub kho: Vec<String>,
+    /// (số dòng trên Sheet, lý do không đưa vào)
+    pub bo: Vec<(usize, String)>,
+    pub da_ghi: bool,
+}
+
+#[server(prefix = "/api/vattu")]
+pub async fn vattu_overview(ky: Option<String>, nam: Option<i32>) -> Result<Option<TongQuan>, ServerFnError> {
+    crate::api::auth::require_user().await?;
+    server::doc::tong_quan(ky, nam).await.map(Some)
+}
+
+/// Thẻ ở Trang chủ: tháng này.
+#[server(prefix = "/api/vattu")]
+pub async fn vattu_home() -> Result<Option<TongQuan>, ServerFnError> {
+    crate::api::auth::require_user().await?;
+    server::doc::tong_quan(None, None).await.map(Some)
+}
+
+#[server(prefix = "/api/vattu")]
+pub async fn vattu_danh_sach(loc: Loc) -> Result<TrangVatTu, ServerFnError> {
+    crate::api::auth::require_user().await?;
+    server::doc::danh_sach(&loc).await
+}
+
+#[server(prefix = "/api/vattu")]
+pub async fn vattu_lua_chon() -> Result<LuaChon, ServerFnError> {
+    crate::api::auth::require_user().await?;
+    server::doc::lua_chon().await
+}
+
+#[server(prefix = "/api/vattu")]
+pub async fn vattu_chi_tiet(id: String) -> Result<Option<ChiTiet>, ServerFnError> {
+    crate::api::auth::require_user().await?;
+    server::doc::chi_tiet(&id).await
+}
+
+#[server(prefix = "/api/vattu")]
+pub async fn vattu_phieu(loc: LocPhieu) -> Result<TrangPhieu, ServerFnError> {
+    crate::api::auth::require_user().await?;
+    server::doc::phieu(&loc).await
+}
+
+/// `thang`: "2026-12"; rỗng = tháng này.
+#[server(prefix = "/api/vattu")]
+pub async fn vattu_kiem_ke(kho: String, thang: String) -> Result<BangKiem, ServerFnError> {
+    crate::api::auth::require_user().await?;
+    server::doc::kiem_ke(&kho, &thang).await
+}
+
+/// Nhập, xuất, chuyển kho.
+#[server(prefix = "/api/vattu")]
+pub async fn vattu_ghi_phieu(p: LuuPhieu) -> Result<DaLuu, ServerFnError> {
+    let user = crate::api::auth::require_user().await?;
+    if !matches!(p.viec.as_str(), "NHAP" | "XUAT" | "CHUYEN") {
+        return Err(ServerFnError::new("Yêu cầu không hợp lệ."));
+    }
+    server::ghi::phieu(&user, &p).await
+}
+
+#[server(prefix = "/api/vattu")]
+pub async fn vattu_ghi_kiem(p: LuuPhieu) -> Result<DaLuu, ServerFnError> {
+    let user = crate::api::auth::require_user().await?;
+    if p.viec != "KIEM" {
+        return Err(ServerFnError::new("Yêu cầu không hợp lệ."));
+    }
+    server::ghi::phieu(&user, &p).await
+}
+
+#[server(prefix = "/api/vattu")]
+pub async fn vattu_luu(v: LuuVatTu) -> Result<DaLuu, ServerFnError> {
+    let user = crate::api::auth::require_editor().await?;
+    server::ghi::vat_tu(&user, &v).await
+}
+
+/// Xóa thật, cùng lịch sử và ảnh của vật tư.
+#[server(prefix = "/api/vattu")]
+pub async fn vattu_xoa(id: String) -> Result<MutationResult, ServerFnError> {
+    let user = crate::api::auth::require_editor().await?;
+    server::ghi::xoa(&user, &id).await
+}
+
+/// Xóa ảnh của vật tư (đặt ảnh mới: `POST /vat-tu/anh`).
+#[server(prefix = "/api/vattu")]
+pub async fn vattu_xoa_anh(id: String) -> Result<MutationResult, ServerFnError> {
+    let user = crate::api::auth::require_editor().await?;
+    server::anh::xoa(&user, &id).await
+}
+
+/// Xóa thật một lần nhập, xuất, chuyển, kiểm; số còn tự tính lại.
+#[server(prefix = "/api/vattu")]
+pub async fn vattu_xoa_phieu(id: String) -> Result<MutationResult, ServerFnError> {
+    let user = crate::api::auth::require_editor().await?;
+    server::ghi::xoa_phieu(&user, &id).await
+}
+
+/// `id` rỗng = thêm kho; `ten` rỗng = xóa kho (chỉ khi chưa có phiếu nào).
+#[server(prefix = "/api/vattu")]
+pub async fn vattu_luu_kho(id: String, ten: String) -> Result<MutationResult, ServerFnError> {
+    let user = crate::api::auth::require_editor().await?;
+    server::ghi::kho(&user, &id, &ten).await
+}
+
+/// Đọc một tab Google Sheet. `ghi` sai = chỉ xem trước.
+#[server(prefix = "/api/vattu")]
+pub async fn vattu_doc_sheet(link: String, tab: String, loai: String, ghi: bool) -> Result<KetQuaDoc, ServerFnError> {
+    let user = crate::api::auth::require_admin().await?;
+    server::nhap_sheet::doc(&user, &link, &tab, &loai, ghi).await
+}

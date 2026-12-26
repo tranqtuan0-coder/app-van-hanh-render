@@ -27,11 +27,13 @@ pub const KHOA: GoogleApp = GoogleApp::CommonData;
 const THIET_BI: &str = "app:thiet_bi";
 const BAO_TRI: &str = "app:lich_su_bao_tri";
 const SUA_CHUA: &str = "app:lich_su_sua_chua";
+const VAT_TU: &str = "app:vat_tu";
 /// (mã, tên, quyền xem của người đang dùng phải có)
-const CUA_APP: [(&str, &str, &str); 3] = [
+const CUA_APP: [(&str, &str, &str); 4] = [
     (THIET_BI, "Bảo trì › Danh sách thiết bị", "maintenance.equipment_view"),
     (BAO_TRI, "Bảo trì › Lịch sử bảo trì (năm nay)", "maintenance.history_view"),
     (SUA_CHUA, "Bảo trì › Lịch sử sửa chữa (năm nay)", "maintenance.repairs"),
+    (VAT_TU, "Vật tư › Danh sách vật tư", "vattu.view"),
 ];
 
 pub fn loi_db(e: sqlx::Error) -> String {
@@ -174,6 +176,7 @@ pub async fn doc_db(pool: &PgPool, ma: &str, me: &AuthUser, quyen: &[String]) ->
     let t = match b.0 {
         THIET_BI => data::equipment(pool, &p).await,
         BAO_TRI => data::history(pool, nam, &p).await,
+        VAT_TU => data::vat_tu(pool).await,
         _ => data::repairs(pool, nam, &p).await,
     }
     .map_err(cau)?;

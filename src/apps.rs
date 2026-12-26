@@ -75,6 +75,14 @@ pub const APPS: &[AppDef] = &[
         default_roles: &["ADMIN", "EDITOR", "VIEWER"],
     },
     AppDef {
+        key: "vattu",
+        name: "Vật tư",
+        description: "Danh sách vật tư, thiết bị dụng cụ: số còn ở từng kho, nhập, xuất, chuyển kho, kiểm kê, báo hết và sắp hết.",
+        icon: "📦",
+        href: "/vat-tu/tong-quan",
+        default_roles: &["ADMIN", "EDITOR", "VIEWER"],
+    },
+    AppDef {
         key: "tool",
         name: "Tool hỗ trợ",
         description: "Công cụ không dùng hằng ngày: chuyển đổi dữ liệu giữa Google Sheet, Excel, Database; tạo mã QR. Chỉ dùng trên máy tính.",
@@ -106,6 +114,7 @@ pub const ROUTE_RULES: &[(&str, &str)] = &[
     ("/ho-so", "hoso"),
     ("/sua-chua", "suachua"),
     ("/nang-luong", "nangluong"),
+    ("/vat-tu", "vattu"),
     ("/tool", "tool"),
     ("/bao-tri", "maintenance"),
     ("/dashboard", "maintenance"),
@@ -164,7 +173,7 @@ impl FeatureDef {
 
 /// Tính năng mới tạo chỉ bật cho vai trò từ mức này trở lên, dù code cho phép thấp hơn (`min_role`). "Sửa chữa thiết bị":
 /// mặc định Admin + Người quản trị, Admin bật thêm Người theo dõi ở Cài đặt giao diện (1b, điểm tự chọn chờ duyệt).
-pub const INITIAL_ROLES_FROM: &[(&str, &str)] = &[("maintenance.repair_add", "EDITOR"), ("tool.dlc", "ADMIN"), ("tool.dlc_sync", "ADMIN"), ("tool.dlc_sua", "ADMIN"), ("tool.cd", "ADMIN"), ("tool.cd_ghi", "ADMIN"), ("tool.qr", "ADMIN"), ("tool.qr_sua", "ADMIN"), ("tool.doi_ma", "ADMIN"), ("tool.anh", "ADMIN")];
+pub const INITIAL_ROLES_FROM: &[(&str, &str)] = &[("maintenance.repair_add", "EDITOR"), ("tool.dlc", "ADMIN"), ("tool.dlc_sync", "ADMIN"), ("tool.dlc_sua", "ADMIN"), ("tool.cd", "ADMIN"), ("tool.cd_ghi", "ADMIN"), ("tool.qr", "ADMIN"), ("tool.qr_sua", "ADMIN"), ("tool.doi_ma", "ADMIN"), ("tool.anh", "ADMIN"), ("vattu.phieu_ghi", "EDITOR"), ("vattu.kiem_ghi", "EDITOR")];
 
 /// Các vai trò từ `min` trở lên (ADMIN > EDITOR > VIEWER), theo thứ tự chuẩn.
 pub fn roles_at_least(min: &str) -> Vec<&'static str> {
@@ -239,6 +248,15 @@ pub const FEATURES: &[FeatureDef] = &[
     FeatureDef { key: "nangluong.nhap", name: "Nhập, sửa số liệu", description: "Thêm ngày mới (tự ghi lên Google Sheet), sửa số đã có (chờ duyệt).", min_role: "EDITOR" },
     FeatureDef { key: "nangluong.export", name: "Xuất file (CSV/Excel)", description: "Tải bảng số liệu của kỳ đang xem (chỉ những trang người tải được xem).", min_role: "VIEWER" },
     FeatureDef { key: "nangluong.sync", name: "Đồng bộ Năng Lượng", description: "Đồng bộ số liệu từ Google Sheet.", min_role: "ADMIN" },
+    FeatureDef { key: "vattu.overview", name: "Tổng quan", description: "Trang Tổng quan Vật tư và thẻ ở Trang chủ.", min_role: "VIEWER" },
+    FeatureDef { key: "vattu.view", name: "Danh sách vật tư", description: "Danh sách, số còn ở từng kho, chi tiết và lịch sử của một vật tư.", min_role: "VIEWER" },
+    FeatureDef { key: "vattu.sua", name: "Thêm, sửa, xóa vật tư", description: "Thêm, sửa, xóa vật tư, kho, ảnh; xóa một lần nhập, xuất, kiểm kê.", min_role: "EDITOR" },
+    FeatureDef { key: "vattu.phieu", name: "Nhập, xuất", description: "Xem các lần nhập, xuất, chuyển kho.", min_role: "VIEWER" },
+    FeatureDef { key: "vattu.phieu_ghi", name: "Ghi nhập, xuất, chuyển kho", description: "Ghi một lần nhập, xuất, chuyển kho. Cần thêm quyền xem Danh sách vật tư.", min_role: "VIEWER" },
+    FeatureDef { key: "vattu.kiem", name: "Kiểm kê", description: "Xem bảng kiểm kê theo tháng, theo kho. Cần thêm quyền xem Danh sách vật tư.", min_role: "VIEWER" },
+    FeatureDef { key: "vattu.kiem_ghi", name: "Nhập số kiểm kê", description: "Ghi số đếm được ở từng kho.", min_role: "VIEWER" },
+    FeatureDef { key: "vattu.export", name: "Xuất file (CSV/Excel)", description: "Tải danh sách vật tư, các lần nhập xuất (chỉ trang người tải được xem).", min_role: "VIEWER" },
+    FeatureDef { key: "vattu.doc_sheet", name: "Đưa dữ liệu từ Google Sheet", description: "Đọc danh mục, bảng kiểm kê cũ từ Google Sheet vào app.", min_role: "ADMIN" },
     FeatureDef { key: "tool.cd", name: "Chuyển đổi dữ liệu", description: "Đọc, so sánh nhiều nguồn, xuất file, xem lịch sử của mình.", min_role: "VIEWER" },
     FeatureDef { key: "tool.cd_ghi", name: "Chuyển đổi dữ liệu: ghi vào bảng", description: "Điền vào Google Sheet, Database, tạo bảng mới, trả lại như cũ.", min_role: "EDITOR" },
     FeatureDef { key: "tool.dlc", name: "Dữ liệu chung", description: "So sánh nguồn, mã trùng, lịch sử, xuất file.", min_role: "VIEWER" },
@@ -385,6 +403,21 @@ pub const FEATURE_FNS: &[(&str, &str)] = &[
     ("nangluong_bo", "nangluong.nhap"),
     ("nangluong_kiem", "nangluong.sync"),
     ("nangluong_kiem_luu", "nangluong.sync"),
+    ("vattu_overview", "vattu.overview"),
+    ("vattu_home", "vattu.overview"),
+    ("vattu_danh_sach", "vattu.view"),
+    ("vattu_chi_tiet", "vattu.view"),
+    ("vattu_lua_chon", "vattu.view"),
+    ("vattu_phieu", "vattu.phieu"),
+    ("vattu_ghi_phieu", "vattu.phieu_ghi"),
+    ("vattu_kiem_ke", "vattu.kiem"),
+    ("vattu_ghi_kiem", "vattu.kiem_ghi"),
+    ("vattu_luu", "vattu.sua"),
+    ("vattu_xoa", "vattu.sua"),
+    ("vattu_xoa_phieu", "vattu.sua"),
+    ("vattu_xoa_anh", "vattu.sua"),
+    ("vattu_luu_kho", "vattu.sua"),
+    ("vattu_doc_sheet", "vattu.doc_sheet"),
     ("preview_energy_sync", "nangluong.sync"),
     ("commit_energy_sync", "nangluong.sync"),
     ("tool_cd_mo", "tool.cd"),
@@ -492,6 +525,13 @@ pub const FEATURE_ROUTES: &[(&str, bool, Option<&str>)] = &[
     ("/nang-luong/nuoc-thai", false, Some("nangluong.nuoc_thai")),
     ("/nang-luong/chi-so-dien-toa-nha", false, Some("nangluong.toa_nha")),
     ("/nang-luong/xuat", false, Some("nangluong.export")),
+    ("/vat-tu/tong-quan", false, Some("vattu.overview")),
+    ("/vat-tu/xuat", false, Some("vattu.export")),
+    ("/vat-tu/nhap-xuat", false, Some("vattu.phieu")),
+    ("/vat-tu/kiem-ke", false, Some("vattu.kiem")),
+    // Gửi ảnh: quyền tùy ảnh vật tư, ảnh phiếu hay ảnh kiểm kê, tự kiểm trong hàm
+    ("/vat-tu/anh", false, None),
+    ("/vat-tu", true, Some("vattu.view")),
     ("/tool/chuyen-doi", true, Some("tool.cd")),
     ("/tool/du-lieu-chung", true, Some("tool.dlc")),
     ("/tool/ma-qr", true, Some("tool.qr")),

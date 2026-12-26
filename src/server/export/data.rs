@@ -273,6 +273,26 @@ pub async fn history(pool: &PgPool, year: i32, p: &ExportParams) -> Result<Table
     })
 }
 
+/// Danh sách vật tư (mã, tên và thông tin mô tả) cho Tạo mẫu QR và Chuyển đổi dữ liệu. Số còn thay đổi hằng ngày nên không đưa vào.
+pub async fn vat_tu(pool: &PgPool) -> Result<Table, ExportError> {
+    let rows: Vec<(String, String, String, String, String, String)> = sqlx::query_as(
+        "SELECT ma, ten, quy_cach, CASE loai WHEN 'VT' THEN 'Vật tư' ELSE 'Thiết bị, dụng cụ' END, nhom, dvt FROM vat_tu ORDER BY upper(ma) LIMIT $1",
+    )
+    .bind(MAX_ROWS + 1)
+    .fetch_all(&crate::server::databases::routing::pool_or("vat_tu", pool))
+    .await?;
+    check_size(rows.len())?;
+    Ok(Table {
+        sheet_name: "Vật tư".to_string(),
+        preamble: Vec::new(),
+        headers: headers(&["Mã", "Tên vật tư", "Quy cách", "Loại", "Nhóm", "Đơn vị tính"]),
+        rows: rows.into_iter().map(|r| vec![r.0, r.1, r.2, r.3, r.4, r.5]).collect(),
+        widths: Vec::new(),
+        centered_from: None,
+        number_cols: Vec::new(),
+    })
+}
+
 /// Lịch sử sửa chữa: từng lần sửa chữa (sheet, nhập tay, phiếu MAINTENANCE REQUIRED đã xong), theo đúng bộ lọc của trang.
 pub async fn repairs(pool: &PgPool, year: i32, p: &ExportParams) -> Result<Table, ExportError> {
     use crate::api::repair_history::{RepairFilter, RepairHistoryItem, ID_TICKET};

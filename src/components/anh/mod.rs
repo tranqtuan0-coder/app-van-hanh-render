@@ -13,12 +13,14 @@ pub mod gio_chup;
 mod hang_gui;
 pub mod nen;
 mod phong_to;
+mod xem_nhanh;
 
 pub use chon::AnhChon;
 pub use dai::DaiAnh;
 pub use hang_gui::HangGuiAnh;
 pub use nen::Picked;
 pub use phong_to::{AnhNho, AnhPhongTo, PhongTo};
+pub use xem_nhanh::{KhungXemNhanh, XemNhanh};
 
 /// Một ảnh để hiện: địa chỉ ảnh, tên (chữ thay ảnh, chú thích khi phóng to), nhãn phụ tùy chọn
 /// (ví dụ "chờ tải lên Drive", hiện ở mép dưới ảnh nhỏ và dưới ảnh lớn).
