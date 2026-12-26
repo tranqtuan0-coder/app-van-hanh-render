@@ -238,6 +238,28 @@ Chia theo 3 dạng, mỗi dạng theo cấp bậc **chung → từng thẻ → t
 
 > 🔒 **CHỐT 5.1 (22/12/2026):** người dùng đồng ý cả mục, gồm 3 điểm Claude tự chọn: "phần code lớn" = thẻ/tính năng mới hoặc thư viện mới; ngưỡng báo trước khi merge = còn dư dưới 2 GB so với 8 GB; ý truy vấn database gọn · `docs/quy-trinh-repo.md`, commit 0c2b0ad
 
+### 5.2 Lấy dữ liệu dạng bảng: nhiều file, nhiều tab (người dùng yêu cầu 26/12/2026)
+
+> 🔒 "Việc nhiều tab áp dụng cho nhiều file nhiều nội dung khác nhau. Không chỉ riêng vật tư. Đây là điều kiện đầu tiên của tất cả file dạng bảng"
+
+Mọi chỗ trong app nhận Google Sheet hoặc file Excel phải:
+
+1. Nhận nhiều file, mỗi file nhiều tab; hiện hết các tab để tick, không bắt làm từng tab.
+2. Mỗi tab tự nhận nội dung theo tiêu đề cột; tab không dùng được thì ghi lý do.
+3. Xem trước chung rồi mới đưa vào, một lần cho tất cả. Dòng không đưa vào ghi rõ file, tab, số dòng, lý do. Làm lại không ghi trùng.
+
+Cách gộp (điểm tự chọn, chờ duyệt): cùng nội dung thì nối dòng; khác nội dung mà có chung cột mã thì ghép theo mã; không có gì chung thì để thành bảng riêng, không ép gộp.
+
+Phần đọc và chọn tab viết một lần, dùng chung. Rà code 26/12/2026:
+
+| Chỗ | Nhiều tab | Nhiều file |
+|---|---|---|
+| Vật tư › Từ Google Sheet | Có | Chưa |
+| Tool › Chuyển đổi dữ liệu | Chưa, thêm từng tab | Có, thêm từng file, tối đa 6 nguồn |
+| Dữ liệu chung, nguồn của Bảo trì, Sửa chữa, Lịch tiệc, Năng Lượng | Chưa, khai từng tab | Có, khai từng nguồn |
+| Tool › Tạo mẫu QR, Đổi ID | Chưa rà kỹ | Chưa rà kỹ |
+| Thêm thẻ | Chưa có code, làm theo chuẩn này | Như bên |
+
 ## 6. Cách viết hướng dẫn trong docs (bắt buộc)
 
 - Mỗi bước ghi rõ **vào từ đâu, bấm vào đâu, chọn gì** (vị trí trên màn hình, tên nút), như mục 2.1.
