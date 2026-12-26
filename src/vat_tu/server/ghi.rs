@@ -361,6 +361,6 @@ pub async fn luu_cach(p: &PgPool, loai: &str, nhom: &str, cach: &str) -> Result<
 
 /// Nội dung cho nhật ký khi đưa dữ liệu từ Sheet vào.
 pub async fn nhat_ky_nhap(user: &AuthUser, ten_tab: &str, k: &KetQuaDoc) {
-    let chu = format!("Đưa dữ liệu Vật tư từ Google Sheet, tab {ten_tab}: {} vật tư mới, {} lượt kiểm kê", k.them, k.luot);
+    let chu = format!("Đưa dữ liệu Vật tư từ Google Sheet, tab {ten_tab}: {} vật tư mới, {} lượt kiểm kê, {} lượt nhập, {} lượt xuất", k.them, k.kiem, k.nhap, k.xuat);
     nhat_ky(user.id, None, "IMPORT", chu, Some(json!({ "bo_qua": k.bo.len() }))).await;
 }

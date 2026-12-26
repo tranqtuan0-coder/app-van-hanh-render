@@ -283,22 +283,34 @@ pub struct HaiTen {
     pub ten: Vec<String>,
 }
 
-/// Đọc Google Sheet cũ: xem trước hoặc đã ghi xong.
+/// Một tab của file: app nhận ra là bảng gì, hoặc vì sao không lấy được.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct TabDoc {
+    pub ten: String,
+    /// "Danh mục" | "Kiểm kê" | "Nhập" | "Xuất" | "Nhập, xuất"; rỗng khi có `loi`
+    pub kieu: String,
+    pub loi: String,
+    /// Loại gợi ý cho vật tư mới: VT hoặc DC
+    pub loai: String,
+}
+
+/// Đọc Google Sheet cũ: danh sách tab, xem trước hoặc đã ghi xong.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct KetQuaDoc {
     pub ok: bool,
     pub message: String,
-    /// File có nhiều tab: chọn một
-    pub tab: Vec<String>,
-    /// "Danh mục" | "Kiểm kê"
-    pub kieu: String,
+    /// Chưa chọn tab: các tab của file
+    pub tab: Vec<TabDoc>,
     pub them: usize,
     pub da_co: usize,
-    pub luot: usize,
+    pub kiem: usize,
+    pub nhap: usize,
+    pub xuat: usize,
+    /// Lượt đã đưa vào lần trước
     pub luot_da_co: usize,
     pub kho: Vec<String>,
-    /// (số dòng trên Sheet, lý do không đưa vào)
-    pub bo: Vec<(usize, String)>,
+    /// (tab, số dòng trên Sheet, lý do không đưa vào)
+    pub bo: Vec<(String, usize, String)>,
     pub hai_ten: Vec<HaiTen>,
     pub da_ghi: bool,
 }
@@ -413,9 +425,12 @@ pub async fn vattu_luu_cach(loai: String, nhom: String, cach: String) -> Result<
     server::ghi::cach(&user, &loai, &nhom, &cach).await
 }
 
-/// Đọc một tab Google Sheet. `ghi` sai = chỉ xem trước. `cung`: các mã hai tên mà Admin xác nhận là cùng một món (cách nhau bằng dấu xuống dòng).
+/// Đọc các tab đã chọn của một Google Sheet, gộp lại rồi xem trước hoặc ghi (`ghi`).
+/// `chon`: mỗi dòng một tab, dạng `VT|tên tab` (loại của vật tư mới); rỗng = trả về danh sách tab.
+/// `cung`: các mã hai tên mà Admin xác nhận là cùng một món, mỗi dòng một mã.
 #[server(prefix = "/api/vattu")]
-pub async fn vattu_doc_sheet(link: String, tab: String, loai: String, cung: String, ghi: bool) -> Result<KetQuaDoc, ServerFnError> {
+pub async fn vattu_doc_sheet(link: String, chon: String, cung: String, ghi: bool) -> Result<KetQuaDoc, ServerFnError> {
     let user = crate::api::auth::require_admin().await?;
-    server::nhap_sheet::doc(&user, &link, &tab, &loai, &cung.lines().map(String::from).collect::<Vec<_>>(), ghi).await
+    let chon: Vec<(String, String)> = chon.lines().filter_map(|d| d.split_once('|')).map(|(l, t)| (t.to_string(), l.to_string())).collect();
+    server::nhap_sheet::doc(&user, &link, &chon, &cung.lines().map(String::from).collect::<Vec<_>>(), ghi).await
 }

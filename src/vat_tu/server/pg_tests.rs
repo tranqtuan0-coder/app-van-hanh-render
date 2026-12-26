@@ -161,18 +161,18 @@ async fn dua_tu_sheet_vao_khong_ghi_trung() {
     .iter()
     .map(|d| d.iter().map(|s| s.to_string()).collect())
     .collect();
-    let bang = || nhap_sheet::phan_tich(&luoi, crate::server::auto_plan::today_vn()).unwrap();
-    let xem = nhap_sheet::chay(&p, bang(), "DC", &[], false).await.unwrap();
-    assert_eq!((xem.them, xem.luot, xem.bo.len(), xem.da_ghi), (1, 3, 1, false));
+    let bang = || nhap_sheet::phan_tich("KK", "DC", &luoi, crate::server::auto_plan::today_vn()).unwrap();
+    let xem = nhap_sheet::chay(&p, bang(), &[], false).await.unwrap();
+    assert_eq!((xem.them, xem.kiem, xem.bo.len(), xem.da_ghi), (1, 3, 1, false));
     assert_eq!(doc::tat_ca(&p, None).await.unwrap().len(), 0, "xem trước không ghi gì");
-    nhap_sheet::chay(&p, bang(), "DC", &[], true).await.unwrap();
+    nhap_sheet::chay(&p, bang(), &[], true).await.unwrap();
     let v = doc::tat_ca(&p, None).await.unwrap().pop().unwrap();
     assert_eq!((v.ma.as_str(), v.loai.as_str(), v.con), ("T1", "DC", Some(8.0)));
     assert_eq!(v.kho.iter().map(|k| (k.kho.as_str(), k.con, k.kiem.as_str())).collect::<Vec<_>>(), [("NORA", 6.0, "10/04/2026"), ("BOH 6", 2.0, "01/04/2026")]);
     // Đưa lại: không trùng, không mất phần nhập xuất ghi trong app
     ghi_phieu(&p, me, "Thử", &ph("XUAT", &v.id, "1", &v.kho[0].kho_id, "")).await.unwrap();
-    let lai = nhap_sheet::chay(&p, bang(), "DC", &[], true).await.unwrap();
-    assert_eq!((lai.them, lai.da_co, lai.luot, lai.luot_da_co), (0, 1, 0, 3));
+    let lai = nhap_sheet::chay(&p, bang(), &[], true).await.unwrap();
+    assert_eq!((lai.them, lai.da_co, lai.kiem, lai.luot_da_co), (0, 1, 0, 3));
     assert_eq!(con(&p, &v.id).await.0, Some(7.0));
     // Nguồn cho Tạo mẫu QR
     let t = crate::server::export::data::vat_tu(&p).await.unwrap();
@@ -250,4 +250,26 @@ async fn bang_kiem_theo_thang() {
     assert_eq!(thang(12).await.unwrap().dem, Some(12.0));
     luu_cach(&p, "VT", "", "SO").await.unwrap();
     assert_eq!(thang(11).await.map(|d| (d.truoc, d.theo_so, d.lay_ky)), Some((Some(13.0), Some(13.0), None)));
+}
+
+#[tokio::test]
+async fn gop_nhieu_tab() {
+    let Some((p, _)) = dung().await else { return };
+    let tab = |ten: &str, loai: &str, d: &[&[&str]]| {
+        let l: Vec<Vec<String>> = d.iter().map(|r| r.iter().map(|c| c.to_string()).collect()).collect();
+        nhap_sheet::phan_tich(ten, loai, &l, crate::server::auto_plan::today_vn()).unwrap()
+    };
+    let bang = || nhap_sheet::gop(vec![
+        tab("DM", "VT", &[&["MÃ", "TÊN VẬT TƯ", "ĐVT"], &["T1", "Ổ cắm", ""], &["T2", "Đèn", "Cái"]]),
+        tab("KIỂM KÊ", "VT", &[&["MÃ", "TÊN VẬT TƯ", "ĐVT", "SL KIỂM KÊ", "NGÀY KIỂM KÊ", "KHO"], &["T1", "Ổ cắm", "Cái", "10", "05/12/2026", "A"], &["T1", "Ổ cắm", "Cái", "4", "05/12/2026", "B"]]),
+        tab("NHẬP", "VT", &[&["MÃ", "NGÀY", "SỐ LƯỢNG", "KHO"], &["T1", "01/12/2026", "50", "A"], &["T1", "05/12/2026", "7", "A"], &["T1", "10/12/2026", "6", "A"]]),
+        tab("XUẤT", "VT", &[&["MÃ", "NGÀY", "SỐ LƯỢNG", "KHO", "DÙNG CHO"], &["T1", "11/12/2026", "2", "A", "Sảnh"], &["T1", "11/12/2026", "2", "A", "Sảnh"]]),
+    ]);
+    let k = nhap_sheet::chay(&p, bang(), &[], true).await.unwrap();
+    assert_eq!((k.them, k.kiem, k.nhap, k.xuat, k.bo.len()), (2, 2, 3, 2, 0));
+    let v = doc::tat_ca(&p, None).await.unwrap().into_iter().find(|v| v.ma == "T1").unwrap();
+    // Kho A: đếm 10 ngày 05/12 (nhập cùng ngày đã nằm trong số đếm) + 6 - 2 - 2; kho B: 4
+    assert_eq!((v.dvt.as_str(), v.con), ("Cái", Some(16.0)));
+    let k = nhap_sheet::chay(&p, bang(), &[], true).await.unwrap();
+    assert_eq!((k.them, k.kiem, k.nhap, k.xuat, k.luot_da_co), (0, 0, 0, 0, 7));
 }

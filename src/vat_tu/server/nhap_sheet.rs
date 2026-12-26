@@ -1,10 +1,13 @@
 //! Đưa dữ liệu từ Google Sheet cũ vào app (Admin, làm một lần; làm lại không ghi trùng). App chỉ đọc Sheet.
-//! Hai kiểu bảng, tự nhận theo tiêu đề cột:
+//! Chọn nhiều tab một lượt; mỗi tab tự nhận theo tiêu đề cột (`kieu_bang`), rồi gộp theo mã vật tư:
 //! - Danh mục: có cột mã và tên.
-//! - Kiểm kê: thêm cột số đếm, ngày, kho. Mã chưa có trong app thì thêm theo tên ghi ở dòng mới nhất.
+//! - Kiểm kê: thêm cột số đếm, ngày, kho.
+//! - Nhập, Xuất: mã, số lượng, ngày, kho. Có cột SL nhập, SL xuất; hoặc cột việc; hoặc tên tab có chữ Nhập, Xuất.
 //!
-//! Dòng thiếu mã, số, kho hoặc mâu thuẫn thì không đưa vào và ghi rõ số dòng, lý do; app không tự đoán.
+//! Mã chưa có trong app thì thêm theo tab danh mục, không có thì theo dòng mới nhất.
+//! Dòng thiếu mã, số, kho hoặc mâu thuẫn thì không đưa vào và ghi rõ tab, số dòng, lý do; app không tự đoán.
 
+use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use chrono::{DateTime, NaiveDateTime, Utc};
@@ -17,7 +20,7 @@ use crate::server::auth::users::AuthUser;
 use crate::server::databases::routing;
 use crate::server::import::text::clean;
 use crate::server::sheets::{self, GoogleApp};
-use crate::vat_tu::api::{HaiTen, KetQuaDoc, LOAI, TINH_TRANG};
+use crate::vat_tu::api::{HaiTen, KetQuaDoc, TabDoc, LOAI, TINH_TRANG};
 use crate::vat_tu::logic::{doc_so, gon};
 
 const DONG_TOI_DA: usize = 20_000;
@@ -32,26 +35,30 @@ pub struct Muc {
     pub nhom: String,
     pub dvt: String,
     pub ghi_chu: String,
+    pub loai: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Luot {
+    pub tab: String,
     pub dong: usize,
+    /// KIEM, NHAP, XUAT
+    pub viec: &'static str,
     pub muc: Muc,
     pub kho: String,
     pub luc: NaiveDateTime,
     pub so: f64,
     pub tinh_trang: String,
+    pub dung_cho: String,
     pub ghi_chu: String,
     pub nguoi: String,
 }
 
 #[derive(Debug, Default, PartialEq)]
 pub struct Bang {
-    pub kiem_ke: bool,
     pub muc: Vec<Muc>,
     pub luot: Vec<Luot>,
-    pub bo: Vec<(usize, String)>,
+    pub bo: Vec<(String, usize, String)>,
 }
 
 #[derive(Default)]
@@ -62,7 +69,12 @@ struct Cot {
     nhom: Option<usize>,
     dvt: Option<usize>,
     ghi_chu: Option<usize>,
-    so: Option<usize>,
+    so_dem: Option<usize>,
+    so_nhap: Option<usize>,
+    so_xuat: Option<usize>,
+    so_luong: Option<usize>,
+    viec: Option<usize>,
+    dung_cho: Option<usize>,
     ngay: Option<usize>,
     kho: Option<usize>,
     tinh_trang: Option<usize>,
@@ -79,11 +91,16 @@ fn cot(dong: &[String]) -> Cot {
         nhom: tim(&["nhom", "ma bp"]),
         dvt: tim(&["dvt", "don vi tinh", "don vi"]),
         ghi_chu: tim(&["ghi chu"]),
-        so: tim(&["sl kiem ke", "so luong kiem ke", "so dem"]),
-        ngay: tim(&["ngay kiem ke", "ngay"]),
-        kho: tim(&["vi tri kho", "kho"]),
+        so_dem: tim(&["sl kiem ke", "so luong kiem ke", "so dem"]),
+        so_nhap: tim(&["sl nhap", "so luong nhap"]),
+        so_xuat: tim(&["sl xuat", "so luong xuat"]),
+        so_luong: tim(&["so luong", "sl"]),
+        viec: tim(&["nhap/xuat", "nhap xuat", "loai phieu", "loai giao dich", "viec"]),
+        dung_cho: tim(&["dung cho", "muc dich", "noi su dung", "noi dung", "ly do"]),
+        ngay: tim(&["ngay kiem ke", "ngay", "ngay nhap", "ngay xuat", "ngay nhap xuat"]),
+        kho: tim(&["vi tri kho", "kho", "ten kho", "kho nhap", "kho xuat"]),
         tinh_trang: tim(&["tinh trang"]),
-        nguoi: tim(&["user nhap", "nguoi kiem ke", "nguoi kiem"]),
+        nguoi: tim(&["user nhap", "nguoi kiem ke", "nguoi kiem", "nguoi nhap", "nguoi xuat"]),
     }
 }
 
@@ -97,23 +114,82 @@ fn ngay_gio(s: &str) -> Option<NaiveDateTime> {
         .filter(|d| (2000..2100).contains(&chrono::Datelike::year(d)))
 }
 
-/// Đọc lưới chữ của một tab. `Err` = câu báo.
-pub fn phan_tich(luoi: &[Vec<String>], hom_nay: chrono::NaiveDate) -> Result<Bang, String> {
+/// "Nhập", "Xuất" theo chữ (tên tab, ô việc); không rõ hoặc có cả hai thì `None`.
+fn nhap_hay_xuat(chu: &str) -> Option<&'static str> {
+    let c = gon(chu);
+    match (c.contains("nhap"), c.contains("xuat")) {
+        (true, false) => Some("NHAP"),
+        (false, true) => Some("XUAT"),
+        _ => None,
+    }
+}
+
+/// Dòng tiêu đề (trong 15 dòng đầu), các cột và kiểu bảng. `Err` = vì sao không lấy được tab này.
+fn kieu_bang(tab: &str, luoi: &[Vec<String>]) -> Result<(usize, Cot, &'static str), String> {
     let (dau, c) = luoi
         .iter()
         .take(15)
         .enumerate()
         .map(|(i, d)| (i, cot(d)))
-        .find(|(_, c)| c.ma.is_some() && c.ten.is_some())
+        .find(|(_, c)| c.ma.is_some() && (c.ten.is_some() || c.ngay.is_some()))
         .ok_or("Không thấy cột mã (ID HANG, Mã vật tư) và cột tên (Tên vật tư, Tên thiết bị) trong 15 dòng đầu.")?;
+    let du = c.ngay.is_some() && c.kho.is_some();
+    let kieu = if c.so_dem.is_some() {
+        if !du || c.ten.is_none() {
+            return Err("Bảng kiểm kê phải có đủ cột tên, số đếm, ngày kiểm kê và vị trí kho.".into());
+        }
+        "Kiểm kê"
+    } else if c.ngay.is_some() && (c.so_nhap.or(c.so_xuat).is_some() || c.so_luong.is_some()) {
+        if c.kho.is_none() {
+            return Err("Bảng nhập, xuất phải có cột kho.".into());
+        }
+        let ten_ngay = c.ngay.and_then(|n| luoi[dau].get(n)).map(String::as_str).unwrap_or_default();
+        match (c.so_nhap, c.so_xuat) {
+            (Some(_), Some(_)) => "Nhập, xuất",
+            (Some(_), None) => "Nhập",
+            (None, Some(_)) => "Xuất",
+            _ if c.viec.is_some() => "Nhập, xuất",
+            _ => match nhap_hay_xuat(tab).or_else(|| nhap_hay_xuat(ten_ngay)) {
+                Some("NHAP") => "Nhập",
+                Some(_) => "Xuất",
+                None => return Err("Không rõ là nhập hay xuất: cần cột SL nhập, SL xuất, hoặc tên tab có chữ Nhập, Xuất.".into()),
+            },
+        }
+    } else if c.ten.is_some() {
+        "Danh mục"
+    } else {
+        return Err("Không thấy cột tên (Tên vật tư, Tên thiết bị) hoặc cột số lượng.".into());
+    };
+    Ok((dau, c, kieu))
+}
+
+/// Gợi ý loại cho vật tư mới, theo tên tab rồi tên cột.
+fn goi_y_loai(tab: &str, dau: &[String]) -> &'static str {
+    let theo = |c: &str| {
+        if c.contains("vat tu") {
+            Some("VT")
+        } else {
+            ["thiet bi", "dung cu", "ccdc", "tai san"].iter().any(|x| c.contains(x)).then_some("DC")
+        }
+    };
+    theo(&gon(tab)).or_else(|| dau.iter().map(|c| gon(c)).filter(|c| c.starts_with("ten ")).find_map(|c| theo(&c))).unwrap_or("VT")
+}
+
+fn nhan_tab(tab: &str, luoi: &[Vec<String>]) -> TabDoc {
+    match kieu_bang(tab, luoi) {
+        Ok((dau, _, kieu)) => TabDoc { ten: tab.into(), kieu: kieu.into(), loi: String::new(), loai: goi_y_loai(tab, &luoi[dau]).into() },
+        Err(loi) => TabDoc { ten: tab.into(), loi, ..Default::default() },
+    }
+}
+
+/// Đọc lưới chữ của một tab. `loai`: loại của vật tư mới. `Err` = câu báo.
+pub fn phan_tich(tab: &str, loai: &str, luoi: &[Vec<String>], hom_nay: chrono::NaiveDate) -> Result<Bang, String> {
+    let (dau, c, kieu) = kieu_bang(tab, luoi)?;
     if luoi.len() - dau > DONG_TOI_DA {
         return Err(format!("Bảng quá lớn (hơn {DONG_TOI_DA} dòng)."));
     }
-    let kiem_ke = c.so.is_some() && c.ngay.is_some() && c.kho.is_some();
-    if c.so.is_some() && !kiem_ke {
-        return Err("Bảng kiểm kê phải có đủ cột số đếm, ngày kiểm kê và vị trí kho.".into());
-    }
-    let mut b = Bang { kiem_ke, ..Default::default() };
+    let (danh_muc, kiem_ke) = (kieu == "Danh mục", kieu == "Kiểm kê");
+    let mut b = Bang::default();
     let mut da_thay: HashMap<String, String> = HashMap::new();
     for (i, d) in luoi.iter().enumerate().skip(dau + 1) {
         let o = |k: Option<usize>, dai: usize| k.and_then(|k| d.get(k)).map(|v| clean(v).chars().take(dai).collect::<String>()).filter(|v| !v.starts_with('#')).unwrap_or_default();
@@ -122,27 +198,46 @@ pub fn phan_tich(luoi: &[Vec<String>], hom_nay: chrono::NaiveDate) -> Result<Ban
             continue;
         }
         let so_dong = i + 1;
-        if ma.is_empty() || ten.is_empty() {
-            b.bo.push((so_dong, if ma.is_empty() { format!("Thiếu mã: {ten}") } else { format!("Mã {ma} thiếu tên") }));
+        let mut bo = |ly_do: String| b.bo.push((tab.to_string(), so_dong, ly_do));
+        // Bảng nhập, xuất được thiếu tên: lấy theo mã ở danh mục
+        if ma.is_empty() || (ten.is_empty() && (danh_muc || kiem_ke)) {
+            bo(if ma.is_empty() { format!("Thiếu mã: {ten}") } else { format!("Mã {ma} thiếu tên") });
             continue;
         }
         let ghi_chu = o(c.ghi_chu, 500);
-        let muc = Muc { ma: ma.clone(), ten: ten.clone(), quy_cach: o(c.quy_cach, 300), nhom: o(c.nhom, 60), dvt: o(c.dvt, 30), ghi_chu: if kiem_ke { String::new() } else { ghi_chu.clone() } };
-        if !kiem_ke {
-            match da_thay.insert(ma.to_uppercase(), ten.clone()) {
-                None => b.muc.push(muc),
-                Some(truoc) => {
-                    da_thay.insert(ma.to_uppercase(), truoc.clone());
-                    b.bo.push((so_dong, format!("Mã {ma} đã có ở dòng trên ({truoc})")));
+        let muc = Muc { ma: ma.clone(), ten: ten.clone(), quy_cach: o(c.quy_cach, 300), nhom: o(c.nhom, 60), dvt: o(c.dvt, 30), ghi_chu: if danh_muc { ghi_chu.clone() } else { String::new() }, loai: loai.into() };
+        if danh_muc {
+            match da_thay.get(&ma.to_uppercase()) {
+                Some(truoc) => bo(format!("Mã {ma} đã có ở dòng trên ({truoc})")),
+                None => {
+                    da_thay.insert(ma.to_uppercase(), ten.clone());
+                    b.muc.push(muc);
                 }
             }
             continue;
         }
-        let (so, ngay, kho) = (o(c.so, 40), o(c.ngay, 40), o(c.kho, 60).to_uppercase());
-        let loi = if so.is_empty() {
+        let nhan = if ten.is_empty() { ma.clone() } else { format!("{ma} · {ten}") };
+        let (ngay, kho) = (o(c.ngay, 40), o(c.kho, 60).to_uppercase());
+        // Một dòng có thể vừa nhập vừa xuất
+        let cac_so: Vec<(&'static str, String)> = if kiem_ke {
+            vec![("KIEM", o(c.so_dem, 40))]
+        } else if c.so_nhap.or(c.so_xuat).is_some() {
+            [("NHAP", c.so_nhap), ("XUAT", c.so_xuat)].into_iter().map(|(v, k)| (v, o(k, 40))).filter(|(_, so)| !so.is_empty() && doc_so(so) != Some(0.0)).collect()
+        } else {
+            let viec = if c.viec.is_some() { nhap_hay_xuat(&o(c.viec, 60)) } else if kieu == "Nhập" { Some("NHAP") } else { Some("XUAT") };
+            let Some(viec) = viec else {
+                bo(format!("{nhan}: không rõ nhập hay xuất"));
+                continue;
+            };
+            vec![(viec, o(c.so_luong, 40))]
+        };
+        let sai = cac_so.iter().find(|(_, so)| !so.is_empty() && doc_so(so).is_none());
+        let loi = if cac_so.is_empty() || cac_so.iter().any(|(_, so)| so.is_empty()) {
             Some("thiếu số lượng".to_string())
-        } else if doc_so(&so).is_none() {
+        } else if let Some((_, so)) = sai {
             Some(format!("số lượng \"{so}\" không phải số"))
+        } else if !kiem_ke && cac_so.iter().any(|(_, so)| doc_so(so) == Some(0.0)) {
+            Some("số lượng bằng 0".to_string())
         } else if kho.is_empty() {
             Some("thiếu vị trí kho".to_string())
         } else {
@@ -153,26 +248,42 @@ pub fn phan_tich(luoi: &[Vec<String>], hom_nay: chrono::NaiveDate) -> Result<Ban
             }
         };
         if let Some(l) = loi {
-            b.bo.push((so_dong, format!("{ma} · {ten}: {l}")));
+            bo(format!("{nhan}: {l}"));
             continue;
         }
         let tt = gon(&o(c.tinh_trang, 60));
-        b.luot.push(Luot {
-            dong: so_dong,
-            muc,
-            kho,
-            luc: ngay_gio(&ngay).unwrap_or_default(),
-            so: doc_so(&so).unwrap_or_default(),
-            tinh_trang: TINH_TRANG.iter().find(|t| gon(t) == tt).map(|t| t.to_string()).unwrap_or_default(),
-            ghi_chu,
-            // Sheet ghi email: chỉ giữ phần trước @
-            nguoi: o(c.nguoi, 120).split('@').next().unwrap_or_default().to_string(),
-        });
+        for (viec, so) in cac_so {
+            b.luot.push(Luot {
+                tab: tab.into(),
+                dong: so_dong,
+                viec,
+                muc: muc.clone(),
+                kho: kho.clone(),
+                luc: ngay_gio(&ngay).unwrap_or_default(),
+                so: doc_so(&so).unwrap_or_default(),
+                tinh_trang: TINH_TRANG.iter().find(|t| kiem_ke && gon(t) == tt).map(|t| t.to_string()).unwrap_or_default(),
+                dung_cho: if kiem_ke { String::new() } else { o(c.dung_cho, 200) },
+                ghi_chu: ghi_chu.clone(),
+                // Sheet ghi email: chỉ giữ phần trước @
+                nguoi: o(c.nguoi, 120).split('@').next().unwrap_or_default().to_string(),
+            });
+        }
     }
     if b.muc.is_empty() && b.luot.is_empty() && b.bo.is_empty() {
         return Err("Bảng này chưa có dòng nào.".into());
     }
     Ok(b)
+}
+
+/// Gộp các tab thành một bảng.
+pub fn gop(ds: Vec<Bang>) -> Bang {
+    let mut ra = Bang::default();
+    for mut b in ds {
+        ra.muc.append(&mut b.muc);
+        ra.luot.append(&mut b.luot);
+        ra.bo.append(&mut b.bo);
+    }
+    ra
 }
 
 /// Bỏ các lượt chưa rõ; trả về các mã có hai tên. `ten_co`: mã viết hoa → tên đang có trong app; `cung`: mã Admin đã xác nhận là cùng một món.
@@ -181,25 +292,49 @@ pub fn phan_tich(luoi: &[Vec<String>], hom_nay: chrono::NaiveDate) -> Result<Ban
 /// số còn sẽ thiếu mà không ai biết.
 pub fn doi_chieu(b: &mut Bang, ten_co: &HashMap<String, String>, cung: &HashSet<String>) -> Vec<HaiTen> {
     let ma_cua = |l: &Luot| l.muc.ma.to_uppercase();
+    // Tên theo mã ở danh mục, rồi ở các lượt: điền cho dòng nhập, xuất chỉ có mã
+    let mut ten_dm: HashMap<String, Vec<String>> = HashMap::new();
+    for m in &b.muc {
+        ten_dm.entry(m.ma.to_uppercase()).or_default().push(m.ten.clone());
+    }
+    let mut biet: HashMap<String, String> = b.luot.iter().filter(|l| !l.muc.ten.is_empty()).map(|l| (ma_cua(l), l.muc.ten.clone())).collect();
+    biet.extend(ten_dm.iter().map(|(ma, t)| (ma.clone(), t[0].clone())));
+    biet.extend(ten_co.iter().map(|(ma, t)| (ma.clone(), t.clone())));
+    let mut la = Vec::new();
+    b.luot.retain_mut(|l| {
+        if l.muc.ten.is_empty() {
+            match biet.get(&ma_cua(l)) {
+                Some(t) => l.muc.ten = t.clone(),
+                None => {
+                    la.push((l.tab.clone(), l.dong, format!("Mã {} chưa có trong danh mục", l.muc.ma)));
+                    return false;
+                }
+            }
+        }
+        true
+    });
+    b.bo.append(&mut la);
     // Vật tư vẫn thêm đủ, theo thông tin của lượt mới nhất
     let mut moi_nhat: Vec<&Luot> = b.luot.iter().collect();
     moi_nhat.sort_by(|a, c| c.luc.cmp(&a.luc));
     let mut ten: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for l in &moi_nhat {
         let ma = ma_cua(l);
-        let ds = ten.entry(ma.clone()).or_insert_with(|| ten_co.get(&ma).cloned().into_iter().collect());
-        if !ds.iter().any(|t| gon(t) == gon(&l.muc.ten)) {
-            ds.push(l.muc.ten.clone());
+        let ds = ten.entry(ma.clone()).or_default();
+        for t in ten_co.get(&ma).into_iter().chain(ten_dm.get(&ma).into_iter().flatten()).chain([&l.muc.ten]) {
+            if !ds.iter().any(|x| gon(x) == gon(t)) {
+                ds.push(t.clone());
+            }
         }
     }
     let mut muc: Vec<Muc> = moi_nhat.iter().map(|l| l.muc.clone()).collect();
     b.muc.append(&mut muc);
     let hai_ten: Vec<HaiTen> = ten.into_iter().filter(|(_, ds)| ds.len() > 1).map(|(ma, ten)| HaiTen { ma, ten }).collect();
 
-    // Cùng mã, kho, giờ mà hai số khác nhau
+    // Kiểm kê cùng mã, kho, giờ mà hai số khác nhau (nhập, xuất thì hai lượt cùng ngày là bình thường)
     let mut so: HashMap<(String, String, NaiveDateTime), Vec<f64>> = HashMap::new();
     let mut moi: HashMap<(String, String), NaiveDateTime> = HashMap::new();
-    for l in &b.luot {
+    for l in b.luot.iter().filter(|l| l.viec == "KIEM") {
         so.entry((ma_cua(l), l.kho.clone(), l.luc)).or_default().push(l.so);
         let m = moi.entry((ma_cua(l), l.kho.clone())).or_insert(l.luc);
         *m = (*m).max(l.luc);
@@ -212,14 +347,14 @@ pub fn doi_chieu(b: &mut Bang, ten_co: &HashMap<String, String>, cung: &HashSet<
         let ma = ma_cua(l);
         let ly_do = if ten_chua_ro.contains(&ma) {
             "mã này có hai tên".to_string()
-        } else if lech(&ma, &l.kho, l.luc) {
+        } else if l.viec == "KIEM" && lech(&ma, &l.kho, l.luc) {
             format!("{} cùng ngày ghi hai số khác nhau", l.kho)
         } else if so_chua_ro.contains(&ma) {
             "lượt mới nhất của mã này chưa rõ số".to_string()
         } else {
             return true;
         };
-        bo.push((l.dong, format!("{} · {}: {ly_do}", l.muc.ma, l.muc.ten)));
+        bo.push((l.tab.clone(), l.dong, format!("{} · {}: {ly_do}", l.muc.ma, l.muc.ten)));
         false
     });
     b.bo.append(&mut bo);
@@ -231,13 +366,20 @@ fn gio_utc(d: NaiveDateTime) -> DateTime<Utc> {
     (d - chrono::Duration::hours(7)).and_utc()
 }
 
-/// Dòng lặp y hệt trên Sheet chung một khóa nên chỉ vào một lần.
-fn khoa_nhap(l: &Luot) -> String {
-    format!("{}|{}|{}|{}", l.muc.ma.to_uppercase(), l.kho, l.luc, l.so)
+/// Khóa chống ghi trùng khi đưa lại. Kiểm kê: dòng lặp y hệt chỉ vào một lần. Nhập, xuất: hai dòng giống nhau là hai lượt, `lan` = thứ mấy.
+fn khoa_nhap(l: &Luot, dem: &mut HashMap<String, usize>) -> String {
+    let goc = format!("{}|{}|{}|{}", l.muc.ma.to_uppercase(), l.kho, l.luc, l.so);
+    if l.viec == "KIEM" {
+        return goc;
+    }
+    let goc = format!("{}|{goc}|{}", l.viec, l.dung_cho);
+    let lan = dem.entry(goc.clone()).or_insert(0);
+    *lan += 1;
+    format!("{goc}|{lan}")
 }
 
 /// Xem trước hoặc ghi, trong một giao dịch.
-pub async fn chay(pool: &PgPool, mut b: Bang, loai: &str, cung: &[String], ghi: bool) -> Result<KetQuaDoc, sqlx::Error> {
+pub async fn chay(pool: &PgPool, mut b: Bang, cung: &[String], ghi: bool) -> Result<KetQuaDoc, sqlx::Error> {
     let mut tx = pool.begin().await?;
     if ghi {
         sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('vat_tu_ma', 0))").execute(&mut *tx).await?;
@@ -249,27 +391,43 @@ pub async fn chay(pool: &PgPool, mut b: Bang, loai: &str, cung: &[String], ghi: 
     let mut muc: BTreeMap<String, Muc> = BTreeMap::new();
     let mut luot: Vec<&Luot> = b.luot.iter().collect();
     for m in &b.muc {
-        muc.entry(m.ma.to_uppercase()).or_insert_with(|| m.clone());
+        match muc.entry(m.ma.to_uppercase()) {
+            Entry::Vacant(v) => {
+                v.insert(m.clone());
+            }
+            // Cùng món ở tab khác: điền thêm ô còn trống
+            Entry::Occupied(mut co) if gon(&co.get().ten) == gon(&m.ten) => {
+                let co = co.get_mut();
+                for (a, b) in [(&mut co.quy_cach, &m.quy_cach), (&mut co.nhom, &m.nhom), (&mut co.dvt, &m.dvt), (&mut co.ghi_chu, &m.ghi_chu)] {
+                    if a.is_empty() {
+                        a.clone_from(b);
+                    }
+                }
+            }
+            Entry::Occupied(_) => {}
+        }
     }
     let tong = muc.len();
     let moi: Vec<Muc> = muc.into_iter().filter(|(ma, _)| !co.contains(ma)).map(|(_, m)| m).collect();
-    // Cũ trước để `stt` cùng thứ tự với thời gian
-    luot.sort_by_key(|l| l.luc);
-    let mut thay = HashSet::new();
-    let luot: Vec<(String, &Luot)> = luot.into_iter().map(|l| (khoa_nhap(l), l)).filter(|(k, _)| thay.insert(k.clone())).collect();
+    // Cũ trước để `stt` cùng thứ tự với thời gian; cùng lúc thì nhập, xuất trước, kiểm kê sau (đếm là số cuối ngày)
+    luot.sort_by_key(|l| (l.luc, l.viec == "KIEM"));
+    let (mut thay, mut dem) = (HashSet::new(), HashMap::new());
+    let luot: Vec<(String, &Luot)> = luot.into_iter().map(|l| (khoa_nhap(l, &mut dem), l)).filter(|(k, _)| thay.insert(k.clone())).collect();
     let da_nhap: HashSet<String> =
         sqlx::query_scalar::<_, String>("SELECT khoa_nhap FROM vat_tu_phieu WHERE khoa_nhap IS NOT NULL").fetch_all(&mut *tx).await?.into_iter().collect();
     let tong_luot = luot.len();
     let luot: Vec<_> = luot.into_iter().filter(|(k, _)| !da_nhap.contains(k)).collect();
     let kho: BTreeSet<&str> = b.luot.iter().map(|l| l.kho.as_str()).collect();
+    let so = |viec: &str| luot.iter().filter(|(_, l)| l.viec == viec).count();
     let kq = KetQuaDoc {
         ok: true,
         message: String::new(),
         tab: Vec::new(),
-        kieu: if b.kiem_ke { "Kiểm kê" } else { "Danh mục" }.into(),
         them: moi.len(),
         da_co: tong - moi.len(),
-        luot: luot.len(),
+        kiem: so("KIEM"),
+        nhap: so("NHAP"),
+        xuat: so("XUAT"),
         luot_da_co: tong_luot - luot.len(),
         kho: kho.iter().map(|k| k.to_string()).collect(),
         bo: b.bo.clone(),
@@ -280,14 +438,14 @@ pub async fn chay(pool: &PgPool, mut b: Bang, loai: &str, cung: &[String], ghi: 
         return Ok(kq);
     }
     let lay = |f: fn(&Muc) -> &String| moi.iter().map(|m| f(m).clone()).collect::<Vec<String>>();
-    sqlx::query("INSERT INTO vat_tu (ma, ten, quy_cach, nhom, dvt, ghi_chu, loai) SELECT *, $7 FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[])")
+    sqlx::query("INSERT INTO vat_tu (ma, ten, quy_cach, nhom, dvt, ghi_chu, loai) SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[])")
         .bind(lay(|m| &m.ma))
         .bind(lay(|m| &m.ten))
         .bind(lay(|m| &m.quy_cach))
         .bind(lay(|m| &m.nhom))
         .bind(lay(|m| &m.dvt))
         .bind(lay(|m| &m.ghi_chu))
-        .bind(loai)
+        .bind(lay(|m| &m.loai))
         .execute(&mut *tx)
         .await?;
     sqlx::query("INSERT INTO vat_tu_kho (ten) SELECT unnest($1::text[]) ON CONFLICT DO NOTHING").bind(&kq.kho).execute(&mut *tx).await?;
@@ -295,9 +453,9 @@ pub async fn chay(pool: &PgPool, mut b: Bang, loai: &str, cung: &[String], ghi: 
     let id_kho: HashMap<String, Uuid> = sqlx::query_as::<_, (String, Uuid)>("SELECT upper(ten), id FROM vat_tu_kho").fetch_all(&mut *tx).await?.into_iter().collect();
     let cot = |f: &dyn Fn(&Luot) -> String| luot.iter().map(|(_, l)| f(l)).collect::<Vec<String>>();
     sqlx::query(
-        "INSERT INTO vat_tu_phieu (vat_tu_id, viec, so_luong, kho_id, luc, tinh_trang, ghi_chu, nguoi_ten, khoa_nhap) \
-         SELECT v, 'KIEM', s::numeric, k, l, t, g, n, h FROM unnest($1::uuid[], $2::float8[], $3::uuid[], $4::timestamptz[], $5::text[], $6::text[], $7::text[], $8::text[]) \
-         WITH ORDINALITY AS x(v, s, k, l, t, g, n, h, i) ORDER BY i",
+        "INSERT INTO vat_tu_phieu (vat_tu_id, so_luong, kho_id, luc, tinh_trang, ghi_chu, nguoi_ten, khoa_nhap, viec, dung_cho) \
+         SELECT v, s::numeric, k, l, t, g, n, h, w, d FROM unnest($1::uuid[], $2::float8[], $3::uuid[], $4::timestamptz[], $5::text[], $6::text[], $7::text[], $8::text[], $9::text[], $10::text[]) \
+         WITH ORDINALITY AS x(v, s, k, l, t, g, n, h, w, d, i) ORDER BY i",
     )
     .bind(luot.iter().map(|(_, l)| id[&l.muc.ma.to_uppercase()]).collect::<Vec<_>>())
     .bind(luot.iter().map(|(_, l)| l.so).collect::<Vec<_>>())
@@ -307,48 +465,57 @@ pub async fn chay(pool: &PgPool, mut b: Bang, loai: &str, cung: &[String], ghi: 
     .bind(cot(&|l| l.ghi_chu.clone()))
     .bind(cot(&|l| l.nguoi.clone()))
     .bind(luot.iter().map(|(k, _)| k.clone()).collect::<Vec<_>>())
+    .bind(cot(&|l| l.viec.to_string()))
+    .bind(cot(&|l| l.dung_cho.clone()))
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
     Ok(kq)
 }
 
-pub async fn doc(user: &AuthUser, link: &str, tab: &str, loai: &str, cung: &[String], ghi: bool) -> Result<KetQuaDoc, ServerFnError> {
+/// `chon`: (tên tab, loại của vật tư mới); rỗng = chỉ trả về danh sách tab.
+pub async fn doc(user: &AuthUser, link: &str, chon: &[(String, String)], cung: &[String], ghi: bool) -> Result<KetQuaDoc, ServerFnError> {
     let hong = |message: String| Ok(KetQuaDoc { message, ..Default::default() });
-    if !LOAI.iter().any(|l| l.0 == loai) {
+    if chon.iter().any(|(_, l)| !LOAI.iter().any(|x| x.0 == l)) {
         return hong("Chọn loại.".into());
     }
     let id = match sheets::parse_sheet_input(link) {
         Ok(id) => id,
         Err(e) => return hong(e),
     };
-    let ten_tab = |t: &str| format!("'{}'", t.replace('\'', "''"));
-    let cau = |e: sheets::SheetError, t: &str| sheets::user_message(&e, &id, &ten_tab(t), sheets::service_account_email(KHOA).as_deref());
-    let tabs = match sheets::tabs(KHOA, &id).await {
-        Ok(t) => t,
-        Err(e) => return hong(cau(e, tab)),
-    };
-    let chon = match (tabs.iter().find(|t| t.0 == tab), &tabs[..]) {
-        (Some(t), _) => t.0.clone(),
-        (None, [mot]) => mot.0.clone(),
-        _ => return Ok(KetQuaDoc { ok: true, tab: tabs.into_iter().map(|t| t.0).collect(), ..Default::default() }),
-    };
-    let luoi = match sheets::fetch_values(KHOA, &id, &ten_tab(&chon)).await {
+    let vung = |t: &str| format!("'{}'", t.replace('\'', "''"));
+    let cau = |e: sheets::SheetError, t: &str| sheets::user_message(&e, &id, &vung(t), sheets::service_account_email(KHOA).as_deref());
+    if chon.is_empty() {
+        let tabs = match sheets::tabs(KHOA, &id).await {
+            Ok(t) => t,
+            Err(e) => return hong(cau(e, "")),
+        };
+        // Chỉ đọc 15 dòng đầu mỗi tab để nhận tiêu đề cột
+        let dau = match sheets::fetch_many(KHOA, &id, &tabs.iter().map(|t| format!("{}!A1:AZ15", vung(&t.0))).collect::<Vec<_>>()).await {
+            Ok(d) => d,
+            Err(e) => return hong(cau(e, "")),
+        };
+        return Ok(KetQuaDoc { ok: true, tab: tabs.iter().zip(&dau).map(|(t, l)| nhan_tab(&t.0, l)).collect(), ..Default::default() });
+    }
+    let ten_tab = chon.iter().map(|c| c.0.as_str()).collect::<Vec<_>>().join(", ");
+    let cac_luoi = match sheets::fetch_many(KHOA, &id, &chon.iter().map(|c| vung(&c.0)).collect::<Vec<_>>()).await {
         Ok(l) => l,
-        Err(e) => return hong(cau(e, &chon)),
+        Err(e) => return hong(cau(e, &ten_tab)),
     };
-    let b = match phan_tich(&luoi, crate::server::auto_plan::today_vn()) {
-        Ok(b) => b,
-        Err(e) => return hong(e),
-    };
+    let mut ds = Vec::new();
+    for ((tab, loai), luoi) in chon.iter().zip(cac_luoi) {
+        match phan_tich(tab, loai, &luoi, crate::server::auto_plan::today_vn()) {
+            Ok(b) => ds.push(b),
+            Err(e) => return hong(format!("Tab {tab}: {e}")),
+        }
+    }
     let w = routing::writer(NHOM).map_err(ServerFnError::new)?;
-    let mut kq = chay(&w.pool, b, loai, cung, ghi).await.map_err(loi_he_thong)?;
+    let mut kq = chay(&w.pool, gop(ds), cung, ghi).await.map_err(loi_he_thong)?;
     drop(w);
     if ghi {
-        kq.message = format!("Đã đưa vào {} vật tư mới, {} lượt kiểm kê.", kq.them, kq.luot);
-        ghi::nhat_ky_nhap(user, &chon, &kq).await;
+        kq.message = format!("Đã đưa vào {} vật tư mới, {} lượt kiểm kê, {} lượt nhập, {} lượt xuất.", kq.them, kq.kiem, kq.nhap, kq.xuat);
+        ghi::nhat_ky_nhap(user, &ten_tab, &kq).await;
     }
-    kq.tab = tabs.into_iter().map(|t| t.0).collect();
     Ok(kq)
 }
 
@@ -366,19 +533,23 @@ mod tests {
     #[test]
     fn danh_muc() {
         let b = phan_tich(
+            "DM",
+            "VT",
             &luoi(&[&["KHO 2026"], &["ID HANG", "MÃ BP", "TÊN VẬT TƯ", "QUY CÁCH", "HÌNH", "DVT"], &["A1", "D", "Ổ  cắm", "S18", "#REF!", "Cái"], &["", "", ""], &["a1", "D", "Khác"], &["", "D", "Không mã"], &["A2", "N", ""]]),
             nay(),
         )
         .unwrap();
-        assert!(!b.kiem_ke);
-        assert_eq!(b.muc, [Muc { ma: "A1".into(), ten: "Ổ cắm".into(), quy_cach: "S18".into(), nhom: "D".into(), dvt: "Cái".into(), ghi_chu: String::new() }]);
-        assert_eq!(b.bo.iter().map(|x| x.0).collect::<Vec<_>>(), [5, 6, 7]);
-        assert!(phan_tich(&luoi(&[&["TÊN THIẾT BỊ", "DVT"], &["Loa", "Cái"]]), nay()).is_err(), "không có cột mã");
+        assert!(b.luot.is_empty());
+        assert_eq!(b.muc, [Muc { ma: "A1".into(), ten: "Ổ cắm".into(), quy_cach: "S18".into(), nhom: "D".into(), dvt: "Cái".into(), ghi_chu: String::new(), loai: "VT".into() }]);
+        assert_eq!(b.bo.iter().map(|x| x.1).collect::<Vec<_>>(), [5, 6, 7]);
+        assert!(phan_tich("DM", "VT", &luoi(&[&["TÊN THIẾT BỊ", "DVT"], &["Loa", "Cái"]]), nay()).is_err(), "không có cột mã");
     }
 
     #[test]
     fn kiem_ke_bo_dong_thieu_va_mau_thuan() {
         let mut b = phan_tich(
+            "KK",
+            "VT",
             &luoi(&[
                 &["ID KIỂM KÊ", "NGÀY KIỂM KÊ", "ID HANG", "TÊN THIẾT BỊ", "DVT", "SL KIỂM KÊ", "TÌNH TRẠNG", "VỊ TRÍ KHO", "USER NHẬP"],
                 &["1", "13/04/2026 17:03:17", "T1", "Loa", "Cái", "4", "ĐANG LƯU KHO", "Phòng IT", "ai@congty.vn"],
@@ -403,7 +574,7 @@ mod tests {
         assert_eq!(hai, [HaiTen { ma: "T3".into(), ten: vec!["Micro Shure".into(), "Micro".into()] }]);
         assert_eq!(b.luot.iter().map(|l| (l.dong, l.kho.as_str(), l.so)).collect::<Vec<_>>(), [(2, "PHÒNG IT", 4.0), (3, "PHÒNG IT", 3.0)]);
         assert_eq!((b.luot[0].tinh_trang.as_str(), b.luot[0].nguoi.as_str()), ("Đang lưu kho", "ai"));
-        assert_eq!(b.bo.iter().map(|x| x.0).collect::<Vec<_>>(), [4, 5, 6, 7, 8, 9, 10, 11, 12]);
+        assert_eq!(b.bo.iter().map(|x| x.1).collect::<Vec<_>>(), [4, 5, 6, 7, 8, 9, 10, 11, 12]);
         assert!(["T1", "T2", "T3"].iter().all(|m| b.muc.iter().any(|x| x.ma == *m)), "vật tư vẫn thêm đủ");
         // Admin xác nhận T3 là cùng một món
         (b.luot, b.bo) = dau;
@@ -411,5 +582,42 @@ mod tests {
         assert_eq!(b.luot.iter().filter(|l| l.muc.ma == "T3").map(|l| l.so).sum::<f64>(), 10.0);
         // Tên trong app khác tên trên Sheet cũng phải hỏi
         assert_eq!(doi_chieu(&mut b, &HashMap::from([("T1".to_string(), "Ampli".to_string())]), &HashSet::new()).iter().map(|h| h.ma.as_str()).collect::<Vec<_>>(), ["T1", "T3"]);
+    }
+
+    #[test]
+    fn nhan_kieu_tung_tab() {
+        let kieu = |tab: &str, dau: &[&str]| { let t = nhan_tab(tab, &luoi(&[dau])); (t.kieu, t.loai) };
+        let co = |k: &str, l: &str| (k.to_string(), l.to_string());
+        assert_eq!(kieu("DM VẬT TƯ", &["ID HANG", "TÊN VẬT TƯ", "SỐ LƯỢNG"]), co("Danh mục", "VT"));
+        assert_eq!(kieu("BSTONGKHO", &["ID HANG", "TÊN THIẾT BỊ"]), co("Danh mục", "DC"));
+        assert_eq!(kieu("KK", &["ID HANG", "TÊN VẬT TƯ", "SL KIỂM KÊ", "NGÀY KIỂM KÊ", "VỊ TRÍ KHO"]), co("Kiểm kê", "VT"));
+        assert_eq!(kieu("NHẬP KHO", &["MÃ", "NGÀY", "SỐ LƯỢNG", "KHO"]).0, "Nhập");
+        assert_eq!(kieu("Phiếu", &["MÃ", "NGÀY XUẤT", "SL", "KHO"]).0, "Xuất");
+        assert_eq!(kieu("Sổ", &["MÃ", "NGÀY", "SL NHẬP", "SL XUẤT", "KHO"]).0, "Nhập, xuất");
+        assert_eq!(kieu("Sổ", &["MÃ", "NGÀY", "VIỆC", "SL", "KHO"]).0, "Nhập, xuất");
+        for (tab, dau) in [("NHẬP XUẤT", &["MÃ", "NGÀY", "SL", "KHO"][..]), ("NHẬP", &["MÃ", "NGÀY", "SL"][..]), ("X", &["TÊN VẬT TƯ"][..])] {
+            assert!(!nhan_tab(tab, &luoi(&[dau])).loi.is_empty());
+        }
+    }
+
+    #[test]
+    fn nhap_xuat_chi_co_ma() {
+        let b = phan_tich(
+            "SỔ",
+            "VT",
+            &luoi(&[
+                &["MÃ", "NGÀY", "SL NHẬP", "SL XUẤT", "KHO", "DÙNG CHO"],
+                &["T1", "01/12/2026", "5", "2", "Nora", "Sảnh"],
+                &["T1", "02/12/2026", "", "0", "Nora", ""],
+                &["T9", "02/12/2026", "", "1", "Nora", ""],
+            ]),
+            nay(),
+        )
+        .unwrap();
+        let mut b = gop(vec![phan_tich("DM", "DC", &luoi(&[&["MÃ", "TÊN"], &["t1", "Loa"]]), nay()).unwrap(), b]);
+        assert_eq!(doi_chieu(&mut b, &HashMap::new(), &HashSet::new()), []);
+        assert_eq!(b.luot.iter().map(|l| (l.viec, l.so, l.muc.ten.as_str(), l.dung_cho.as_str())).collect::<Vec<_>>(), [("NHAP", 5.0, "Loa", "Sảnh"), ("XUAT", 2.0, "Loa", "Sảnh")]);
+        assert_eq!(b.bo.iter().map(|x| (x.0.as_str(), x.1)).collect::<Vec<_>>(), [("SỔ", 3), ("SỔ", 4)]);
+        assert_eq!(b.muc[0].loai, "DC", "theo tab danh mục");
     }
 }

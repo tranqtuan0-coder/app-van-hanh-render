@@ -272,6 +272,39 @@ pub async fn fetch_cells(app: GoogleApp, sheet_id: &str, range: &str) -> Result<
     read_range(app, sheet_id, range, &[("valueRenderOption", "UNFORMATTED_VALUE"), ("dateTimeRenderOption", "SERIAL_NUMBER")]).await
 }
 
+/// Đọc nhiều vùng của một file, ít lần gọi Google (40 vùng mỗi lần). Trả về đúng thứ tự `ranges`.
+pub async fn fetch_many(app: GoogleApp, sheet_id: &str, ranges: &[String]) -> Result<Vec<Vec<Vec<String>>>, SheetError> {
+    #[derive(serde::Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Nhieu {
+        #[serde(default)]
+        value_ranges: Vec<ValuesResp<String>>,
+    }
+    let client = http_client()?;
+    let token = access_token(&client, app).await?;
+    let mut ra = Vec::with_capacity(ranges.len());
+    for phan in ranges.chunks(40) {
+        let mut url = api_url(&[sheet_id, "values:batchGet"])?;
+        url.query_pairs_mut().extend_pairs(phan.iter().map(|r| ("ranges", r)));
+        let resp = client.get(url).bearer_auth(&token).send().await.map_err(|e| {
+            tracing::warn!("sheets: batch read failed: {}", e.without_url());
+            SheetError::Network
+        })?;
+        if !resp.status().is_success() {
+            let status = resp.status();
+            let body = resp.text().await.unwrap_or_default();
+            tracing::warn!("sheets: batch read error {status}: {}", cut(&body, 300));
+            return Err(classify(status.as_u16(), &body));
+        }
+        let v: Nhieu = resp.json().await.map_err(|_| SheetError::Other(200))?;
+        if v.value_ranges.len() != phan.len() {
+            return Err(SheetError::Other(200));
+        }
+        ra.extend(v.value_ranges.into_iter().map(|r| r.values.unwrap_or_default()));
+    }
+    Ok(ra)
+}
+
 /// `<base>/v4/spreadsheets/<parts...>`; path_segments_mut percent-encodes tab names with spaces/Vietnamese.
 /// GOOGLE_SHEETS_API_BASE is for tests only (local mock); default is the real API.
 pub(crate) fn api_url(parts: &[&str]) -> Result<reqwest::Url, SheetError> {

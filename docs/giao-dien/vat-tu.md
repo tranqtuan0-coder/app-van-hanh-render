@@ -41,8 +41,18 @@ Chọn theo loại, theo nhóm, hoặc riêng từng vật tư (riêng > nhóm >
 8. Ảnh: mỗi vật tư 1 ảnh, mỗi lượt tối đa 4 ảnh, lưu trong database.
 9. Trang Kiểm kê liệt kê vật tư đang có số ở kho đó; vật tư khác thì bấm "+ Kiểm kê". Tháng cũ chỉ xem.
 10. Tình trạng khi kiểm kê: Đang lưu kho, Đang sử dụng, Hư hỏng (theo bảng cũ).
-11. Đưa từ Google Sheet: chỉ Admin, xem trước rồi mới ghi, làm lại không ghi trùng. Mã đã có trong app thì giữ nguyên. Dòng thiếu mã, số, kho, ngày thì không đưa vào và ghi rõ số dòng. Mã có hai tên: Admin tick mã nào là cùng một món. Mã không tick, hoặc cùng ngày cùng kho ghi hai số khác nhau ở lượt mới nhất, thì cả mã để Chưa kiểm (không cộng thiếu).
+11. Đưa từ Google Sheet: chỉ Admin, xem trước rồi mới ghi, làm lại không ghi trùng. Mã đã có trong app thì giữ nguyên. Dòng thiếu mã, số, kho, ngày thì không đưa vào và ghi rõ tab, số dòng. Mã có hai tên: Admin tick mã nào là cùng một món. Mã không tick, hoặc cùng ngày cùng kho ghi hai số khác nhau ở lượt mới nhất, thì cả mã để Chưa kiểm (không cộng thiếu).
 12. Bong bóng thông báo đếm lượt nhập, xuất, kiểm kê mới của người khác.
+
+## Lấy nhiều tab một lượt (người dùng hỏi và đồng ý 26/12/2026)
+
+"Nếu 1 file có nhiều sheet cần lấy thì làm như thế nào. Có gom về 1 database để tính toán được không???, gộp như như thế nào". Dán link một lần → app đọc 15 dòng đầu mỗi tab, tự nhận là Danh mục, Kiểm kê, Nhập, Xuất hay Nhập, xuất → tick các tab → xem trước chung → đưa vào trong một giao dịch, gộp theo mã vật tư. Điểm tự chọn, chờ duyệt:
+
+- Bảng nhập, xuất cần cột mã, ngày, kho, số lượng. Nhận nhập hay xuất theo cột "SL nhập", "SL xuất", cột việc, hoặc chữ Nhập, Xuất trong tên tab, tên cột ngày. Không rõ thì không cho tick và ghi lý do.
+- Dòng nhập, xuất chỉ có mã thì lấy tên ở danh mục; mã không có ở đâu thì không đưa vào.
+- Cùng ngày vừa nhập, xuất vừa kiểm kê: số đếm là số cuối ngày.
+- Hai dòng nhập, xuất giống hệt nhau tính là hai lượt; hai dòng kiểm kê giống hệt nhau tính một.
+- Loại của vật tư mới chọn riêng từng tab, có gợi ý theo tên tab, tên cột.
 
 ## Trong code
 
