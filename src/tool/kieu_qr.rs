@@ -339,7 +339,7 @@ impl BanMau {
             ("Loại nguồn", n.loai.ten().to_string()),
             ("Nguồn mã", n.ten.clone()),
             ("Cột làm mã", c.cot_ma.clone()),
-            ("Cột tên in trên tem", c.cot_ten.clone()),
+            ("Cột tên in dưới mã", c.cot_ten.clone()),
             ("Form mở ra khi quét", c.form.iter().map(|f| ten_form(f).to_string()).chain(c.form_tt.iter().map(FormGan::chu)).collect::<Vec<_>>().join(", ")),
         ]
     }

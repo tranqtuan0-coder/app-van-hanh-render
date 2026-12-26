@@ -12,6 +12,7 @@ use serde::Deserialize;
 use sqlx::types::Uuid;
 use sqlx::PgPool;
 
+use super::anh as anh_ma;
 use super::trang::{self, kiem, Tem};
 use super::ve::{noi_dung, Ma};
 use crate::api::export::urlencode;
@@ -51,7 +52,7 @@ fn dung(dong: Vec<(String, String)>, dia_chi: &str, mau: &str, cach: Cach, c: &C
         let t = Ma::tao(noi_dung(dia_chi, mau, &ma)).and_then(|qr| {
             let t = Tem { ma: ma.clone(), ten, qr };
             if cach == Cach::Anh {
-                t.qr.doc_lai_anh()?;
+                anh_ma::doc_lai(&t)?;
             } else if kiem(&t, c)? < O_NHO {
                 b.o_nho += 1;
             }
@@ -121,13 +122,17 @@ pub async fn xem(pool: &PgPool, y: &YeuCauIn, dia_chi: &str) -> Result<XemIn, sq
     if s.bo.o_nho > 0 {
         x.canh_bao.push(format!("{} mã có ô nhỏ hơn 0,4 mm, điện thoại có thể khó quét. Tăng cỡ tem.", s.bo.o_nho));
     }
+    let khong_ten = s.bo.tem.iter().filter(|t| t.ten.trim().is_empty()).count();
+    if khong_ten > 0 {
+        x.canh_bao.push(format!("{khong_ten} mã chưa có tên, chỉ in mã. Muốn có tên: sửa mẫu, chọn “Cột tên in dưới mã”."));
+    }
     if noi_bo(dia_chi.rsplit("//").next().unwrap_or_default()) {
         x.canh_bao.push("App đang mở bằng địa chỉ nội bộ: mã in ra chỉ quét được trong mạng này.".into());
     }
     x.dat = s.bo.tem.len();
     x.hong = s.bo.hong;
     if y.cach == Cach::Anh {
-        x.trang = s.bo.tem.first().map(|t| t.qr.svg()).unwrap_or_default();
+        x.trang = s.bo.tem.first().map(anh_ma::svg).unwrap_or_default();
     } else {
         x.so_trang = x.dat.div_ceil(y.tem.moi_trang());
         match trang::xem_truoc(&s.bo.tem, &y.tem) {
@@ -169,7 +174,7 @@ fn nen(tem: &[Tem]) -> Result<Vec<u8>, String> {
             ten = format!("{goc}-{i}");
             i += 1;
         }
-        for (duoi, noi) in [("png", t.qr.png()?), ("svg", t.qr.svg().into_bytes())] {
+        for (duoi, noi) in [("png", anh_ma::png(t)?), ("svg", anh_ma::svg(t).into_bytes())] {
             z.start_file(format!("{}/{ten}.{duoi}", duoi.to_uppercase()), kieu).map_err(loi)?;
             z.write_all(&noi).map_err(|_| "Không tạo được file ZIP.".to_string())?;
         }
@@ -207,8 +212,8 @@ pub async fn anh(Query(q): Query<AnhQuery>, headers: HeaderMap) -> Response {
     };
     let Some(t) = s.bo.tem.first() else { return text_error(StatusCode::UNPROCESSABLE_ENTITY, "Mã này đọc lại không đúng nên không tải được.") };
     let (kieu, noi) = match q.loai.as_str() {
-        "svg" => ("image/svg+xml", Ok(t.qr.svg().into_bytes())),
-        "png" => ("image/png", t.qr.png()),
+        "svg" => ("image/svg+xml", Ok(anh_ma::svg(t).into_bytes())),
+        "png" => ("image/png", anh_ma::png(t)),
         _ => return text_error(StatusCode::BAD_REQUEST, "Định dạng không hợp lệ."),
     };
     let noi = match noi {

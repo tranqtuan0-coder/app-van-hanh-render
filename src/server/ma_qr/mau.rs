@@ -41,6 +41,12 @@ fn la_cot_ma(ten: &str) -> bool {
     t == "id" || t == "mã" || t.starts_with("id ") || t.starts_with("mã ") || t == "code"
 }
 
+/// Cột tên app chọn sẵn: "Tên…", rồi "Thiết bị", "Vật tư", rồi cột có chữ "tên". Không có thì rỗng.
+fn cot_ten<'a>(cot: impl Iterator<Item = &'a str> + Clone) -> String {
+    let hop: [fn(&str) -> bool; 3] = [|t| t.starts_with("tên"), |t| t.starts_with("thiết bị") || t.starts_with("vật tư"), |t| t.split_whitespace().any(|c| c == "tên")];
+    hop.iter().find_map(|f| cot.clone().find(|t| !la_cot_ma(t) && f(t.trim().to_lowercase().as_str()))).unwrap_or_default().to_string()
+}
+
 /// "Kiểm tra nguồn": đọc được thì trả các cột.
 pub async fn kiem_nguon(pool: &PgPool, me: &AuthUser, quyen: &[String], n: &NguonQr) -> KiemNguon {
     let n = match doc_nguon(pool, me, quyen, n).await {
@@ -55,7 +61,7 @@ pub async fn kiem_nguon(pool: &PgPool, me: &AuthUser, quyen: &[String], n: &Nguo
         .map(|(i, t)| CotNguon { ten: t.clone(), vi_du: dong.iter().map(|d| &d[i]).filter(|v| !v.is_empty()).take(3).map(|v| v.chars().take(60).collect()).collect() })
         .collect();
     let co = |f: &dyn Fn(&str) -> bool| cot.iter().map(|c| c.ten.as_str()).find(|t| f(t)).unwrap_or_default().to_string();
-    let goi_y = (co(&la_cot_ma), co(&|t| t.to_lowercase().starts_with("tên")));
+    let goi_y = (co(&la_cot_ma), cot_ten(cot.iter().map(|c| c.ten.as_str())));
     KiemNguon { ok: true, so_dong: dong.iter().filter(|d| d.iter().any(|c| !c.is_empty())).count(), ten: n.ten.clone(), cot, goi_y, ..Default::default() }
 }
 
@@ -180,10 +186,10 @@ pub async fn kiem_mau(pool: &PgPool, me: &AuthUser, quyen: &[String], id: &str, 
                         }
                         them(true, "Cột làm mã", s);
                     }
-                    them(true, "Cột tên in trên tem", if ch.cot_ten.is_empty() { "Không in tên".into() } else { ch.cot_ten.clone() });
+                    them(true, "Cột tên in dưới mã", if ch.cot_ten.is_empty() { "Không in tên".into() } else { ch.cot_ten.clone() });
                 }
                 (a, b) => {
-                    for (k, r, c) in [("Cột làm mã", a.map(|_| ()), &ch.cot_ma), ("Cột tên in trên tem", b.map(|_| ()), &ch.cot_ten)] {
+                    for (k, r, c) in [("Cột làm mã", a.map(|_| ()), &ch.cot_ma), ("Cột tên in dưới mã", b.map(|_| ()), &ch.cot_ten)] {
                         match r {
                             Ok(_) => them(true, k, c.clone()),
                             Err(e) => them(false, k, e),
@@ -386,6 +392,14 @@ pub async fn het_ma(pool: &PgPool, l: &LocMa) -> Result<Vec<String>, sqlx::Error
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn doan_cot_ten() {
+        let d = |c: &[&str]| cot_ten(c.iter().copied());
+        assert_eq!(d(&["ID THIẾT BỊ", "VỊ TRÍ", "TÊN THIẾT BỊ"]), "TÊN THIẾT BỊ");
+        assert_eq!(d(&["ID", "THIẾT BỊ", "MÃ, TÊN KHO"]), "THIẾT BỊ");
+        assert_eq!(d(&["ID", "Số lượng"]), "");
+    }
 
     fn r(v: &[&str]) -> Vec<String> {
         v.iter().map(|s| s.to_string()).collect()
