@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::api::{BieuDo, Dong, OSo, SoSanh};
+use super::api::{BieuDo, Dong, MucKy, OSo, SoSanh};
 use super::cot::So;
 use crate::components::format::fmt_int;
 use crate::components::ui::day::{days_in_month, Day};
@@ -10,6 +10,18 @@ use crate::components::ui::period::{Ky, Period};
 
 /// Số của từng ngày (đã chọn một cột).
 pub type TheoNgay = BTreeMap<Day, f64>;
+
+/// Loại ngày và mức trung bình của từng ngày.
+pub type MucNgay = BTreeMap<Day, (&'static str, f64)>;
+
+/// Số trung bình để hiện: từ 100 trở lên bỏ phần lẻ, từ 10 trở lên giữ 1 số lẻ.
+pub fn tron(v: f64) -> f64 {
+    match v.abs() {
+        a if a >= 100.0 => v.round(),
+        a if a >= 10.0 => (v * 10.0).round() / 10.0,
+        _ => v,
+    }
+}
 
 /// Số kiểu Việt Nam, tối đa 2 số lẻ: 3379 -> "3.379", 12,5 -> "12,5". Tiền làm tròn đồng.
 pub fn viet_so(v: f64, so: So) -> String {
@@ -78,7 +90,8 @@ pub fn o_so(ten: &str, don_vi: &str, so: &TheoNgay, p: Period, today: Day) -> OS
     };
     let so_voi = |kia: Period| {
         let (d, c) = kia.range();
-        SoSanh { phan_tram: phan_tram(gia_tri, tong(so, d, c)), voi: ten_ky(kia), thieu: so_ngay_thieu(so, d, c) }
+        let tong_kia = tong(so, d, c);
+        SoSanh { phan_tram: phan_tram(gia_tri, tong_kia), chenh: gia_tri.zip(tong_kia).map(|(a, b)| a - b), voi: ten_ky(kia), thieu: so_ngay_thieu(so, d, c) }
     };
     OSo { ten: ten.to_string(), don_vi: don_vi.to_string(), gia_tri, thieu: so_ngay_thieu(so, dau, toi), ky_truoc: so_voi(ky_truoc(p)), nam_truoc: so_voi(nam_truoc(p)) }
 }
@@ -87,8 +100,20 @@ fn ngay_thang(d: Day) -> String {
     format!("{:02}/{:02}", d.day, d.month)
 }
 
+/// So một số với mức trung bình: "▲ 38% (+1.200)"; `None` = không có mức để so.
+pub fn chenh_muc(so: f64, muc: Option<f64>) -> Option<(std::cmp::Ordering, String)> {
+    let muc = muc.filter(|m| *m > 0.0)?;
+    let hon = so - muc;
+    let phan_tram = (hon * 100.0 / muc).round();
+    if phan_tram == 0.0 {
+        return Some((std::cmp::Ordering::Equal, "bằng trung bình".into()));
+    }
+    let (thu_tu, mui, dau) = if hon > 0.0 { (std::cmp::Ordering::Greater, "▲", "+") } else { (std::cmp::Ordering::Less, "▼", "") };
+    Some((thu_tu, format!("{mui} {}% ({dau}{})", fmt_int(phan_tram.abs() as i64), viet_so(tron(hon), So::Luong))))
+}
+
 /// Tháng: mỗi ngày một dòng, các ngày liền nhau chưa có số gộp một dòng. Quý: 3 tháng.
-pub fn bieu_do(ten: &str, don_vi: &str, so: &TheoNgay, p: Period, today: Day, bat_thuong: &BTreeSet<Day>) -> BieuDo {
+pub fn bieu_do(ten: &str, don_vi: &str, so: &TheoNgay, p: Period, today: Day, bat_thuong: &BTreeSet<Day>, muc: &MucNgay, trung_binh: Vec<MucKy>) -> BieuDo {
     let mut dong = Vec::new();
     match p.ky {
         Ky::Month(m) => {
@@ -104,7 +129,8 @@ pub fn bieu_do(ten: &str, don_vi: &str, so: &TheoNgay, p: Period, today: Day, ba
                 match so.get(&ngay) {
                     Some(v) => {
                         dong_trong(trong.take(), &mut dong);
-                        dong.push(Dong::So { nhan: ngay_thang(ngay), gia_tri: *v, hom_nay: ngay == today, bat_thuong: bat_thuong.contains(&ngay) });
+                        let m = muc.get(&ngay);
+                        dong.push(Dong::So { nhan: ngay_thang(ngay), loai: m.map(|m| m.0.to_string()).unwrap_or_default(), gia_tri: *v, muc: m.map(|m| m.1), hom_nay: ngay == today, bat_thuong: bat_thuong.contains(&ngay) });
                     }
                     None => trong = Some((trong.map_or(ngay, |t| t.0), ngay)),
                 }
@@ -117,14 +143,15 @@ pub fn bieu_do(ten: &str, don_vi: &str, so: &TheoNgay, p: Period, today: Day, ba
                 let (a, b) = thang.range();
                 let nhan = format!("Tháng {m}");
                 dong.push(match tong(so, a, b) {
-                    Some(v) => Dong::So { nhan, gia_tri: v, hom_nay: thang.contains(today), bat_thuong: false },
+                    // Mức của tháng = cộng mức các ngày có số; thiếu mức của một ngày thì không so
+                    Some(v) => Dong::So { nhan, loai: String::new(), gia_tri: v, muc: so.range(a..=b).map(|(d, _)| muc.get(d).map(|m| m.1)).sum(), hom_nay: thang.contains(today), bat_thuong: false },
                     None => Dong::Trong { nhan },
                 });
             }
         }
     }
     let theo = if matches!(p.ky, Ky::Month(_)) { "theo ngày" } else { "theo tháng" };
-    BieuDo { ten: format!("{ten} {theo}"), pham_vi: format!("{} · {don_vi}", p.label()), don_vi: don_vi.to_string(), dong }
+    BieuDo { ten: format!("{ten} {theo}"), pham_vi: format!("{} · {don_vi}", p.label()), don_vi: don_vi.to_string(), dong, trung_binh }
 }
 
 #[cfg(test)]
@@ -155,6 +182,15 @@ mod tests {
     }
 
     #[test]
+    fn chenh_so_voi_muc() {
+        let c = |so, muc| chenh_muc(so, muc).map(|x| x.1);
+        assert_eq!(c(4350.0, Some(3150.4)).as_deref(), Some("▲ 38% (+1.200)"));
+        assert_eq!(c(90.0, Some(100.0)).as_deref(), Some("▼ 10% (-10)"));
+        assert_eq!(c(100.2, Some(100.0)).as_deref(), Some("bằng trung bình"));
+        assert_eq!((c(5.0, None), c(5.0, Some(0.0))), (None, None));
+    }
+
+    #[test]
     fn ky_truoc_qua_nam() {
         assert_eq!(ky_truoc(thang(1, 2026)), thang(12, 2025));
         assert_eq!(ky_truoc(Period { ky: Ky::Quarter(1), year: 2026 }), Period { ky: Ky::Quarter(4), year: 2025 });
@@ -173,8 +209,8 @@ mod tests {
         }
         let o = o_so("x", "Kw", &so, thang(12, 2026), d(2026, 12, 15));
         assert_eq!(o.gia_tri, Some(1540.0));
-        assert_eq!(o.ky_truoc, SoSanh { phan_tram: Some(-48.7), voi: "tháng 11/2026".into(), thieu: 0 });
-        assert_eq!(o.nam_truoc, SoSanh { phan_tram: None, voi: "tháng 12/2025".into(), thieu: 31 });
+        assert_eq!(o.ky_truoc, SoSanh { phan_tram: Some(-48.7), chenh: Some(-1460.0), voi: "tháng 11/2026".into(), thieu: 0 });
+        assert_eq!(o.nam_truoc, SoSanh { phan_tram: None, chenh: None, voi: "tháng 12/2025".into(), thieu: 31 });
         // tháng đã qua: phần trăm không đổi, chỉ số ngày thiếu tính cả tháng
         let o = o_so("x", "Kw", &so, thang(12, 2026), d(2027, 1, 5));
         assert_eq!((o.ky_truoc.phan_tram, o.ky_truoc.thieu, o.thieu), (Some(-48.7), 0, 17));
@@ -187,20 +223,20 @@ mod tests {
     #[test]
     fn bieu_do_gop_ngay_trong() {
         let so: TheoNgay = [(d(2026, 12, 1), 5.0), (d(2026, 12, 3), 7.0)].into();
-        let b = bieu_do("Điện · Tổng Kw", "Kw", &so, thang(12, 2026), d(2026, 12, 3), &[d(2026, 12, 3)].into());
+        let b = bieu_do("Điện · Tổng Kw", "Kw", &so, thang(12, 2026), d(2026, 12, 3), &[d(2026, 12, 3)].into(), &[(d(2026, 12, 3), ("Event", 4.0))].into(), vec![]);
         assert_eq!((b.ten.as_str(), b.pham_vi.as_str()), ("Điện · Tổng Kw theo ngày", "Tháng 12/2026 · Kw"));
         assert_eq!(
             b.dong,
             [
-                Dong::So { nhan: "01/12".into(), gia_tri: 5.0, hom_nay: false, bat_thuong: false },
+                Dong::So { nhan: "01/12".into(), loai: String::new(), gia_tri: 5.0, muc: None, hom_nay: false, bat_thuong: false },
                 Dong::Trong { nhan: "02/12".into() },
-                Dong::So { nhan: "03/12".into(), gia_tri: 7.0, hom_nay: true, bat_thuong: true },
+                Dong::So { nhan: "03/12".into(), loai: "Event".into(), gia_tri: 7.0, muc: Some(4.0), hom_nay: true, bat_thuong: true },
                 Dong::Trong { nhan: "04/12 – 31/12".into() },
             ]
         );
-        let q = bieu_do("Điện · Tổng Kw", "Kw", &so, Period { ky: Ky::Quarter(4), year: 2026 }, d(2026, 12, 3), &BTreeSet::new());
+        let q = bieu_do("Điện · Tổng Kw", "Kw", &so, Period { ky: Ky::Quarter(4), year: 2026 }, d(2026, 12, 3), &BTreeSet::new(), &[(d(2026, 12, 1), ("Event", 4.0)), (d(2026, 12, 3), ("Setup", 4.0))].into(), vec![]);
         assert_eq!(q.ten, "Điện · Tổng Kw theo tháng");
-        assert_eq!(q.dong.last(), Some(&Dong::So { nhan: "Tháng 12".into(), gia_tri: 12.0, hom_nay: true, bat_thuong: false }));
+        assert_eq!(q.dong.last(), Some(&Dong::So { nhan: "Tháng 12".into(), loai: String::new(), gia_tri: 12.0, muc: Some(8.0), hom_nay: true, bat_thuong: false }));
         assert_eq!(q.dong.len(), 3);
     }
 }

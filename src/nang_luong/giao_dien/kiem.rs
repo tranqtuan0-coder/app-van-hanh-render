@@ -6,7 +6,7 @@ use crate::components::toast::Toasts;
 use crate::components::ui::{err_text, CongTac, DateInput, NutAnHien};
 use crate::nang_luong::api::{nangluong_kiem, nangluong_kiem_luu, KiemCaiDat, KiemLuu, Nguong};
 use crate::nang_luong::cot::{So, FILES};
-use crate::nang_luong::logic::viet_so;
+use crate::nang_luong::logic::{tron, viet_so};
 
 const O_SO: &str = "h-9 w-20 rounded-lg border border-ui-line-strong bg-ui-surface px-2 text-right text-sm text-ui-ink tabular-nums";
 const HANG: &str = "flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-ui-line-soft py-2.5 text-sm";
@@ -110,9 +110,10 @@ fn Than(d: KiemCaiDat, sau_luu: Callback<()>) -> impl IntoView {
             view! {
                 <tr class="border-t border-ui-line-soft">
                     <th scope="row" class="px-2 py-2 text-left font-semibold">{t.ten}</th>
-                    {t.file.into_iter().zip(&FILES).map(|((n, v), f)| {
-                        let so = if n == 0 { "–".to_string() } else { format!("{} {}", viet_so(v.round(), So::Luong), f.don_vi) };
-                        view! { <td class="px-2 py-2 text-right tabular-nums"><div>{so}</div><div class="text-xs text-ui-muted">{format!("{n} ngày")}</div></td> }
+                    {t.file.into_iter().zip(&FILES).map(|(m, f)| {
+                        let viet = |v: f64| format!("{} {}", viet_so(tron(v), So::Luong), f.don_vi);
+                        let so = if m.ngay == 0 { "–".to_string() } else { m.mot_line.map_or_else(|| format!("{}/ngày", viet(m.mot_ngay)), |l| format!("{}/line", viet(l))) };
+                        view! { <td class="px-2 py-2 text-right tabular-nums"><div>{so}</div><div class="text-xs text-ui-muted">{format!("{} ngày", m.ngay)}</div></td> }
                     }).collect_view()}
                 </tr>
             }
@@ -135,7 +136,7 @@ fn Than(d: KiemCaiDat, sau_luu: Callback<()>) -> impl IntoView {
     view! {
         <div class="mt-3 flex flex-col gap-5">
             <div>
-                <h3 class=H3>"Trung bình một ngày theo loại ngày"</h3>
+                <h3 class=H3>{format!("Trung bình theo loại ngày · {}", d.ky)}</h3>
                 <div class="overflow-x-auto">
                     <table class="w-full min-w-[34rem] border-collapse text-[0.8125rem]">
                         <thead class="text-xs text-ui-muted"><tr><th></th>{FILES.iter().map(|f| view! { <th scope="col" class="px-2 py-1.5 text-right font-semibold">{f.ten}</th> }).collect_view()}</tr></thead>

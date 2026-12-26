@@ -29,6 +29,7 @@
 
 | Việc | Ở đâu | Trạng thái |
 |---|---|---|
+| **Năng Lượng: trung bình theo kỳ đang lọc, tính theo line; bảng cố định hàng, cột** (`nang-luong.md`, đầu file; migration 0071) | nhánh `nang-luong-trung-binh` | Người dùng 26/12/2026 yêu cầu 7 điểm. Đã bấm thử trình duyệt, chờ người dùng xem ảnh rồi merge |
 | **Lấy nhiều file, nhiều tab cho mọi dữ liệu dạng bảng** (`quy-trinh-repo.md` 5.2, người dùng 26/12/2026: "điều kiện đầu tiên của tất cả file dạng bảng") | đã merge vào `main` 26/12/2026 | Phần dùng chung và 6 chỗ ở bảng 5.2. Đã thử bằng Google giả và file thử; chưa thử với Google thật, chưa đo RAM build |
 | **Thẻ Vật tư** (`docs/giao-dien/vat-tu.md`), gồm ba cách tính tồn | đã merge vào `main` 26/12/2026 | Người dùng 26/12/2026 đồng ý merge. Lấy nhiều tab một lượt từ Google Sheet, đọc tab nhập, xuất: người dùng đồng ý merge 26/12/2026; tab nhập, xuất mới thử bằng dữ liệu giả. Chưa đẩy lên Render, chưa đo RAM build |
 | **Tool Chèn ảnh vào ô** (`tool-chep-anh.md`) | đã merge vào `main` 26/12/2026 | Người dùng 26/12/2026: "kiểm tra 1 lần nữa ca tool đã làm có hoạt động tốt hay không. làm xong kiểm tra tự merge lại". Kiểm lại Chuyển đổi dữ liệu, Đổi ID, Tạo mã QR, Dữ liệu chung trên trình duyệt: chạy được. Còn chờ người dùng thử trên file nháp Google thật |
@@ -81,7 +82,7 @@ Nhóm **C — chưa có code, phải hỏi kỹ từng phần trước khi viế
 
 | Ngày | Việc | Commit (dev `main`) |
 |---|---|---|
-| 26/12/2026 | **Chèn ảnh, hiện ảnh: một kiểu cho mọi nơi** (Sửa chữa, thiết bị, form QR, Vật tư, thẻ tự tạo), không đổi nơi lưu; sửa L047. Người dùng xem ảnh, đồng ý merge 26/12/2026. 957 test đạt, 0 hỏng, 5 bỏ qua; bấm thử máy tính và iPhone giả lập. Chưa thử điện thoại thật, chưa đo RAM build. Nơi lưu ảnh: còn ở mục 4 | nhánh `anh-mot-kieu` (merge commit này) |
+| 26/12/2026 | **Chèn ảnh, hiện ảnh: một kiểu cho mọi nơi** (Sửa chữa, thiết bị, form QR, Vật tư, thẻ tự tạo), không đổi nơi lưu; sửa L047. Người dùng xem ảnh, đồng ý merge 26/12/2026. 957 test đạt, 0 hỏng, 5 bỏ qua; bấm thử máy tính và iPhone giả lập. Chưa thử điện thoại thật. Bản `a16d91c` dựng trong giới hạn cứng 4 GB, cao nhất 3.387 MB (khoi_the), 44 phút. Nơi lưu ảnh: còn ở mục 4 | nhánh `anh-mot-kieu` (merge commit này) |
 | 26/12/2026 | **Chặn đồng bộ Banquet khi mất hơn một nửa số tiệc.** Người dùng đồng ý làm 26/12/2026. Điểm tự chọn: chỉ áp dụng khi đang có từ 10 tiệc; đếm theo từng ngày nên sửa giờ, sảnh, số khách không tính là mất, dời sang ngày khác có tính; tự đồng bộ thì dừng, không ghi gì, chờ Admin xem trước và tick. 955 test đạt, 0 hỏng, 5 bỏ qua; bấm thử trình duyệt với Google giả: 15 còn 10 không hỏi, 15 còn 6 khóa nút tới khi tick. Chưa thử Sheet thật | nhánh `banquet-chan-xoa` (merge commit này) |
 | 26/12/2026 | **Lỗi nhỏ** (L059 `read.md`): đăng nhập lại ngay trên trang khi hết phiên, báo lỗi một lần, ẩn thiết bị (không gây lại được lỗi, mới sửa phòng trước); README theo menu mới. Chưa đo RAM build | `3d01d35` |
 | 26/12/2026 | **Cài đặt dữ liệu + Thêm thẻ** (migration 0070), sửa trang điền form QR có lúc không mở (L058). 955 test đạt, 0 hỏng, 5 bỏ qua; thử trình duyệt với Google giả; bản phát hành dựng trong giới hạn cứng 4 GB, cao nhất 3.392 MB (khoi_the), 48 phút. **Chưa thử Google Sheet thật, chưa đưa lên Render** | `fba6976` |

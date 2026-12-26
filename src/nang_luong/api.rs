@@ -17,6 +17,8 @@ use crate::api::sheet_sync::SyncPreview;
 pub struct SoSanh {
     /// Phần trăm tăng (dương) / giảm (âm), đã làm tròn 1 số lẻ; `None` = kỳ kia chưa có số để so
     pub phan_tram: Option<f64>,
+    /// Tăng (dương) / giảm (âm) bao nhiêu, cùng đơn vị với số
+    pub chenh: Option<f64>,
     /// "tháng 11/2026", "quý 3/2026"
     pub voi: String,
     /// Số ngày kỳ kia thiếu số liệu, tính cả kỳ (phần trăm khi đó chỉ để tham khảo)
@@ -41,7 +43,8 @@ pub struct OSo {
 pub enum Dong {
     /// Ngày hoặc tháng có số
     /// `bat_thuong`: ngày bị báo số bất thường (chỉ kỳ tháng)
-    So { nhan: String, gia_tri: f64, hom_nay: bool, bat_thuong: bool },
+    /// `loai`: "Event", "Setup", "No event" (trống = chưa biết, hoặc kỳ quý); `muc`: trung bình tính cho riêng ngày / tháng này
+    So { nhan: String, loai: String, gia_tri: f64, muc: Option<f64>, hom_nay: bool, bat_thuong: bool },
     /// Một ngày hoặc một đoạn ngày chưa có số liệu
     Trong { nhan: String },
 }
@@ -53,6 +56,20 @@ pub struct BieuDo {
     pub pham_vi: String,
     pub don_vi: String,
     pub dong: Vec<Dong>,
+    pub trung_binh: Vec<MucKy>,
+}
+
+/// Trung bình của một loại ngày trong kỳ đang lọc.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct MucKy {
+    /// "Event", "Setup", "No event"
+    pub ten: String,
+    pub ngay: u32,
+    pub mot_ngay: f64,
+    /// Cho 1 line; `None` = không có ngày nào có số line
+    pub mot_line: Option<f64>,
+    /// Số ngày có số line
+    pub ngay_line: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -78,7 +95,7 @@ pub struct BatThuong {
     pub nam: i32,
     /// "Nước thủy cục"
     pub ten: String,
-    /// "Cao bất thường: 312 m³ (trung bình ngày Event: 150 m³)"
+    /// "Cao bất thường: 312 m³, hơn trung bình 162 m³ (108%). Event: 10 line × 15 m³ = 150 m³"
     pub loi: String,
     pub nguoi_nhap: String,
 }
@@ -87,6 +104,8 @@ pub struct BatThuong {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct KiemCaiDat {
     pub luu: KiemLuu,
+    /// Kỳ tính trung bình: "Tháng 12/2026"
+    pub ky: String,
     /// Trung bình từng loại ngày: Event, Setup, No event
     pub trung_binh: Vec<TrungBinhLoai>,
 }
@@ -94,8 +113,8 @@ pub struct KiemCaiDat {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct TrungBinhLoai {
     pub ten: String,
-    /// (số ngày, trung bình) theo thứ tự `cot::FILES`
-    pub file: Vec<(u32, f64)>,
+    /// Theo thứ tự `cot::FILES`
+    pub file: Vec<MucKy>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -131,6 +150,8 @@ pub struct Ngay {
     /// Tổng line sảnh của các tiệc trong ngày
     pub line: Option<f64>,
     pub so: Vec<Option<f64>>,
+    /// Trung bình tính cho riêng ngày này; `None` = chưa có gì để so
+    pub muc: Option<f64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -140,6 +161,8 @@ pub struct SoLieu {
     pub ky: String,
     /// Mới nhất trên cùng
     pub ngay: Vec<Ngay>,
+    /// Trung bình từng loại ngày trong kỳ
+    pub trung_binh: Vec<MucKy>,
     /// Nhập, sửa được trong app: có đúng một nguồn loại này đang bật
     pub nhap: bool,
     /// Hôm nay theo giờ Việt Nam, yyyy-mm-dd

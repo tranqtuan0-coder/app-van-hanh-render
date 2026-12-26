@@ -4,6 +4,7 @@
 use leptos::prelude::*;
 
 use super::nhap::{DangCho, FormNgay, Mo};
+use super::so_sanh::{chenh_text, dong_trung_binh};
 use crate::components::ui::{errors_visible, use_period_query, ExportButtons, LoadError, NutAnHien, PeriodSelect};
 use crate::nang_luong::api::{nangluong_dien, nangluong_nuoc_cap, nangluong_nuoc_thai, nangluong_w_cafe, Ngay, SoLieu};
 use crate::nang_luong::cot::{Cot, FileNangLuong, So, DIEN, FILES, SO_LINE, NUOC_CAP, NUOC_THAI, W_CAFE};
@@ -95,9 +96,12 @@ fn khung(file: usize, data: DuLieu) -> impl IntoView {
                             tu_lich.set(d.tu_lich.clone());
                             let dau = format!("{} · {} ngày có số liệu", d.ky, d.ngay.len());
                             view! {
-                                <div class="flex items-center justify-between gap-2 rounded-xl border border-ui-line bg-ui-surface px-4 py-2 text-sm">
-                                    <span class="font-semibold">{dau}</span>
-                                    <NutAnHien mo/>
+                                <div class="flex flex-col gap-1.5 rounded-xl border border-ui-line bg-ui-surface px-4 py-2 text-sm">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <span class="font-semibold">{dau}</span>
+                                        <NutAnHien mo/>
+                                    </div>
+                                    {dong_trung_binh(&d.trung_binh, f.don_vi)}
                                 </div>
                                 {move || mo.get().then(|| view! {
                                     {bang(f, &d.ngay, nhap.then_some(on_sua))}
@@ -136,9 +140,9 @@ fn nut_sua(n: &Ngay, on_sua: Callback<Ngay>) -> impl IntoView {
 }
 
 fn bang(f: &'static FileNangLuong, ngay: &[Ngay], on_sua: Option<Callback<Ngay>>) -> impl IntoView {
-    // Điện 15 cột: rộng 1640px, cuộn ngang trong khung
-    let rong = if f.co_su_kien { "min-w-[102.5rem]" } else { "min-w-[52rem]" };
-    const DAU: &str = "border-b border-ui-line px-2.5 py-2.5 align-bottom font-semibold";
+    // Hàng tên cột và cột Ngày đứng yên khi cuộn; màn hẹp hơn bảng thì giữ chuột kéo ngang (`keo-bang.js`)
+    const DAU: &str = "sticky top-0 z-10 border-b border-ui-line bg-ui-surface px-1.5 py-2 align-bottom font-semibold";
+    const O: &str = "border-t border-ui-line-soft px-1.5 py-2";
     let dau = |ten: &'static str, phai: bool| view! { <th scope="col" class=format!("{DAU} {}", if phai { "text-right" } else { "text-left" })>{ten}</th> };
     let hang = ngay
         .iter()
@@ -149,32 +153,33 @@ fn bang(f: &'static FileNangLuong, ngay: &[Ngay], on_sua: Option<Callback<Ngay>>
                 .enumerate()
                 .map(|(k, c)| {
                     let dam = if k == f.tong || Some(k) == f.tien { "font-semibold" } else { "" };
-                    view! { <td class=format!("whitespace-nowrap px-2.5 py-2.5 text-right tabular-nums {dam}")>{gia_tri(n, k, c)}</td> }
+                    let chenh = n.so.get(k).copied().flatten().filter(|_| k == f.tong).map(|v| view! { <div class="text-[0.6875rem] font-normal">{chenh_text(v, n.muc)}</div> });
+                    view! { <td class=format!("{O} whitespace-nowrap text-right tabular-nums {dam}")>{gia_tri(n, k, c)}{chenh}</td> }
                 })
                 .collect_view();
             view! {
-                <tr class="border-t border-ui-line-soft">
-                    <td class="whitespace-nowrap px-2.5 py-2.5">{n.ngay.clone()}</td>
-                    <td class="px-2.5 py-2.5 [overflow-wrap:anywhere]">{n.su_kien.clone()}</td>
+                <tr>
+                    <td class=format!("{O} sticky left-0 z-[5] whitespace-nowrap bg-ui-surface pl-3 font-semibold")>{n.ngay.clone()}</td>
+                    <td class=format!("{O} min-w-16 [overflow-wrap:anywhere]")>{n.su_kien.clone()}</td>
                     {so}
-                    {(!f.co_su_kien).then(|| view! { <td class="whitespace-nowrap px-2.5 py-2.5 text-right tabular-nums">{line_sanh(n)}</td> })}
-                    <td class="px-2.5 py-2.5 [overflow-wrap:anywhere]">{n.nguoi_nhap.clone()}</td>
-                    {on_sua.map(|s| view! { <td class="sticky right-0 bg-ui-surface px-2 py-1.5 text-right">{nut_sua(n, s)}</td> })}
+                    {(!f.co_su_kien).then(|| view! { <td class=format!("{O} whitespace-nowrap text-right tabular-nums")>{line_sanh(n)}</td> })}
+                    <td class=format!("{O} min-w-16 [overflow-wrap:anywhere]")>{n.nguoi_nhap.clone()}</td>
+                    {on_sua.map(|s| view! { <td class=format!("{O} sticky right-0 z-[5] bg-ui-surface text-right")>{nut_sua(n, s)}</td> })}
                 </tr>
             }
         })
         .collect_view();
     view! {
-        <div class="hidden overflow-x-auto rounded-xl border border-ui-line bg-ui-surface px-1.5 pb-1.5 md:block" tabindex="0" role="region" aria-label=format!("Bảng {}", f.ten)>
-            <table class=format!("w-full {rong} border-collapse text-[0.8125rem]")>
-                <thead class="text-xs text-ui-muted">
+        <div class="hidden max-h-[calc(100dvh-13.25rem)] min-h-64 overflow-auto rounded-xl border border-ui-line bg-ui-surface md:block" data-keo="" tabindex="0" role="region" aria-label=format!("Bảng {}", f.ten)>
+            <table class="w-full border-separate border-spacing-0 text-xs">
+                <thead class="text-[0.6875rem] text-ui-muted">
                     <tr>
-                        {dau("Ngày", false)}
+                        <th scope="col" class=format!("{DAU} left-0 z-20! pl-3 text-left")>"Ngày"</th>
                         {dau("Sự kiện", false)}
                         {f.so.iter().map(|c| dau(c.ten, true)).collect_view()}
                         {(!f.co_su_kien).then(|| dau("Số line sảnh", true))}
                         {dau("User nhập", false)}
-                        {on_sua.map(|_| view! { <th class="sticky right-0 border-b border-ui-line bg-ui-surface"></th> })}
+                        {on_sua.map(|_| view! { <th class=format!("{DAU} right-0 z-20!")></th> })}
                     </tr>
                 </thead>
                 <tbody>{hang}</tbody>
@@ -195,7 +200,8 @@ fn the_ngay(f: &'static FileNangLuong, n: &Ngay, on_sua: Option<Callback<Ngay>>)
         let so = if v.is_empty() {
             view! { <div class="text-sm text-ui-muted">"Chưa có số liệu"</div> }.into_any()
         } else {
-            view! { <div class="text-xl font-bold">{v}" "<span class="text-xs font-medium text-ui-ink-3">{don_vi}</span></div> }.into_any()
+            let chenh = n.so.get(k).copied().flatten().filter(|_| k == f.tong).map(|v| view! { <div class="text-xs">{chenh_text(v, n.muc)}</div> });
+            view! { <div class="text-xl font-bold">{v}" "<span class="text-xs font-medium text-ui-ink-3">{don_vi}</span></div>{chenh} }.into_any()
         };
         view! { <div class="min-w-0"><div class="text-xs text-ui-muted">{c.ten}</div>{so}</div> }
     };

@@ -16,10 +16,10 @@ use crate::components::ui::day::Day;
 use crate::components::ui::tong_quan::due_label;
 use crate::components::ui::{Period, PeriodQuery, TodoItem, Tone};
 use crate::event_visual::api::{tiec_theo_ngay, TiecTheoNgay};
-use crate::nang_luong::api::{BatThuong, KiemCaiDat, KiemLuu, Ngay, TrungBinhLoai};
+use crate::nang_luong::api::{BatThuong, KiemCaiDat, KiemLuu, MucKy, Ngay, TrungBinhLoai};
 use crate::nang_luong::cot::{FileNangLuong, So, DIEN, FILES, KINDS, SO_LINE};
 use crate::nang_luong::kiem::{LoaiNgay, Nguong, TrungBinh, LOAI_NGAY};
-use crate::nang_luong::logic::viet_so;
+use crate::nang_luong::logic::{tron, viet_so, MucNgay};
 use crate::server::auto_plan::today_vn;
 use crate::server::databases::routing;
 
@@ -79,14 +79,8 @@ impl Lich {
             (0, true) => LoaiNgay::Setup,
             _ => LoaiNgay::Event,
         };
-        let mut chu = loai.ten().to_string();
-        if t.so_tiec > 0 {
-            chu.push_str(&format!(" · {} tiệc", t.so_tiec));
-        }
-        if t.chua_line > 0 {
-            chu.push_str(&format!(" ({} tiệc chưa có số line)", t.chua_line));
-        }
-        Some(MotNgay { chu, loai, line: Some(t.line as f64) })
+        // Có tiệc chưa biết số line thì tổng line của ngày chưa đúng: để trống, không đem đi tính
+        Some(MotNgay { chu: loai.ten().to_string(), loai, line: (t.chua_line == 0).then_some(t.line as f64) })
     }
 
     /// Chữ, số line đã gõ ở file Điện lệch Lịch tiệc. Ô Sự kiện trống của ngày tự lấy, ô số line trống: bỏ qua.
@@ -98,8 +92,7 @@ impl Lich {
             let go = if chu.is_empty() { "để trống".to_string() } else { format!("ghi \"{chu}\"") };
             ra.push(format!("Sự kiện {go}, Lịch tiệc: {}", lich.chu));
         }
-        let du_line = self.tiec.ngay.get(&ngay).is_none_or(|t| t.chua_line == 0);
-        if let (true, true, Some(go), Some(l)) = (cd.doi_line, du_line, *line, lich.line) {
+        if let (true, Some(go), Some(l)) = (cd.doi_line, *line, lich.line) {
             if (go - l).abs() > cd.lech_line as f64 {
                 ra.push(format!("Số line sảnh ghi {}, Lịch tiệc: {}", viet_so(go, So::Luong), viet_so(l, So::Luong)));
             }
@@ -145,21 +138,43 @@ pub fn dien_ngay(f: &FileNangLuong, l: &Lich, ngay: NaiveDate, n: &mut Ngay) {
 
 type HangKiem = (String, NaiveDate, String, Vec<Option<f64>>);
 
-/// Mọi số đang có kèm loại ngày và trung bình từng loại ngày của 4 file.
+/// Một số tiêu thụ kèm loại ngày, số line.
+struct MotSo {
+    ngay: NaiveDate,
+    so: f64,
+    loai: LoaiNgay,
+    line: Option<f64>,
+    nguoi: String,
+}
+
+/// Mọi số của một kỳ kèm loại ngày và trung bình từng loại ngày của 4 file.
 pub struct Kiem {
-    /// (ngày, số, loại ngày, user nhập) theo thứ tự `FILES`
-    so: [Vec<(NaiveDate, f64, LoaiNgay, String)>; 4],
+    /// Theo thứ tự `FILES`
+    so: [Vec<MotSo>; 4],
     pub trung_binh: [TrungBinh; 4],
     nguong: [Nguong; 4],
     /// Chữ, số line gõ tay ở file Điện lệch Lịch tiệc: (ngày, lỗi, user nhập)
     lech: Vec<(NaiveDate, String, String)>,
 }
 
-pub async fn doc_kiem(pool: &PgPool, cd: &CaiDat) -> Result<Kiem, sqlx::Error> {
+/// Trung bình từng loại ngày có trong kỳ, để hiện.
+pub fn muc_ky(t: &TrungBinh) -> Vec<MucKy> {
+    LOAI_NGAY.iter().map(|l| mot_muc(t, *l)).filter(|m| m.ngay > 0).collect()
+}
+
+fn mot_muc(t: &TrungBinh, l: LoaiNgay) -> MucKy {
+    let m = t.cua(l);
+    MucKy { ten: l.ten().into(), ngay: m.ngay as u32, mot_ngay: m.mot_ngay, mot_line: m.mot_line, ngay_line: m.ngay_line as u32 }
+}
+
+pub async fn doc_kiem(pool: &PgPool, cd: &CaiDat, p: Period) -> Result<Kiem, sqlx::Error> {
+    let (tu, den) = p.range();
     let hang: Vec<HangKiem> = sqlx::query_as(
-        "SELECT DISTINCT ON (loai, ngay) loai, ngay, nguoi_nhap, so FROM nang_luong_ngay WHERE loai = ANY($1) ORDER BY loai, ngay, ghi_luc DESC, source_id",
+        "SELECT DISTINCT ON (loai, ngay) loai, ngay, nguoi_nhap, so FROM nang_luong_ngay WHERE loai = ANY($1) AND ngay BETWEEN $2 AND $3 ORDER BY loai, ngay, ghi_luc DESC, source_id",
     )
     .bind(KINDS.map(String::from).to_vec())
+    .bind(tu.to_naive())
+    .bind(den.to_naive())
     .fetch_all(&routing::pool_or(NHOM, pool))
     .await?;
     let mut so: [Vec<_>; 4] = Default::default();
@@ -174,10 +189,10 @@ pub async fn doc_kiem(pool: &PgPool, cd: &CaiDat) -> Result<Kiem, sqlx::Error> {
             lech.extend(l.lech(ngay, cd).into_iter().map(|x| (ngay, x, nguoi.clone())));
         }
         if let (Some(v), Some(m)) = (s.get(FILES[k].tong).copied().flatten(), l.cua(ngay)) {
-            so[k].push((ngay, v, m.loai, nguoi));
+            so[k].push(MotSo { ngay, so: v, loai: m.loai, line: m.line, nguoi });
         }
     }
-    let trung_binh = std::array::from_fn(|k| TrungBinh::tinh(so[k].iter().map(|x| (x.2, x.1))));
+    let trung_binh = std::array::from_fn(|k| TrungBinh::tinh(so[k].iter().map(|x| (x.loai, x.line, x.so))));
     Ok(Kiem { so, trung_binh, nguong: cd.nguong, lech })
 }
 
@@ -197,24 +212,34 @@ fn dong(file: usize, ngay: NaiveDate, loi: String, nguoi: &str) -> BatThuong {
 
 impl Kiem {
     /// Số bất thường trong kỳ, ngày mới nhất trước, cùng ngày thì theo thứ tự file.
-    pub fn bat_thuong(&self, p: Period) -> Vec<Thay> {
-        let (tu, den) = p.range();
-        let (Some(tu), Some(den)) = (tu.to_naive(), den.to_naive()) else { return Vec::new() };
+    pub fn bat_thuong(&self) -> Vec<Thay> {
         let mut ra = Vec::new();
         for (k, f) in FILES.iter().enumerate() {
-            for (ngay, v, loai, nguoi) in self.so[k].iter().filter(|x| (tu..=den).contains(&x.0)) {
-                let Some(cao) = self.trung_binh[k].bat_thuong(*loai, *v, self.nguong[k]) else { continue };
-                let tb = self.trung_binh[k].cua(*loai).1.round();
-                let loai_loi = if cao { "Cao bất thường" } else { "Thấp bất thường" };
-                let loi = format!("{loai_loi}: {} {} (trung bình ngày {}: {} {})", viet_so(*v, So::Luong), f.don_vi, loai.ten(), viet_so(tb, So::Luong), f.don_vi);
-                ra.push(Thay { file: k, ngay: *ngay, so: true, dong: dong(k, *ngay, loi, nguoi) });
+            let t = &self.trung_binh[k];
+            for x in &self.so[k] {
+                let Some(cao) = t.bat_thuong(x.loai, x.line, x.so, self.nguong[k]) else { continue };
+                let muc = t.muc(x.loai, x.line).unwrap_or_default();
+                let viet = |v: f64| format!("{} {}", viet_so(tron(v), So::Luong), f.don_vi);
+                let (ten, hon) = if cao { ("Cao", "hơn") } else { ("Thấp", "kém") };
+                let cach_tinh = match (t.cua(x.loai).mot_line, x.line.filter(|l| *l > 0.0)) {
+                    (Some(l), Some(n)) => format!("{}: {} line × {} = {}", x.loai.ten(), viet_so(n, So::Luong), viet(l), viet(muc)),
+                    _ => format!("Trung bình ngày {}: {}", x.loai.ten(), viet(muc)),
+                };
+                let loi = format!("{ten} bất thường: {} {}, {hon} trung bình {} ({}%). {cach_tinh}", viet_so(x.so, So::Luong), f.don_vi, viet((x.so - muc).abs()), ((x.so - muc).abs() * 100.0 / muc).round());
+                ra.push(Thay { file: k, ngay: x.ngay, so: true, dong: dong(k, x.ngay, loi, &x.nguoi) });
             }
         }
-        for (ngay, loi, nguoi) in self.lech.iter().filter(|x| (tu..=den).contains(&x.0)) {
+        for (ngay, loi, nguoi) in &self.lech {
             ra.push(Thay { file: DIEN, ngay: *ngay, so: false, dong: dong(DIEN, *ngay, loi.clone(), nguoi) });
         }
         ra.sort_by(|a, b| b.ngay.cmp(&a.ngay).then(a.file.cmp(&b.file)));
         ra
+    }
+
+    /// Loại ngày và mức trung bình của từng ngày một file, để so trên biểu đồ.
+    pub fn muc_ngay(&self, file: usize) -> MucNgay {
+        let t = &self.trung_binh[file];
+        self.so[file].iter().filter_map(|x| Some((Day::from(x.ngay), (x.loai.ten(), t.muc(x.loai, x.line)?)))).collect()
     }
 }
 
@@ -231,8 +256,8 @@ pub async fn viec_hom_nay(kinds: &[&str]) -> Result<Vec<TodoItem>, ServerFnError
     let pool = crate::server::db::pool();
     let today = Day::from(today_vn());
     let ky = PeriodQuery::default().resolve(today);
-    let doc = async { doc_kiem(pool, &cai_dat(pool).await?).await };
-    let thay = doc.await.map_err(loi_he_thong)?.bat_thuong(ky);
+    let doc = async { doc_kiem(pool, &cai_dat(pool).await?, ky).await };
+    let thay = doc.await.map_err(loi_he_thong)?.bat_thuong();
     // Số đã tiêu thụ thì không "xử lý xong" được từng ngày: gộp một dòng, khỏi lấp việc của ứng dụng khác
     Ok(thay
         .first()
@@ -255,12 +280,12 @@ pub async fn xem_cai_dat() -> Result<KiemCaiDat, ServerFnError> {
     dung_cai_dat(pool, &cd).await.map_err(loi_he_thong)
 }
 
+/// Bảng trung bình ở Cài đặt không có ô chọn kỳ: lấy tháng này.
 pub async fn dung_cai_dat(pool: &PgPool, cd: &CaiDat) -> Result<KiemCaiDat, sqlx::Error> {
-    let k = doc_kiem(pool, cd).await?;
-    Ok(KiemCaiDat {
-        luu: cd.dang_luu(),
-        trung_binh: LOAI_NGAY.map(|l| TrungBinhLoai { ten: l.ten().into(), file: k.trung_binh.iter().map(|t| t.cua(l)).map(|(n, v)| (n as u32, v)).collect() }).to_vec(),
-    })
+    let ky = PeriodQuery::default().resolve(Day::from(today_vn()));
+    let k = doc_kiem(pool, cd, ky).await?;
+    let trung_binh = LOAI_NGAY.map(|l| TrungBinhLoai { ten: l.ten().into(), file: k.trung_binh.iter().map(|t| mot_muc(t, l)).collect() }).to_vec();
+    Ok(KiemCaiDat { luu: cd.dang_luu(), ky: ky.label(), trung_binh })
 }
 
 pub async fn bam_luu(n: KiemLuu) -> Result<MutationResult, ServerFnError> {

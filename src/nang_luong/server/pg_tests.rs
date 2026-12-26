@@ -100,7 +100,7 @@ async fn dong_bo_them_sua_xoa_va_doc_lai() {
     chay_du_lieu(&p, me, &b, &sheet(&[(1, 999, json!(99))]), true, false, false).await.unwrap();
     assert_eq!((dem(&p, &so(&a)).await, dem(&p, &so(&b)).await), (3, 1));
     let ky = Period { ky: Ky::Month(11), year: 2026 };
-    let ngay = doc::dong_cua(&p, &FILES[NUOC_CAP], ky).await.unwrap();
+    let (ngay, _) = doc::dong_cua(&p, &FILES[NUOC_CAP], ky).await.unwrap();
     assert_eq!(ngay.iter().map(|n| n.ngay.as_str()).collect::<Vec<_>>(), ["04/11/2026", "02/11/2026", "01/11/2026"]);
     assert_eq!(ngay[2].so[1], Some(99.0));
 
@@ -166,19 +166,20 @@ async fn loai_ngay_tu_lich_tiec_va_so_bat_thuong() {
     }
     let ky = Period { ky: Ky::Month(12), year: 2026 };
     for file in [DIEN, NUOC_CAP] {
-        let ngay = doc::dong_cua(&p, &FILES[file], ky).await.unwrap();
+        let (ngay, tb) = doc::dong_cua(&p, &FILES[file], ky).await.unwrap();
         let cua = |k: u32| ngay.iter().find(|n| n.ngay == format!("{k:02}/12/2026")).map(|n| (n.su_kien.clone(), n.line)).unwrap();
         assert_eq!(cua(1), (String::new(), None));
         assert_eq!(cua(2), ("Tiệc cưới".into(), Some(5.0)), "ngày cũ giữ như đã gõ");
         assert_eq!(cua(10), ("No event".into(), Some(0.0)));
         assert_eq!(cua(11), ("Setup".into(), Some(0.0)));
-        assert_eq!(cua(12), ("Event · 1 tiệc".into(), Some(9.0)));
+        assert_eq!(cua(12), ("Event".into(), Some(9.0)));
+        assert_eq!(tb.iter().map(|m| (m.ten.as_str(), m.ngay, m.ngay_line)).collect::<Vec<_>>(), [("Event", 2, 2), ("Setup", 1, 0), ("No event", 10, 0)]);
     }
     let tq = doc::dung_tong_quan(&p, ky, Day { year: 2026, month: 12, day: 24 }).await.unwrap();
     // No event: 01, 03–10, 13 = 10 ngày, trung bình (9 × 100 + 500) / 10 = 140
     assert_eq!(
         tq.bat_thuong.iter().map(|b| (b.ngay.as_str(), b.loi.as_str())).collect::<Vec<_>>(),
-        [("13/12/2026", "Cao bất thường: 500 Kw (trung bình ngày No event: 140 Kw)"), ("02/12/2026", "Số line sảnh ghi 5, Lịch tiệc: 6")]
+        [("13/12/2026", "Cao bất thường: 500 Kw, hơn trung bình 360 Kw (257%). Trung bình ngày No event: 140 Kw"), ("02/12/2026", "Số line sảnh ghi 5, Lịch tiệc: 6")]
     );
     use crate::nang_luong::api::Dong;
     let do_: Vec<_> = tq.bieu_do[0].dong.iter().filter_map(|x| if let Dong::So { nhan, bat_thuong: true, .. } = x { Some(nhan.as_str()) } else { None }).collect();
@@ -195,7 +196,7 @@ async fn loai_ngay_tu_lich_tiec_va_so_bat_thuong() {
     let cd = kiem::cai_dat(&p).await.unwrap();
     assert_eq!((cd.nguong[DIEN].cao, cd.nguong[1], cd.lech_line), (200, Nguong::default(), 1));
     assert_eq!(dem(&p, "SELECT count(*) FROM maintenance_history WHERE summary = 'Sửa Điều kiện kiểm tra Năng Lượng'").await, 1);
-    assert!(kiem::doc_kiem(&p, &cd).await.unwrap().bat_thuong(ky).is_empty());
+    assert!(kiem::doc_kiem(&p, &cd, ky).await.unwrap().bat_thuong().is_empty());
 
     // Sửa ngày mới: chữ, số line gửi lên bị bỏ qua, chỉ chỉ số vào hàng chờ
     let o = [("so0", "5"), ("so1", "5"), ("so2", "5"), ("su_kien", "gõ tay"), ("so11", "99")].map(|(k, v)| (k.to_string(), v.to_string())).into();

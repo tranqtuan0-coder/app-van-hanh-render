@@ -9,18 +9,19 @@ use super::{kiem, loi_he_thong, NHOM};
 use crate::api::auth::{feature_allowed, require_user};
 use crate::components::ui::day::Day;
 use crate::components::ui::period::{Ky, Period, PeriodQuery};
-use crate::nang_luong::api::{Ngay, OSo, SoLieu, TheTrangChu, TongQuan};
+use crate::nang_luong::api::{MucKy, Ngay, OSo, SoLieu, TheTrangChu, TongQuan};
 use crate::nang_luong::cot::{FileNangLuong, DIEN, FILES, KINDS, NUOC_CAP, NUOC_THAI, W_CAFE};
+use crate::nang_luong::kiem::TrungBinh;
 use crate::nang_luong::logic::{bieu_do, ky_truoc, nam_truoc, o_so, TheoNgay};
 use crate::server::auto_plan::today_vn;
 use crate::server::databases::routing;
 
 type Dong = (NaiveDate, String, String, Vec<Option<f64>>);
 
-/// Các ngày của một file trong kỳ, mới nhất trước, kèm Sự kiện và Số line sảnh của ngày.
-pub async fn dong_cua(pool: &PgPool, f: &FileNangLuong, p: Period) -> Result<Vec<Ngay>, sqlx::Error> {
+/// Các ngày của một file trong kỳ, mới nhất trước, kèm Sự kiện, Số line sảnh, mức trung bình của ngày; và trung bình từng loại ngày.
+pub async fn dong_cua(pool: &PgPool, f: &FileNangLuong, p: Period) -> Result<(Vec<Ngay>, Vec<MucKy>), sqlx::Error> {
     let (tu, den) = p.range();
-    let (Some(tu), Some(den)) = (tu.to_naive(), den.to_naive()) else { return Ok(Vec::new()) };
+    let (Some(tu), Some(den)) = (tu.to_naive(), den.to_naive()) else { return Ok(Default::default()) };
     let rows: Vec<Dong> = sqlx::query_as(
         "SELECT DISTINCT ON (ngay) ngay, su_kien, nguoi_nhap, so FROM nang_luong_ngay \
          WHERE loai = $1 AND ngay BETWEEN $2 AND $3 ORDER BY ngay DESC, ghi_luc DESC, source_id",
@@ -32,14 +33,19 @@ pub async fn dong_cua(pool: &PgPool, f: &FileNangLuong, p: Period) -> Result<Vec
     .await?;
     let tu_ngay = kiem::cai_dat(pool).await?.tu_ngay;
     let lich = kiem::lich(pool, tu_ngay, tu, den).await?;
-    Ok(rows
+    let tb = TrungBinh::tinh(rows.iter().filter_map(|r| {
+        let m = lich.cua(r.0)?;
+        Some((m.loai, m.line, r.3.get(f.tong).copied().flatten()?))
+    }));
+    let ngay = rows
         .into_iter()
         .map(|(d, su_kien, nguoi_nhap, so)| {
-            let mut n = Ngay { ngay: Day::from(d).dmy(), su_kien, nguoi_nhap, line: None, so };
+            let mut n = Ngay { ngay: Day::from(d).dmy(), su_kien, nguoi_nhap, line: None, so, muc: lich.cua(d).and_then(|m| tb.muc(m.loai, m.line)) };
             kiem::dien_ngay(f, &lich, d, &mut n);
             n
         })
-        .collect())
+        .collect();
+    Ok((ngay, kiem::muc_ky(&tb)))
 }
 
 /// Số của 4 file (theo thứ tự `FILES`) trong kỳ, kỳ trước và cùng kỳ năm trước.
@@ -83,8 +89,9 @@ async fn co_nguon(pool: &PgPool, loai: Option<&str>) -> Result<bool, sqlx::Error
 }
 
 pub async fn dung_tong_quan(pool: &PgPool, p: Period, today: Day) -> Result<TongQuan, sqlx::Error> {
-    let tim = async { Ok(kiem::doc_kiem(pool, &kiem::cai_dat(pool).await?).await?.bat_thuong(p)) };
-    let (so, co_nguon, thay) = tokio::try_join!(so_bon_file(pool, p), co_nguon(pool, None), tim)?;
+    let tim = async { kiem::doc_kiem(pool, &kiem::cai_dat(pool).await?, p).await };
+    let (so, co_nguon, k) = tokio::try_join!(so_bon_file(pool, p), co_nguon(pool, None), tim)?;
+    let thay = k.bat_thuong();
     let o = |ten: &str, don_vi: &str, file: usize, cot: usize| o_so(ten, don_vi, &so.cot(file, cot), p, today);
     let tien = |file: usize| FILES[file].tien.expect("file có cột tiền");
     // Thứ tự và tên theo bản vẽ NangLuong
@@ -96,7 +103,7 @@ pub async fn dung_tong_quan(pool: &PgPool, p: Period, today: Day) -> Result<Tong
         o("Nước thải · Tổng/m3", "m³", NUOC_THAI, FILES[NUOC_THAI].tong),
         o("Điện W Cafe · Tổng W-Cafe (Kw)", "Kw", W_CAFE, FILES[W_CAFE].tong),
     ];
-    let ve = |ten: &str, file: usize| bieu_do(ten, FILES[file].don_vi, &so.cot(file, FILES[file].tong), p, today, &kiem::ngay_do(&thay, file));
+    let ve = |ten: &str, file: usize| bieu_do(ten, FILES[file].don_vi, &so.cot(file, FILES[file].tong), p, today, &kiem::ngay_do(&thay, file), &k.muc_ngay(file), kiem::muc_ky(&k.trung_binh[file]));
     let bieu_do = vec![
         ve("Điện · Tổng Kw", DIEN),
         ve("Điện W Cafe · Tổng W-Cafe", W_CAFE),
@@ -142,9 +149,9 @@ pub async fn so_lieu(file: usize, ky: Option<String>, nam: Option<i32>) -> Resul
     }
     let pool = crate::server::db::pool();
     let p = PeriodQuery::from_raw(ky.as_deref(), nam).resolve(Day::from(today_vn()));
-    let ngay = dong_cua(pool, f, p).await.map_err(loi_he_thong)?;
+    let (ngay, trung_binh) = dong_cua(pool, f, p).await.map_err(loi_he_thong)?;
     let co_nguon = co_nguon(pool, Some(f.kind)).await.map_err(loi_he_thong)?;
     let (nhap, cho) = tokio::try_join!(super::nhap::nguon_nhap(pool, f), super::nhap::dang_cho(pool, f)).map_err(loi_he_thong)?;
     let tu_lich = kiem::cai_dat(pool).await.map_err(loi_he_thong)?.tu_ngay.to_string();
-    Ok(Some(SoLieu { tu_lich, co_nguon, ky: p.label(), ngay, nhap: nhap.is_some(), hom_nay: today_vn().to_string(), cho }))
+    Ok(Some(SoLieu { tu_lich, co_nguon, ky: p.label(), ngay, trung_binh, nhap: nhap.is_some(), hom_nay: today_vn().to_string(), cho }))
 }

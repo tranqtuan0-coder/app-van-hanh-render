@@ -41,6 +41,7 @@ pub fn shell(options: LeptosOptions) -> impl IntoView {
                 <meta name="application-name" content=ten_app()/>
                 // Đứng trước wasm: bọc fetch để báo mất kết nối
                 <script src="/xem/ket-noi.js"></script>
+                <script src="/xem/keo-bang.js" defer></script>
                 <script src="/xem/tai-file.js" defer=""></script>
                 <AutoReload options=options.clone() />
                 <HashedStylesheet options=options.clone() id="leptos"/>

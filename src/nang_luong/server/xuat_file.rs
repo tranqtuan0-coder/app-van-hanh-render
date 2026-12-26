@@ -91,7 +91,7 @@ pub async fn export_handler(Query(q): Query<ExportQuery>, headers: HeaderMap) ->
     };
     let pool = crate::server::db::pool();
     let p = PeriodQuery::from_raw(q.ky.as_deref(), q.nam).resolve(Day::from(crate::server::auto_plan::today_vn()));
-    let ngay = match super::doc::dong_cua(pool, f, p).await {
+    let (ngay, _) = match super::doc::dong_cua(pool, f, p).await {
         Ok(v) => v,
         Err(e) => {
             super::loi_he_thong(e);

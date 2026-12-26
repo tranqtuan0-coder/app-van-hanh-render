@@ -6,6 +6,17 @@ Trạng thái: **đã chốt giao diện (người dùng xác nhận 16/12/2026,
 
 > 🔒 **CHỐT nút Ẩn ▴ / Hiện ▾ (người dùng nhắc 23/12/2026, theo câu "dạng bảng đều thu gọn hết" 21/12/2026):** 4 biểu đồ ở Tổng quan và bảng số liệu của 4 trang có nút Ẩn / Hiện; mở trang thì thu gọn, không nhớ lần trước; 6 ô số luôn hiện · `src/components/ui/nut_an_hien.rs`, `src/nang_luong/giao_dien/`
 
+> **Trung bình theo kỳ đang lọc (người dùng 26/12/2026, 7 điểm; đã viết code, chờ xem ảnh):**
+> 1. "công thức đúng sẽ là: tổng số kw từng loại/tổng số line (nếu có) nhân với line tiệc ngày hôm đó (nếu có)". Ngày không có số line: so với trung bình một ngày của loại đó.
+> 2. "dữ liệu là kỳ đang lọc" (thay cách lấy mọi ngày đang có, 24/12/2026).
+> 3. "phải có con số trung bình là bao nhiêu. thêm 1 dòng ghi trung bình của các loại sự kiện": dòng Trung bình ở đầu 4 trang số liệu và trong từng biểu đồ.
+> 4. "Thẻ tông quan cũng vậy. tăng là tăng bao nhiêu so với kỳ đang lọc": mỗi ngày ghi "▲ 38% (+1.200)"; màu thanh theo mức của riêng ngày đó.
+> 5. "loại sự kiện chỉ cần ghi event. không ghi chi tiết mấy tiệc".
+> 6. Hàng tên cột đứng yên khi cuộn.
+> 7. Bảng vừa trang; màn hẹp hơn thì giữ chuột kéo ngang, cột Ngày đứng yên (`public/xem/keo-bang.js`, gắn `data-keo` vào khung bảng).
+>
+> **Điểm tự chọn (chờ duyệt):** (a) tháng của kỳ quý so với tổng mức các ngày trong tháng; (b) ngày có một tiệc chưa biết số line thì ô Số line để trống, tính như ngày chưa có line; (c) bảng trung bình ở Cài đặt lấy tháng này; (d) vẫn cần ít nhất 5 ngày cùng loại trong kỳ mới báo bất thường; (e) chữ Sự kiện người dùng gõ tay ở ngày cũ giữ nguyên.
+
 > 🔒 **CHỐT số liệu bất thường và loại ngày (người dùng chọn 1a và bổ sung, 24/12/2026):**
 > - 3 loại ngày: **Event** (ngày có phiếu BEO), **Setup** (có báo giờ setup mà hôm đó không có tiệc), **No event**. Line sảnh = cộng line các tiệc trong ngày.
 > - Dữ liệu cũ giữ như đã gõ tay, không làm lại. Dữ liệu mới app tự lấy Sự kiện và Số line sảnh từ Lịch tiệc. Hai cột này có ở cả Điện, Nước thủy cục, Nước thải, W Cafe và Chỉ số điện tòa nhà sau này.
