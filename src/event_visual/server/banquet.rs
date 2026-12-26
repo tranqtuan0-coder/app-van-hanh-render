@@ -152,6 +152,27 @@ pub fn plan(existing: Vec<BanquetRow>, incoming: &[BanquetRow]) -> BanquetPlan {
     BanquetPlan { new, removed, unchanged }
 }
 
+/// Đang có ít hơn số này thì mất nhiều cũng không hỏi lại.
+const MAT_NHIEU_TU: usize = 10;
+
+/// Số tiệc mất khi đồng bộ, cộng theo từng ngày: ngày nào Sheet còn ít tiệc hơn thì tính phần thiếu. Dòng chỉ sửa giờ,
+/// sảnh, số khách không bị tính là mất.
+fn so_mat(p: &BanquetPlan) -> usize {
+    let mut ngay: std::collections::HashMap<NaiveDate, isize> = Default::default();
+    p.removed.iter().for_each(|r| *ngay.entry(r.date).or_default() += 1);
+    p.new.iter().for_each(|r| *ngay.entry(r.date).or_default() -= 1);
+    ngay.values().map(|n| (*n).max(0) as usize).sum()
+}
+
+/// Câu hỏi lại khi mất hơn một nửa số tiệc đang có; rỗng = không cần hỏi.
+fn can_xac_nhan(p: &BanquetPlan) -> String {
+    let (mat, co) = (so_mat(p), p.unchanged + p.removed.len());
+    if co < MAT_NHIEU_TU || mat * 2 <= co {
+        return String::new();
+    }
+    format!("Thay đổi lớn: sẽ mất {mat}/{co} tiệc đang có (hơn 50 %).")
+}
+
 fn short_text(r: &BanquetRow) -> String {
     let mut t = format!("{} · {}", r.time_text, r.event_name);
     if !r.hall.is_empty() {
@@ -175,8 +196,9 @@ pub async fn run_rows(
     src: &crate::server::sheet_sources::SheetSourceRow,
     values: Vec<Vec<String>>,
     commit: bool,
+    xac_nhan: bool,
 ) -> Result<crate::api::sheet_sync::SyncPreview, crate::server::sheet_sync::db::SyncError> {
-    run_rows_as(pool, actor, src, values, commit, false).await
+    run_rows_as(pool, actor, src, values, commit, xac_nhan, false).await
 }
 
 /// `run_rows` that also says whether the scheduler started the run (only labels the stored problem list, TASK-182).
@@ -186,9 +208,10 @@ pub async fn run_rows_as(
     src: &crate::server::sheet_sources::SheetSourceRow,
     values: Vec<Vec<String>>,
     commit: bool,
+    xac_nhan: bool,
     auto: bool,
 ) -> Result<crate::api::sheet_sync::SyncPreview, crate::server::sheet_sync::db::SyncError> {
-    let result = run_rows_inner(pool, actor, src, values, commit).await;
+    let result = run_rows_inner(pool, actor, src, values, commit, xac_nhan).await;
     crate::server::source_issues::record_outcome(pool, src, auto, commit, &result, &[]).await;
     result
 }
@@ -199,6 +222,7 @@ async fn run_rows_inner(
     src: &crate::server::sheet_sources::SheetSourceRow,
     values: Vec<Vec<String>>,
     commit: bool,
+    xac_nhan: bool,
 ) -> Result<crate::api::sheet_sync::SyncPreview, crate::server::sheet_sync::db::SyncError> {
     use crate::api::sheet_sync::{SyncLine, SyncPreview, MAX_LIST};
     use crate::server::sheet_sync::db::SyncError;
@@ -246,6 +270,10 @@ async fn run_rows_inner(
         })
         .collect();
     let plan = plan(existing, &incoming);
+    // Mất quá nhiều mà chưa ai xác nhận: không ghi gì, trả về như bản xem trước
+    let confirm_reason = can_xac_nhan(&plan);
+    let dung = commit && !xac_nhan && !confirm_reason.is_empty();
+    let commit = commit && !dung;
 
     if commit {
         sqlx::query(&format!("DELETE FROM banquet_events WHERE {SCOPE_SQL}"))
@@ -343,12 +371,17 @@ async fn run_rows_inner(
             m.push_str(&format!(", bỏ qua {} dòng không đọc được ngày", bo_qua.len()));
         }
         m
+    } else if dung {
+        format!(
+            "{confirm_reason} Cần người xác nhận: mở Cài đặt → Cài đặt dữ liệu → Lịch tiệc → Đồng bộ app, xem trước, tick xác nhận rồi bấm Đồng bộ app. Chưa ghi gì."
+        )
     } else {
         String::new()
     };
     Ok(SyncPreview {
-        ok: true,
+        ok: !dung,
         message,
+        confirm_reason,
         committed: commit,
         kind: "banquet".to_string(),
         label: src.label.clone(),
@@ -376,7 +409,7 @@ async fn run_rows_inner(
 }
 
 /// Hàm dùng cho server function: kiểm quyền ADMIN, tìm nguồn loại `banquet`, đọc sheet rồi chạy `run_rows`.
-pub async fn run_for_source(source_id: String, commit: bool) -> Result<crate::api::sheet_sync::SyncPreview, ServerFnError> {
+pub async fn run_for_source(source_id: String, commit: bool, xac_nhan: bool) -> Result<crate::api::sheet_sync::SyncPreview, ServerFnError> {
     use crate::api::sheet_sync::SyncPreview;
     use crate::server::sheet_sync::db::{fetch, SyncError};
     use crate::server::{db, sheet_sources};
@@ -409,7 +442,7 @@ pub async fn run_for_source(source_id: String, commit: bool) -> Result<crate::ap
         Err(SyncError::Busy) => return Ok(SyncPreview::blocked(SyncError::Busy.to_string())),
     };
     crate::server::source_issues::ensure_gid(pool, &src, false).await;
-    let result = run_rows(pool, me.id, &src, values, commit).await;
+    let result = run_rows(pool, me.id, &src, values, commit, xac_nhan).await;
     if commit {
         match &result {
             Ok(p) if p.ok => crate::server::sync_schedule::record(pool, id, true, &format!("{} mới, {} cập nhật, {} giữ nguyên, {} lỗi", p.new_rows, p.updated_rows, p.unchanged_rows, p.error_rows), false).await,
