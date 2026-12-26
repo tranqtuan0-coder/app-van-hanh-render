@@ -4,8 +4,8 @@ use std::collections::HashMap;
 use std::sync::LazyLock;
 
 use sqlx::types::Uuid;
-use sqlx::PgPool;
-use tokio::sync::Mutex;
+use sqlx::{Connection, PgPool};
+use tokio::sync::{Mutex, Semaphore, SemaphorePermit};
 
 use super::drive::{doc_link, Drive};
 use super::xlsx::{self, Tep, TuyChon, Viec};
@@ -20,6 +20,17 @@ pub const LAN_MOI_TRANG: i64 = 20;
 
 /// Mỗi lúc ghi một file: file và ảnh nằm trong bộ nhớ.
 static GHI: LazyLock<Mutex<()>> = LazyLock::new(|| Mutex::new(()));
+
+/// Tổng số MB file được nằm trong bộ nhớ cùng lúc, mọi người dùng cộng lại: file nhỏ chạy song song, file lớn xếp hàng.
+/// Đo 26/12/2026: mở 4 file 38 MB cùng lúc, app lên 719 MB khi chưa có chỗ này.
+const MB_CUNG_LUC: u32 = 48;
+static CHO: Semaphore = Semaphore::const_new(MB_CUNG_LUC as usize);
+
+/// Xin chỗ cho một file `dai` byte; giữ tới khi thôi dùng file.
+pub(super) async fn xin_cho(dai: u64) -> SemaphorePermit<'static> {
+    let mb = dai.div_ceil(1024 * 1024).clamp(1, MB_CUNG_LUC as u64) as u32;
+    CHO.acquire_many(mb).await.expect("hàng chờ không đóng")
+}
 
 const HET_HAN: &str = "File đã mở quá lâu. Hãy mở lại file.";
 const LOI_NOI_BO: &str = "Lỗi hệ thống, vui lòng thử lại.";
@@ -58,14 +69,18 @@ pub async fn nhan(p: &PgPool, me: Uuid, ten: &str, nd: Vec<u8>, drive: Option<(S
     let la_drive = drive.is_some();
     let sheet = drive.as_ref().is_some_and(|d| d.2);
     let (drive_id, dau) = drive.map(|d| (d.0, d.1)).unzip();
-    let id: Uuid = sqlx::query_scalar("INSERT INTO chen_anh_tep (nguoi_id, ten, nd, drive_id, dau) VALUES ($1, $2, $3, $4, $5) RETURNING id")
+    let mut c = p.acquire().await?;
+    let id = sqlx::query_scalar("INSERT INTO chen_anh_tep (nguoi_id, ten, nd, drive_id, dau) VALUES ($1, $2, $3, $4, $5) RETURNING id")
         .bind(me)
         .bind(&ten)
         .bind(&nd)
         .bind(drive_id)
         .bind(dau.unwrap_or_default())
-        .fetch_one(p)
-        .await?;
+        .fetch_one(&mut *c)
+        .await;
+    // Kết nối giữ lại vùng nhớ bằng file vừa gửi
+    c.shrink_buffers();
+    let id: Uuid = id?;
     Ok(Ok(TepMo { id: id.to_string(), ten, drive: la_drive, sheet, link, trang }))
 }
 
@@ -80,6 +95,8 @@ pub async fn mo_drive(p: &PgPool, me: Uuid, link: &str, de_ghi: bool) -> Result<
         Ok(i) => i,
         Err(e) => return Ok(Err(e)),
     };
+    // Google Sheet không cho biết trước cỡ file nên xin chỗ của file lớn nhất
+    let _cho = xin_cho((MB_TOI_DA * 1024 * 1024) as u64).await;
     let doc = async {
         let (t, nd) = Drive::noi().await?.mo(&id, de_ghi).await?;
         Ok::<_, String>((t, nd))
@@ -103,6 +120,8 @@ async fn noi_voi_app(p: &PgPool, id: &str) -> Result<bool, sqlx::Error> {
 }
 
 struct TepLuu {
+    /// Chỗ trong bộ nhớ, trả lại khi bỏ file (`ghi` tự xin chỗ nên không có)
+    _cho: Option<SemaphorePermit<'static>>,
     ten: String,
     nd: Vec<u8>,
     drive_id: Option<String>,
@@ -110,9 +129,24 @@ struct TepLuu {
 }
 
 async fn lay(p: &PgPool, me: Uuid, id: &str) -> Result<Option<TepLuu>, sqlx::Error> {
+    let Some(dai) = dai_tep(p, me, id).await? else { return Ok(None) };
+    let cho = xin_cho(dai).await;
+    Ok(lay_da_co_cho(p, me, id).await?.map(|t| TepLuu { _cho: Some(cho), ..t }))
+}
+
+async fn dai_tep(p: &PgPool, me: Uuid, id: &str) -> Result<Option<u64>, sqlx::Error> {
     let Ok(id) = id.parse::<Uuid>() else { return Ok(None) };
-    let r: Option<(String, Vec<u8>, Option<String>, String)> = sqlx::query_as("SELECT ten, nd, drive_id, dau FROM chen_anh_tep WHERE id = $1 AND nguoi_id = $2").bind(id).bind(me).fetch_optional(p).await?;
-    Ok(r.map(|(ten, nd, drive_id, dau)| TepLuu { ten, nd, drive_id, dau }))
+    let d: Option<i32> = sqlx::query_scalar("SELECT octet_length(nd) FROM chen_anh_tep WHERE id = $1 AND nguoi_id = $2").bind(id).bind(me).fetch_optional(p).await?;
+    Ok(d.map(|d| d as u64))
+}
+
+async fn lay_da_co_cho(p: &PgPool, me: Uuid, id: &str) -> Result<Option<TepLuu>, sqlx::Error> {
+    let Ok(id) = id.parse::<Uuid>() else { return Ok(None) };
+    let mut c = p.acquire().await?;
+    let r = sqlx::query_as("SELECT ten, nd, drive_id, dau FROM chen_anh_tep WHERE id = $1 AND nguoi_id = $2").bind(id).bind(me).fetch_optional(&mut *c).await;
+    c.shrink_buffers();
+    let r: Option<(String, Vec<u8>, Option<String>, String)> = r?;
+    Ok(r.map(|(ten, nd, drive_id, dau)| TepLuu { _cho: None, ten, nd, drive_id, dau }))
 }
 
 /// Mở lại một file đang giữ (tên, các trang).
@@ -187,23 +221,38 @@ pub fn mime(ten: &str) -> &'static str {
 
 /// Ghi ảnh vào file. File trên Drive: ghi đè, link không đổi. File trong máy: giữ file mới để tải về (`ma` = mã lần chèn).
 pub async fn ghi(p: &PgPool, me: &AuthUser, y: YeuCau) -> Result<KetQua, sqlx::Error> {
-    if y.anh.is_empty() || y.anh.len() > ANH_TOI_DA {
-        return Ok(KetQua::loi(if y.anh.is_empty() { "Chưa có ảnh nào để chèn.".to_string() } else { format!("Mỗi lượt chèn tối đa {ANH_TOI_DA} ảnh.") }));
+    let tong = y.trang.iter().map(|t| t.anh.len()).sum::<usize>();
+    let mut ten_trang = std::collections::HashSet::new();
+    if y.trang.iter().any(|t| t.anh.is_empty() || !ten_trang.insert(t.trang.as_str())) {
+        return Ok(KetQua::loi("Yêu cầu không hợp lệ."));
+    }
+    if tong == 0 || tong > ANH_TOI_DA {
+        return Ok(KetQua::loi(if tong == 0 { "Chưa có ảnh nào để chèn.".to_string() } else { format!("Mỗi lượt chèn tối đa {ANH_TOI_DA} ảnh.") }));
     }
     tien_do::bao("Đang chờ lượt chèn trước xong", 0, 0);
     let _mot = GHI.lock().await;
     tien_do::bao("Đang chuẩn bị ảnh", 0, 0);
-    let ids: Vec<Uuid> = y.anh.iter().filter_map(|a| a.anh.parse().ok()).collect();
+    // Một ảnh có thể vào nhiều sheet
+    let mut ids: Vec<Uuid> = Vec::new();
+    for a in y.trang.iter().flat_map(|t| &t.anh) {
+        let Ok(i) = a.anh.parse() else { return Ok(KetQua::loi("Có ảnh đã hết hạn. Hãy chọn lại ảnh.")) };
+        ids.push(i);
+    }
+    let so_anh = ids.len() as i32;
+    ids.sort();
+    ids.dedup();
     let dai: i64 = sqlx::query_scalar("SELECT coalesce(sum(octet_length(nd)), 0)::int8 FROM chen_anh_anh WHERE nguoi_id = $1 AND id = ANY($2)").bind(me.id).bind(&ids).fetch_one(p).await?;
     if dai > (MB_ANH * 1024 * 1024) as i64 {
         return Ok(KetQua::loi(format!("Tổng ảnh nặng hơn {MB_ANH} MB. Bỏ bớt ảnh, chèn làm nhiều lượt.")));
     }
-    let Some(t) = lay(p, me.id, &y.tep).await? else { return Ok(KetQua::loi(HET_HAN)) };
+    let Some(nang_file) = dai_tep(p, me.id, &y.tep).await? else { return Ok(KetQua::loi(HET_HAN)) };
+    // File gốc, file mới và ảnh cùng nằm trong bộ nhớ
+    let _cho = xin_cho(2 * (nang_file + dai as u64)).await;
+    let Some(t) = lay_da_co_cho(p, me.id, &y.tep).await? else { return Ok(KetQua::loi(HET_HAN)) };
     let anh: HashMap<Uuid, Vec<u8>> = sqlx::query_as::<_, (Uuid, Vec<u8>)>("SELECT id, nd FROM chen_anh_anh WHERE nguoi_id = $1 AND id = ANY($2)").bind(me.id).bind(&ids).fetch_all(p).await?.into_iter().collect();
-    if ids.len() != y.anh.len() || ids.iter().any(|i| !anh.contains_key(i)) {
+    if ids.iter().any(|i| !anh.contains_key(i)) {
         return Ok(KetQua::loi("Có ảnh đã hết hạn. Hãy chọn lại ảnh."));
     }
-    let so_anh = ids.len() as i32;
 
     let drive = match &t.drive_id {
         None => None,
@@ -224,13 +273,20 @@ pub async fn ghi(p: &PgPool, me: &AuthUser, y: YeuCau) -> Result<KetQua, sqlx::E
         }
     };
 
-    let (trang, o) = (y.trang.clone(), y.anh.clone());
+    let cac = y.trang.clone();
     let tc = TuyChon { thay: y.thay, cao: (y.cao > 0).then_some(y.cao as f64) };
     let lam = nang(move || {
-        tien_do::bao(&format!("Đang chèn {} ảnh vào file", o.len()), 0, 0);
-        let viec: Vec<Viec> = o.iter().zip(&ids).map(|(a, i)| Viec { o: (a.dong, a.cot), jpeg: &anh[i] }).collect();
-        let moi = xlsx::chen(&t.nd, &trang, &viec, tc)?;
-        soat(&t.nd, &moi, &trang, &viec, tc.cao.is_some())?;
+        let viec = |c: &TrangChen| -> Vec<Viec> { c.anh.iter().map(|a| Viec { o: (a.dong, a.cot), jpeg: &anh[&a.anh.parse::<Uuid>().unwrap_or_default()] }).collect() };
+        let mut moi = None::<Vec<u8>>;
+        for c in &cac {
+            tien_do::bao(&format!("Đang chèn {} ảnh vào sheet {}", c.anh.len(), c.trang), 0, 0);
+            moi = Some(xlsx::chen(moi.as_deref().unwrap_or(&t.nd), &c.trang, &viec(c), tc)?);
+        }
+        let moi = moi.unwrap_or_default();
+        // Soát trên file cuối cùng: chèn sheet sau không được làm hỏng sheet trước
+        for c in &cac {
+            soat(&t.nd, &moi, &c.trang, &viec(c), tc.cao.is_some())?;
+        }
         Ok((t, moi, ids))
     })
     .await;
@@ -244,7 +300,7 @@ pub async fn ghi(p: &PgPool, me: &AuthUser, y: YeuCau) -> Result<KetQua, sqlx::E
         .bind(me.id)
         .bind(ten_nguoi(me))
         .bind(&t.ten)
-        .bind(&y.trang)
+        .bind(y.trang.iter().map(|t| t.trang.as_str()).collect::<Vec<_>>().join(", "))
         .bind(so_anh)
         .bind(&t.drive_id)
         .bind(&t.nd)
@@ -273,7 +329,8 @@ pub async fn ghi(p: &PgPool, me: &AuthUser, y: YeuCau) -> Result<KetQua, sqlx::E
     }
     // Chèn tiếp được ngay trên file vừa ghi
     sqlx::query("UPDATE chen_anh_tep SET nd = $2, dau = $3, luc = now() WHERE id = $1").bind(y.tep.parse::<Uuid>().ok()).bind(&moi).bind(&dau).execute(p).await?;
-    sqlx::query("DELETE FROM chen_anh_anh WHERE id = ANY($1)").bind(&ids).execute(p).await?;
+    let bo: Vec<Uuid> = ids.into_iter().filter(|i| !y.giu.contains(&i.to_string())).collect();
+    sqlx::query("DELETE FROM chen_anh_anh WHERE id = ANY($1)").bind(&bo).execute(p).await?;
     Ok(KetQua::xong(format!("Đã chèn {so_anh} ảnh vào {}.", t.ten), lan.to_string()))
 }
 
@@ -342,12 +399,16 @@ pub async fn cac_lan(p: &PgPool, me: &AuthUser, trang: i64) -> Result<(i64, Vec<
 pub async fn tep_cua_lan(p: &PgPool, me: &AuthUser, id: Uuid, goc: bool) -> Result<Option<(String, Vec<u8>)>, sqlx::Error> {
     let ai = (!me.role.is_admin()).then_some(me.id);
     let c = if goc { "goc" } else { "moi" };
-    let r: Option<(String, Option<Vec<u8>>)> = sqlx::query_as(&format!("SELECT ten, {c} FROM chen_anh_lan WHERE id = $1 AND ($2::uuid IS NULL OR nguoi_id = $2) AND luc > now() - make_interval(days => $3)"))
+    let _cho = xin_cho((MB_TOI_DA * 1024 * 1024) as u64).await;
+    let mut noi = p.acquire().await?;
+    let r = sqlx::query_as(&format!("SELECT ten, {c} FROM chen_anh_lan WHERE id = $1 AND ($2::uuid IS NULL OR nguoi_id = $2) AND luc > now() - make_interval(days => $3)"))
         .bind(id)
         .bind(ai)
         .bind(GIU_NGAY as i32)
-        .fetch_optional(p)
-        .await?;
+        .fetch_optional(&mut *noi)
+        .await;
+    noi.shrink_buffers();
+    let r: Option<(String, Option<Vec<u8>>)> = r?;
     Ok(r.and_then(|(t, b)| Some((t, b?))))
 }
 
@@ -355,6 +416,7 @@ pub async fn tep_cua_lan(p: &PgPool, me: &AuthUser, id: Uuid, goc: bool) -> Resu
 pub async fn tra_lai(p: &PgPool, me: &AuthUser, id: &str, van_tra: bool) -> Result<KetQua, sqlx::Error> {
     let Ok(id) = id.parse::<Uuid>() else { return Ok(KetQua::loi("Không thấy lần chèn này.")) };
     let _mot = GHI.lock().await;
+    let _cho = xin_cho((MB_TOI_DA * 1024 * 1024) as u64).await;
     let ai = (!me.role.is_admin()).then_some(me.id);
     type R = (String, Option<String>, Option<Vec<u8>>, String, bool, bool);
     let r: Option<R> = sqlx::query_as("SELECT ten, drive_id, goc, dau_moi, xong, tra_lai IS NOT NULL FROM chen_anh_lan WHERE id = $1 AND ($2::uuid IS NULL OR nguoi_id = $2)").bind(id).bind(ai).fetch_optional(p).await?;

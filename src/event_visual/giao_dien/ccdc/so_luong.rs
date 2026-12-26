@@ -96,6 +96,7 @@ pub fn TheSoLuong(v: CcdcView, children: Children) -> impl IntoView {
     let dang_xuat = RwSignal::new(false);
     let loi_xuat = RwSignal::new(None::<String>);
     let q_xuat = CcdcQuery { tiec: v.tiec_chon.map(|id| vec![id]), ..base.clone() };
+    let q_pdf = q_xuat.clone();
     let xuat_excel = move |_| {
         let q = q_xuat.clone();
         dang_xuat.set(true);
@@ -109,7 +110,11 @@ pub fn TheSoLuong(v: CcdcView, children: Children) -> impl IntoView {
         });
     };
     let html = html_in(&v, &ten_bo_phan);
-    let xuat_pdf = move |_| in_pdf(&html);
+    let xuat_pdf = move |_| {
+        in_pdf(&html);
+        let q = q_pdf.clone();
+        leptos::task::spawn_local(async move { let _ = ccdc_ghi_pdf(q).await; });
+    };
 
     // Ô "Sự kiện" (chỉ phạm vi Ngày): Tất cả hoặc một tiệc.
     let o_su_kien = (v.pham_vi == "ngay").then(|| {

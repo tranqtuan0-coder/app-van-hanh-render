@@ -147,3 +147,16 @@ Mục "Link ảnh có trong bảng" luôn hiện: ô dán link file (bỏ trốn
 - **Link AppSheet** (`appsheet.com/image/getimageurl?…&fileName=…`): tải thẳng; không tải được thì dán thêm link thư mục Drive, app lấy tên file ở phần `fileName`. [Chưa xác minh] link AppSheet thật có tải được khi chưa đăng nhập hay không.
 - File nhiều sheet: hiện tên mọi sheet, **phải bấm chọn**, không tự lấy sheet đầu. Tên sheet và cột hiện ở phần Xem trước và ở hộp xác nhận trước khi ghi.
 - Cột tiêu đề có chữ link, url, đường dẫn thì không được đoán làm cột nhận ảnh.
+
+## Nhiều file, nhiều sheet một lượt (26/12/2026)
+
+"Việc nhiều tab áp dụng cho nhiều file nhiều nội dung khác nhau … Đây là điều kiện đầu tiên của tất cả file dạng bảng".
+
+- Bước 1: dán nhiều link (mỗi link một dòng) hoặc chọn nhiều file trong máy, mỗi file bấm một hay nhiều sheet. Mỗi sheet có dòng tiêu đề và cột nhận ảnh riêng. Link không mở được thì ở lại trong ô kèm lý do.
+- Nguồn "Link ảnh có trong bảng": mỗi sheet một khung, nút **Lấy ảnh cho cả N sheet**.
+- Mỗi file ghi một lần cho mọi sheet, một dòng Lịch sử, một nút Trả lại như cũ. Một sheet soát lại thấy sai thì cả file đó không ghi.
+- **Bộ nhớ (`viec::xin_cho`):** tổng file đang mở của mọi người tối đa 48 MB cùng lúc; file nhỏ chạy song song, file lớn xếp hàng. Đo 26/12/2026 (bản dựng thử, một lần đo mỗi mục): mở 4 file 38 MB cùng lúc trước khi sửa cao nhất 719 MB, sau khi sửa 239–324 MB; đọc sheet và link của 4 file cùng lúc 333 MB; chèn ảnh vào file 38 MB 361 MB. Chưa đo trên Render.
+
+Điểm tự chọn (chờ duyệt): mỗi lượt tối đa 10 file · ảnh hợp ở nhiều sheet thì để người dùng chọn ô, trừ khi chọn "Chèn vào tất cả" · Lần lượt từ trên xuống thì hết sheet này sang sheet kế · 1.000 ảnh, 25 MB tính cho từng file.
+
+Đã kiểm trên trình duyệt với Google giả: 2 file, 3 sheet, 30 ảnh; đọc lại file bằng openpyxl, ảnh nào cũng đúng dòng, đúng cột. Lấy theo cột link: 21 ảnh, đúng cả.

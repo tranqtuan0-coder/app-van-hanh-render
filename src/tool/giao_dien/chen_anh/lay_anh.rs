@@ -56,7 +56,7 @@ async fn lay_mot(c: Cho, canh: f64, stt: usize) -> Result<AnhChon, String> {
 }
 
 #[component]
-pub(super) fn LayAnh(ctx: Ctx) -> impl IntoView {
+pub(super) fn LayAnh(ctx: Chung) -> impl IntoView {
     let (nguon, loi, link) = (RwSignal::new(Nguon::May), RwSignal::new(String::new()), RwSignal::new(String::new()));
     // (đã xong, tổng) khi đang lấy
     let tien = RwSignal::new(None::<(usize, usize)>);
@@ -68,6 +68,10 @@ pub(super) fn LayAnh(ctx: Ctx) -> impl IntoView {
     // Ảnh vượt số của một lượt, chờ lấy tiếp
     let con = RwSignal::new_local(Vec::<Cho>::new());
     let stt = StoredValue::new(0usize);
+    // Bấm lấy ảnh ở sheet khác trong lúc đang lấy: làm sau
+    let sau = RwSignal::new_local(Vec::<Cho>::new());
+    // Bấm một lần, mọi sheet cùng lấy
+    let lay_het = RwSignal::new(0u32);
     let dat_con = move |v: Vec<Cho>| {
         ctx.con.set(v.len());
         con.set(v);
@@ -75,10 +79,14 @@ pub(super) fn LayAnh(ctx: Ctx) -> impl IntoView {
 
     let lay = move |ds: Vec<Cho>| {
         loi.set(String::new());
-        hong.set(vec![]);
-        if ds.is_empty() || ban.get_untracked() {
+        if ds.is_empty() {
             return;
         }
+        if ban.get_untracked() {
+            sau.update(|v| v.extend(ds));
+            return;
+        }
+        hong.set(vec![]);
         let co = ctx.anh.with_untracked(Vec::len);
         let cho = ANH_TOI_DA.saturating_sub(co);
         let mut ds = ds;
@@ -114,6 +122,7 @@ pub(super) fn LayAnh(ctx: Ctx) -> impl IntoView {
                         bo = h.len();
                         // Chưa lấy thì để lại cho nút Lấy tiếp
                         let mut lai: Vec<Cho> = h.drain(..).map(|x| x.1).collect();
+                        lai.extend(sau.try_update(std::mem::take).unwrap_or_default());
                         lai.extend(con.get_untracked());
                         dat_con(lai);
                     }
@@ -123,6 +132,17 @@ pub(super) fn LayAnh(ctx: Ctx) -> impl IntoView {
         }
     };
     let lay_tiep = move || lay(con.get_untracked());
+    Effect::new(move |_| {
+        if !ban.get() {
+            let ds = sau.try_update(std::mem::take).unwrap_or_default();
+            if !ds.is_empty() {
+                // Giữ danh sách ảnh hỏng, ảnh chờ của lượt trước
+                let (h, c) = (hong.get_untracked(), con.get_untracked());
+                lay(c.into_iter().chain(ds).collect());
+                hong.update(|v| v.splice(0..0, h).for_each(drop));
+            }
+        }
+    });
     let mo_thu_muc = Action::new(move |l: &String| {
         let l = l.clone();
         loi.set(String::new());
@@ -197,19 +217,26 @@ pub(super) fn LayAnh(ctx: Ctx) -> impl IntoView {
                     </form>
                     {move || {
                         let lay = Callback::new(move |v: Vec<Tai>| lay(v.into_iter().map(Cho::Tai).collect()));
-                        match (kho.get(), ctx.tep.get().filter(|_| n == Nguon::Link)) {
-                            (Some(t), _) => view! {
+                        match kho.get() {
+                            Some(t) => view! {
                                 <div class="flex items-center gap-2">
                                     <span class=format!("{NHAN} {XANH}") data-testid="file-anh">{format!("✓ {}", t.ten)}</span>
                                     {(n == Nguon::Link).then(|| view! { <button type="button" class=NUT_PHU disabled=move || ban.get() on:click=move |_| { kho.set(None); link_khac.set(String::new()); }>"Dùng file ở bước 1"</button> })}
                                 </div>
-                                <TuBang ctx=ctx t=t cung=false chi_link=n == Nguon::Link ban=ban lay />
+                                <TuBang ctx=ctx t=t dich=None chi_link=n == Nguon::Link ban=ban lay lay_het />
                             }.into_any(),
-                            (None, Some(t)) => view! {
-                                <div><span class=format!("{NHAN} {XANH}") data-testid="file-anh">{format!("✓ File ở bước 1: {}", t.ten)}</span></div>
-                                <TuBang ctx=ctx t=t cung=true chi_link=true ban=ban lay />
+                            None if n == Nguon::Link => view! {
+                                <Show when=move || ctx.cac.with(|v| v.len() > 1)>
+                                    <div><button type="button" class=format!("{NUT_PHU} h-9!") data-testid="lay-het" disabled=move || ban.get() on:click=move |_| lay_het.update(|x| *x += 1)>{move || format!("Lấy ảnh cho cả {} sheet", ctx.cac.with(Vec::len))}</button></div>
+                                </Show>
+                                <For each=move || ctx.cac.get() key=|c| (c.tep.with_untracked(|t| t.id.clone()), c.trang.get_value()) children=move |c| view! {
+                                    <div class="flex flex-col gap-2 rounded-xl border border-ui-line px-3 py-2.5">
+                                        <div><span class=format!("{NHAN} {XANH}") data-testid="file-anh">{move || format!("✓ Ở bước 1: {}", c.ten_du())}</span></div>
+                                        <TuBang ctx=ctx t=c.tep.get_untracked() dich=Some(c) chi_link=true ban=ban lay lay_het />
+                                    </div>
+                                } />
                             }.into_any(),
-                            _ => ().into_any(),
+                            None => ().into_any(),
                         }
                     }}
                 }.into_any(),
@@ -262,19 +289,14 @@ pub(super) fn LayAnh(ctx: Ctx) -> impl IntoView {
     }
 }
 
-/// Chọn sheet, cột có ảnh hoặc link ảnh, cột dùng đặt tên ảnh. `cung`: chính file đang chèn; chọn đúng sheet đang chèn thì ảnh vào đúng dòng có link.
+/// Chọn sheet, cột có ảnh hoặc link ảnh, cột dùng đặt tên ảnh. `dich`: sheet đang chèn của chính file này; để đúng sheet đó thì ảnh vào đúng dòng có link.
 /// `chi_link`: chỉ lấy link, không lấy ảnh có sẵn trong ô.
 #[component]
-fn TuBang(ctx: Ctx, t: TepMo, cung: bool, chi_link: bool, #[prop(into)] ban: Signal<bool>, lay: Callback<Vec<Tai>>) -> impl IntoView {
-    let trang = RwSignal::new(sheet_dau(&t.trang));
+fn TuBang(ctx: Chung, t: TepMo, dich: Option<Ctx>, chi_link: bool, #[prop(into)] ban: Signal<bool>, lay: Callback<Vec<Tai>>, lay_het: RwSignal<u32>) -> impl IntoView {
+    let cung = dich.is_some();
     // Cùng file: theo sheet ở bước 1, đổi riêng được
-    Effect::new(move |_| {
-        let t = ctx.trang.get();
-        if cung && !t.is_empty() && trang.get_untracked() != t {
-            trang.set(t);
-        }
-    });
-    let cung_sheet = move || cung && trang.get() == ctx.trang.get();
+    let trang = RwSignal::new(dich.map_or_else(|| sheet_dau(&t.trang), |c| c.trang.get_value()));
+    let cung_sheet = move || dich.is_some_and(|c| c.trang.with_value(|t| trang.with(|x| x == t)));
     // Cột nguồn: (là link, cột); `None` = ảnh ở mọi cột
     let (cot, cot_ten) = (RwSignal::new(None::<(bool, usize)>), RwSignal::new(None::<usize>));
     // Lựa chọn của người dùng ở một trang, giữ lại khi bảng được đọc lại
@@ -315,7 +337,7 @@ fn TuBang(ctx: Ctx, t: TepMo, cung: bool, chi_link: bool, #[prop(into)] ban: Sig
                 Some(Err(e)) => view! { <ErrorNotice title="Không đọc được sheet này." message=e /> }.into_any(),
                 Some(Ok(None)) => ().into_any(),
                 Some(Ok(Some((b, l)))) => {
-                    let tieu_de = if cung_sheet() { ctx.tieu_de.get() } else { b.tieu_de };
+                    let tieu_de = dich.filter(|_| cung_sheet()).map_or(b.tieu_de, |c| c.tieu_de.get());
                     let l: Vec<LinkTrongO> = l.into_iter().filter(|x| x.dong as usize > tieu_de).collect();
                     let anh = if chi_link { vec![] } else { b.anh.clone() };
                     if l.is_empty() && anh.is_empty() {
@@ -345,11 +367,11 @@ fn TuBang(ctx: Ctx, t: TepMo, cung: bool, chi_link: bool, #[prop(into)] ban: Sig
                     let chon_ten = ten.iter().enumerate().map(|(i, t)| view! { <option value=i.to_string() selected=doan == Some(i)>{t.clone()}</option> }).collect_view();
                     let kho = StoredValue::new((b, l, anh));
                     // Dòng đã có ảnh ở cột nhận, hoặc ảnh của dòng đó đã lấy rồi
-                    let bo_qua = move |d: u32| cung_sheet() && {
+                    let bo_qua = move |d: u32| dich.filter(|_| cung_sheet()).is_some_and(|c| {
                         let (tep, trang) = (id.get_value(), trang.get());
-                        let da_co = !ctx.chon.with(|c| c.thay) && ctx.bang.with(|b| b.as_ref().is_some_and(|b| b.anh.iter().any(|a| a.dong == d && Some(a.cot as usize) == ctx.cot.get())));
+                        let da_co = !c.chon.with(|c| c.thay) && c.bang.with(|b| b.as_ref().is_some_and(|b| b.anh.iter().any(|a| a.dong == d && Some(a.cot as usize) == c.cot.get())));
                         da_co || ctx.anh.with(|v| v.iter().any(|a| a.dong.as_ref().is_some_and(|x| x.dong == d && x.tep == tep && x.trang == trang)))
-                    };
+                    });
                     let dat_ten = move |b: &BangXem, d: u32, o: &str| cot_ten.get().and_then(|c| b.dong.get(d as usize)?.get(c).cloned()).filter(|s| !s.trim().is_empty()).unwrap_or_else(|| ten_tep.with_value(|t| format!("{t} {o}")));
                     let dia_chi = |c: u32, d: u32| format!("{}{}", chu_cot(c as usize), d + 1);
                     let ds = Memo::new_with_compare(move |_| kho.with_value(|(b, l, anh)| match cot.get() {
@@ -378,6 +400,14 @@ fn TuBang(ctx: Ctx, t: TepMo, cung: bool, chi_link: bool, #[prop(into)] ban: Sig
                     });
                     let thieu_tm = move || can_tm.get() && thu_muc.with(|t| t.trim().is_empty());
                     let bam = move || { let d = ds.get_untracked(); if can_tm.get_untracked() || (co_tm.get_untracked() && thu_muc.with_untracked(|t| !t.trim().is_empty())) { tim.dispatch(d); } else { lay.run(d) } };
+                    let luc_mo = lay_het.get_untracked();
+                    Effect::new(move |truoc: Option<u32>| {
+                        let nay = lay_het.get();
+                        if nay != truoc.unwrap_or(luc_mo) && !untrack(thieu_tm) {
+                            bam();
+                        }
+                        nay
+                    });
                     view! {
                         {loi_view(loi_tm)}
                         <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm font-semibold">
@@ -389,7 +419,7 @@ fn TuBang(ctx: Ctx, t: TepMo, cung: bool, chi_link: bool, #[prop(into)] ban: Sig
                             </label>
                             {move || cung_sheet().then(|| view! {
                                 <label class="flex cursor-pointer items-center gap-2">
-                                    <input type="checkbox" class="size-4" prop:checked=move || ctx.chon.with(|c| c.thay) on:change=move |ev| { let c = event_target_checked(&ev); ctx.chon.update(|k| k.thay = c); } />
+                                    <input type="checkbox" class="size-4" prop:checked=move || ctx.chung(|c| c.thay).unwrap_or_default() on:change=move |ev| { let c = event_target_checked(&ev); ctx.moi_noi(|k| k.thay = c); } />
                                     "Thay cả ô đã có ảnh"
                                 </label>
                             })}
@@ -397,7 +427,7 @@ fn TuBang(ctx: Ctx, t: TepMo, cung: bool, chi_link: bool, #[prop(into)] ban: Sig
                         </div>
                         <Show when=move || vat().gt(&0)><p class="m-0 text-[0.8125rem] text-ui-warn-ink" data-testid="anh-vat">{move || format!("{} ảnh nằm vắt qua hai dòng, không chắc là của thiết bị nào nên app không tự ghép. Chọn ô cho từng ảnh ở bước 3.", vat())}</p></Show>
                         <Show when=move || nhieu_link().gt(&0)><p class="m-0 text-[0.8125rem] text-ui-warn-ink">{move || format!("{} ô có nhiều link: chỉ lấy link đầu của mỗi ô.", nhieu_link())}</p></Show>
-                        <Show when=move || cung_sheet() && cot.get().is_some_and(|c| Some(c.1) == ctx.cot.get())>
+                        <Show when=move || cung_sheet() && cot.get().is_some_and(|c| dich.is_some_and(|x| x.cot.get() == Some(c.1)))>
                             <p class="m-0 text-[0.8125rem] text-ui-warn-ink" data-testid="trung-cot">"Cột nhận ảnh ở bước 1 cũng là cột chứa link: ảnh sẽ nằm đè lên chữ của link."</p>
                         </Show>
                     }.into_any()

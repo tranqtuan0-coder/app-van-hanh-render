@@ -333,7 +333,7 @@ async fn mot(pool: &PgPool, tx: &mut PgConnection, me: Uuid, n: &Nguon, lan: Uui
                     }
                     let du_lieu = json!({ "ds": n.h.ten, "truong": c.ten, "kieu": c.kieu });
                     hang_cho::them(
-                        pool,
+                        &mut *pool.acquire().await?,
                         hang_cho::ViecMoi { source_id: Some(s), kind: KIND, viec: "SUA", ma: &tren_sheet, khoa: &khoa, cu: &cu, moi: &moi, du_lieu: Some(du_lieu), trang_thai: "CHO_DUYET", nguoi: me },
                     )
                     .await?;
@@ -359,7 +359,7 @@ async fn mot(pool: &PgPool, tx: &mut PgConnection, me: Uuid, n: &Nguon, lan: Uui
             let dong: Noi = m.o.into_iter().filter(|(k, _)| cot.iter().any(|c| c.key == *k)).collect();
             let du_lieu = json!({ "ds": n.h.ten, "dong": dong });
             hang_cho::them(
-                pool,
+                &mut *pool.acquire().await?,
                 hang_cho::ViecMoi { source_id: Some(s), kind: KIND, viec: "XOA", ma: &m.ma, khoa: &khoa_viec(s, "", &m.ma), cu: &ten, moi: "", du_lieu: Some(du_lieu), trang_thai: "CHO_DUYET", nguoi: me },
             )
             .await?;
@@ -377,7 +377,7 @@ fn chu(c: &Cot, v: &Option<String>) -> String {
 async fn them_dong(pool: &PgPool, me: Uuid, n: &Nguon, ma: &str) -> Result<(), sqlx::Error> {
     let s = n.src.id;
     let du_lieu = Some(json!({ "ds": n.h.ten }));
-    hang_cho::them(pool, hang_cho::ViecMoi { source_id: Some(s), kind: KIND, viec: "THEM", ma, khoa: &khoa_viec(s, "", ma), cu: "", moi: "", du_lieu, trang_thai: "CHO_GHI", nguoi: me }).await
+    hang_cho::them(&mut *pool.acquire().await?, hang_cho::ViecMoi { source_id: Some(s), kind: KIND, viec: "THEM", ma, khoa: &khoa_viec(s, "", ma), cu: "", moi: "", du_lieu, trang_thai: "CHO_GHI", nguoi: me }).await
 }
 
 /// Nguồn của một mục.

@@ -257,7 +257,7 @@ Dùng để kiểm tra số thiết bị trong kho có đủ phục vụ tiệc 
   10. Admin thấy thông báo thiếu tiêu chuẩn của mọi bộ phận, không phụ thuộc bộ lọc.
   11. Xóa trống ô Loại sự kiện thì xóa dòng tiêu chuẩn đó.
   12. Sau khi Lưu có dòng chữ báo trạng thái.
-  13. Xuất file không ghi nhật ký.
+  13. ~~Xuất file không ghi nhật ký.~~ → 🔒 **CHỐT 26/12/2026:** xuất Excel, PDF đều ghi Nhật ký hoạt động (người tải, bộ phận, ngày, số dòng). PDF ghi lúc bấm in · `ccdc/mod.rs` `ghi_tai`, migration 0074.
 
 **Sửa thẻ 1 (người dùng yêu cầu và chọn 20/12/2026):**
 - Sửa lỗi ô ngày (‹ ngày ▾ ›) không chọn được.

@@ -1265,7 +1265,7 @@ Ghi mọi lỗi từ lúc build đến lúc deploy tính năng. Quy tắc ghi: `
 
 - Hồ sơ, Hướng dẫn: ghi Sheet theo số dòng đọc trước khi tải file lên; có người chèn dòng trong lúc đó thì ghi nhầm hạng mục. Sửa: tải xong đọc lại Sheet, tìm lại dòng rồi mới ghi.
 - Hồ sơ: lần gia hạn cũ thử lại sau lần mới thì đè ngày mới. Sửa: lần cũ chỉ đưa file lên Drive, không ghi Sheet.
-- Thiết bị, lịch sử bảo trì, sửa chữa: ghi nhật ký lỗi thì báo lỗi dù dữ liệu đã lưu, hoặc bỏ sót hàng chờ ghi Sheet. Sửa: hàng chờ trước nhật ký; nhật ký lỗi chỉ ghi log. **Còn giới hạn:** hàng chờ vẫn ghi sau khi lưu dữ liệu; database đứt đúng giữa hai bước thì vẫn mất hàng chờ.
+- Thiết bị, lịch sử bảo trì, sửa chữa: ghi nhật ký lỗi thì báo lỗi dù dữ liệu đã lưu, hoặc bỏ sót hàng chờ ghi Sheet. Sửa: hàng chờ trước nhật ký; nhật ký lỗi chỉ ghi log. Từ 26/12/2026 dữ liệu và hàng chờ lưu trong cùng một giao dịch (`hang_cho::LuuCung`): hàng chờ không ghi được thì dữ liệu cũng không lưu, test `hang_cho_hong_thi_khong_luu_nua_chung`. **Còn giới hạn** khi Danh sách thiết bị hoặc Lịch sử bảo trì đặt ở database khác: hai database không chung giao dịch, hàng chờ ghi trước rồi mới lưu hẳn dữ liệu, đứt đúng giữa hai lệnh lưu cuối thì vẫn có thể lệch.
 - Duyệt hủy: thiết bị bị ngưng dùng trước khi phiếu lưu xong. Sửa: thiết bị ghi sau cùng, không trả lại được thì ghi log.
 - Tra phiên lỗi vì database chập chờn thì bị đẩy ra trang đăng nhập. Sửa: thử lại một lần, vẫn lỗi thì trả 503 kèm trang tự mở lại sau 5 giây.
 - Đơn giá "1.500.000,00" đọc thành 150 triệu. Sửa: hiểu phần lẻ 0; phần lẻ khác 0 hoặc nhóm nghìn sai thì báo lỗi.

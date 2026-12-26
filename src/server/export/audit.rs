@@ -68,6 +68,9 @@ pub const DATASET_THE_MOI: &str = "the_moi";
 pub const DATASET_EVENTS: &str = "lichtiec";
 pub const DATASET_RECORDS: &str = "hoso";
 
+/// CHECKS-CC-DC (ngày, tuần nằm ở bộ lọc).
+pub const DATASET_CCDC: &str = "ccdc";
+
 /// Mục của một danh sách Dữ liệu chung (tên danh sách nằm ở bộ lọc nhóm).
 pub const DATASET_COMMON: &str = "dulieuchung";
 
@@ -91,6 +94,9 @@ pub fn dataset_label(code: &str) -> String {
     }
     if code == DATASET_EVENTS {
         return "Lịch tiệc".to_string();
+    }
+    if code == DATASET_CCDC {
+        return "CHECKS-CC-DC".to_string();
     }
     if code == DATASET_RECORDS {
         return "Danh sách hồ sơ".to_string();
@@ -123,7 +129,8 @@ fn filter_status_label(v: &str) -> String {
         "OVERDUE" => "Quá hạn",
         "COMPLETED" => "Hoàn thành",
         "CANCELLED" => "Đã hủy",
-        other => other,
+        // Tên bảng đã tải: "Lịch tiệc tháng 12/2026"
+        other => return other.to_string(),
     };
     format!("Trạng thái: {old}")
 }

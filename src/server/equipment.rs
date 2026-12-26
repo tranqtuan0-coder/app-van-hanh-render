@@ -307,9 +307,10 @@ pub async fn create(main: &PgPool, actor: Uuid, input: &EquipmentInput) -> Resul
         model_code: n.model_code.clone(),
         frequency_label: n.frequency_label.clone(),
     };
-    tx.commit().await?;
-    // Hàng chờ ghi Sheet trước nhật ký: thiếu hàng chờ thì lượt đồng bộ sau trả lại giá trị cũ của Sheet
-    let cho = hang_cho::them_moi(main, actor, ghi_sheet::THIET_BI, &n.code, "").await;
+    // Hàng chờ lưu cùng dữ liệu: thiếu hàng chờ thì lượt đồng bộ sau trả lại giá trị cũ của Sheet
+    let mut luu = hang_cho::LuuCung::mo(main, tx, w.on_main).await?;
+    hang_cho::them_moi(luu.cho(), actor, ghi_sheet::THIET_BI, &n.code, "").await?;
+    luu.xong().await?;
     let nk = log_history(
         main,
         actor,
@@ -324,7 +325,6 @@ pub async fn create(main: &PgPool, actor: Uuid, input: &EquipmentInput) -> Resul
         tracing::error!("thiết bị: ghi nhật ký: {e}");
     }
     lookup::after_equipment_write(main).await;
-    cho?;
     Ok(n.code)
 }
 
@@ -373,9 +373,10 @@ pub async fn update(
     .execute(&mut *tx)
     .await?;
 
-    tx.commit().await?;
-    // Hàng chờ ghi Sheet trước nhật ký: thiếu hàng chờ thì lượt đồng bộ sau trả lại giá trị cũ của Sheet
-    let cho = hang_cho::sua_thiet_bi(main, actor, &code, &sheet_fields(&before, &after)).await;
+    // Hàng chờ lưu cùng dữ liệu: thiếu hàng chờ thì lượt đồng bộ sau trả lại giá trị cũ của Sheet
+    let mut luu = hang_cho::LuuCung::mo(main, tx, w.on_main).await?;
+    hang_cho::sua_thiet_bi(luu.cho(), actor, &code, &sheet_fields(&before, &after)).await?;
+    luu.xong().await?;
     let nk = log_history(
         main,
         actor,
@@ -390,7 +391,6 @@ pub async fn update(
         tracing::error!("thiết bị: ghi nhật ký: {e}");
     }
     lookup::after_equipment_write(main).await;
-    cho?;
     Ok(code)
 }
 

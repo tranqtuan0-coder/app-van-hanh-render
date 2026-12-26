@@ -39,7 +39,7 @@ pub fn cau_tai(bo: &str, ct: Option<&serde_json::Value>) -> String {
     use crate::server::export::audit::{dataset_label, params_label};
     let chu = |k: &str| ct.and_then(|v| v[k].as_str()).unwrap_or_default();
     let dong = ct.and_then(|v| v["dong"].as_i64()).unwrap_or_default();
-    let dang = if chu("dang") == "xlsx" { "Excel" } else { "CSV" };
+    let dang = match chu("dang") { "xlsx" => "Excel", "pdf" => "PDF", _ => "CSV" };
     format!("{} · {dang} · {dong} dòng · {}", dataset_label(bo), params_label(chu("loc")))
 }
 

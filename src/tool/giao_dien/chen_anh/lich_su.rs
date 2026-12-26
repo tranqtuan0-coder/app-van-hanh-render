@@ -5,7 +5,7 @@ use super::*;
 const LAN_MOI_TRANG: i64 = 20;
 
 #[component]
-pub(super) fn LichSu(ctx: Ctx) -> impl IntoView {
+pub(super) fn LichSu(ctx: Chung) -> impl IntoView {
     let (mo, trang) = (RwSignal::new(false), RwSignal::new(1i64));
     let ds = LocalResource::new(move || {
         ctx.moi.track();
@@ -21,11 +21,10 @@ pub(super) fn LichSu(ctx: Ctx) -> impl IntoView {
                 Ok(k) if k.canh_bao => hoi.set(Some((l, k.message))),
                 Ok(k) => {
                     ctx.toasts.push(k.ok, k.message);
-                    if k.ok && ctx.tep.with_untracked(|t| t.as_ref().is_some_and(|t| t.link == l.link)) {
+                    let mo = ctx.tep.with_untracked(|v| v.iter().find(|t| !t.link.is_empty() && t.link == l.link).map(|t| t.id.clone()));
+                    if let Some(id) = mo.filter(|_| k.ok) {
                         // File đang mở vừa đổi: mở lại mới chèn tiếp được
-                        ctx.tep.set(None);
-                        ctx.bang.set(None);
-                        ctx.cot.set(None);
+                        ctx.bo_tep(&id);
                         ctx.buoc.set(1);
                     }
                 }

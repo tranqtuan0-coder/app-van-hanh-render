@@ -2,7 +2,7 @@
 //! mỗi file, ảnh tạm chỉ người đưa lên dùng được.
 
 use axum::body::Bytes;
-use axum::extract::Query;
+use axum::extract::{FromRequest, Query, Request};
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use serde::Deserialize;
@@ -43,16 +43,25 @@ struct TepMeta {
 }
 
 /// `POST /tool/chen-anh/tep?meta={file_name}`, thân là file Excel. `key` = JSON của `TepMo`.
-pub async fn tep(Query(q): Query<Meta>, headers: HeaderMap, than: Bytes) -> Response {
+pub async fn tep(Query(q): Query<Meta>, headers: HeaderMap, yc: Request) -> Response {
     let me = match nguoi_sua(&headers).await {
         Ok(m) => m,
         Err(r) => return r,
     };
     let Ok(m) = serde_json::from_str::<TepMeta>(&q.meta) else { return export::text_error(StatusCode::BAD_REQUEST, "Yêu cầu không hợp lệ.") };
+    // Xin chỗ trước khi nhận file, nếu không nhiều file lớn cùng nằm trong bộ nhớ
+    let dai = headers.get(header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()?.parse().ok()).unwrap_or(u64::MAX);
+    let _cho = viec::xin_cho(dai).await;
+    // Mạng đứng giữa chừng thì không giữ chỗ mãi
+    let than = match tokio::time::timeout(std::time::Duration::from_secs(300), Bytes::from_request(yc, &())).await {
+        Ok(Ok(b)) => b,
+        Ok(Err(e)) => return e.into_response(),
+        Err(_) => return tra(KetQua::loi("Gửi file quá lâu. Hãy thử lại.")),
+    };
     if than.len() > MB_TOI_DA * 1024 * 1024 {
         return tra(KetQua::loi(qua_lon(MB_TOI_DA)));
     }
-    match viec::nhan(pool(), me.id, &m.file_name, than.to_vec(), None).await {
+    match viec::nhan(pool(), me.id, &m.file_name, than.into(), None).await {
         Ok(Ok(t)) => tra(KetQua { ok: true, tab: vec![serde_json::to_string(&t).unwrap_or_default()], ..Default::default() }),
         Ok(Err(e)) => tra(KetQua::loi(e)),
         Err(e) => tra(loi_db(e)),

@@ -411,6 +411,7 @@ pub const FEATURE_FNS: &[(&str, &str)] = &[
     ("commit_banquet_sync", "events.sync"),
     ("ccdc_so_luong", "events.ccdc"),
     ("ccdc_xuat_excel", "events.export"),
+    ("ccdc_ghi_pdf", "events.export"),
     ("ccdc_cai_dat", "events.ccdc"),
     ("ccdc_luu_danh_muc", "events.ccdc_edit"),
     ("ccdc_xoa_thiet_bi", "events.ccdc_edit"),

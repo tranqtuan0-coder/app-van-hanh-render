@@ -152,6 +152,25 @@ pub async fn so_luong(user: &AuthUser, q: CcdcQuery) -> Result<CcdcView, ServerF
     })
 }
 
+/// Nhật ký tải file (người dùng chọn 26/12/2026). Nhật ký lỗi thì vẫn cho tải.
+async fn ghi_tai(user: &AuthUser, v: &CcdcView, dang: &str) {
+    use crate::server::export::audit;
+    let p = crate::api::export::ExportParams { status: v.nhan_ngay.clone(), group: v.bo_phan_chon.iter().find(|b| b.ma == v.bo_phan).map(|b| b.ten.clone()).unwrap_or_default(), ..Default::default() };
+    if let Err(e) = audit::record(crate::server::db::pool(), user.id, audit::DATASET_CCDC, dang, v.hang.len(), &p).await {
+        tracing::error!("CHECKS-CC-DC: ghi nhật ký tải: {e}");
+    }
+}
+
+/// Bản PDF in ở trình duyệt, máy chủ chỉ ghi nhật ký.
+pub async fn ghi_pdf(user: &AuthUser, q: CcdcQuery) -> Result<(), ServerFnError> {
+    if !crate::api::auth::feature_allowed(user, "events.export").await? {
+        return Err(ServerFnError::new("Bạn không được xuất file."));
+    }
+    let v = so_luong(user, q).await?;
+    ghi_tai(user, &v, "pdf").await;
+    Ok(())
+}
+
 pub async fn xuat_excel(user: &AuthUser, q: CcdcQuery) -> Result<CcdcFile, ServerFnError> {
     if !crate::api::auth::feature_allowed(user, "events.export").await? {
         return Err(ServerFnError::new("Bạn không được xuất file."));
@@ -159,6 +178,7 @@ pub async fn xuat_excel(user: &AuthUser, q: CcdcQuery) -> Result<CcdcFile, Serve
     let v = so_luong(user, q).await?;
     let bytes = xuat::excel(&v).map_err(internal)?;
     let ten = format!("CHECKS-CC-DC_{}.xlsx", v.ngay);
+    ghi_tai(user, &v, "xlsx").await;
     Ok(CcdcFile { ten, base64: xuat::base64(&bytes) })
 }
 

@@ -77,11 +77,11 @@ Trạng thái: **đã chốt giao diện (người dùng xác nhận 16/12/2026,
 - ~~Nhập chỉ số trên Google Sheet; app chỉ đọc và hiện (không có form nhập).~~ Thay ngày 24/12/2026, xem ngay dưới.
 
 > **Nhập, sửa số liệu trong app (người dùng 24/12/2026: "năng lượng cũng chưa có dòng thêm sửa"), nhánh `nang-luong-nhap`, chờ người dùng xem ảnh.** Điểm tự chọn:
-> 1. Nút **+ Thêm ngày** cạnh nút Xuất, nút **Sửa** ở từng ngày; quyền "Nhập, sửa số liệu", mặc định Người quản trị trở lên.
+> 1. Nút **+ Thêm ngày** cạnh nút Xuất, nút **Sửa** ở từng ngày; quyền "Nhập, sửa số liệu"; từ 26/12/2026 mặc định mở cả Người theo dõi (`quan-tri.md`), Admin bỏ tick được.
 > 2. Chỉ nhập các ô gõ tay: chỉ số đồng hồ (bắt buộc), Sự kiện và Số line sảnh (Điện). Tổng, tiền do công thức trên Sheet tính; User nhập là tên người đang đăng nhập; đơn giá lấy theo dòng trên.
 > 3. Ngày mới tự ghi lên Sheet; sửa thì chờ duyệt ở "Chờ duyệt ghi Sheet" (cùng luật Bảo trì). Số trong app chỉ đổi sau khi Sheet đã đổi; trong lúc chờ hiện ở khung "Chưa lên Google Sheet".
 > 4. Sheet điền sẵn ngày thì điền vào dòng đó; chưa có thì thêm dòng dưới cùng, chép công thức dòng trên. Ngày nằm giữa mà Sheet thiếu dòng thì báo, không tự chèn (công thức dòng dưới sẽ lệch).
-> 5. Dưới ô chỉ số hiện số ngày gần nhất; nhỏ hơn thì nhắc màu đỏ, vẫn cho lưu. Chưa có nút xóa ngày.
+> 5. Dưới ô chỉ số hiện số ngày gần nhất; nhỏ hơn thì nhắc màu đỏ, vẫn cho lưu. 🔒 **CHỐT 26/12/2026:** không có nút xóa ngày; ngày nhập nhầm thì sửa lại, chờ Admin duyệt.
 > 6. Email của khóa Google phải là Người chỉnh sửa của 4 file.
 - Cột "CHỈ SỐ CỦ" / "CHỈ SỐ CŨ": người dùng trả lời "SAU NÀY BỎ CỘT NÀY".
 - Mục "Chỉ số điện tòa nhà" hiện trên menu; trang đã vẽ khung tạm `NangLuong_ChiSoDienToaNha` (tên cột thật chờ người dùng gửi, G5).

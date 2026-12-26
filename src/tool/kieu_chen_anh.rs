@@ -78,14 +78,23 @@ pub struct AnhVaoO {
     pub cot: u32,
 }
 
+/// Các ảnh vào một sheet.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct TrangChen {
+    pub trang: String,
+    pub anh: Vec<AnhVaoO>,
+}
+
+/// Ghi vào một file, một hay nhiều sheet trong cùng một lần: được hết hoặc không ghi gì.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct YeuCau {
     pub tep: String,
-    pub trang: String,
-    pub anh: Vec<AnhVaoO>,
+    pub trang: Vec<TrangChen>,
     pub thay: bool,
     /// Nâng dòng thấp hơn mức này (pt); 0 = giữ nguyên
     pub cao: u32,
+    /// Ảnh còn dùng cho file khác: ghi xong chưa xóa
+    pub giu: Vec<String>,
 }
 
 /// Một lần chèn trong lịch sử.

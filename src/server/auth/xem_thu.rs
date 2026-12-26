@@ -71,7 +71,7 @@ pub const GHI: &[&str] = &[
     "create_account", "update_account", "set_account_active", "reset_account_password", "delete_account", "unlock_account_login",
     "set_sheet_source_interval", "create_sheet_source", "sheet_source_tabs", "update_sheet_source", "set_sheet_source_active", "delete_sheet_source", "test_sheet_source",
     "preview_sheet_sync", "scan_mail", "refresh_mail", "mail_quet_dat", "mail_settings_save", "mail_settings_check", "confirm_party_match", "set_party_match",
-    "clear_party_match", "preview_banquet_sync", "commit_banquet_sync", "ccdc_xuat_excel", "ccdc_luu_danh_muc", "ccdc_xoa_thiet_bi",
+    "clear_party_match", "preview_banquet_sync", "commit_banquet_sync", "ccdc_xuat_excel", "ccdc_ghi_pdf", "ccdc_luu_danh_muc", "ccdc_xoa_thiet_bi",
     "ccdc_luu_tieu_chuan", "ccdc_luu_sanh", "ccdc_luu_loai_su_kien", "ccdc_luu_cach_tinh", "ccdc_luu_he_so", "ccdc_luu_tu_khoa", "ccdc_luu_nhom",
     "ccdc_xac_nhan_doi_ma", "hoso_cho_ghi_xu_ly", "hoso_settings_save", "hoso_check", "preview_energy_sync", "commit_energy_sync", "suachua_report",
     "suachua_supplement", "suachua_claim", "suachua_assign", "suachua_result_decide", "suachua_parts_ready", "suachua_vendor_ready",

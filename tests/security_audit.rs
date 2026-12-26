@@ -486,7 +486,7 @@ fn ccdc_functions_check_login_and_department_rights() {
         assert!(body.contains(&format!("crate::{}::server::ccdc::", "event_visual")), "{name}: thân hàm phải ở server::ccdc");
         n += 1;
     }
-    assert_eq!(n, 14, "số hàm server CHECKS-CC-DC");
+    assert_eq!(n, 15, "số hàm server CHECKS-CC-DC");
     let srv = fs::read_to_string(manifest_dir().join("src/event_visual/server/ccdc/mod.rs")).expect("đọc server/ccdc/mod.rs");
     for f in [
         "so_luong", "cai_dat", "luu_danh_muc", "xoa_thiet_bi", "luu_tieu_chuan", "luu_sanh", "nguoi_sua",
@@ -498,6 +498,8 @@ fn ccdc_functions_check_login_and_department_rights() {
     }
     let xe = srv.split("pub async fn xuat_excel(").nth(1).unwrap().split("\n}\n").next().unwrap();
     assert!(xe.contains("so_luong(user, q).await?"), "xuat_excel phải đi qua so_luong (đã kiểm quyền)");
+    let pdf = srv.split("pub async fn ghi_pdf(").nth(1).unwrap().split("\n}\n").next().unwrap();
+    assert!(pdf.contains("feature_allowed(user, \"events.export\")") && pdf.contains("so_luong(user, q).await?"), "ghi_pdf phải kiểm quyền Xuất file và đi qua so_luong");
 }
 
 /// Hồ sơ › Hướng dẫn vận hành (`src/ho_so/huong_dan/`): quyền "Hướng dẫn vận hành" và "Thêm hướng dẫn".

@@ -361,7 +361,7 @@ Khi viết code (cần hỏi kỹ từng phần):
 1. Tên dòng "CHECKS-CC-DC" theo tên đang dùng trên menu (bản vẽ ghi "Check thiết bị").
 2. "Nhập thông số tiêu chuẩn" cho cả Người theo dõi (bản vẽ để "—"), vì quy tắc 9a cho trưởng bộ phận và người được chọn sửa dù vai trò nào. Dòng này gồm mọi mục ở tab Cài đặt của CHECKS-CC-DC. Tắt thì chỉ xem.
 3. Nút "Tải file ⬇" đặt trên thanh của trình xem phiếu BEO / layout, bên phải tên file.
-4. Tải file PDF, Word… ở Chi tiết hồ sơ và Hướng dẫn vận hành vẫn đi kèm quyền xem, chưa có dòng cấm tải riêng.
+4. 🔒 **CHỐT 26/12/2026:** Chi tiết hồ sơ và Hướng dẫn vận hành: ai xem được là tải được, không có dòng cấm tải riêng.
 5. Thẻ Trang chủ đi theo quyền Tổng quan của ứng dụng; ô "Cần xử lý hôm nay" đi theo quyền xem danh sách (Lịch tiệc: Lịch tháng).
 6. CHECKS-CC-DC giữ Excel · PDF, không thêm CSV. Người theo quyền Xuất file mới thấy hai nút này.
 7. Bấm tên ứng dụng trên menu mà trang mặc định bị cấm thì mở trang đầu tiên còn được dùng.

@@ -193,6 +193,8 @@ pub async fn luu(pool: &PgPool, f: &'static FileNangLuong, nguoi: Uuid, ten_nguo
             return hong(format!("Ngày {hien_ngay} đã có số đang chờ ghi lên Sheet ({ai} nhập: {moi}). Đợi ghi xong rồi bấm Sửa; dòng báo lỗi hoặc xung đột thì bấm Bỏ rồi nhập lại."));
         }
     }
+    // Một ngày nhiều chỉ số: được hết hoặc không gì
+    let mut tx = pool.begin().await?;
     for v in &ds {
         let moi = ViecMoi {
             source_id: v.source_id,
@@ -206,8 +208,9 @@ pub async fn luu(pool: &PgPool, f: &'static FileNangLuong, nguoi: Uuid, ten_nguo
             trang_thai: &v.trang_thai,
             nguoi,
         };
-        hang_cho::them(pool, moi).await?;
+        hang_cho::them(&mut tx, moi).await?;
     }
+    tx.commit().await?;
     if let Err(e) = nhat_ky(pool, nguoi, if n.sua { "Sửa số liệu Năng Lượng, chờ duyệt" } else { "Nhập số liệu Năng Lượng" }, &ds).await {
         tracing::error!("nang_luong: ghi nhật ký: {e}");
     }

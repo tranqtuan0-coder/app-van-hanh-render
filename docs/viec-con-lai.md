@@ -6,16 +6,14 @@
 
 | Nhóm | Số việc |
 |---|---|
-| A. Làm được ngay, không cần người dùng | 3 |
+| A. Làm được ngay, không cần người dùng | 0 |
 | B. Cần người dùng chốt hoặc gửi thông tin | 10 |
-| C. Đã có code, chờ thử với dữ liệu, máy thật | 7 |
-| D. Điểm tự chọn đang chạy trong app, chờ duyệt | 10 nhóm |
+| C. Đã có code, chờ thử với dữ liệu, máy thật | 6 |
+| D. Điểm tự chọn đang chạy trong app, chờ duyệt | 11 nhóm |
 
-## A. Làm được ngay (theo thứ tự)
+## A. Làm được ngay
 
-1. **Chèn ảnh vào ô: nhiều file, nhiều tab một lượt.** Hiện mỗi lần một file, một tab; quy tắc 5.2 của `quy-trinh-repo.md` yêu cầu mọi file dạng bảng đều lấy được nhiều.
-2. **Hàng chờ ghi Sheet có thể mất** khi database đứt đúng giữa lúc lưu dữ liệu và lúc ghi hàng chờ (`read.md` L053).
-3. **Đo RAM lúc app chạy** khi mở vài file 30–40 MB cùng lúc ở Chèn ảnh. Chưa đo.
+Không còn việc nào (3 việc xong 26/12/2026, xem `tien-do.md` mục 5).
 
 ## B. Cần người dùng chốt hoặc gửi thông tin
 
@@ -37,18 +35,18 @@
 3. **Link thư mục Drive thật; ảnh AppSheet thật; Chèn ảnh vào file trên Drive thật** (`tool-chep-anh.md`).
 4. **Điện thoại thật:** quét tem QR, chụp ảnh, xuất file trên iPhone.
 5. **Hộp thư BEO thật:** tự quét mail, từ khóa BEO theo nhóm.
-6. **Người theo dõi sửa dòng của mình:** chưa bấm thử trên màn hình ở Hồ sơ và thẻ tự tạo.
-7. **Lỗi đã sửa, chờ người dùng xác nhận:** trạng thái từng lỗi ở `read.md`, Nhật ký lỗi. Còn tìm nguyên nhân: L023 (Google 403, kiểm chia sẻ Sheet), L024 (ExclusiveLock, xem `DATABASE_URL` có `-pooler` không). Chờ thử trên máy cá nhân: L006, L046.
+6. **Lỗi đã sửa, chờ người dùng xác nhận:** trạng thái từng lỗi ở `read.md`, Nhật ký lỗi. Còn tìm nguyên nhân: L023 (Google 403, kiểm chia sẻ Sheet), L024 (ExclusiveLock, xem `DATABASE_URL` có `-pooler` không). Chờ thử trên máy cá nhân: L006, L046.
 
 ## D. Điểm tự chọn chờ duyệt
 
-App đang chạy theo các điểm này. Người dùng duyệt gộp hoặc nói điểm nào cần đổi.
+App đang chạy theo các điểm này. Đã chốt 3 điểm ngày 26/12/2026: xuất CHECKS-CC-DC có ghi nhật ký; Hồ sơ, Hướng dẫn xem được là tải được; Năng Lượng không có nút xóa ngày. Người dùng duyệt gộp hoặc nói điểm nào cần đổi.
 
 | Phần | Chi tiết ở | Các điểm |
 |---|---|---|
 | Đổi ID thiết bị; Tên, ID khác nhau | `tool-ho-tro.md` | 8 + 5 |
 | Tạo mã QR đợt 1 | `tool-ho-tro.md` | 11 (2 điểm khác đã đổi theo yêu cầu) |
 | Chuyển đổi dữ liệu | `tool-ho-tro.md` | giới hạn, quyền ghi, lịch sử, bảng tự sinh |
+| Chèn ảnh nhiều file, nhiều sheet | `tool-chep-anh.md` | 4 |
 | Dữ liệu chung | `quan-tri.md`, `tool-ho-tro.md` | 10 + 8 + 10, lịch tự đồng bộ |
 | Ghi ngược Sheet; tách quyền; Xem thử; Thông báo | `quan-tri.md` | 7 + 7, Xem thử, 4 |
 | Năng Lượng | `nang-luong.md` | 10 + 9 + 6, cách tính trung bình |

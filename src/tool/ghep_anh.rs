@@ -627,6 +627,84 @@ pub fn ke_hoach(b: &BangXem, tieu_de: usize, cot: usize, anh: &[Anh], tay: &[Opt
     kq
 }
 
+/// Một nơi nhận ảnh: một sheet của một file, có dòng tiêu đề, cột ảnh, căn cứ riêng.
+pub struct Noi<'a> {
+    pub ten: String,
+    pub bang: &'a BangXem,
+    pub tieu_de: usize,
+    pub cot: usize,
+    pub chon: &'a ChonGhep,
+}
+
+/// Ảnh có dòng hợp ở nơi này nhưng vướng (ô đã có ảnh, hai dòng cùng hợp…), khác với nơi không có dòng nào của ảnh.
+fn vuong(loi: &str) -> bool {
+    let khong = [KHONG_TRUNG, "Không có dòng nào", "Chỉ gần giống", "Gần giống", "Ảnh không có giờ", "Chưa chọn", "Hết ô trống"];
+    !khong.iter().any(|k| loi.starts_with(k)) && !loi.contains("ghi file ảnh khác")
+}
+
+/// Ghép một nhóm ảnh với nhiều nơi. Kết quả từng ảnh: các (nơi, dòng), hoặc lý do chưa chèn.
+/// `tay`: ô đã biết chắc; `Some(None)` = bỏ ảnh. Ảnh hợp từ hai nơi trở lên thì không tự chọn, trừ khi `vao_het`.
+pub fn ke_hoach_nhieu(noi: &[Noi], anh: &[Anh], tay: &[Option<Option<(usize, u32)>>], vao_het: bool) -> Vec<Result<Vec<(usize, u32)>, String>> {
+    // Ô đã biết chắc ở nơi khác thì ở nơi này coi như bỏ
+    let tay_cua = |j: usize| -> Vec<Option<Option<u32>>> { tay.iter().map(|t| t.map(|t| t.filter(|x| x.0 == j).map(|x| x.1))).collect() };
+    let ghep = |j: usize, t: &[Option<Option<u32>>]| ke_hoach(noi[j].bang, noi[j].tieu_de, noi[j].cot, anh, t, noi[j].chon);
+    let lan_luot = noi.iter().any(|n| n.chon.cach == Cach::LanLuot);
+    let mut kq: Vec<Vec<Result<u32, String>>> = Vec::with_capacity(noi.len());
+    for j in 0..noi.len() {
+        let mut t = tay_cua(j);
+        if lan_luot {
+            // Xếp hết nơi trước rồi mới sang nơi sau
+            for (i, x) in t.iter_mut().enumerate() {
+                if x.is_none() && kq.iter().any(|k| !k[i].as_ref().is_err_and(|e| !vuong(e))) {
+                    *x = Some(None);
+                }
+            }
+        }
+        kq.push(ghep(j, &t));
+    }
+    // Xếp lần lượt mà tên ảnh là của nơi khác thì không xếp vào đây
+    let theo_ten: Vec<Vec<Result<u32, String>>> = if lan_luot && noi.len() > 1 {
+        noi.iter().map(|n| ke_hoach(n.bang, n.tieu_de, n.cot, anh, &vec![None; anh.len()], &ChonGhep { cach: Cach::CanCu, ngay: None, gio: None, ..n.chon.clone() })).collect()
+    } else {
+        vec![]
+    };
+    let o = |j: usize, i: usize| match &kq[j][i] {
+        Ok(d) => format!("{} dòng {}", noi[j].ten, d + 1),
+        Err(_) => noi[j].ten.clone(),
+    };
+    let co_ten = |j: usize, e: &str| if noi.len() > 1 { format!("{}: {e}", noi[j].ten) } else { e.to_string() };
+    (0..anh.len())
+        .map(|i| {
+            match tay[i] {
+                Some(None) => return Err("Bỏ ảnh này".into()),
+                Some(Some((j, _))) => return kq.get(j).map_or_else(|| Err("Chưa chọn ô".into()), |k| k[i].clone().map(|d| vec![(j, d)]).map_err(|e| co_ten(j, &e))),
+                None => {}
+            }
+            let duoc: Vec<(usize, u32)> = (0..noi.len()).filter_map(|j| Some((j, *kq[j][i].as_ref().ok()?))).collect();
+            if lan_luot {
+                if let Some((j, _)) = duoc.first() {
+                    if let Some(k) = theo_ten.iter().enumerate().position(|(k, t)| k != *j && t[i].as_ref().map_or_else(|e| vuong(e), |_| true)) {
+                        return Err(format!("Tên ảnh hợp với {}, hãy chọn ô", noi[k].ten));
+                    }
+                    return Ok(duoc);
+                }
+                let j = (0..noi.len()).find(|j| kq[*j][i].as_ref().is_err_and(|e| vuong(e)));
+                return Err(j.map_or_else(|| "Hết ô trống".into(), |j| co_ten(j, kq[j][i].as_ref().unwrap_err())));
+            }
+            if vao_het && !duoc.is_empty() {
+                return Ok(duoc);
+            }
+            let hop: Vec<usize> = (0..noi.len()).filter(|j| kq[*j][i].as_ref().map_or_else(|e| vuong(e), |_| true)).collect();
+            match (hop.as_slice(), duoc.is_empty()) {
+                ([_], false) => Ok(duoc),
+                ([j], true) => Err(co_ten(*j, kq[*j][i].as_ref().unwrap_err())),
+                ([], _) => Err((0..noi.len()).find_map(|j| kq[j][i].as_ref().err().filter(|e| *e != KHONG_TRUNG && !e.starts_with("Chưa chọn")).map(|e| co_ten(j, e))).or_else(|| kq.iter().find_map(|k| k[i].as_ref().err().filter(|e| *e == KHONG_TRUNG).cloned())).or_else(|| kq.first().and_then(|k| k[i].clone().err())).unwrap_or_default()),
+                (v, _) => Err(format!("Hợp ở {} nơi ({}), hãy chọn ô", v.len(), v.iter().take(3).map(|j| o(*j, i)).collect::<Vec<_>>().join(", "))),
+            }
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -783,5 +861,35 @@ mod tests {
         assert_eq!(chay(&["20261221_080500.jpg", "20261222_090500.jpg", "20261223_120000.jpg"], &[None; 3], g), [Ok(2), Ok(4), Err("Không có dòng nào gần giờ chụp".into())]);
         assert!(chay(&["A1.jpg"], &[None], ChonGhep { id: None, ..mac })[0].is_err());
         assert!(ke_hoach(&BangXem::default(), 0, 0, &anh_(&["a"]), &[None], &ChonGhep { cach: Cach::LanLuot, id: None, ten: None, ngay: None, gio: None, lech_phut: 0, thu_tu: ThuTu::Gio, thay: false })[0].is_err());
+    }
+
+    #[test]
+    fn nhieu_noi() {
+        let b = |r: &[&str]| BangXem { dong: r.iter().map(|r| r.split('|').map(String::from).collect()).collect(), ..Default::default() };
+        // Hai file khác cột: mã ở cột A và ở cột B; A3 có ở cả hai
+        let (x, mut y) = (b(&["Mã|Ảnh", "A1|", "A2|", "A3|"]), b(&["STT|Mã|Tên|Hình", "1|B1|Tủ|", "2|A3|Kệ|", "3|B2|Bơm|"]));
+        let c = ChonGhep { cach: Cach::CanCu, id: Some(0), ten: None, ngay: None, gio: None, lech_phut: 0, thu_tu: ThuTu::Chon, thay: false };
+        let c2 = ChonGhep { id: Some(1), ..c.clone() };
+        let ds = |t: &[&str]| t.iter().map(|t| anh(t)).collect::<Vec<_>>();
+        let chay = |y: &BangXem, c: &ChonGhep, c2: &ChonGhep, t: &[&str], tay: &[Option<Option<(usize, u32)>>], het: bool| {
+            ke_hoach_nhieu(&[Noi { ten: "X".into(), bang: &x, tieu_de: 0, cot: 1, chon: c }, Noi { ten: "Y".into(), bang: y, tieu_de: 0, cot: 3, chon: c2 }], &ds(t), tay, het)
+        };
+        let t = ["A1.jpg", "B1.jpg", "A3.jpg", "C9.jpg", "HN-B2.jpg"];
+        assert_eq!(chay(&y, &c, &c2, &t, &[None; 5], false), [Ok(vec![(0, 1)]), Ok(vec![(1, 1)]), Err("Hợp ở 2 nơi (X dòng 4, Y dòng 3), hãy chọn ô".into()), Err(KHONG_TRUNG.into()), Err("Y: Chỉ gần giống dòng 4, hãy chọn ô".into())]);
+        assert_eq!(chay(&y, &c, &c2, &t, &[None; 5], true)[2], Ok(vec![(0, 3), (1, 2)]));
+        // Người dùng chọn nơi: chỉ vào nơi đó; bỏ ảnh thì không vào đâu
+        let k = chay(&y, &c, &c2, &t, &[Some(None), None, Some(Some((1, 2))), Some(Some((0, 2))), None], true);
+        assert_eq!(k[..4], [Err("Bỏ ảnh này".into()), Ok(vec![(1, 1)]), Ok(vec![(1, 2)]), Ok(vec![(0, 2)])]);
+        // Một nơi đã có ảnh ở dòng đó: vẫn là hai nơi cùng hợp, không tự chèn vào nơi còn lại
+        y.anh = vec![super::super::kieu_chen_anh::AnhTrongO { dong: 2, cot: 3, ..Default::default() }];
+        assert!(chay(&y, &c, &c2, &["A3.jpg"], &[None], false)[0].is_err());
+        assert_eq!(chay(&y, &c, &c2, &["A3.jpg"], &[None], true)[0], Ok(vec![(0, 3)]));
+        // Lần lượt: hết nơi trước mới sang nơi sau, một ảnh một ô; tên ảnh là của nơi khác thì không xếp
+        let (l, l2) = (ChonGhep { cach: Cach::LanLuot, ..c.clone() }, ChonGhep { cach: Cach::LanLuot, ..c2.clone() });
+        assert_eq!(chay(&y, &l, &l2, &["1", "2", "3", "4", "5", "6"], &[None; 6], true), [Ok(vec![(0, 1)]), Ok(vec![(0, 2)]), Ok(vec![(0, 3)]), Ok(vec![(1, 1)]), Ok(vec![(1, 3)]), Err("Hết ô trống".into())]);
+        assert_eq!(chay(&y, &l, &l2, &["B2.jpg"], &[None], false), [Err("Tên ảnh hợp với Y, hãy chọn ô".into())]);
+        // Một nơi: y như ghép một bảng
+        let mot = |t: &[&str]| ke_hoach_nhieu(&[Noi { ten: "X".into(), bang: &x, tieu_de: 0, cot: 1, chon: &c }], &ds(t), &vec![None; t.len()], false);
+        assert_eq!(mot(&["A1.jpg", "Z.jpg", "HN-A2.jpg"]), [Ok(vec![(0, 1)]), Err(KHONG_TRUNG.into()), Err("Chỉ gần giống dòng 3, hãy chọn ô".into())]);
     }
 }

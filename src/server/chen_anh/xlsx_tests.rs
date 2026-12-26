@@ -57,6 +57,17 @@ pub fn trang(ruot: &str) -> String {
     format!("<?xml version=\"1.0\"?>\n<worksheet xmlns=\"{NS}/spreadsheetml/2006/main\" xmlns:r=\"{NS}/officeDocument/2006/relationships\">{ruot}</worksheet>")
 }
 
+pub const TEN2: &str = "Kho";
+
+/// File hai trang: `TEN` với ruột `mot`, `TEN2` với ruột `hai`.
+pub fn tep_hai_trang(mot: &str, hai: &str) -> Vec<u8> {
+    tep(&trang(mot), &[
+        ("xl/workbook.xml", format!("<workbook xmlns=\"{NS}/spreadsheetml/2006/main\" xmlns:r=\"{NS}/officeDocument/2006/relationships\"><sheets><sheet name=\"Kiểm kê &amp; ảnh\" sheetId=\"1\" r:id=\"rId1\"/><sheet name=\"Kho\" sheetId=\"2\" r:id=\"rId5\"/></sheets></workbook>")),
+        ("xl/_rels/workbook.xml.rels", format!("<Relationships xmlns=\"{NS}/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"{NS}/officeDocument/2006/relationships/worksheet\" Target=\"/xl/worksheets/sheet1.xml\"/><Relationship Id=\"rId5\" Type=\"{NS}/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet2.xml\"/><Relationship Id=\"rId2\" Type=\"{NS}/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/></Relationships>")),
+        ("xl/worksheets/sheet2.xml", trang(hai)),
+    ])
+}
+
 pub const TEN: &str = "Kiểm kê & ảnh";
 // Cột B rộng 20 (140 px), dòng 2 cao 60 pt (80 px); cột D ẩn, dòng 9 ẩn; B4:C5 gộp
 pub const RUOT: &str = "<sheetFormatPr defaultRowHeight=\"15\" defaultColWidth=\"10\"/><cols><col min=\"2\" max=\"2\" width=\"20\" style=\"1\"/><col min=\"4\" max=\"4\" width=\"9\" hidden=\"1\"/></cols>\

@@ -605,3 +605,51 @@ async fn ten_khac_o_lich_su_sua_chua_ghi_len_sheet() {
     khac_ten::tra_lai(&pool, &me, &lan.id).await.unwrap();
     assert!(chon(&pool).await.is_empty());
 }
+
+/// L053: không ghi được hàng chờ thì dữ liệu cũng không lưu, dù thêm, sửa hay xóa.
+#[tokio::test]
+async fn hang_cho_hong_thi_khong_luu_nua_chung() {
+    use maintenance_dashboard::server::auth::users::{AuthUser, Role};
+    let Ok(url) = std::env::var("TEST_DATABASE_URL") else {
+        eprintln!("Bỏ qua: chưa đặt TEST_DATABASE_URL");
+        return;
+    };
+    let pool = PgPoolOptions::new().max_connections(4).connect(&url).await.expect("kết nối database thử");
+    sqlx::raw_sql("DROP SCHEMA public CASCADE; CREATE SCHEMA public;").execute(&pool).await.unwrap();
+    maintenance_dashboard::server::db::run_migrations(&pool).await.expect("chạy migration");
+    let ad: Uuid = sqlx::query_scalar("INSERT INTO users (username, full_name, password_hash, role) VALUES ('quan_tri', 'Quản trị thử', 'x', 'ADMIN') RETURNING id").fetch_one(&pool).await.unwrap();
+    let me = AuthUser { id: ad, username: "quan_tri".into(), full_name: "Quản trị thử".into(), role: Role::Admin, must_change_password: false, department_id: None, xem_thu: false };
+    sqlx::query("INSERT INTO equipment_groups (name) VALUES ('ÂM THANH')").execute(&pool).await.unwrap();
+    sqlx::query("INSERT INTO equipment (code, name, group_id, type_label, frequency_label) SELECT 'M1', 'Mẫu', id, 'LOA', 'Chưa đặt' FROM equipment_groups").execute(&pool).await.unwrap();
+    nguon(&pool, "equipment").await;
+    nguon(&pool, "maintenance_log").await;
+    let today = auto_plan::today(&pool).await.unwrap();
+    let lan = |nd: &str| NewEntry { code: "A1".into(), date: today.format("%d/%m/%Y").to_string(), form: "Định kỳ".into(), content: nd.into(), performed_by: "An".into(), helper: String::new(), note: String::new() };
+    equipment::create(&pool, ad, &tb("A1", "Sảnh A", "6 tháng")).await.unwrap();
+    history::add_entry(&pool, ad, lan("Vệ sinh"), today).await.unwrap();
+    // Coi như đã ghi lên Sheet: sửa, xóa phải tạo việc chờ duyệt
+    sqlx::query("UPDATE sheet_cho_ghi SET trang_thai = 'DA_GHI', xong_luc = now()").execute(&pool).await.unwrap();
+    let id: String = sqlx::query_scalar("SELECT id::text FROM maintenance_log_entries").fetch_one(&pool).await.unwrap();
+    let chup = || async {
+        let a: Vec<String> = sqlx::query_scalar("SELECT code || COALESCE(location, '') FROM equipment ORDER BY 1").fetch_all(&pool).await.unwrap();
+        let b: Vec<Option<String>> = sqlx::query_scalar("SELECT content FROM maintenance_log_entries ORDER BY 1").fetch_all(&pool).await.unwrap();
+        let c: i64 = sqlx::query_scalar("SELECT count(*) FROM sheet_cho_ghi").fetch_one(&pool).await.unwrap();
+        (a, b, c)
+    };
+    let truoc = chup().await;
+    let (tb_id, ban) = phien(&pool, "A1").await;
+
+    sqlx::raw_sql("CREATE FUNCTION chan() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'hong'; END $$; CREATE TRIGGER chan BEFORE INSERT ON sheet_cho_ghi FOR EACH ROW EXECUTE FUNCTION chan();").execute(&pool).await.unwrap();
+    assert!(equipment::create(&pool, ad, &tb("A2", "Kho", "6 tháng")).await.is_err());
+    assert!(equipment::update(&pool, ad, tb_id, ban, &tb("A1", "Sảnh B", "6 tháng")).await.is_err());
+    assert!(history::add_entry(&pool, ad, lan("Thay lọc"), today).await.is_err());
+    assert!(history::update_entry(&pool, &me, &id, lan("Siết ốc"), today).await.is_err());
+    assert!(history::delete_entry(&pool, ad, &id).await.is_err());
+    assert_eq!(chup().await, truoc);
+
+    // Hết hỏng thì làm lại được, mỗi việc có hàng chờ
+    sqlx::raw_sql("DROP TRIGGER chan ON sheet_cho_ghi").execute(&pool).await.unwrap();
+    equipment::update(&pool, ad, tb_id, ban, &tb("A1", "Sảnh B", "6 tháng")).await.unwrap();
+    history::update_entry(&pool, &me, &id, lan("Siết ốc"), today).await.unwrap();
+    assert_eq!(chup().await, (vec!["A1Sảnh B".to_string(), "M1".into()], vec![Some("Siết ốc".to_string())], truoc.2 + 2));
+}

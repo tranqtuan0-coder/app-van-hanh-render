@@ -327,13 +327,13 @@ pub async fn add_entry(main: &PgPool, actor: Uuid, e: NewEntry, today: NaiveDate
         return invalid(TRUNG);
     };
     let summary = format!("Thêm lịch sử bảo trì {} ({}) ngày {}", k.ma, k.ten, dmy(k.ngay));
-    tx.commit().await?;
-    // Hàng chờ ghi Sheet trước nhật ký: thiếu hàng chờ thì lượt đồng bộ sau trả lại giá trị cũ của Sheet
-    let cho = hang_cho::them_moi(main, actor, ghi_sheet::BAO_TRI, &k.ma, &k.dau).await;
+    // Hàng chờ lưu cùng dữ liệu: thiếu hàng chờ thì lượt đồng bộ sau trả lại giá trị cũ của Sheet
+    let mut luu = hang_cho::LuuCung::mo(main, tx, w.on_main).await?;
+    hang_cho::them_moi(luu.cho(), actor, ghi_sheet::BAO_TRI, &k.ma, &k.dau).await?;
+    luu.xong().await?;
     if let Err(e) = audit(main, actor, id, "CREATE", &summary).await {
         tracing::error!("lịch sử bảo trì: ghi nhật ký: {e:?}");
     }
-    cho?;
     Ok(format!("Đã thêm lần bảo trì {} ngày {}.", k.ma, dmy(k.ngay)))
 }
 
@@ -382,9 +382,10 @@ pub async fn update_entry(main: &PgPool, u: &AuthUser, id: &str, e: NewEntry, to
     }
     // Cùng ngày, thiết bị, hình thức, nội dung thì vẫn là dòng đó (kể cả số thứ tự của các dòng giống hệt nhau)
     let dau_moi = if cung_noi_dung { cu.fingerprint.clone() } else { k.dau.clone() };
-    let noi = hang_cho::noi_cua_lan(main, &cu.fingerprint, cu.origin == ORIGIN_SHEET, cu.source_id).await?;
+    let mut luu = hang_cho::LuuCung::mo(main, tx, w.on_main).await?;
+    let noi = hang_cho::noi_cua_lan(luu.cho(), &cu.fingerprint, cu.origin == ORIGIN_SHEET, cu.source_id).await?;
     let dau = if matches!(noi, NoiLan::TrenSheet(_)) { &cu.fingerprint } else { &dau_moi };
-    let trung: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM maintenance_log_entries WHERE fingerprint = $1 AND id <> $2)").bind(&dau_moi).bind(id).fetch_one(&mut *tx).await?;
+    let trung: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM maintenance_log_entries WHERE fingerprint = $1 AND id <> $2)").bind(&dau_moi).bind(id).fetch_one(&mut *luu.tx).await?;
     if trung {
         return invalid(TRUNG);
     }
@@ -400,23 +401,26 @@ pub async fn update_entry(main: &PgPool, u: &AuthUser, id: &str, e: NewEntry, to
     .bind(&k.helper)
     .bind(&k.note)
     .bind(dau)
-    .execute(&mut *tx)
+    .execute(&mut *luu.tx)
     .await?;
-    tx.commit().await?;
     let mo_ta_cu = ta(&cu.equipment_code, cu.performed_on, &[&cu.form, &cu.content, &cu.performed_by, &cu.helper, &cu.note]);
     let mo_ta_moi = ta(&k.ma, k.ngay, &[&k.form, &k.content, &k.performed_by, &k.helper, &k.note]);
-    let (cho, them) = match noi {
-        NoiLan::ChiApp => (Ok(()), ""),
-        NoiLan::ChuaGhi(viec) => (hang_cho::doi_dau_cho_ghi(main, viec, &k.ma, &dau_moi).await, ""),
+    let them = match noi {
+        NoiLan::ChiApp => "",
+        NoiLan::ChuaGhi(viec) => {
+            hang_cho::doi_dau_cho_ghi(luu.cho(), viec, &k.ma, &dau_moi).await?;
+            ""
+        }
         NoiLan::TrenSheet(source_id) => {
             let s = LanBaoTriDaSua { source_id, ma: &k.ma, dau: &cu.fingerprint, dau_moi: &dau_moi, mo_ta_cu: &mo_ta_cu, mo_ta_moi: &mo_ta_moi, cu: cu.ca_dong };
-            (hang_cho::sua_bao_tri(main, u.id, s).await, " Google Sheet chờ Admin duyệt.")
+            hang_cho::sua_bao_tri(luu.cho(), u.id, s).await?;
+            " Google Sheet chờ Admin duyệt."
         }
     };
+    luu.xong().await?;
     if let Err(e) = audit(main, u.id, id, "UPDATE", &format!("Sửa lịch sử bảo trì: {mo_ta_cu} → {mo_ta_moi}")).await {
         tracing::error!("lịch sử bảo trì: ghi nhật ký: {e:?}");
     }
-    cho?;
     Ok(format!("Đã sửa lần bảo trì {} ngày {}.{them}", k.ma, dmy(k.ngay)))
 }
 
@@ -463,18 +467,18 @@ pub async fn delete_entry(main: &PgPool, actor: Uuid, id: &str) -> Result<String
         return invalid("Không tìm thấy dòng này (có thể đã bị xóa).");
     };
     sqlx::query("DELETE FROM maintenance_log_entries WHERE id = $1").bind(uuid).execute(&mut *tx).await?;
-    tx.commit().await?;
     let ngay = dmy(date);
     let mo_ta = match content.or(form) {
         Some(t) => format!("{ngay} ({t})"),
         None => ngay.clone(),
     };
     let xoa = LanBaoTriDaXoa { ma: code.clone(), van_tay, mo_ta, source_id, tu_sheet: origin == ORIGIN_SHEET, du_lieu };
-    let cho_duyet = hang_cho::xoa_bao_tri(main, actor, xoa).await;
+    let mut luu = hang_cho::LuuCung::mo(main, tx, w.on_main).await?;
+    let cho_duyet = hang_cho::xoa_bao_tri(luu.cho(), actor, xoa).await?;
+    luu.xong().await?;
     if let Err(e) = audit(main, actor, uuid, "DELETE", &format!("Xóa lịch sử bảo trì {code} ngày {ngay}")).await {
         tracing::error!("lịch sử bảo trì: ghi nhật ký: {e:?}");
     }
-    let cho_duyet = cho_duyet?;
     let them = if cho_duyet { " Dòng trên Google Sheet chờ Admin duyệt xóa." } else { "" };
     Ok(format!("Đã xóa lần bảo trì {code} ngày {ngay}.{them}"))
 }

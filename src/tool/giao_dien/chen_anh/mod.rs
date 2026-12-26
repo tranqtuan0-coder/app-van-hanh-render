@@ -9,7 +9,7 @@ mod noi_chen;
 use leptos::prelude::*;
 
 use super::super::api::*;
-use super::super::ghep_anh::{goi_y, ke_hoach, thang_truoc, tu_chu, tu_exif, Anh, Cach, ChonGhep, Luc, ThuTu};
+use super::super::ghep_anh::{goi_y, ke_hoach_nhieu, thang_truoc, tu_chu, tu_exif, Anh, Cach, ChonGhep, Luc, Noi, ThuTu};
 use super::super::kieu_chen_anh::*;
 use super::chuyen_doi::{loi_view, Hoi, BANG, H2, NHAN, O_NHAP, VANG, XAM, XANH};
 use super::{KHUNG, NUT_CHINH, NUT_PHU, TD, TH};
@@ -49,26 +49,47 @@ struct DongCua {
     dong: u32,
 }
 
+/// Phần dùng chung của cả trang.
 #[derive(Clone, Copy)]
-struct Ctx {
-    tep: RwSignal<Option<TepMo>>,
-    trang: RwSignal<String>,
-    bang: RwSignal<Option<BangXem>>,
-    /// Dòng tiêu đề, cột nhận ảnh (đếm từ 0)
-    tieu_de: RwSignal<usize>,
-    cot: RwSignal<Option<usize>>,
+struct Chung {
+    /// Các file đang mở, các sheet đã chọn để nhận ảnh
+    tep: RwSignal<Vec<TepMo>>,
+    cac: RwSignal<Vec<Ctx>>,
     anh: RwSignal<Vec<AnhChon>>,
     /// Số ảnh còn chờ lấy ở lượt sau
     con: RwSignal<usize>,
-    /// Ảnh (theo mã) → dòng người dùng tự chọn; `None` = bỏ ảnh
-    tay: RwSignal<std::collections::BTreeMap<String, Option<u32>>>,
-    chon: RwSignal<ChonGhep>,
+    /// Ảnh (theo mã) → ô người dùng tự chọn; `None` = bỏ ảnh
+    tay: RwSignal<std::collections::BTreeMap<String, Option<DongCua>>>,
+    /// Ảnh hợp ở nhiều sheet thì chèn vào tất cả
+    vao_het: RwSignal<bool>,
     cao: RwSignal<u32>,
     /// 1 = bước 1 và 2, 3 = bước 3 và 4
     buoc: RwSignal<usize>,
     /// += 1 sau khi ghi, trả lại
     moi: RwSignal<u32>,
     toasts: Toasts,
+    /// Nơi giữ các tín hiệu của từng sheet: sheet thêm sau vẫn sống theo trang
+    chu: StoredValue<Owner>,
+}
+
+/// Một nơi nhận ảnh: một sheet của một file.
+#[derive(Clone, Copy)]
+struct Ctx {
+    g: Chung,
+    tep: RwSignal<TepMo>,
+    trang: StoredValue<String>,
+    bang: RwSignal<Option<BangXem>>,
+    /// Dòng tiêu đề, cột nhận ảnh (đếm từ 0)
+    tieu_de: RwSignal<usize>,
+    cot: RwSignal<Option<usize>>,
+    chon: RwSignal<ChonGhep>,
+}
+
+impl std::ops::Deref for Ctx {
+    type Target = Chung;
+    fn deref(&self) -> &Chung {
+        &self.g
+    }
 }
 
 /// Chọn sheet của file có nhiều sheet: hiện đủ tên để bấm, không tự lấy sheet đầu.
@@ -138,11 +159,88 @@ fn doan_cot_loc(b: &BangXem, tieu_de: usize, tu: &[&str], duoc: &dyn Fn(usize) -
     })
 }
 
+impl Chung {
+    /// Đổi một lựa chọn chung cho mọi sheet.
+    fn moi_noi(&self, f: impl Fn(&mut ChonGhep)) {
+        for c in self.cac.get_untracked() {
+            c.chon.update(&f);
+        }
+    }
+
+    /// Lựa chọn chung, đọc ở sheet đầu.
+    fn chung<T>(&self, f: impl Fn(&ChonGhep) -> T) -> Option<T> {
+        self.cac.with(|c| c.first().map(|c| c.chon.with(f)))
+    }
+
+    /// Thấy cột ID hoặc tên thì ghép theo cột đó, không thì tự chọn từng ô.
+    fn dat_cach(&self) {
+        let co = self.cac.with_untracked(|c| c.iter().any(|c| c.chon.with_untracked(|k| k.id.is_some() || k.ten.is_some())));
+        self.moi_noi(|k| k.cach = if co { Cach::CanCu } else { Cach::TuChon });
+    }
+
+    fn them_noi(&self, t: &TepMo, trang: &str) -> Ctx {
+        let chon = untrack(|| self.chung(Clone::clone)).unwrap_or(ChonGhep { cach: Cach::CanCu, id: None, ten: None, ngay: None, gio: None, lech_phut: 60, thu_tu: ThuTu::Ten, thay: false });
+        let g = *self;
+        let c = self.chu.get_value().with(|| Ctx { g, tep: RwSignal::new(t.clone()), trang: StoredValue::new(trang.to_string()), bang: RwSignal::new(None), tieu_de: RwSignal::new(0), cot: RwSignal::new(None), chon: RwSignal::new(chon) });
+        // Theo thứ tự file, rồi thứ tự sheet trong file
+        self.cac.update(|v| {
+            v.push(c);
+            self.tep.with_untracked(|ds| v.sort_by_key(|c| c.tep.with_untracked(|t| ds.iter().position(|x| x.id == t.id).map(|i| (i, t.trang.iter().position(|x| c.trang.with_value(|y| x == y)))))));
+        });
+        c
+    }
+
+    fn bo_noi(&self, tep: &str, trang: Option<&str>) {
+        let bo = |c: &Ctx| c.tep.with_untracked(|t| t.id == tep) && trang.is_none_or(|x| c.trang.with_value(|t| t == x));
+        for c in self.cac.with_untracked(|v| v.iter().filter(|c| bo(c)).copied().collect::<Vec<_>>()) {
+            c.bo_tay();
+        }
+        self.cac.update(|v| v.retain(|c| !bo(c)));
+    }
+
+    fn bo_tep(&self, tep: &str) {
+        self.bo_noi(tep, None);
+        self.tep.update(|v| v.retain(|t| t.id != tep));
+    }
+
+    /// Ô đã biết chắc của từng ảnh: người dùng tự chọn, không thì dòng có link của ảnh.
+    fn dong_biet(&self) -> Vec<Option<Option<(usize, u32)>>> {
+        let noi: Vec<(String, String)> = self.cac.with(|v| v.iter().map(|c| (c.tep.with(|t| t.id.clone()), c.trang.get_value())).collect());
+        let tim = |d: &DongCua| noi.iter().position(|n| n.0 == d.tep && n.1 == d.trang).map(|j| (j, d.dong));
+        self.anh.with(|a| self.tay.with(|t| a.iter().map(|x| match t.get(&x.id) {
+            Some(None) => Some(None),
+            Some(Some(d)) => tim(d).map(Some),
+            None => x.dong.as_ref().and_then(tim).map(Some),
+        }).collect()))
+    }
+
+    /// Các ảnh kèm giờ chụp: ghi trong ảnh, không có thì đọc từ tên ảnh.
+    fn anh_ghep(&self) -> Vec<Anh> {
+        self.anh.with(|ds| {
+            let thang = thang_truoc(ds.iter().map(|a| a.ten.as_str()));
+            ds.iter().map(|a| Anh { ten: a.ten.clone(), luc: a.exif.or_else(|| tu_chu(&a.ten, thang)) }).collect()
+        })
+    }
+}
+
 impl Ctx {
-    /// "sheet “DM TS CD”, cột H · HÌNH ẢNH": chỗ ảnh sẽ vào.
-    fn noi_den(&self) -> String {
-        let cot = self.bang.with(|b| b.as_ref().zip(self.cot.get()).and_then(|(b, c)| ten_cot(b, self.tieu_de.get()).get(c).cloned())).unwrap_or_default();
-        format!("sheet “{}”, cột {cot}", self.trang.get())
+    /// "Kiểm kê.xlsx › DM TS CD"; chỉ mở một file thì chỉ ghi tên sheet.
+    fn ten(&self) -> String {
+        if self.g.tep.with(Vec::len) > 1 { self.ten_du() } else { self.trang.get_value() }
+    }
+
+    fn ten_du(&self) -> String {
+        format!("{} › {}", self.tep.with(|t| t.ten.clone()), self.trang.get_value())
+    }
+
+    fn ten_cot_nhan(&self) -> String {
+        self.bang.with(|b| b.as_ref().zip(self.cot.get()).and_then(|(b, c)| ten_cot(b, self.tieu_de.get()).get(c).cloned())).unwrap_or_default()
+    }
+
+    /// Ô người dùng đã chọn ở sheet này không còn đúng nữa.
+    fn bo_tay(&self) {
+        let (tep, trang) = (self.tep.with_untracked(|t| t.id.clone()), self.trang.get_value());
+        self.tay.update(|t| t.retain(|_, d| d.as_ref().is_none_or(|d| d.tep != tep || d.trang != trang)));
     }
 
     /// Đoán cột nhận ảnh, cột ID, tên, ngày theo tiêu đề; người dùng đổi được.
@@ -159,60 +257,58 @@ impl Ctx {
                 c.id = id;
                 c.ten = if id.is_none() { ten } else { None };
                 (c.ngay, c.gio) = (None, None);
-                c.cach = if id.is_some() || ten.is_some() { Cach::CanCu } else { Cach::TuChon };
             });
         });
+        self.dat_cach();
     }
 
-    /// Đọc lại trang đang chọn của file.
+    /// Đọc lại sheet. `giu`: giữ dòng tiêu đề, cột đã chọn.
     async fn doc_bang(&self, giu: bool) -> Result<(), String> {
-        let Some(id) = self.tep.with_untracked(|t| t.as_ref().map(|t| t.id.clone())) else { return Ok(()) };
-        let b = tool_ca_bang(id, self.trang.get_untracked()).await.map_err(|e| err_text(&e))??;
+        let id = self.tep.with_untracked(|t| t.id.clone());
+        let b = tool_ca_bang(id.clone(), self.trang.get_value()).await.map_err(|e| err_text(&e))??;
+        // Trong lúc đọc, sheet đã bị bỏ hoặc file đã mở lại
+        if self.tep.try_with_untracked(|t| t.id != id).unwrap_or(true) {
+            return Ok(());
+        }
         if !giu {
             self.tieu_de.set(b.tieu_de);
         }
         self.bang.set(Some(b));
-        self.tay.update(|t| t.clear());
         if !giu {
             self.doan();
         }
         Ok(())
     }
-
-    /// Dòng đã biết chắc của từng ảnh: người dùng tự chọn, không thì dòng có link của ảnh.
-    fn dong_biet(&self) -> Vec<Option<Option<u32>>> {
-        let (tep, trang) = (self.tep.with(|t| t.as_ref().map(|t| t.id.clone()).unwrap_or_default()), self.trang.get());
-        let theo_link = |a: &AnhChon| a.dong.as_ref().filter(|d| d.tep == tep && d.trang == trang).map(|d| Some(d.dong));
-        self.anh.with(|a| self.tay.with(|t| a.iter().map(|x| t.get(&x.id).copied().or_else(|| theo_link(x))).collect()))
-    }
-
-    /// Các ảnh kèm giờ chụp: ghi trong ảnh, không có thì đọc từ tên ảnh.
-    fn anh_ghep(&self) -> Vec<Anh> {
-        self.anh.with(|ds| {
-            let thang = thang_truoc(ds.iter().map(|a| a.ten.as_str()));
-            ds.iter().map(|a| Anh { ten: a.ten.clone(), luc: a.exif.or_else(|| tu_chu(&a.ten, thang)) }).collect()
-        })
-    }
 }
 
 #[component]
 pub fn ChenAnhPage() -> impl IntoView {
-    let ctx = Ctx {
-        tep: RwSignal::new(None),
-        trang: RwSignal::new(String::new()),
-        bang: RwSignal::new(None),
-        tieu_de: RwSignal::new(0),
-        cot: RwSignal::new(None),
+    let ctx = Chung {
+        tep: RwSignal::new(vec![]),
+        cac: RwSignal::new(vec![]),
         anh: RwSignal::new(vec![]),
         con: RwSignal::new(0),
         tay: RwSignal::new(Default::default()),
-        chon: RwSignal::new(ChonGhep { cach: Cach::CanCu, id: None, ten: None, ngay: None, gio: None, lech_phut: 60, thu_tu: ThuTu::Ten, thay: false }),
+        vao_het: RwSignal::new(false),
         cao: RwSignal::new(0),
         buoc: RwSignal::new(1),
         moi: RwSignal::new(0),
         toasts: expect_context::<Toasts>(),
+        chu: StoredValue::new(Owner::current().unwrap_or_default()),
     };
-    let xong_1 = Memo::new(move |_| ctx.bang.with(Option::is_some) && ctx.cot.get().is_some());
+    // Còn thiếu gì ở bước 1
+    let thieu = Memo::new(move |_| {
+        if ctx.tep.with(Vec::is_empty) {
+            return "Chưa mở file".to_string();
+        }
+        ctx.cac.with(|v| match v.iter().find(|c| c.bang.with(Option::is_none) || c.cot.get().is_none()) {
+            _ if v.is_empty() => "Chưa chọn sheet".into(),
+            Some(c) if v.len() > 1 => format!("Chưa chọn cột nhận ảnh ở {}", c.ten()),
+            Some(_) => "Chưa chọn cột nhận ảnh".into(),
+            None => String::new(),
+        })
+    });
+    let xong_1 = Memo::new(move |_| thieu.with(String::is_empty));
     let co_anh = Memo::new(move |_| ctx.anh.with(|a| !a.is_empty()));
     let xong = move |b: usize| match b {
         1 => xong_1.get(),
@@ -239,7 +335,7 @@ pub fn ChenAnhPage() -> impl IntoView {
                     <noi_chen::NoiChen ctx=ctx />
                     <lay_anh::LayAnh ctx=ctx />
                     <div class="flex items-center justify-end gap-3">
-                        <span class="text-[0.8125rem] text-ui-muted">{move || if ctx.bang.with(Option::is_none) { "Chưa mở file" } else if ctx.cot.get().is_none() { "Chưa chọn cột nhận ảnh" } else if !co_anh.get() { "Chưa có ảnh" } else { "" }}</span>
+                        <span class="text-[0.8125rem] text-ui-muted">{move || if !xong_1.get() { thieu.get() } else if !co_anh.get() { "Chưa có ảnh".into() } else { String::new() }}</span>
                         <button type="button" class=NUT_CHINH data-testid="nut-tiep" disabled=move || !xong_1.get() || !co_anh.get() on:click=move |_| ctx.buoc.set(3)>"Tiếp ›"</button>
                     </div>
                 </div>

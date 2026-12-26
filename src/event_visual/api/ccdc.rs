@@ -305,6 +305,12 @@ pub async fn ccdc_xuat_excel(q: CcdcQuery) -> Result<CcdcFile, ServerFnError> {
     crate::event_visual::server::ccdc::xuat_excel(&user, q).await
 }
 
+#[server(prefix = "/api/events")]
+pub async fn ccdc_ghi_pdf(q: CcdcQuery) -> Result<(), ServerFnError> {
+    let user = crate::api::auth::require_user().await?;
+    crate::event_visual::server::ccdc::ghi_pdf(&user, q).await
+}
+
 /// Thẻ 2 "Cài đặt". `bo_phan_tc` = bộ phận lọc ở Thông số tiêu chuẩn (trống = bộ phận đầu tiên được xem).
 #[server(prefix = "/api/events")]
 pub async fn ccdc_cai_dat(bo_phan_tc: String) -> Result<CcdcSettings, ServerFnError> {
