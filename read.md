@@ -1295,3 +1295,11 @@ Ghi mọi lỗi từ lúc build đến lúc deploy tính năng. Quy tắc ghi: `
 - **Báo lỗi hai lần:** 4 form Thêm / Xóa lần bảo trì, lần sửa chữa báo cả trong form lẫn góc màn hình. Nay chỉ báo trong form, ghi đúng câu lỗi của máy chủ.
 - **Hết phiên khi đang nhập:** trước chỉ báo lỗi, tải lại trang thì mất chữ. Nay hiện ô đăng nhập ngay trên trang (`components/het_phien.rs`, sự kiện `het-phien` từ `public/xem/ket-noi.js`), đăng nhập xong bấm Lưu lần nữa. Người khác đăng nhập thì trang tải lại. Yêu cầu POST khi chưa đăng nhập nhận 401, không bị chuyển sang trang đăng nhập (`server/auth/middleware.rs`).
 - **Ẩn thiết bị:** đã ẩn xong mà ghi nhật ký hỏng thì app báo thất bại. Nay chỉ ghi log (`server/equipment.rs::hide`).
+
+### L060. Quét mail bỏ sót phiếu khi lưu lỗi, dừng cả lần quét vì một PDF hỏng: Đã sửa, chờ người dùng xác nhận
+
+- **Ngày ghi:** 26/12/2026 (đọc code thấy; chưa biết đã xảy ra với hộp thư thật hay chưa). Người dùng đồng ý sửa: "ok. sửa lỗi."
+- **Nguyên nhân (đọc code):** `read_mailbox` ghi nhớ mail là đã xong trước khi lưu phiếu, nên database lỗi thì lần quét mail mới bỏ qua luôn. Bộ đọc PDF dừng đột ngột (panic) thì cả hàm `scan` trả lỗi.
+- **Cách sửa (`src/event_visual/server/mail.rs`):** mail chỉ được ghi nhớ khi mọi phiếu của nó đã lưu (`luu_cac_mail`). File hỏng thì báo tên, bỏ qua, đọc tiếp (`doc_pdf`). Không đổi cách lọc mail, cách đọc phiếu.
+- **Phiếu đã bị sót trước đây:** bấm quét lại từ ngày cũ, nếu mail còn trong hộp thư.
+

@@ -366,6 +366,7 @@ fn subject_matches(subject: &str, prefix: &str) -> bool {
 }
 
 struct FoundMail {
+    uidl: String,
     subject: String,
     /// Phiếu BEO.
     pdfs: Vec<(String, Vec<u8>)>,
@@ -375,7 +376,8 @@ struct FoundMail {
 
 struct Fetched {
     mails: Vec<FoundMail>,
-    /// UIDL đã kiểm tra xong, sẽ được ghi nhớ để lần sau bỏ qua.
+    /// UIDL không cần đọc phiếu (mail khác, mail cũ), sẽ được ghi nhớ để lần sau bỏ qua. Mail có phiếu chỉ ghi nhớ sau khi lưu
+    /// xong (`luu_cac_mail`).
     checked: Vec<String>,
     notes: Vec<String>,
 }
@@ -467,22 +469,30 @@ fn read_mailbox(
                 None => {}
             }
         }
-        out.checked.push(uidl);
-        out.mails.push(FoundMail { subject, pdfs, layouts });
+        out.mails.push(FoundMail { uidl, subject, pdfs, layouts });
     }
     Ok(out)
 }
 
+/// Đọc một PDF ở luồng riêng. File hỏng làm bộ đọc PDF dừng đột ngột (panic) thì thành lỗi của riêng file đó.
+async fn doc_pdf<T: Send + 'static>(bytes: &[u8], doc: fn(&[u8]) -> Result<T, String>) -> Result<T, String> {
+    let bytes = bytes.to_vec();
+    tokio::task::spawn_blocking(move || doc(&bytes)).await.unwrap_or_else(|e| {
+        tracing::error!("đọc PDF trong mail: {e}");
+        Err("file PDF hỏng, đã bỏ qua".into())
+    })
+}
+
 /// Gắn layout của mail vào phiếu LỆCH duy nhất của mail đó. Chỉ lưu layout khi phiếu lệch; mail có nhiều phiếu lệch thì
-/// không đoán, chỉ báo "không rõ layout của phiếu nào".
+/// không đoán, chỉ báo "không rõ layout của phiếu nào". Trả `false` khi database không lưu được.
 async fn attach_layout(
     pool: &sqlx::PgPool,
     mail: &FoundMail,
     skewed: &[beo_parser::Beo],
     report: &mut ScanReport,
-) -> Result<(), ServerFnError> {
+) -> bool {
     if mail.layouts.is_empty() || skewed.is_empty() {
-        return Ok(());
+        return true;
     }
     if skewed.len() > 1 {
         report.messages.push(format!(
@@ -491,16 +501,14 @@ async fn attach_layout(
             skewed.len(),
             mail.layouts.len()
         ));
-        return Ok(());
+        return true;
     }
     let beo = &skewed[0];
     let (name, bytes) = &mail.layouts[0];
     if mail.layouts.len() > 1 {
         report.messages.push(format!("Mail \"{}\": có {} file layout, lấy file đầu tiên: {name}.", mail.subject, mail.layouts.len()));
     }
-    let owned = bytes.clone();
-    let read = tokio::task::spawn_blocking(move || beo_parser::drawing::read_layout(&owned)).await.map_err(internal)?;
-    let read = match read {
+    let read = match doc_pdf(bytes, beo_parser::drawing::read_layout).await {
         Ok(r) => Some(r),
         Err(e) => {
             report.messages.push(format!("{name}: không đọc được số đo ({e}); vẫn lưu file để xem."));
@@ -520,10 +528,11 @@ async fn attach_layout(
         Ok(false) => report.messages.push(format!("{name}: không tìm thấy phiếu để gắn layout.")),
         Err(e) => {
             tracing::error!("lưu layout: {e}");
-            report.messages.push(format!("{name}: lỗi khi lưu layout vào cơ sở dữ liệu."));
+            report.messages.push(format!("{name}: lỗi khi lưu layout vào cơ sở dữ liệu, lần quét sau sẽ đọc lại."));
+            return false;
         }
     }
-    Ok(())
+    true
 }
 
 /// Câu trả về khi đang có lần quét khác.
@@ -541,6 +550,75 @@ pub(super) fn dang_quet() -> bool {
 fn scan_lock() -> &'static tokio::sync::Mutex<()> {
     static L: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
     L.get_or_init(|| tokio::sync::Mutex::new(()))
+}
+
+/// Đọc và lưu phiếu của từng mail. Trả UIDL các mail đã xong; mail có phiếu database không lưu được thì không trả, để lần quét
+/// sau đọc lại. File không đọc được thì báo tên và bỏ qua (đọc lại cũng vậy).
+async fn luu_cac_mail(
+    pool: &sqlx::PgPool,
+    mails: &[FoundMail],
+    doc: fn(&[u8]) -> Result<beo_parser::Beo, String>,
+    report: &mut ScanReport,
+) -> Vec<String> {
+    let mut xong = Vec::new();
+    for mail in mails {
+        let mut da_luu = true;
+        if mail.pdfs.is_empty() {
+            report.messages.push(format!(
+                "Mail \"{}\": không có PDF phiếu BEO nào (tên phải chứa BEO, WP.VVK hoặc W.VVK).",
+                mail.subject
+            ));
+        }
+        // Phiếu lệch vừa lưu được trong mail này (để gắn layout).
+        let mut skewed: Vec<beo_parser::Beo> = Vec::new();
+        for (name, bytes) in &mail.pdfs {
+            report.pdfs_read += 1;
+            let beo = match doc_pdf(bytes, doc).await {
+                Ok(b) => b,
+                Err(e) => {
+                    report.messages.push(format!("{name}: {e}"));
+                    continue;
+                }
+            };
+            for w in &beo.warnings {
+                report.messages.push(format!("{name}: {w}"));
+            }
+            let is_skewed = events::is_skewed(&beo);
+            // Tiệc đã quá thời gian lưu file: chỉ lưu thông tin phiếu.
+            let file = (!super::don_file::qua_cu(beo.event_date, events::today_vn())).then_some(bytes.as_slice());
+            match events::upsert(pool, &beo, file).await {
+                Ok(events::UpsertResult::Inserted) => {
+                    report.inserted += 1;
+                    if is_skewed {
+                        skewed.push(beo.clone());
+                    }
+                }
+                Ok(events::UpsertResult::Updated) => {
+                    report.updated += 1;
+                    if is_skewed {
+                        skewed.push(beo.clone());
+                    }
+                }
+                Ok(events::UpsertResult::SkippedOlder) => {
+                    report.skipped_older += 1;
+                    report.messages.push(format!(
+                        "{name}: bỏ qua vì đã lưu phiếu có LẦN cao hơn ({}).",
+                        beo.contract_no.clone().unwrap_or_default()
+                    ));
+                }
+                Err(e) => {
+                    tracing::error!("lưu sự kiện: {e}");
+                    da_luu = false;
+                    report.messages.push(format!("{name}: lỗi khi lưu vào cơ sở dữ liệu, lần quét sau sẽ đọc lại."));
+                }
+            }
+        }
+        da_luu &= attach_layout(pool, mail, &skewed, report).await;
+        if da_luu {
+            xong.push(mail.uidl.clone());
+        }
+    }
+    xong
 }
 
 /// Quét mail từ ngày `since` (YYYY-MM-DD, rỗng = chỉ mail mới).
@@ -588,70 +666,16 @@ pub async fn scan(since: String, recent_days: Option<i64>) -> Result<ScanReport,
         ..Default::default()
     };
 
-    for mail in &fetched.mails {
-        if mail.pdfs.is_empty() {
-            report.messages.push(format!(
-                "Mail \"{}\": không có PDF phiếu BEO nào (tên phải chứa BEO, WP.VVK hoặc W.VVK).",
-                mail.subject
-            ));
-        }
-        // Phiếu lệch vừa lưu được trong mail này (để gắn layout).
-        let mut skewed: Vec<beo_parser::Beo> = Vec::new();
-        for (name, bytes) in &mail.pdfs {
-            report.pdfs_read += 1;
-            let owned = bytes.clone();
-            let parsed = tokio::task::spawn_blocking(move || beo_parser::parse_beo_pdf(&owned))
-                .await
-                .map_err(internal)?;
-            let beo = match parsed {
-                Ok(b) => b,
-                Err(e) => {
-                    report.messages.push(format!("{name}: {e}"));
-                    continue;
-                }
-            };
-            for w in &beo.warnings {
-                report.messages.push(format!("{name}: {w}"));
-            }
-            let is_skewed = events::is_skewed(&beo);
-            // Tiệc đã quá thời gian lưu file: chỉ lưu thông tin phiếu.
-            let file = (!super::don_file::qua_cu(beo.event_date, events::today_vn())).then_some(bytes.as_slice());
-            match events::upsert(&pool, &beo, file).await {
-                Ok(events::UpsertResult::Inserted) => {
-                    report.inserted += 1;
-                    if is_skewed {
-                        skewed.push(beo.clone());
-                    }
-                }
-                Ok(events::UpsertResult::Updated) => {
-                    report.updated += 1;
-                    if is_skewed {
-                        skewed.push(beo.clone());
-                    }
-                }
-                Ok(events::UpsertResult::SkippedOlder) => {
-                    report.skipped_older += 1;
-                    report.messages.push(format!(
-                        "{name}: bỏ qua vì đã lưu phiếu có LẦN cao hơn ({}).",
-                        beo.contract_no.clone().unwrap_or_default()
-                    ));
-                }
-                Err(e) => {
-                    tracing::error!("lưu sự kiện: {e}");
-                    report.messages.push(format!("{name}: lỗi khi lưu vào cơ sở dữ liệu."));
-                }
-            }
-        }
-        attach_layout(&pool, mail, &skewed, &mut report).await?;
-    }
+    let mut xong = fetched.checked;
+    xong.extend(luu_cac_mail(&pool, &fetched.mails, beo_parser::parse_beo_pdf, &mut report).await);
 
-    // Ghi nhớ các mail đã kiểm tra để lần sau chỉ xét mail mới.
-    if !fetched.checked.is_empty() {
+    // Ghi nhớ các mail đã xong để lần sau chỉ xét mail mới.
+    if !xong.is_empty() {
         sqlx::query(
             "INSERT INTO processed_mails (uidl) SELECT * FROM UNNEST($1::text[]) \
              ON CONFLICT (uidl) DO NOTHING",
         )
-        .bind(&fetched.checked)
+        .bind(&xong)
         .execute(&pool)
         .await
         .map_err(internal)?;
@@ -761,7 +785,7 @@ mod pop3_tests {
         assert_eq!(got.mails.len(), 1);
         assert_eq!(got.mails[0].pdfs.len(), 1, "chỉ lấy PDF WP.VVK, bỏ Agenda.pdf");
         assert_eq!(got.mails[0].pdfs[0].1, b"hello");
-        assert_eq!(got.checked.len(), 2);
+        assert_eq!((got.checked.as_slice(), got.mails[0].uidl.as_str()), (&["uid-other".to_string()][..], "uid-match"), "mail có phiếu chỉ ghi nhớ sau khi lưu xong");
         let cmds = log.lock().unwrap().clone();
         assert!(!cmds.iter().any(|c| c == "RETR 1"), "mail không liên quan không được tải đủ");
         assert!(!cmds.iter().any(|c| c.to_uppercase().starts_with("DELE")));
@@ -776,6 +800,52 @@ mod pop3_tests {
         assert!(got.mails.is_empty());
         let cmds = log.lock().unwrap().clone();
         assert!(!cmds.iter().any(|c| c.to_uppercase().starts_with("TOP") || c.to_uppercase().starts_with("RETR")));
+    }
+}
+
+#[cfg(test)]
+mod luu_tests {
+    use super::*;
+    use crate::event_visual::server::events::{db_scratch, mau_beo};
+
+    /// Nội dung file giả: "panic" = bộ đọc dừng đột ngột, "hong" = không đọc được, còn lại = số hợp đồng.
+    fn doc_gia(b: &[u8]) -> Result<beo_parser::Beo, String> {
+        match b {
+            b"panic" => panic!("file hỏng"),
+            b"hong" => Err("không đọc được".into()),
+            _ => Ok(mau_beo(Some(std::str::from_utf8(b).unwrap()))),
+        }
+    }
+
+    fn mail(uidl: &str, files: &[&str]) -> FoundMail {
+        let pdfs = files.iter().map(|f| (format!("BEO {f}.pdf"), f.as_bytes().to_vec())).collect();
+        FoundMail { uidl: uidl.into(), subject: uidl.into(), pdfs, layouts: vec![] }
+    }
+
+    #[tokio::test]
+    async fn file_hong_khong_chan_phieu_khac_va_luu_loi_thi_doc_lai() {
+        let Some(pool) = db_scratch("t_mail_luu").await else {
+            eprintln!("bỏ qua: không có TEST_DATABASE_URL");
+            return;
+        };
+        let mails = [mail("m1", &["panic", "HD1"]), mail("m2", &["hong"]), mail("m3", &["HD3"])];
+        let mut r = ScanReport::default();
+        assert_eq!(luu_cac_mail(&pool, &mails, doc_gia, &mut r).await, ["m1", "m2", "m3"]);
+        assert_eq!((r.pdfs_read, r.inserted), (4, 2));
+        assert!(r.messages.iter().any(|m| m == "BEO panic.pdf: file PDF hỏng, đã bỏ qua"), "{:?}", r.messages);
+
+        // Database từ chối riêng HD4: chỉ mail đó chưa xong; hết lỗi thì lần sau lưu được
+        sqlx::raw_sql("ALTER TABLE events ADD CONSTRAINT thu_loi CHECK (contract_no <> 'HD4')").execute(&pool).await.unwrap();
+        let mails = [mail("m4", &["HD4", "HD5"]), mail("m5", &["HD6"])];
+        let mut r = ScanReport::default();
+        assert_eq!(luu_cac_mail(&pool, &mails, doc_gia, &mut r).await, ["m5"]);
+        assert_eq!(r.inserted, 2);
+        assert!(r.messages.iter().any(|m| m.contains("lần quét sau sẽ đọc lại")), "{:?}", r.messages);
+        sqlx::raw_sql("ALTER TABLE events DROP CONSTRAINT thu_loi").execute(&pool).await.unwrap();
+        let mut r = ScanReport::default();
+        assert_eq!(luu_cac_mail(&pool, &mails[..1], doc_gia, &mut r).await, ["m4"]);
+        assert_eq!((r.inserted, r.updated), (1, 1));
+        sqlx::query("DROP SCHEMA t_mail_luu CASCADE").execute(&pool).await.unwrap();
     }
 }
 
