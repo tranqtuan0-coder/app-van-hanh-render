@@ -382,8 +382,40 @@ pub async fn list_users(pool: &PgPool) -> Result<Vec<UserSummary>, sqlx::Error> 
         .collect())
 }
 
+type HienThi = (Vec<String>, bool);
+
+/// Cách hiển thị đọc kèm lúc tra phiên, dùng trong `HIEN_THI_TTL` (bằng thời gian nhớ phiên). Số đầu tăng mỗi lần lưu:
+/// câu đọc bắt đầu trước lần lưu thì không được ghi đè cái mới.
+static HIEN_THI: std::sync::Mutex<(u64, Option<std::collections::HashMap<Uuid, (std::time::Instant, HienThi)>>)> = std::sync::Mutex::new((0, None));
+const HIEN_THI_TTL: std::time::Duration = std::time::Duration::from_secs(10);
+
+pub(super) fn luot_hien_thi() -> u64 {
+    HIEN_THI.lock().map_or(0, |g| g.0)
+}
+
+pub(super) fn nho_hien_thi(luot: u64, id: Uuid, h: HienThi) {
+    if let Ok(mut g) = HIEN_THI.lock() {
+        if g.0 == luot {
+            let m = g.1.get_or_insert_with(Default::default);
+            m.retain(|_, (t, _)| t.elapsed() < HIEN_THI_TTL);
+            m.insert(id, (std::time::Instant::now(), h));
+        }
+    }
+}
+
+/// Gọi sau khi lưu thứ tự thẻ, tắt mùa.
+pub fn quen_hien_thi() {
+    if let Ok(mut g) = HIEN_THI.lock() {
+        *g = (g.0 + 1, None);
+    }
+}
+
 /// Thứ tự thẻ đã lưu, đã tắt giao diện theo mùa chưa. Lỗi đọc thì dùng mặc định: chỉ là cách hiển thị, không được làm hỏng việc mở app.
-pub async fn display_prefs(pool: &PgPool, id: Uuid) -> (Vec<String>, bool) {
+pub async fn display_prefs(pool: &PgPool, id: Uuid) -> HienThi {
+    let nho = HIEN_THI.lock().ok().and_then(|g| g.1.as_ref()?.get(&id).filter(|(t, _)| t.elapsed() < HIEN_THI_TTL).map(|(_, h)| h.clone()));
+    if let Some(h) = nho {
+        return h;
+    }
     let row = sqlx::query_as::<_, (Option<Vec<String>>, bool)>("SELECT thu_tu_the, tat_mua FROM users WHERE id = $1").bind(id).fetch_one(pool).await;
     row.map(|(order, off)| (order.unwrap_or_default(), off)).unwrap_or_else(|e| {
         eprintln!("Không đọc được cách hiển thị của tài khoản: {e}");
@@ -393,7 +425,9 @@ pub async fn display_prefs(pool: &PgPool, id: Uuid) -> (Vec<String>, bool) {
 
 /// `keys` rỗng = xóa lựa chọn, về mặc định.
 pub async fn save_card_order(pool: &PgPool, id: Uuid, keys: &[String]) -> Result<(), sqlx::Error> {
-    sqlx::query("UPDATE users SET thu_tu_the = $2 WHERE id = $1").bind(id).bind((!keys.is_empty()).then_some(keys)).execute(pool).await.map(|_| ())
+    sqlx::query("UPDATE users SET thu_tu_the = $2 WHERE id = $1").bind(id).bind((!keys.is_empty()).then_some(keys)).execute(pool).await?;
+    quen_hien_thi();
+    Ok(())
 }
 
 #[cfg(test)]
@@ -408,6 +442,20 @@ mod tests {
         assert!(validate_username("ab").is_err()); // quá ngắn
         assert!(validate_username("nguyễnvăn").is_err()); // có dấu
         assert!(validate_username("a b c").is_err()); // có khoảng trắng
+    }
+
+    #[test]
+    fn cach_hien_thi_doc_truoc_lan_luu_khong_de_len_cai_moi() {
+        let id = Uuid::from_u128(7);
+        let co = || HIEN_THI.lock().unwrap().1.as_ref().and_then(|m| m.get(&id).map(|(_, h)| h.1));
+        let luot = luot_hien_thi();
+        nho_hien_thi(luot, id, (vec![], true));
+        assert_eq!(co(), Some(true));
+        quen_hien_thi();
+        nho_hien_thi(luot, id, (vec![], true));
+        assert_eq!(co(), None);
+        nho_hien_thi(luot_hien_thi(), id, (vec![], false));
+        assert_eq!(co(), Some(false));
     }
 
     #[test]

@@ -115,7 +115,9 @@ async fn remove(pool: &PgPool, actor: Uuid, key: &str) -> Result<(), sqlx::Error
 }
 
 pub async fn save_personal(id: Uuid, off: bool) -> Result<(), ServerFnError> {
-    sqlx::query("UPDATE users SET tat_mua = $2 WHERE id = $1").bind(id).bind(off).execute(db::pool()).await.map(|_| ()).map_err(db_error)
+    sqlx::query("UPDATE users SET tat_mua = $2 WHERE id = $1").bind(id).bind(off).execute(db::pool()).await.map_err(db_error)?;
+    crate::server::auth::users::quen_hien_thi();
+    Ok(())
 }
 
 async fn write(pool: &PgPool, actor: Uuid, row: &SeasonSetting, summary: &str) -> Result<(), sqlx::Error> {

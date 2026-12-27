@@ -427,7 +427,8 @@ pub async fn hide(main: &PgPool, actor: Uuid, id: Uuid, version: i64) -> Result<
 /// Danh sách thiết bị đã lọc, sắp xếp, phân trang (bộ lọc `page`/`page_size` được kẹp vào khoảng hợp lệ).
 pub async fn list(main: &PgPool, filter: &EquipmentFilter) -> Result<EquipmentRows, sqlx::Error> {
     // Tìm bằng ID cũ của thiết bị đã đổi ID thì ra thiết bị đó
-    let theo_ma_moi = ma_thiet_bi::ma_nay(main, &filter.search).await?.map(|nay| EquipmentFilter { search: nay, ..filter.clone() });
+    let nay = if filter.search.trim().is_empty() { None } else { ma_thiet_bi::ma_nay(main, &filter.search).await? };
+    let theo_ma_moi = nay.map(|nay| EquipmentFilter { search: nay, ..filter.clone() });
     let (hoi, filter) = (filter, theo_ma_moi.as_ref().unwrap_or(filter));
     let pool = &data(main);
 

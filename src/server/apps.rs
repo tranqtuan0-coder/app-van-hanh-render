@@ -263,21 +263,16 @@ pub async fn feature_settings(pool: &PgPool) -> Result<SettingsMap, sqlx::Error>
 
 /// Thêm dòng cài đặt mặc định cho app mới trong danh mục. Không đụng tới dòng đã có.
 pub async fn ensure_defaults(pool: &PgPool) -> Result<(), sqlx::Error> {
-    for a in APPS {
-        let roles: Vec<String> = a.default_roles.iter().map(|r| r.to_string()).collect();
-        sqlx::query("INSERT INTO app_settings (app_key, allowed_roles) VALUES ($1, $2) ON CONFLICT (app_key) DO NOTHING")
-            .bind(a.key)
-            .bind(&roles)
-            .execute(pool)
-            .await?;
-    }
-    for f in FEATURES {
-        let roles: Vec<String> = f.initial_roles().iter().map(|r| r.to_string()).collect();
-        sqlx::query(
-            "INSERT INTO feature_settings (feature_key, allowed_roles) VALUES ($1, $2) ON CONFLICT (feature_key) DO NOTHING",
-        )
-        .bind(f.key)
-        .bind(&roles)
+    // Mỗi bảng một câu: từng dòng một câu thì hơn 100 vòng đi về, database ở xa là khởi động chậm cả chục giây
+    let app = APPS.iter().map(|a| (a.key.to_string(), a.default_roles.join(","))).unzip();
+    let feature = FEATURES.iter().map(|f| (f.key.to_string(), f.initial_roles().join(","))).unzip();
+    for (bang, cot, (khoa, vai)) in [("app_settings", "app_key", app), ("feature_settings", "feature_key", feature)] {
+        let (khoa, vai): (Vec<String>, Vec<String>) = (khoa, vai);
+        sqlx::query(&format!(
+            "INSERT INTO {bang} ({cot}, allowed_roles) SELECT k, string_to_array(v, ',') FROM unnest($1::text[], $2::text[]) AS t(k, v) ON CONFLICT ({cot}) DO NOTHING"
+        ))
+        .bind(khoa)
+        .bind(vai)
         .execute(pool)
         .await?;
     }

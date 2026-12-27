@@ -688,6 +688,18 @@ pub async fn dong_cua_tep(p: &PgPool, so: i32, tep: Uuid) -> Result<Option<i64>,
 
 /// Các dòng có ngày trong [`tu`, `den`), mới nhất trước. `None` = không chặn đầu đó.
 pub async fn ds_dong(p: &PgPool, so: i32, tu: Option<NaiveDate>, den: Option<NaiveDate>) -> Result<Vec<DongLuu>, sqlx::Error> {
+    let mut ds = ds_dong_khong_ten(p, so, tu, den).await?;
+    // Tên người ở database chính
+    let ai: HashSet<Uuid> = ds.iter().filter_map(|d| d.nguoi_id).collect();
+    if !ai.is_empty() {
+        let ten: HashMap<Uuid, String> = sqlx::query_as("SELECT id, full_name FROM users WHERE id = ANY($1)").bind(ai.into_iter().collect::<Vec<_>>()).fetch_all(p).await?.into_iter().collect();
+        ds.iter_mut().for_each(|d| d.nguoi = d.nguoi_id.and_then(|i| ten.get(&i).cloned()).unwrap_or_default());
+    }
+    Ok(ds)
+}
+
+/// Để trống tên người: chỉ cần số để tính thì bớt được một câu.
+pub async fn ds_dong_khong_ten(p: &PgPool, so: i32, tu: Option<NaiveDate>, den: Option<NaiveDate>) -> Result<Vec<DongLuu>, sqlx::Error> {
     type R = (i64, i32, NaiveDate, Option<Uuid>, DateTime<Utc>, Json<Dong>, Json<HashMap<String, String>>, Json<HashMap<String, String>>, bool);
     let r: Vec<R> = sqlx::query_as(&cl(
         so,
@@ -701,17 +713,10 @@ pub async fn ds_dong(p: &PgPool, so: i32, tu: Option<NaiveDate>, den: Option<Nai
     .bind(den)
     .fetch_all(&noi_doc(p, so))
     .await?;
-    // Tên người ở database chính
-    let ai: HashSet<Uuid> = r.iter().filter_map(|r| r.3).collect();
-    let ten: HashMap<Uuid, String> = if ai.is_empty() {
-        HashMap::new()
-    } else {
-        sqlx::query_as("SELECT id, full_name FROM users WHERE id = ANY($1)").bind(ai.into_iter().collect::<Vec<_>>()).fetch_all(p).await?.into_iter().collect()
-    };
     Ok(r.into_iter()
         .map(|(id, ban, ngay, nguoi_id, luc, Json(mut d), Json(o_tep), Json(tep), tu_sheet)| {
             d.extend(o_tep);
-            DongLuu { id, ban, ngay, nguoi: nguoi_id.and_then(|i| ten.get(&i).cloned()).unwrap_or_default(), nguoi_id, luc, d, tep, tu_sheet }
+            DongLuu { id, ban, ngay, nguoi: String::new(), nguoi_id, luc, d, tep, tu_sheet }
         })
         .collect())
 }

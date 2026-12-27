@@ -105,6 +105,13 @@ opt-level = 3
 [profile.dev.package.blake2]
 opt-level = 3
 
+# File WASM của `cargo leptos watch`: bỏ thông tin gỡ lỗi, tối ưu nhẹ. Để mặc định thì trình duyệt phải nạp file 250 MB mỗi lần mở trang
+[profile.wasm-dev]
+inherits = "dev"
+opt-level = 1
+debug = false
+strip = true
+
 # Cấu hình thu nhỏ file WASM khi build bản release
 [profile.wasm-release]
 inherits = "release"
@@ -129,6 +136,7 @@ bin-default-features = false
 lib-features = ["hydrate"]
 lib-default-features = false
 lib-profile-release = "wasm-release"
+lib-profile-dev = "wasm-dev"
 # Tên file JS/WASM/CSS có hash theo nội dung: mỗi bản build một tên, trình duyệt không dùng nhầm file cũ
 hash-files = true
 # Chỉ cho test: kiểm tra dữ liệu gửi từ trình duyệt (hàm server mặc định gửi dạng form, danh sách rỗng bị bỏ mất)

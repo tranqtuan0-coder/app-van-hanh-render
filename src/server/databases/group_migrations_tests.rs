@@ -115,6 +115,21 @@ async fn version_one_is_recorded_once() {
     // a second start runs nothing
     assert_eq!(apply(&w.main, "tiec", &bundled_for("tiec").unwrap()).await.unwrap(), 0);
     assert!(routing::blocked("tiec").is_none() && routing::writer("tiec").is_ok());
+    // the quick check at startup: only a complete, unchanged group is skipped
+    let mut list = bundled_for("tiec").unwrap();
+    let du = |list: Vec<GroupMigration>| {
+        let main = w.main.clone();
+        async move { du_ban(&main, &mut HashMap::new(), "tiec", &list).await }
+    };
+    assert!(du(list.clone()).await);
+    assert!(!du(tiec_list_with(ADD_COLUMN)).await, "còn bản chưa chạy");
+    assert!(!du(list[1..].to_vec()).await, "database có bản mới hơn code");
+    list[0].checksum = "khác".into();
+    assert!(!du(list).await, "file đã chạy bị sửa");
+    sqlx::query("UPDATE _nhom_migrations SET checksum = 'khác' WHERE nhom = 'ho_so'").execute(&w.main).await.unwrap();
+    assert_eq!(run_all(&w.main).await, 1);
+    assert!(routing::blocked("ho_so").is_some());
+    routing::unblock("ho_so");
     // a group whose database misses a table: error, not recorded, read-only
     let def = group("ho_so").unwrap();
     assert!(run_group(&w.target, def, &bundled_for("ho_so").unwrap()).await.unwrap_err().0.contains("thiếu bảng: ho_so_log"));

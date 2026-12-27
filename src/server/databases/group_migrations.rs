@@ -17,6 +17,7 @@
 //! - "Chuyển dữ liệu" copies the group's rows of `_nhom_migrations` with the tables (`transfer.rs`), so the target
 //!   does not run them again; removing a copy removes those rows too.
 
+use std::collections::HashMap;
 use sha2::{Digest, Sha256};
 use sqlx::types::Uuid;
 use sqlx::{PgConnection, PgPool};
@@ -270,9 +271,25 @@ pub async fn apply(main: &PgPool, code: &str, list: &[GroupMigration]) -> Result
     }
 }
 
+/// (nhóm, số bản, checksum) đã chạy trên một database.
+type DaChay = Vec<(String, i64, String)>;
+
+/// Lúc khởi động gần như nhóm nào cũng đã đủ bản cập nhật: mỗi database hỏi một câu cho mọi nhóm, đủ thì bỏ qua.
+/// Đọc không được (chưa có bảng, mất kết nối) thì coi như chưa đủ, `apply` kiểm và báo lỗi như cũ.
+async fn du_ban(main: &PgPool, da: &mut HashMap<Option<Uuid>, DaChay>, code: &str, list: &[GroupMigration]) -> bool {
+    let noi = routing::database_of(code);
+    if !da.contains_key(&noi) {
+        let r = sqlx::query_as("SELECT nhom, version, checksum FROM _nhom_migrations").fetch_all(&routing::pool_or(code, main)).await;
+        da.insert(noi, r.unwrap_or_default());
+    }
+    let co: Vec<_> = da[&noi].iter().filter(|d| d.0 == code).collect();
+    co.len() == list.len() && list.iter().all(|m| co.iter().any(|d| d.1 == m.version && d.2 == m.checksum))
+}
+
 /// Startup, after `routing::load`: every group with update files. Returns the number of groups with an error.
 pub async fn run_all(main: &PgPool) -> usize {
     let mut failed = 0;
+    let mut da: HashMap<Option<Uuid>, DaChay> = HashMap::new();
     for code in groups_with_updates() {
         let list = match bundled_for(code) {
             Ok(l) => l,
@@ -285,6 +302,9 @@ pub async fn run_all(main: &PgPool) -> usize {
                 continue;
             }
         };
+        if du_ban(main, &mut da, code, &list).await {
+            continue;
+        }
         match apply(main, code, &list).await {
             Ok(n) if n > 0 => tracing::info!("nhóm dữ liệu {code}: đã chạy {n} bản cập nhật."),
             Ok(_) => {}
@@ -292,7 +312,11 @@ pub async fn run_all(main: &PgPool) -> usize {
         }
     }
     for t in &crate::giao_dien::dang().the_moi {
-        match apply(main, &t.khoa, &crate::server::the_tu_tao::cap_nhat(&t.khoa)).await {
+        let list = crate::server::the_tu_tao::cap_nhat(&t.khoa);
+        if du_ban(main, &mut da, &t.khoa, &list).await {
+            continue;
+        }
+        match apply(main, &t.khoa, &list).await {
             Ok(n) if n > 0 => tracing::info!("thẻ {}: đã chạy {n} bản cập nhật.", t.khoa),
             Ok(_) => {}
             Err(_) => failed += 1,

@@ -1,5 +1,6 @@
 //! Số liệu cho các trang của thẻ và cho Trang chủ.
 
+use chrono::NaiveDate;
 use leptos::prelude::ServerFnError;
 
 use super::{duoc, hong, p, quyen, the, tinh_trang};
@@ -19,9 +20,14 @@ pub(super) fn ky_cua(ky: Option<&str>, nam: Option<i32>) -> Period {
     PeriodQuery::from_raw(ky, nam).resolve(Day::from(today_vn()))
 }
 
-async fn dong_trong(so: i32, k: Period) -> Result<Vec<DongLuu>, ServerFnError> {
+/// Từ ngày đầu tới trước ngày sau cùng.
+fn khoang(k: Period) -> (Option<NaiveDate>, Option<NaiveDate>) {
     let (dau, cuoi) = k.range();
-    let (dau, cuoi) = (dau.to_naive(), cuoi.to_naive().and_then(|d| d.succ_opt()));
+    (dau.to_naive(), cuoi.to_naive().and_then(|d| d.succ_opt()))
+}
+
+async fn dong_trong(so: i32, k: Period) -> Result<Vec<DongLuu>, ServerFnError> {
+    let (dau, cuoi) = khoang(k);
     kho::ds_dong(p(), so, dau, cuoi).await.map_err(hong)
 }
 
@@ -63,11 +69,11 @@ pub async fn danh_sach(u: &AuthUser, so: i32, ky: Option<String>, nam: Option<i3
     }
     let Some(the) = the(so).await? else { return Ok(None) };
     let k = ky_cua(ky.as_deref(), nam);
-    let (ds, q) = (loc(&the, k, tim).await?, quyen(u, &the).await?);
+    let q = quyen(u, &the).await?;
+    let (ds, sheet) = futures_util::try_join!(loc(&the, k, tim), async { tinh_trang(&the).await.map_err(hong) })?;
     let tong = ds.len();
     let so_trang = tong.div_ceil(MOI_TRANG).max(1);
     let trang = trang.clamp(1, so_trang);
-    let sheet = tinh_trang(&the).await.map_err(hong)?;
     Ok(Some(TrangDong {
         dong: ds.into_iter().skip((trang - 1) * MOI_TRANG).take(MOI_TRANG).map(|d| xem(u, &q, d)).collect(),
         co_dong: tong > 0 || co_dong(so).await?,
@@ -116,11 +122,13 @@ async fn cac_so(t: &TheTuTao, so: &[&TinhSo], ds: &[DongNgay<'_>], k: Period) ->
 }
 
 /// Các dòng cần để tính: có số "Từ trước đến nay" hoặc "Hôm nay" thì phải đọc rộng hơn kỳ đang chọn.
+fn khoang_tinh(so: &[&TinhSo], k: Period) -> (Option<NaiveDate>, Option<NaiveDate>) {
+    if so.iter().any(|s| s.trang_khac.is_none() && s.ky != Ky::Thang) { (None, None) } else { khoang(k) }
+}
+
 async fn dong_de_tinh(the: &The, so: &[&TinhSo], k: Period) -> Result<Vec<DongLuu>, ServerFnError> {
-    if so.iter().any(|s| s.trang_khac.is_none() && s.ky != Ky::Thang) {
-        return kho::ds_dong(p(), the.so, None, None).await.map_err(hong);
-    }
-    dong_trong(the.so, k).await
+    let (dau, cuoi) = khoang_tinh(so, k);
+    kho::ds_dong(p(), the.so, dau, cuoi).await.map_err(hong)
 }
 
 pub async fn tong_quan(u: &AuthUser, so: i32, ky: Option<String>, nam: Option<i32>) -> Result<Option<TongQuanThe>, ServerFnError> {
@@ -167,24 +175,32 @@ pub async fn mau_nhap(u: &AuthUser, so: i32) -> Result<Option<MauNhap>, ServerFn
 
 pub async fn trang_chu(u: &AuthUser) -> Result<Vec<SoTrangChu>, ServerFnError> {
     let k = ky_cua(None, None);
-    let mut ra = Vec::new();
+    let mut duoc_xem = Vec::new();
     for the in kho::ds(p()).await.map_err(hong)? {
-        if !duoc(u, the.so, "overview").await? {
-            continue;
+        if duoc(u, the.so, "overview").await? {
+            duoc_xem.push(the);
         }
-        let so: Vec<&TinhSo> = the.the.so.iter().filter(|s| s.trang_chu).collect();
-        let ds = if so.iter().any(|s| s.trang_khac.is_none()) {
-            match dong_de_tinh(&the, &so, k).await {
-                Ok(ds) => ds,
-                // Đã ghi log; Trang chủ vẫn hiện các thẻ khác
-                Err(_) => continue,
-            }
-        } else {
-            vec![]
-        };
-        let ngay = dong_ngay(&ds);
-        let dn: Vec<DongNgay> = ngay.iter().map(|(n, d)| DongNgay { ngay: n, d: &d.d }).collect();
-        ra.push(SoTrangChu { khoa: khoa(the.so), so: cac_so(&the.the, &so, &dn, k).await });
+    }
+    let mut ra = Vec::new();
+    // Hai thẻ một lượt: nhanh hơn từng thẻ mà vẫn chừa kết nối cho các ô khác của Trang chủ
+    for cap in duoc_xem.chunks(2) {
+        let (a, b) = futures_util::join!(so_trang_chu(&cap[0], k), async { match cap.get(1) { Some(t) => so_trang_chu(t, k).await, None => None } });
+        ra.extend(a.into_iter().chain(b));
     }
     Ok(ra)
+}
+
+/// Như `dong_de_tinh`, không đọc tên người (Trang chủ chỉ hiện số).
+async fn dong_trang_chu(the: &The, so: &[&TinhSo], k: Period) -> Result<Vec<DongLuu>, ServerFnError> {
+    let (dau, cuoi) = khoang_tinh(so, k);
+    kho::ds_dong_khong_ten(p(), the.so, dau, cuoi).await.map_err(hong)
+}
+
+/// `None` = đọc lỗi (đã ghi log); Trang chủ vẫn hiện các thẻ khác.
+async fn so_trang_chu(the: &The, k: Period) -> Option<SoTrangChu> {
+    let so: Vec<&TinhSo> = the.the.so.iter().filter(|s| s.trang_chu).collect();
+    let ds = if so.iter().any(|s| s.trang_khac.is_none()) { dong_trang_chu(the, &so, k).await.ok()? } else { vec![] };
+    let ngay = dong_ngay(&ds);
+    let dn: Vec<DongNgay> = ngay.iter().map(|(n, d)| DongNgay { ngay: n, d: &d.d }).collect();
+    Some(SoTrangChu { khoa: khoa(the.so), so: cac_so(&the.the, &so, &dn, k).await })
 }

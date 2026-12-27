@@ -4,6 +4,20 @@
 > Xong việc nào thì xóa dòng đó ở đây và ghi vào `tien-do.md` mục 5. Phát sinh việc mới thì thêm vào đây.
 > Đối chiếu với code ngày 26/12/2026, bản `e57f2a2`.
 
+## Sổ yêu cầu của người dùng
+
+> Người dùng yêu cầu 27/12/2026: "Tất cả các ý kiến, mục tôi yêu cầu đều phải được ghi nhận từng bước để chuẩn bị kỹ."
+> Nhận yêu cầu là ghi ngay một dòng: nguyên văn, chia bước, trạng thái từng bước (✓ xong và đã kiểm, ▶ đang làm, ○ chưa làm). Xong cả dòng thì chuyển sang `tien-do.md` mục 5.
+
+| Ngày | Yêu cầu (nguyên văn) | Các bước |
+|---|---|---|
+| 27/12 | "tôi muốn có 1 báo cáo bằng powerpoint. báo cáo tháng, quý, năm. các hạng mục tôi chọn trong app, hoặc có thể thêm nguồn bên ngoài, có thể tự chọn nội dung hiển thị. có phân tích nếu là dữ liệu bảng. có thể thêm slide… tải về được" (thiết kế ở nhánh đang làm, lên `main` cùng phần 1) | ✓ Thiết kế, duyệt · ▶ Phần 1: thẻ, nguồn trong app, gợi ý, kiểu, màu, đổi kỳ, tải · ○ Phần 2: nguồn ngoài, ghép nguồn, so sánh chéo, ảnh bìa, ảnh trước / sau · ○ Phần 3: tinh chỉnh từng slide |
+| 27/12 | "có lưu các bản tạo sẵn, sau này cần làm chỉ cần thay đổi kỳ lọc là ra kết quả mới không" | ✓ Đổi kỳ ra báo cáo mới, bản cũ giữ nguyên · ▶ Kiểm cùng phần 1 |
+| 27/12 | "tìm thêm mẫu đi" · "Ok. Thêm 12 mẫu" | ✓ Tìm mẫu · ✓ Viết kiểu 15 đến 26 · ✓ Slide Nhiều biểu đồ · ▶ Test đầy đủ, đo RAM, merge |
+| 27/12 | "App đang lag, việc tải dữ liệu trên máy local đang chậm" | ✓ Đo từng trang, tìm nguyên nhân · ✓ Sửa · ✓ Đo lại (L062) · ○ Người dùng xác nhận trên máy |
+| 27/12 | "Tại sao lại để lỗi này xảy ra" (về việc app chậm) | ✓ Ghi nguyên nhân ở L062 · ✓ Thêm bước đo tốc độ bắt buộc trước khi merge (`quy-trinh-repo.md` mục 5.1) |
+| 27/12 | "Tất cả các ý kiến, mục tôi yêu cầu đều phải được ghi nhận từng bước để chuẩn bị kỹ" | ✓ Sổ này · ✓ Quy tắc trong `CLAUDE.md` |
+
 | Nhóm | Số việc |
 |---|---|
 | A. Làm được ngay, không cần người dùng | 0 |

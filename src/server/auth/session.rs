@@ -76,8 +76,10 @@ pub async fn lookup(pool: &PgPool, token: &str) -> Result<Option<AuthUser>, sqlx
     if let Some(user) = cached(token) {
         return Ok(Some(user));
     }
-    let row: Option<(Uuid, String, String, String, bool, Option<Uuid>, bool)> = sqlx::query_as(
-        "SELECT e.id, e.username, e.full_name, e.role, e.must_change_password AND x.id IS NULL, e.department_id, x.id IS NOT NULL \
+    type Hang = (Uuid, String, String, String, bool, Option<Uuid>, bool, Option<Vec<String>>, bool);
+    let luot = super::users::luot_hien_thi();
+    let row: Option<Hang> = sqlx::query_as(
+        "SELECT e.id, e.username, e.full_name, e.role, e.must_change_password AND x.id IS NULL, e.department_id, x.id IS NOT NULL, e.thu_tu_the, e.tat_mua \
          FROM sessions s JOIN users u ON u.id = s.user_id \
          LEFT JOIN users x ON x.id = s.xem_thu_id AND u.role = 'ADMIN' \
          JOIN users e ON e.id = COALESCE(x.id, u.id) \
@@ -87,7 +89,11 @@ pub async fn lookup(pool: &PgPool, token: &str) -> Result<Option<AuthUser>, sqlx
     .bind(token)
     .fetch_optional(pool)
     .await?;
-    let user = row.and_then(|(id, ten, ho_ten, vai, tam, bo_phan, xem_thu)| user_from_row((id, ten, ho_ten, vai, tam, bo_phan)).map(|u| AuthUser { xem_thu, ..u }));
+    let user = row.and_then(|(id, ten, ho_ten, vai, tam, bo_phan, xem_thu, thu_tu, tat_mua)| {
+        // Trang nào cũng cần ngay sau đó: đi cùng câu này thì bớt một vòng đi về
+        super::users::nho_hien_thi(luot, id, (thu_tu.unwrap_or_default(), tat_mua));
+        user_from_row((id, ten, ho_ten, vai, tam, bo_phan)).map(|u| AuthUser { xem_thu, ..u })
+    });
     if let Some(u) = &user {
         remember(token, u);
     }

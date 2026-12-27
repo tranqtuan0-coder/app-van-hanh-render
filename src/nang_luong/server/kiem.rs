@@ -169,19 +169,19 @@ fn mot_muc(t: &TrungBinh, l: LoaiNgay) -> MucKy {
 
 pub async fn doc_kiem(pool: &PgPool, cd: &CaiDat, p: Period) -> Result<Kiem, sqlx::Error> {
     let (tu, den) = p.range();
-    let hang: Vec<HangKiem> = sqlx::query_as(
+    let (Some(tu), Some(den)) = (tu.to_naive(), den.to_naive()) else {
+        return Ok(Kiem { so: Default::default(), trung_binh: Default::default(), nguong: cd.nguong, lech: Vec::new() });
+    };
+    let nhom = routing::pool_or(NHOM, pool);
+    let hang = sqlx::query_as::<_, HangKiem>(
         "SELECT DISTINCT ON (loai, ngay) loai, ngay, nguoi_nhap, so FROM nang_luong_ngay WHERE loai = ANY($1) AND ngay BETWEEN $2 AND $3 ORDER BY loai, ngay, ghi_luc DESC, source_id",
     )
     .bind(KINDS.map(String::from).to_vec())
-    .bind(tu.to_naive())
-    .bind(den.to_naive())
-    .fetch_all(&routing::pool_or(NHOM, pool))
-    .await?;
+    .bind(tu)
+    .bind(den)
+    .fetch_all(&nhom);
+    let (hang, l) = tokio::try_join!(hang, lich(pool, cd.tu_ngay, tu, den))?;
     let mut so: [Vec<_>; 4] = Default::default();
-    let (Some(tu), Some(den)) = (hang.iter().map(|h| h.1).min(), hang.iter().map(|h| h.1).max()) else {
-        return Ok(Kiem { so, trung_binh: Default::default(), nguong: cd.nguong, lech: Vec::new() });
-    };
-    let l = lich(pool, cd.tu_ngay, tu, den).await?;
     let mut lech = Vec::new();
     for (loai, ngay, nguoi, s) in hang {
         let Some(k) = KINDS.iter().position(|x| *x == loai) else { continue };

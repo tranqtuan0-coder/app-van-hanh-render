@@ -56,6 +56,11 @@ async fn main() {
         .await
         .expect("Kết nối được nhưng chạy truy vấn thử bị lỗi");
     log!("Kết nối database thành công: {version}");
+    // Hỏi lại câu vừa rồi để biết một vòng đi về mất bao lâu: máy ở xa database thì trang nào cũng chậm theo số này
+    let luc = std::time::Instant::now();
+    if sqlx::raw_sql("SELECT 1").execute(&pool).await.is_ok() {
+        log!("Đường tới database: khoảng {} ms mỗi lượt hỏi", luc.elapsed().as_millis());
+    }
 
     // Chia sẻ pool cho server function, middleware và các đường dẫn xuất file
     db::init_pool(pool.clone());
@@ -97,7 +102,11 @@ async fn main() {
     // Phần 2: bản sao tra cứu thiết bị đúng kiểu trên mọi database (VIEW / bảng chép lại), vòng tự thử lại khi chưa
     // cập nhật được (C3 a), rồi kiểm dữ liệu lệch sau khi gỡ khóa ngoại (B8 a). Lỗi không dừng app.
     maintenance_dashboard::server::databases::lookup::arrange(&pool).await;
-    maintenance_dashboard::server::databases::checks::check_links(&pool).await;
+    // Chỉ để báo ở mục D nên chạy nền, không bắt mọi người chờ mới vào được app
+    tokio::spawn({
+        let pool = pool.clone();
+        async move { maintenance_dashboard::server::databases::checks::check_links(&pool).await }
+    });
     maintenance_dashboard::server::databases::lookup::spawn_retry(pool.clone());
 
     // Khóa Google nằm trong database (tab Kết nối): nạp vào bộ nhớ.

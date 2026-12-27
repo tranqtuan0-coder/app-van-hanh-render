@@ -22,17 +22,17 @@ type Dong = (NaiveDate, String, String, Vec<Option<f64>>);
 pub async fn dong_cua(pool: &PgPool, f: &FileNangLuong, p: Period) -> Result<(Vec<Ngay>, Vec<MucKy>), sqlx::Error> {
     let (tu, den) = p.range();
     let (Some(tu), Some(den)) = (tu.to_naive(), den.to_naive()) else { return Ok(Default::default()) };
-    let rows: Vec<Dong> = sqlx::query_as(
+    let nhom = routing::pool_or(NHOM, pool);
+    let rows = sqlx::query_as::<_, Dong>(
         "SELECT DISTINCT ON (ngay) ngay, su_kien, nguoi_nhap, so FROM nang_luong_ngay \
          WHERE loai = $1 AND ngay BETWEEN $2 AND $3 ORDER BY ngay DESC, ghi_luc DESC, source_id",
     )
     .bind(f.kind)
     .bind(tu)
     .bind(den)
-    .fetch_all(&routing::pool_or(NHOM, pool))
-    .await?;
-    let tu_ngay = kiem::cai_dat(pool).await?.tu_ngay;
-    let lich = kiem::lich(pool, tu_ngay, tu, den).await?;
+    .fetch_all(&nhom);
+    let lich = async { kiem::lich(pool, kiem::cai_dat(pool).await?.tu_ngay, tu, den).await };
+    let (rows, lich) = tokio::try_join!(rows, lich)?;
     let tb = TrungBinh::tinh(rows.iter().filter_map(|r| {
         let m = lich.cua(r.0)?;
         Some((m.loai, m.line, r.3.get(f.tong).copied().flatten()?))
@@ -150,12 +150,17 @@ pub async fn so_lieu(file: usize, ky: Option<String>, nam: Option<i32>) -> Resul
     }
     let pool = crate::server::db::pool();
     let p = PeriodQuery::from_raw(ky.as_deref(), nam).resolve(Day::from(today_vn()));
-    let (mut ngay, trung_binh) = dong_cua(pool, f, p).await.map_err(loi_he_thong)?;
-    let co_nguon = co_nguon(pool, Some(f.kind)).await.map_err(loi_he_thong)?;
-    let (nhap, mut cho, cua) = tokio::try_join!(super::nhap::nguon_nhap(pool, f), super::nhap::dang_cho(pool, f), super::nhap::ngay_cua_minh(pool, f, &toi)).map_err(loi_he_thong)?;
+    let ((mut ngay, trung_binh), co_nguon, nhap, mut cho, cua, cd) = tokio::try_join!(
+        dong_cua(pool, f, p),
+        co_nguon(pool, Some(f.kind)),
+        super::nhap::nguon_nhap(pool, f),
+        super::nhap::dang_cho(pool, f),
+        super::nhap::ngay_cua_minh(pool, f, &toi),
+        kiem::cai_dat(pool)
+    )
+    .map_err(loi_he_thong)?;
     let duoc = |ngay: &String| toi.role.can_edit() || cua.contains(ngay);
     ngay.iter_mut().for_each(|n| n.editable = duoc(&n.ngay));
     cho.iter_mut().for_each(|c| c.cua_minh = duoc(&c.ngay));
-    let tu_lich = kiem::cai_dat(pool).await.map_err(loi_he_thong)?.tu_ngay.to_string();
-    Ok(Some(SoLieu { tu_lich, co_nguon, ky: p.label(), ngay, trung_binh, nhap: nhap.is_some(), hom_nay: today_vn().to_string(), cho }))
+    Ok(Some(SoLieu { tu_lich: cd.tu_ngay.to_string(), co_nguon, ky: p.label(), ngay, trung_binh, nhap: nhap.is_some(), hom_nay: today_vn().to_string(), cho }))
 }

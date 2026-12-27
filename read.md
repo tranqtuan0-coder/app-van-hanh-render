@@ -1311,3 +1311,16 @@ Ghi mọi lỗi từ lúc build đến lúc deploy tính năng. Quy tắc ghi: `
 - **Làm nặng thêm:** gửi file chạy chung vòng với đồng bộ Sheet và chung pool với các trang; `/tien-do` hỏi mỗi giây, lần nào cũng tra phiên.
 - **Cách sửa:** `db::tuy_chon` dùng cho mọi pool: ping tối đa 3 giây; thấy một kết nối chết thì kiểm lại mọi kết nối cùng thời. Câu tra phiên, tra quyền quá 5 giây thì hỏi lại bằng kết nối khác (`db::hoi_lai`). Việc nền có pool riêng (`db::pool_nen`); gửi file, ảnh lên Google là vòng riêng (`scheduler::vong_gui_file`). `/tien-do` chỉ tra phiên một lần cho mỗi việc.
 - **Đo (mạng giả trễ 60 ms, làm chết 10 kết nối, mở 8 trang cùng lúc):** trước 40 giây, 2 trang lỗi 503; sau 6,5 giây, không trang nào lỗi. Đường truyền hẹp mà file lớn thì các trang vẫn có thể chậm vì chung một đường mạng [Suy luận].
+
+### L062. App chạy local lag, tải dữ liệu chậm: Đã sửa, chờ người dùng xác nhận
+
+- **Ngày ghi:** 27/12/2026. Người dùng: "App đang lag, việc tải dữ liệu trên máy local đang chậm".
+- **Nguyên nhân (đo trên máy thử, đường tới database trễ 200 ms):**
+  1. File giao diện của `cargo leptos watch` nặng 250 MB, trong đó 196 MB là tên hàm để gỡ lỗi. Ngày 21/12 mới 108 MB. Bản chính thức chỉ 13 MB nên trên web không thấy.
+  2. Khởi động hỏi database khoảng 240 lượt nối tiếp mới mở cổng (102 câu thêm cài đặt mặc định từng dòng, kiểm từng nhóm dữ liệu, kiểm dữ liệu lệch).
+  3. Nhiều trang hỏi nối tiếp các câu không phụ thuộc nhau; trang nào cũng tốn thêm một câu đọc thứ tự thẻ.
+- **Vì sao để xảy ra:** thử với database nằm ngay trên máy nên không thấy chậm; lần L043 chỉ đo 4 trang; không theo dõi kích thước file giao diện bản local.
+- **Cách sửa:** `[profile.wasm-dev]` trong `Cargo.toml`; `ensure_defaults` hai câu; `group_migrations::du_ban` hỏi một câu cho mọi nhóm; `check_links` chạy nền; thứ tự thẻ đọc kèm câu tra phiên (`users::HIEN_THI`); Năng Lượng, thẻ tự tạo, Tài khoản hỏi cùng lúc.
+- **Đo trước / sau (trễ 200 ms):** khởi động 51 giây còn 14 giây; Trang chủ 2,0–2,8 còn 1,8 giây; Điện 2,0–2,2 còn 0,8 giây; Danh sách thiết bị 1,0–1,4 còn 0,8 giây; Cài đặt 1,2–1,4 còn 0,4 giây; Tổng quan sửa chữa vẫn 1,2 giây (chưa sửa). File giao diện local 250 MB còn 32 MB, trình duyệt nạp 0,8–0,95 giây còn 0,2 giây.
+- **Phòng lại:** bước đo bắt buộc ở `docs/quy-trinh-repo.md` mục 5.1; log khởi động ghi "Đường tới database: khoảng N ms mỗi lượt hỏi".
+- **Chưa biết:** máy của người dùng cách database bao nhiêu ms, chưa đo trên máy đó.
