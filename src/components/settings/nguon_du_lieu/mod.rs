@@ -20,6 +20,7 @@ mod o_bao_tri;
 mod o_du_lieu_chung;
 mod o_lich_tiec;
 mod o_nang_luong;
+mod o_the;
 mod xoa_nguon;
 
 use leptos::prelude::*;
@@ -30,7 +31,7 @@ use crate::api::databases::{list_data_groups, list_databases};
 use crate::api::google_keys::{google_app_keys, list_google_keys};
 use crate::event_visual::api::mail_settings_get;
 use crate::event_visual::ui::LichTiecNguon;
-use crate::api::sheet_sources::{list_sheet_sources, SheetSourceItem};
+use crate::api::sheet_sources::{list_sheet_sources, SheetSourceItem, VAT_TU};
 use crate::components::equipment_table::{ErrorNotice, TableSkeleton};
 use crate::components::sheet_sync_modal::SheetSyncModal;
 use crate::ho_so::api::hoso_settings_get;
@@ -46,11 +47,12 @@ use self::form_nguon::{FormTarget, SourceFormModal};
 use self::them_nhieu_nguon::{LoaiNguon, ThemNhieuNguon};
 use self::hang_nut::HangNutApp;
 use self::o_bao_tri::OBaoTri;
+use self::o_the::OThe;
 use self::o_du_lieu_chung::{xem_muc::XemMucPanel, CuaSoDlc, DlcCtx, ODuLieuChung};
 use self::o_lich_tiec::{KhungMail, OLichTiec};
 use self::o_nang_luong::ONangLuong;
 use self::xoa_nguon::DeleteSourceModal;
-use crate::the_moi::ui::{the_mo, CaiDatThe, HangThe};
+use crate::the_moi::ui::{the_mo, CaiDatThe, NutThemThe, TheMo};
 
 #[component]
 pub fn DataSourcesPanel() -> impl IntoView {
@@ -116,19 +118,17 @@ pub fn DataSourcesPanel() -> impl IntoView {
 
     // Thẻ tự tạo: `?the=moi` (Thêm thẻ), `?the=tt3` (quản lý thẻ), `&sua=1` (sửa thẻ)
     let the = Memo::new(move |_| the_mo(&search.get()));
-    let the_dang = Signal::derive(move || the.get().is_some());
-    let the_rev = RwSignal::new(0u32);
-    let the_ds = Resource::new(move || (the_rev.get(), the.get().is_some()), |(_, on)| async move { if on { crate::the_moi::api::the_moi_ds().await } else { Ok(Vec::new()) } });
+    let the_dang = Signal::derive(move || the.get().is_some_and(|t| !matches!(t, TheMo::Xem(_))));
+    let the_ds = Resource::new(move || (refresh.get(), the.get().is_some()), |(_, on)| async move { if on { crate::the_moi::api::the_moi_ds().await } else { Ok(Vec::new()) } });
 
     view! {
         <div class:hidden=move || xem_cho_duyet.get() || dlc.dang_xem.with(|d| d.is_some())>
-            <HangThe dang_mo=the />
+            <NutThemThe />
             <HangNutApp current=current an=the_dang list=list mr=mr hoso=hoso keys=keys root=root />
         </div>
 
-        <CaiDatThe dang_mo=the ds=the_ds reload=Callback::new(move |_| the_rev.update(|n| *n += 1)) />
         {reactive_view(move || match current.get() {
-            _ if the.get().is_some() => ().into_any(),
+            _ if the_dang.get() => ().into_any(),
             _ if xem_cho_duyet.get() => view! { <ChoDuyetPanel ds=ghi rev=ghi_rev /> }.into_any(),
             AppTab::DuLieuChung if dlc.dang_xem.with(|d| d.is_some()) => view! { <XemMucPanel ctx=dlc /> }.into_any(),
             // Panel của gói đóng kín có Transition riêng (Resource tạo ở trên): dựng thẳng, không bọc trong Transition của trang này
@@ -144,12 +144,7 @@ pub fn DataSourcesPanel() -> impl IntoView {
                         match items {
                             Ok(items) => {
                                 // Key the app of this tab uses (shown on every source row); a failed read is not "no key"
-                                let app = match tab {
-                                    AppTab::LichTiec => "events",
-                                    AppTab::NangLuong => "nangluong",
-                                    AppTab::DuLieuChung => "common_data",
-                                    _ => "maintenance",
-                                };
+                                let app = tab.app();
                                 let (share, keys_failed) = match (&key_list, &app_key_list) {
                                     (Ok(k), Ok(ak)) => (share_for(app, k, ak), false),
                                     _ => (None, true),
@@ -170,6 +165,21 @@ pub fn DataSourcesPanel() -> impl IntoView {
                                 } else if tab == AppTab::NangLuong {
                                     view! {
                                         <ONangLuong
+                                            items=items
+                                            share=share
+                                            keys_failed=keys_failed
+                                            form_open=form_open
+                                            delete_target=delete_target
+                                            sync_target=sync_target
+                                            on_changed=on_changed
+                                        />
+                                    }
+                                    .into_any()
+                                } else if let AppTab::VatTu | AppTab::The(_) = tab {
+                                    let kind = if tab == AppTab::VatTu { VAT_TU } else { tab.key() };
+                                    view! {
+                                        <OThe
+                                            kind=kind
                                             items=items
                                             share=share
                                             keys_failed=keys_failed
@@ -220,6 +230,7 @@ pub fn DataSourcesPanel() -> impl IntoView {
             .into_any(),
         })}
 
+        <CaiDatThe dang_mo=the ds=the_ds reload=on_changed />
         <CuaSoDlc cua_so=dlc.cua_so on_changed=on_changed />
         {move || {
             form_open.get().map(|target| if let FormTarget::New(kind) = target { view! {

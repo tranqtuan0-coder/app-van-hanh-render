@@ -319,12 +319,12 @@ pub fn header_report(kind: Kind, header: &[String]) -> HeaderReport {
 }
 
 /// So hàng tiêu đề với các cột cần có; `None` = không có hàng tiêu đề để so.
-pub fn bao_cao_cot(can: &[(&'static str, bool)], rows: &[Vec<String>], header_row: i32) -> Option<HeaderReport> {
+pub fn bao_cao_cot(can: &[(&str, bool)], rows: &[Vec<String>], header_row: i32) -> Option<HeaderReport> {
     split_header(rows, header_row).ok().map(|(h, _)| header_report_for(can, h))
 }
 
 /// Same for any list of (header name, required), e.g. the Năng Lượng files.
-pub fn header_report_for(expected: &[(&'static str, bool)], header: &[String]) -> HeaderReport {
+pub fn header_report_for(expected: &[(&str, bool)], header: &[String]) -> HeaderReport {
     let by_name: HashMap<String, usize> = {
         let mut m = HashMap::new();
         for (i, h) in header.iter().enumerate() {

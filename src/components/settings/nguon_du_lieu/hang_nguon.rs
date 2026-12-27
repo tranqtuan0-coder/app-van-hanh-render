@@ -2,10 +2,9 @@
 
 use leptos::prelude::*;
 use crate::components::toast::Toasts;
-use crate::api::du_lieu_chung::{preview_common_sync, KIND as DU_LIEU_CHUNG};
-use crate::api::sheet_sync::{preview_sheet_sync, SyncPreview};
-use crate::event_visual::api::preview_banquet_sync;
-use crate::nang_luong::api::preview_energy_sync;
+use crate::api::du_lieu_chung::KIND as DU_LIEU_CHUNG;
+use crate::api::sheet_sync::SyncPreview;
+use crate::components::sheet_sync_modal::xem_truoc;
 use crate::api::sheet_sources::{set_sheet_source_active, set_sheet_source_interval, test_sheet_source, SheetCheckResult, SheetSourceItem};
 use super::chi_tiet_loi::ChiTietLoi;
 use super::nhan_khop_cot::NhanKhopCot;
@@ -87,12 +86,10 @@ pub(super) fn HangNguon(
     // "Đồng bộ app" mờ; sau khi bấm, sáng khi Sheet có dữ liệu mới / khác app. Nguồn Sheet chỉ có chiều Sheet → app nên
     // không có nút "Đồng bộ sheet".
     let id_for_data = item.id.clone();
-    let is_banquet = item.kind == "banquet";
-    let is_energy = crate::nang_luong::cot::la_nang_luong(&item.kind);
-    let is_common = item.kind == DU_LIEU_CHUNG;
+    let kind_data = item.kind.clone();
     let data_check = Action::new(move |_: &()| {
-        let id = id_for_data.clone();
-        async move { if is_banquet { preview_banquet_sync(id).await } else if is_energy { preview_energy_sync(id).await } else if is_common { preview_common_sync(id).await } else { preview_sheet_sync(id).await } }
+        let (kind, id) = (kind_data.clone(), id_for_data.clone());
+        async move { xem_truoc(&kind, id).await }
     });
     let data_result = Signal::derive(move || {
         data_check.value().get().map(|r| r.unwrap_or_else(|_| SyncPreview::blocked(NETWORK_ERROR)))
@@ -206,7 +203,7 @@ pub(super) fn HangNguon(
                 </div>
                 <div>
                     {badge}
-                    {is_common.then(|| if hai_chieu {
+                    {(item.kind == DU_LIEU_CHUNG).then(|| if hai_chieu {
                         view! { <p class="mt-1.5 text-xs text-slate-400" title="Sheet ⇄ app; sửa, xóa trong app chờ duyệt rồi mới ghi lên Sheet">"Hai chiều"</p> }
                     } else {
                         view! { <p class="mt-1.5 text-xs text-slate-400" title="Sheet → app; app không ghi lên Sheet">"Chỉ đọc"</p> }

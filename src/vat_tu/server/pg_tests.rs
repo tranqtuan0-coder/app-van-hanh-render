@@ -300,3 +300,70 @@ async fn sua_lan_nhap_xuat_kiem() {
     doi_phieu(&p, &sep, &nhap, &ph("NHAP", &v, "6", &b, "")).await.unwrap();
     assert_eq!(con(&p, &v).await.0, Some(14.0));
 }
+
+/// Nguồn đồng bộ: giống hệt Sheet cho lượt của nguồn, không đụng lượt nhập trong app và lượt của nguồn khác.
+#[tokio::test]
+async fn nguon_dong_bo_theo_lich() {
+    use super::dong_bo::chay_bang;
+    let Some((p, me)) = dung().await else { return };
+    let nay = "2026-12-26".parse().unwrap();
+    let bang = |dong: &[[&str; 6]]| {
+        let l: Vec<Vec<String>> = std::iter::once(&["MÃ", "TÊN VẬT TƯ", "ĐVT", "NGÀY", "SL NHẬP", "KHO"]).chain(dong).map(|r| r.map(String::from).to_vec()).collect();
+        nhap_sheet::phan_tich("NHẬP", "VT", &l, nay).unwrap()
+    };
+    let dem = || async { sqlx::query_scalar::<_, i64>("SELECT count(*) FROM vat_tu_phieu").fetch_one(&p).await.unwrap() };
+    let (a, b) = (Uuid::from_u128(1), Uuid::from_u128(2));
+    let d1 = ["V1", "Ổ cắm", "", "01/12/2026", "5", "Kho A"];
+    let d2 = ["V2", "Dây điện", "Mét", "02/12/2026", "10", "Kho A"];
+
+    // Đưa vào một lần trước, sau đó đặt làm nguồn: nhận lại, không ra hai lần
+    nhap_sheet::chay(&p, bang(&[d1]), &[], true).await.unwrap();
+    let xem = chay_bang(&p, a, bang(&[d1, d2]), false, false).await.unwrap();
+    assert_eq!((xem.new_rows, dem().await), (2, 1), "một vật tư mới, một lượt mới; xem trước không ghi");
+    let k = chay_bang(&p, a, bang(&[d1, d2]), true, false).await.unwrap();
+    assert!(k.committed);
+    assert_eq!(dem().await, 2);
+    assert_eq!(chay_bang(&p, a, bang(&[d1, d2]), true, false).await.unwrap().new_rows, 0);
+
+    // Tab khác có một lượt y hệt là lượt thứ hai, đồng bộ lại nhiều lần vẫn vậy
+    for _ in 0..2 {
+        chay_bang(&p, b, bang(&[d1]), true, false).await.unwrap();
+        chay_bang(&p, a, bang(&[d1, d2]), true, false).await.unwrap();
+        assert_eq!(dem().await, 3);
+    }
+
+    // Ô trống trong app được điền theo Sheet; ô đã có thì giữ
+    let d1b = ["V1", "Ổ cắm", "Cái", "01/12/2026", "5", "Kho A"];
+    sqlx::query("UPDATE vat_tu SET dvt = 'Cuộn' WHERE ma = 'V2'").execute(&p).await.unwrap();
+    assert_eq!(chay_bang(&p, a, bang(&[d1b, d2]), true, false).await.unwrap().updated_rows, 1);
+    let dvt: Vec<String> = sqlx::query_scalar("SELECT dvt FROM vat_tu ORDER BY ma").fetch_all(&p).await.unwrap();
+    assert_eq!(dvt, ["Cái", "Cuộn"]);
+
+    // Lượt nhập trong app còn nguyên khi Sheet bớt dòng; vật tư không bị xóa
+    let v2: Uuid = sqlx::query_scalar("SELECT id FROM vat_tu WHERE ma = 'V2'").fetch_one(&p).await.unwrap();
+    let kho_a: Uuid = sqlx::query_scalar("SELECT id FROM vat_tu_kho").fetch_one(&p).await.unwrap();
+    ghi_phieu(&p, me, "Thử", &ph("NHAP", &v2.to_string(), "3", &kho_a.to_string(), "")).await.unwrap();
+    let k = chay_bang(&p, a, bang(&[d1b]), true, false).await.unwrap();
+    assert_eq!((k.not_in_sheet_total, dem().await), (1, 3));
+    assert_eq!(con(&p, &v2.to_string()).await.1, [("KHO A".to_string(), 3.0)]);
+
+    // Vật tư đổi tên trong app: lượt cũ giữ nguyên, lượt mới cùng tên cũ vẫn vào; tên lạ thì không vào, có lý do
+    sqlx::query("UPDATE vat_tu SET ten = 'Ổ cắm đôi' WHERE ma = 'V1'").execute(&p).await.unwrap();
+    let them = ["V1", "Ổ cắm", "Cái", "03/12/2026", "2", "Kho A"];
+    let k = chay_bang(&p, a, bang(&[d1b, them]), true, false).await.unwrap();
+    assert_eq!((k.new_rows, k.not_in_sheet_total, k.error_rows), (1, 0, 0));
+    let la = ["V1", "Bóng đèn", "Cái", "04/12/2026", "2", "Kho A"];
+    let k = chay_bang(&p, a, bang(&[d1b, them, la]), true, false).await.unwrap();
+    assert_eq!((k.new_rows, k.not_in_sheet_total), (0, 0));
+    assert!(k.issues.iter().any(|i| i.message.contains("hai tên")), "{:?}", k.issues);
+
+    // Mất hơn một nửa của nguồn từ 20 lượt: dừng, chờ xác nhận
+    let nhieu: Vec<String> = (1..=30).map(|i| i.to_string()).collect();
+    let nhieu: Vec<[&str; 6]> = nhieu.iter().map(|i| ["V9", "Ốc", "Con", "05/12/2026", i.as_str(), "Kho B"]).collect();
+    chay_bang(&p, b, bang(&nhieu), true, false).await.unwrap();
+    let truoc = dem().await;
+    let k = chay_bang(&p, b, bang(&nhieu[..2]), true, false).await.unwrap();
+    assert!(!k.ok && !k.confirm_reason.is_empty() && dem().await == truoc);
+    assert!(chay_bang(&p, b, bang(&nhieu[..2]), true, true).await.unwrap().committed);
+    assert_eq!(dem().await, truoc - 28);
+}

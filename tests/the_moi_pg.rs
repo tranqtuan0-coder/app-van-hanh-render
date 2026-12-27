@@ -79,7 +79,7 @@ async fn quyen_theo_tung_the_va_xoa_that() {
     assert!(!b.goi(the_moi_xoa_dong(so, id, 1)).await.unwrap().ok);
     assert!(ed.goi(the_moi_luu_dong(so, id, 1, { let mut d = d.clone(); d.insert(ma("Công việc"), "Thay 2 đèn".into()); d })).await.unwrap().ok);
     // Quá 24h ngày hôm sau: người nhập không sửa, xóa được nữa
-    sqlx::query("UPDATE the_tu_tao_dong SET created_at = created_at - interval '2 days'").execute(&p).await.unwrap();
+    sqlx::query(&format!("UPDATE {k}_dong SET created_at = created_at - interval '2 days'")).execute(&p).await.unwrap();
     let r = a.goi(the_moi_luu_dong(so, id, 2, d.clone())).await.unwrap();
     assert!(!r.ok && r.message.contains("24h"), "{}", r.message);
     assert!(!a.goi(the_moi_xoa_dong(so, id, 2)).await.unwrap().ok);
@@ -105,11 +105,12 @@ async fn quyen_theo_tung_the_va_xoa_that() {
     let mut the = l.the.clone();
     the.noi.kieu = KieuNoi::DocSheet;
     assert!(!ad.goi(the_moi_luu(LuuThe { ban: t.ban, the, ..sua.clone() })).await.unwrap().ok);
-    assert_eq!((t.so_dong, dem(&p, "the_tu_tao_dong").await), (1, 1));
+    assert_eq!((t.so_dong, dem(&p, &format!("{k}_dong")).await), (1, 1));
 
     // Xóa thẻ là xóa thật, cả dòng, quyền, màu, thứ tự; mở lại thì không còn
     assert!(ad.goi(the_moi_xoa(so)).await.unwrap().ok);
-    assert_eq!((dem(&p, "the_tu_tao").await, dem(&p, "the_tu_tao_dong").await), (0, 0));
+    let con: bool = sqlx::query_scalar("SELECT to_regclass($1) IS NOT NULL").bind(format!("{k}_dong")).fetch_one(&p).await.unwrap();
+    assert_eq!((dem(&p, "the_tu_tao").await, con), (0, false));
     assert!(maintenance_dashboard::apps::find(&k).is_none());
     assert!(!ad.goi(the_moi_luu_dong(so, 0, 0, d)).await.unwrap().ok);
 }

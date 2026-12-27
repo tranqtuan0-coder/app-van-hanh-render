@@ -1,4 +1,5 @@
-//! Google Sheet và Excel của thẻ: xem cột để dựng thẻ, đưa dữ liệu vào một lần, đọc theo lịch, ghi thêm dòng mới.
+//! Google Sheet và Excel của thẻ: xem cột để dựng thẻ, đưa dữ liệu vào một lần, ghi thêm dòng mới.
+//! Đọc theo lịch: mỗi tab là một nguồn ở Cài đặt dữ liệu, xem `server/the_nguon.rs`.
 //! App chỉ dùng cột đang có và chỉ thêm dòng ở cuối; không thêm cột, không tạo tab, không sửa dòng cũ trên Sheet.
 
 use std::collections::BTreeMap;
@@ -17,37 +18,39 @@ use crate::server::ghi_sheet::google::{Bang, SheetThat};
 use crate::server::ghi_sheet::logic::O as OSheet;
 use crate::server::ghi_sheet::them_cuoi::{self, Cot};
 use crate::server::nhieu_bang;
+use crate::server::sheet_sync::db::SyncError;
 use crate::server::sheets::{self, GoogleApp, SheetError};
-use crate::server::the_tu_tao::{self as kho};
+use crate::api::sheet_sync::SyncPreview;
+use crate::server::{nguon_chung, sheet_sources, sync_schedule, the_nguon};
+use crate::server::the_tu_tao::{self as kho, vung, Loi};
 use crate::the_moi::api::DocTab;
 use crate::the_tu_tao::tu_bang::{tim_cot, tu_bang};
-use crate::the_tu_tao::{Dong, KieuNoi, LoaiO, TheTuTao};
+use crate::the_tu_tao::{khoa, Dong, KieuNoi, LoaiO, TheTuTao};
 
-/// Dùng khóa Google của Dữ liệu chung.
-const KHOA: GoogleApp = GoogleApp::CommonData;
+/// Khóa Google của thẻ (Cài đặt dữ liệu › Kết nối › B); thẻ chưa tạo (0) dùng khóa của Dữ liệu chung.
+fn khoa_cua(so: i32) -> GoogleApp {
+    if so > 0 { GoogleApp::The(so) } else { GoogleApp::CommonData }
+}
+
 /// Số dòng gửi Google mỗi lượt.
 const MOI_LUOT: i64 = 200;
 const CHO: Duration = Duration::from_secs(90);
 
-fn vung(tab: &str) -> String {
-    format!("'{}'", tab.replace('\'', "''"))
-}
-
-fn cau_loi(e: SheetError, link: &str, tab: &str) -> String {
-    let email = sheets::service_account_email(KHOA);
+fn cau_loi(k: GoogleApp, e: SheetError, link: &str, tab: &str) -> String {
+    let email = sheets::service_account_email(k);
     match e {
         SheetError::NotShared => format!("Chưa có quyền ghi. Mở Sheet, bấm Chia sẻ, đặt email {} thành Người chỉnh sửa.", email.as_deref().unwrap_or("(chưa có khóa Google)")),
         e => sheets::user_message(&e, link, &vung(tab), email.as_deref()),
     }
 }
 
-pub async fn xem_tab(u: &AuthUser, links: &str) -> Vec<TepXem> {
-    nhieu_bang::xem(p(), KHOA, u.id, links, |_, t, l| nhieu_bang::nhan_chung(t, l)).await
+pub async fn xem_tab(u: &AuthUser, so: i32, links: &str) -> Vec<TepXem> {
+    nhieu_bang::xem(p(), khoa_cua(so), u.id, links, |_, t, l| nhieu_bang::nhan_chung(t, l)).await
 }
 
 /// (tên file, tiêu đề cột, các hàng dữ liệu có chữ).
-async fn bang(u: Uuid, link: &str, tab: &str) -> Result<(String, Vec<String>, Vec<Vec<String>>), String> {
-    let (file, mut luoi) = nhieu_bang::doc(p(), KHOA, u, link, tab).await?;
+async fn bang(k: GoogleApp, u: Uuid, link: &str, tab: &str) -> Result<(String, Vec<String>, Vec<Vec<String>>), String> {
+    let (file, mut luoi) = nhieu_bang::doc(p(), k, u, link, tab).await?;
     let hang = dong_tieu_de(&luoi[..luoi.len().min(15)]);
     if luoi.len() <= hang {
         return Err(format!("Tab {tab} chưa có dữ liệu."));
@@ -56,8 +59,8 @@ async fn bang(u: Uuid, link: &str, tab: &str) -> Result<(String, Vec<String>, Ve
     Ok((file, luoi.pop().unwrap_or_default(), dong))
 }
 
-pub async fn doc_tab(u: &AuthUser, link: &str, tab: &str) -> Result<DocTab, ServerFnError> {
-    let (file, cot, dong) = bang(u.id, link, tab).await.map_err(ServerFnError::new)?;
+pub async fn doc_tab(u: &AuthUser, so: i32, link: &str, tab: &str) -> Result<DocTab, ServerFnError> {
+    let (file, cot, dong) = bang(khoa_cua(so), u.id, link, tab).await.map_err(ServerFnError::new)?;
     let mut the = tu_bang(&file, &cot, &dong);
     the.noi.tab = tab.to_string();
     if !link.starts_with(crate::api::nhieu_bang::DAU_TAM) {
@@ -91,10 +94,7 @@ fn ke_sai(sai: &BTreeMap<String, usize>) -> String {
 pub async fn dua_vao(u: &AuthUser, so: i32, link: &str, tab: &str) -> Result<MutationResult, ServerFnError> {
     let bao = |c: String| Ok(MutationResult::failure(c));
     let Some(the) = super::the(so).await? else { return bao("Thẻ này không còn. Hãy tải lại trang.".into()) };
-    if the.the.noi.kieu == KieuNoi::DocSheet {
-        return bao("Thẻ này đang đọc thẳng từ Google Sheet, không đưa thêm file vào được.".into());
-    }
-    let (file, tieu_de, hang) = match bang(u.id, link, tab).await {
+    let (file, tieu_de, hang) = match bang(khoa_cua(so), u.id, link, tab).await {
         Ok(b) => b,
         Err(e) => return bao(e),
     };
@@ -116,14 +116,15 @@ pub async fn dua_vao(u: &AuthUser, so: i32, link: &str, tab: &str) -> Result<Mut
 
 /// Kiểm trước khi lưu thẻ: đọc được tab, đủ cột; thẻ ghi Sheet thì thử luôn quyền ghi (thêm một dòng trống rồi xóa trong
 /// cùng một lô, Sheet không đổi).
-pub async fn kiem(the: &TheTuTao) -> Result<(), String> {
+pub async fn kiem(so: i32, the: &TheTuTao) -> Result<(), String> {
     let n = &the.noi;
     if !n.co_sheet() {
         return Ok(());
     }
-    let cau = |e| cau_loi(e, &n.link, &n.tab);
+    let k = khoa_cua(so);
+    let cau = |e| cau_loi(k, e, &n.link, &n.tab);
     let viec = async {
-        let b = SheetThat::mo_tab(KHOA, &n.link, &vung(&n.tab)).await.map_err(cau)?;
+        let b = SheetThat::mo_tab(k, &n.link, &vung(&n.tab)).await.map_err(cau)?;
         let nd = b.doc().await.map_err(cau)?;
         let can: Vec<&str> = n.ghep.values().map(|c| c.as_str()).collect();
         if n.kieu == KieuNoi::DocSheet {
@@ -150,26 +151,19 @@ impl From<sqlx::Error> for Hong {
     }
 }
 
+impl From<Loi> for Hong {
+    fn from(e: Loi) -> Self {
+        match e {
+            Loi::Bao(c) => Hong::Cau(c),
+            Loi::Db(e) => Hong::Db(e),
+        }
+    }
+}
+
 impl From<String> for Hong {
     fn from(e: String) -> Self {
         Hong::Cau(e)
     }
-}
-
-/// Đọc cả tab rồi thay nội dung của thẻ. Sheet thiếu cột đã ghép thì dừng, giữ số liệu cũ.
-async fn doc_ve(pool: &sqlx::PgPool, so: i32, the: &TheTuTao) -> Result<String, Hong> {
-    let n = &the.noi;
-    let luoi = sheets::fetch_values(KHOA, &n.link, &vung(&n.tab)).await.map_err(|e| sheets::user_message(&e, &n.link, &vung(&n.tab), sheets::service_account_email(KHOA).as_deref()))?;
-    let can: Vec<&str> = n.ghep.values().map(|c| c.as_str()).collect();
-    let hang = them_cuoi::hang_tieu_de(&luoi, &can);
-    let (cot, thieu) = tim_cot(&n.ghep, luoi.get(hang).map(|r| r.as_slice()).unwrap_or_default());
-    if !thieu.is_empty() {
-        return Err(format!("Sheet không còn cột: {}. App giữ số liệu của lần đọc trước.", thieu.join(", ")).into());
-    }
-    let mut sai = BTreeMap::new();
-    let dong: Vec<Dong> = luoi.iter().skip(hang + 1).filter_map(|h| the.tu_hang(&cot, h, &mut sai)).collect();
-    kho::thay_het(pool, so, &dong, today_vn()).await?;
-    Ok(format!("Đã đọc {} dòng.{}", dong.len(), ke_sai(&sai)))
 }
 
 fn cot_cua(the: &TheTuTao, d: &Dong) -> Cot {
@@ -188,7 +182,7 @@ fn cot_cua(the: &TheTuTao, d: &Dong) -> Cot {
 /// Ghi các dòng chưa có trên Sheet vào cuối tab, mỗi lượt một lô: Google làm hết hoặc không làm gì.
 async fn ghi_ra(pool: &sqlx::PgPool, so: i32, the: &TheTuTao, b: &impl Bang) -> Result<usize, Hong> {
     let n = &the.noi;
-    let cau = |e| cau_loi(e, &n.link, &n.tab);
+    let cau = |e| cau_loi(khoa_cua(so), e, &n.link, &n.tab);
     let can: Vec<String> = n.ghep.values().map(|c| them_cuoi::gon(c)).collect();
     let can: Vec<&str> = can.iter().map(|c| c.as_str()).collect();
     let mut tong = 0;
@@ -204,7 +198,7 @@ async fn ghi_ra(pool: &sqlx::PgPool, so: i32, the: &TheTuTao, b: &impl Bang) -> 
         if let Some(tu) = kho::dang_gui(pool, so).await? {
             let co = them_cuoi::da_co(&nd, &v, cho.iter().map(|c| &c.1), tu.max(0) as usize);
             let id: Vec<i64> = co.iter().map(|i| cho[*i].0).collect();
-            kho::da_len_sheet(pool, &id).await?;
+            kho::da_len_sheet(pool, so, &id).await?;
             kho::dat_dang_gui(pool, so, None).await?;
             cho.retain(|c| !id.contains(&c.0));
         }
@@ -216,7 +210,7 @@ async fn ghi_ra(pool: &sqlx::PgPool, so: i32, the: &TheTuTao, b: &impl Bang) -> 
             kho::dat_dang_gui(pool, so, Some(v.cuoi as i32)).await?;
             b.gui(them_cuoi::lenh(gid, so_dong, &v, cho.iter().map(|c| &c.1))).await.map_err(cau)?;
         }
-        kho::da_len_sheet(pool, &id).await?;
+        kho::da_len_sheet(pool, so, &id).await?;
         kho::dat_dang_gui(pool, so, None).await?;
         tong += cho.len();
         if du {
@@ -225,7 +219,7 @@ async fn ghi_ra(pool: &sqlx::PgPool, so: i32, the: &TheTuTao, b: &impl Bang) -> 
     }
 }
 
-/// Một lượt đọc hoặc ghi của một thẻ. `None` = lượt khác đang chạy thẻ này.
+/// Một lượt ghi của một thẻ. `None` = lượt khác đang chạy thẻ này.
 async fn chay(pool: &sqlx::PgPool, so: i32) -> Result<Option<Result<String, String>>, sqlx::Error> {
     let mut giu = pool.begin().await?;
     if !sqlx::query_scalar::<_, bool>("SELECT pg_try_advisory_xact_lock(hashtextextended('the_sheet', $1))").bind(so as i64).fetch_one(&mut *giu).await? {
@@ -235,10 +229,9 @@ async fn chay(pool: &sqlx::PgPool, so: i32) -> Result<Option<Result<String, Stri
     let the = the.the;
     let viec = async {
         match the.noi.kieu {
-            KieuNoi::App => Ok(String::new()),
-            KieuNoi::DocSheet => doc_ve(pool, so, &the).await,
+            KieuNoi::App | KieuNoi::DocSheet => Ok(String::new()),
             KieuNoi::GhiSheet => {
-                let b = SheetThat::mo_tab(KHOA, &the.noi.link, &vung(&the.noi.tab)).await.map_err(|e| cau_loi(e, &the.noi.link, &the.noi.tab))?;
+                let b = SheetThat::mo_tab(khoa_cua(so), &the.noi.link, &vung(&the.noi.tab)).await.map_err(|e| cau_loi(khoa_cua(so), e, &the.noi.link, &the.noi.tab))?;
                 ghi_ra(pool, so, &the, &b).await.map(|n| if n == 0 { "Mọi dòng đã có trên Google Sheet.".into() } else { format!("Đã ghi {n} dòng lên Google Sheet.") })
             }
         }
@@ -267,15 +260,46 @@ pub fn ghi_nen(so: i32) {
     });
 }
 
-pub async fn dong_bo_ngay(_: &AuthUser, so: i32) -> Result<MutationResult, ServerFnError> {
+/// Chạy mọi nguồn Google Sheet đang bật của thẻ, như bấm Đồng bộ ở từng nguồn.
+async fn dong_bo_nguon(u: &AuthUser, so: i32) -> Result<MutationResult, ServerFnError> {
+    let ds: Vec<_> = sheet_sources::list(p()).await.map_err(hong)?.into_iter().filter(|s| s.kind == khoa(so) && s.is_active).collect();
+    if ds.is_empty() {
+        return Ok(MutationResult::failure("Chưa có nguồn Google Sheet nào đang bật."));
+    }
+    let (mut ok, mut cau) = (true, Vec::new());
+    for s in ds {
+        let (tot, c) = match the_nguon::chay_nguon(p(), u.id, &s, true, false, false).await {
+            Ok(k) => (k.ok, k.message),
+            Err(SyncError::Db(e)) => return Err(hong(e)),
+            Err(e) => (false, e.to_string()),
+        };
+        sync_schedule::record(p(), s.id, tot, &c, false).await;
+        ok &= tot;
+        cau.push(c);
+    }
+    Ok(MutationResult { ok, message: cau.join(" "), code: String::new() })
+}
+
+pub async fn dong_bo_ngay(u: &AuthUser, so: i32) -> Result<MutationResult, ServerFnError> {
+    if super::the(so).await?.is_some_and(|t| t.the.noi.kieu == KieuNoi::DocSheet) {
+        return dong_bo_nguon(u, so).await;
+    }
     Ok(match chay(p(), so).await.map_err(hong)? {
-        None => MutationResult::failure("Đang đọc hoặc ghi Google Sheet, đợi một chút rồi thử lại."),
+        None => MutationResult::failure("Đang ghi Google Sheet, đợi một chút rồi thử lại."),
         Some(Ok(message)) => MutationResult { ok: true, message, code: String::new() },
         Some(Err(c)) => MutationResult::failure(c),
     })
 }
 
+/// Nút ở hàng nguồn trong Cài đặt dữ liệu.
+pub async fn bam_tay(source_id: &str, commit: bool, xac_nhan: bool) -> Result<SyncPreview, ServerFnError> {
+    nguon_chung::bam_tay(source_id, commit, crate::the_tu_tao::la_khoa, |me, src| async move { the_nguon::chay_nguon(p(), me, &src, commit, xac_nhan, false).await }).await
+}
+
 pub async fn tick(pool: &sqlx::PgPool) {
+    if let Err(e) = kho::chuyen_bang_cu(pool).await {
+        tracing::error!("Thẻ tự tạo, chuyển dòng sang bảng riêng: {e}");
+    }
     match kho::toi_han_sheet(pool).await {
         Ok(ds) => {
             for (so, _) in ds.into_iter().filter(|d| d.1 <= 0.5) {
@@ -284,7 +308,7 @@ pub async fn tick(pool: &sqlx::PgPool) {
                 }
             }
         }
-        Err(e) => tracing::error!("Thẻ tự tạo, tìm lượt đọc Sheet: {e}"),
+        Err(e) => tracing::error!("Thẻ tự tạo, tìm lượt ghi Sheet: {e}"),
     }
 }
 

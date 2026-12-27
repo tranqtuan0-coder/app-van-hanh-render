@@ -1,6 +1,7 @@
 //! "Hướng dẫn cài đặt" của một nhóm nguồn: 6 bước + lưu ý riêng. Email để chia sẻ ghi ở dòng nguồn, không ghi ở đây.
 
 use leptos::prelude::*;
+use crate::api::sheet_sources::{la_the, VAT_TU};
 use crate::nang_luong::cot::la_nang_luong;
 
 /// Cột tiêu đề cho từng loại: (tên tiêu đề, bắt buộc). Khớp `server::sheet_sync::parse` (test bên dưới so sánh).
@@ -76,6 +77,15 @@ fn notes_for(kind: &str) -> &'static [&'static str] {
             "Ngày không hợp lệ thì dòng đó không được đồng bộ. Thiếu tổng thì vẫn đồng bộ, Tổng quan không tính ngày đó.",
             "Dòng đã xóa khỏi Sheet thì lần đồng bộ sau cũng xóa khỏi ứng dụng.",
         ],
+        VAT_TU => &[
+            "Mã chưa có thì thêm vật tư mới. Mã đã có thì chỉ điền ô còn trống, không đè số liệu đã sửa trong app, không xóa vật tư.",
+            "Lượt nhập, xuất, kiểm kê lấy đúng như Sheet: dòng xóa khỏi Sheet thì lần đồng bộ sau cũng xóa khỏi app. Lượt nhập trong app không bị đụng tới.",
+            "Dòng thiếu mã, số lượng, kho, ngày hoặc một mã có hai tên thì không đưa vào, xem lý do ở \"Chi tiết lỗi\".",
+        ],
+        k if la_the(k) => &[
+            "Dòng lấy từ Sheet chỉ sửa được trên Sheet. Dòng xóa khỏi Sheet thì lần đồng bộ sau cũng xóa khỏi app. Dòng nhập trong app không bị đụng tới.",
+            "Ô không đọc được (chữ ở ô số, ngày sai) thì để trống và ghi ở \"Chi tiết lỗi\".",
+        ],
         _ => &[
             "Lịch Banquet đọc theo vị trí cột, không theo tên tiêu đề: C = ngày, D = giờ, E = sự kiện, F = số khách, G = sảnh.",
             "Dòng không có ngày hợp lệ (ví dụ dòng tiêu đề) được bỏ qua. Mỗi lần đồng bộ thay toàn bộ lịch Banquet bằng nội dung sheet.",
@@ -86,7 +96,7 @@ fn notes_for(kind: &str) -> &'static [&'static str] {
 /// Bước 2: (quyền cần cấp, đuôi giải thích). Lịch Banquet chỉ đọc nên cấp Người xem; các nhóm khác còn ghi lại vào sheet.
 fn share_step(kind: &str) -> (&'static str, Option<&'static str>) {
     match kind {
-        "banquet" => ("Người xem", None),
+        k if k == "banquet" || la_the(k) => ("Người xem", None),
         _ => ("Người chỉnh sửa", Some(" (ứng dụng đọc và ghi vào sheet)")),
     }
 }
@@ -95,7 +105,20 @@ fn share_step(kind: &str) -> (&'static str, Option<&'static str>) {
 #[component]
 pub(super) fn HuongDan(kind: &'static str) -> impl IntoView {
     let columns = columns_for(kind);
-    let step1 = if columns.is_empty() {
+    let step1 = if kind == VAT_TU {
+        view! {
+            <span>
+                "Mỗi tab một bảng, có một hàng tiêu đề. App tự nhận loại bảng theo cột:"
+                <span class="mt-1 block"><b class="text-white">"Danh mục: "</b>"Mã (ID HANG, Mã vật tư) · Tên (Tên vật tư, Tên thiết bị)"</span>
+                <span class="mt-1 block"><b class="text-white">"Kiểm kê: "</b>"Mã · Tên · SL kiểm kê · Ngày kiểm kê · Vị trí kho"</span>
+                <span class="mt-1 block"><b class="text-white">"Nhập, xuất: "</b>"Mã · Ngày · Kho · SL nhập, SL xuất (hoặc Số lượng, tên tab có chữ Nhập, Xuất)"</span>
+                <span class="mt-1 block"><b class="text-white">"Không bắt buộc: "</b>"Quy cách · Nhóm · ĐVT · Tình trạng · Dùng cho · Ghi chú · Người"</span>
+            </span>
+        }
+        .into_any()
+    } else if la_the(kind) {
+        view! { <span>"Mỗi tab có một hàng tiêu đề, tên cột trùng tên ô của thẻ (xem \"Các ô\" bên dưới; không phân biệt hoa thường)."</span> }.into_any()
+    } else if columns.is_empty() {
         view! { <span>"Mở file Google Sheet lịch Banquet; các cột C đến G chứa ngày, giờ, sự kiện, số khách, sảnh (xem Lưu ý)."</span> }.into_any()
     } else {
         let join = |required: bool| {
@@ -143,7 +166,7 @@ mod tests {
     /// Loại nguồn nào ghi ngược thì hướng dẫn phải xin quyền Người chỉnh sửa.
     #[test]
     fn quyen_khop_voi_ghi_nguoc() {
-        for kind in ["equipment", "maintenance_log", "repair_log", "energy_dien", "energy_nuoc_cap", "banquet"] {
+        for kind in ["equipment", "maintenance_log", "repair_log", "energy_dien", "energy_nuoc_cap", "banquet", "vat_tu", "tt3"] {
             assert_eq!(share_step(kind).0 == "Người chỉnh sửa", crate::server::ghi_sheet::co_ghi(kind), "{kind}");
         }
     }

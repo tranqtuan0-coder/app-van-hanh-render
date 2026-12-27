@@ -2,7 +2,7 @@
 
 use leptos::prelude::ServerFnError;
 
-use super::{duoc, hong, p, quyen, the};
+use super::{duoc, hong, p, quyen, the, tinh_trang};
 use crate::server::han_sua;
 use crate::components::ui::day::Day;
 use crate::components::ui::{Period, PeriodQuery};
@@ -30,7 +30,7 @@ fn xem(u: &AuthUser, q: &Quyen, d: DongLuu) -> DongXem {
         id: d.id,
         ban: d.ban,
         ngay: Day::from(d.ngay).dmy(),
-        sua: q.sua || (q.nhap && d.nguoi_id == Some(u.id) && han_sua::duoc_sua(u, d.nguoi_id, d.luc)),
+        sua: !d.tu_sheet && (q.sua || (q.nhap && d.nguoi_id == Some(u.id) && han_sua::duoc_sua(u, d.nguoi_id, d.luc))),
         nguoi: d.nguoi,
         d: d.d,
         tep: d.tep.into_iter().collect(),
@@ -67,7 +67,7 @@ pub async fn danh_sach(u: &AuthUser, so: i32, ky: Option<String>, nam: Option<i3
     let tong = ds.len();
     let so_trang = tong.div_ceil(MOI_TRANG).max(1);
     let trang = trang.clamp(1, so_trang);
-    let (luc, loi, cho) = if the.the.noi.co_sheet() { kho::tinh_trang_sheet(p(), so).await.map_err(hong)? } else { Default::default() };
+    let sheet = tinh_trang(&the).await.map_err(hong)?;
     Ok(Some(TrangDong {
         dong: ds.into_iter().skip((trang - 1) * MOI_TRANG).take(MOI_TRANG).map(|d| xem(u, &q, d)).collect(),
         co_dong: tong > 0 || co_dong(so).await?,
@@ -77,7 +77,7 @@ pub async fn danh_sach(u: &AuthUser, so: i32, ky: Option<String>, nam: Option<i3
         so_trang,
         ky: k.label(),
         the: the.the,
-        sheet: TinhTrangSheet { luc, loi, cho },
+        sheet,
     }))
 }
 
@@ -173,7 +173,15 @@ pub async fn trang_chu(u: &AuthUser) -> Result<Vec<SoTrangChu>, ServerFnError> {
             continue;
         }
         let so: Vec<&TinhSo> = the.the.so.iter().filter(|s| s.trang_chu).collect();
-        let ds = if so.iter().any(|s| s.trang_khac.is_none()) { dong_de_tinh(&the, &so, k).await? } else { vec![] };
+        let ds = if so.iter().any(|s| s.trang_khac.is_none()) {
+            match dong_de_tinh(&the, &so, k).await {
+                Ok(ds) => ds,
+                // Đã ghi log; Trang chủ vẫn hiện các thẻ khác
+                Err(_) => continue,
+            }
+        } else {
+            vec![]
+        };
         let ngay = dong_ngay(&ds);
         let dn: Vec<DongNgay> = ngay.iter().map(|(n, d)| DongNgay { ngay: n, d: &d.d }).collect();
         ra.push(SoTrangChu { khoa: khoa(the.so), so: cac_so(&the.the, &so, &dn, k).await });

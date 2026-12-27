@@ -13,7 +13,7 @@ use crate::components::toast::Toasts;
 use crate::components::ui::{err_text, Dialog, DialogActions, DialogSize};
 use crate::the_moi::api::*;
 use crate::the_moi::giao_dien::chung::*;
-use crate::the_tu_tao::{khoa, KieuNoi, CHU_KY};
+use crate::the_tu_tao::{khoa, KieuNoi};
 
 #[component]
 pub fn MotThe(t: TheQuanLy, reload: Callback<()>) -> impl IntoView {
@@ -43,7 +43,7 @@ pub fn MotThe(t: TheQuanLy, reload: Callback<()>) -> impl IntoView {
     let noi = match kieu {
         KieuNoi::App => "Lưu trong app".to_string(),
         KieuNoi::GhiSheet => format!("Lưu trong app, ghi ra Google Sheet, tab {}", t.the.noi.tab),
-        KieuNoi::DocSheet => format!("Đọc từ Google Sheet, tab {}, {}", t.the.noi.tab, CHU_KY.iter().find(|c| c.0 == t.the.noi.phut).map_or("", |c| c.1).to_lowercase()),
+        KieuNoi::DocSheet => "Đọc từ Google Sheet, theo các nguồn ở trên".to_string(),
     };
     let s = t.sheet.clone();
     let lan = match kieu {
@@ -60,7 +60,15 @@ pub fn MotThe(t: TheQuanLy, reload: Callback<()>) -> impl IntoView {
         <section class=format!("{KHUNG} text-ui-ink") data-testid="mot-the">
             <h2 class="m-0 mb-3 text-xl font-bold">{ten.clone()}</h2>
             <dl class="m-0">
-                {dong("Dữ liệu", format!("{} dòng, {} ảnh và file", fmt_int(t.so_dong), fmt_int(t.so_tep)).into_any())}
+                {dong("Dữ liệu", if t.loi_db {
+                    view! { <span class="text-ui-late-ink">"Chưa đọc được dữ liệu: database giữ thẻ này không kết nối được."</span> }.into_any()
+                } else {
+                    format!("{} dòng, {} ảnh và file", fmt_int(t.so_dong), fmt_int(t.so_tep)).into_any()
+                })}
+                {dong("Database", view! {
+                    <span data-testid="the-db">{t.db.clone()}</span>
+                    {t.goc.then(|| view! { <A href=format!("{DUONG}&o=cai-dat&muc=d") attr:class="ml-3 text-sm font-semibold text-ui-accent" attr:data-testid="doi-db">"Đổi database"</A> })}
+                }.into_any())}
                 {dong("Các ô", o.into_any())}
                 {dong("Nơi lưu", noi.into_any())}
                 {lan.map(|(chu, hong)| dong("Google Sheet", view! { <span class=if hong { "text-ui-late-ink" } else { "" }>{chu}</span> }.into_any()))}
@@ -68,7 +76,7 @@ pub fn MotThe(t: TheQuanLy, reload: Callback<()>) -> impl IntoView {
             <div class="mt-4 flex flex-wrap gap-2">
                 <A href=format!("{DUONG}&the={k}&sua=1") attr:class=format!("{NUT_CHINH} inline-flex items-center no-underline") attr:data-testid="sua-the">"Sửa thẻ"</A>
                 <a class=format!("{NUT_PHU} inline-flex items-center no-underline") href=format!("/the/{k}/tong-quan")>"Mở thẻ"</a>
-                {(kieu != KieuNoi::DocSheet).then(|| view! { <button type="button" class=NUT_PHU data-testid="nut-dua-vao" on:click=move |_| mo_dua.set(true)>"Đưa dữ liệu vào"</button> })}
+                <button type="button" class=NUT_PHU data-testid="nut-dua-vao" on:click=move |_| mo_dua.set(true)>"Đưa dữ liệu vào"</button>
                 {(kieu != KieuNoi::App).then(|| view! { <button type="button" class=NUT_PHU data-testid="dong-bo" disabled=move || ban.get() on:click=move |_| { dong_bo.dispatch(()); }>{move || if ban.get() { "Đang đồng bộ…" } else { "Đồng bộ ngay" }}</button> })}
                 <button type="button" class=format!("{NUT_XOA} md:ml-auto") data-testid="xoa-the" on:click=move |_| hoi.set(true)>"Xóa thẻ"</button>
             </div>
@@ -97,7 +105,7 @@ fn DuaVao(so: i32, on_dong: Callback<()>) -> impl IntoView {
         <Dialog title="Đưa dữ liệu vào" on_close=on_dong size=DialogSize::Wide>
             <div class="flex flex-col gap-3 p-3 md:p-5">
                 <p class="m-0 text-[0.8125rem] text-ui-muted">"Cột trùng tên ô thì app tự nhận. Dòng đã có thì bỏ qua."</p>
-                <ChonNhieuBang n doc=Callback::new(|l| Box::pin(the_moi_xem_tab(l)) as DangDoc) />
+                <ChonNhieuBang n doc=Callback::new(move |l| Box::pin(the_moi_xem_tab(so, l)) as DangDoc) />
                 <DialogActions>
                     <button type="button" class=NUT_PHU on:click=move |_| on_dong.run(())>"Đóng"</button>
                     <button type="button" data-main="" class=NUT_CHINH data-testid="dua-vao-chay" disabled=move || n.ban.get() || n.so_chon() == 0 on:click=chay>{move || if n.ban.get() { "Đang đưa vào…" } else { "Đưa vào" }}</button>

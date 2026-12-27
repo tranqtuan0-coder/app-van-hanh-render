@@ -1,4 +1,5 @@
-//! Đưa dữ liệu từ Google Sheet, file Excel vào app (Admin; làm lại không ghi trùng). App chỉ đọc file.
+//! Đưa dữ liệu từ Google Sheet, file Excel vào app một lần (Admin; làm lại không ghi trùng). App chỉ đọc file.
+//! Đồng bộ theo lịch dùng chung phần nhận cột, đọc dòng ở đây: xem `dong_bo.rs`.
 //! Chọn nhiều file, nhiều tab một lượt (`server/nhieu_bang.rs`); mỗi tab tự nhận theo tiêu đề cột (`kieu_bang`), rồi gộp theo mã vật tư:
 //! - Danh mục: có cột mã và tên.
 //! - Kiểm kê: thêm cột số đếm, ngày, kho.
@@ -13,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use chrono::{DateTime, NaiveDateTime, Utc};
 use leptos::prelude::ServerFnError;
 use sqlx::types::Uuid;
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 
 use super::{doc, ghi, loi_he_thong, NHOM};
 use crate::server::auth::users::AuthUser;
@@ -27,8 +28,7 @@ use crate::vat_tu::logic::{doc_so, gon};
 
 const DONG_TOI_DA: usize = 20_000;
 const TAB_TOI_DA: usize = 30;
-/// Khóa Google của Dữ liệu chung: Sheet kho chưa có khóa riêng.
-const KHOA: GoogleApp = GoogleApp::CommonData;
+const KHOA: GoogleApp = GoogleApp::VatTu;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Muc {
@@ -65,7 +65,7 @@ pub struct Bang {
 }
 
 #[derive(Default)]
-struct Cot {
+pub struct Cot {
     ma: Option<usize>,
     ten: Option<usize>,
     quy_cach: Option<usize>,
@@ -82,6 +82,33 @@ struct Cot {
     kho: Option<usize>,
     tinh_trang: Option<usize>,
     nguoi: Option<usize>,
+}
+
+impl Cot {
+    /// Các cột đã nhận ra: (tên, vị trí).
+    pub fn ds(&self) -> Vec<(&'static str, usize)> {
+        [
+            ("Mã", self.ma),
+            ("Tên", self.ten),
+            ("Quy cách", self.quy_cach),
+            ("Nhóm", self.nhom),
+            ("Đơn vị tính", self.dvt),
+            ("Ghi chú", self.ghi_chu),
+            ("Số đếm", self.so_dem),
+            ("SL nhập", self.so_nhap),
+            ("SL xuất", self.so_xuat),
+            ("Số lượng", self.so_luong),
+            ("Nhập/Xuất", self.viec),
+            ("Dùng cho", self.dung_cho),
+            ("Ngày", self.ngay),
+            ("Kho", self.kho),
+            ("Tình trạng", self.tinh_trang),
+            ("Người", self.nguoi),
+        ]
+        .into_iter()
+        .filter_map(|(t, k)| k.map(|k| (t, k)))
+        .collect()
+    }
 }
 
 fn cot(dong: &[String]) -> Cot {
@@ -128,7 +155,7 @@ fn nhap_hay_xuat(chu: &str) -> Option<&'static str> {
 }
 
 /// Dòng tiêu đề (trong 15 dòng đầu), các cột và kiểu bảng. `Err` = vì sao không lấy được tab này.
-fn kieu_bang(tab: &str, luoi: &[Vec<String>]) -> Result<(usize, Cot, &'static str), String> {
+pub fn kieu_bang(tab: &str, luoi: &[Vec<String>]) -> Result<(usize, Cot, &'static str), String> {
     let (dau, c) = luoi
         .iter()
         .take(15)
@@ -178,7 +205,12 @@ fn goi_y_loai(tab: &str, dau: &[String]) -> &'static str {
     theo(&gon(tab)).or_else(|| dau.iter().map(|c| gon(c)).filter(|c| c.starts_with("ten ")).find_map(|c| theo(&c))).unwrap_or("VT")
 }
 
-fn nhan_tab(tab: &str, luoi: &[Vec<String>]) -> TabXem {
+/// Loại của vật tư mới lấy từ tab này.
+pub fn loai_cua(tab: &str, luoi: &[Vec<String>]) -> &'static str {
+    kieu_bang(tab, luoi).map_or("VT", |(dau, ..)| goi_y_loai(tab, &luoi[dau]))
+}
+
+pub fn nhan_tab(tab: &str, luoi: &[Vec<String>]) -> TabXem {
     match kieu_bang(tab, luoi) {
         Ok((dau, _, kieu)) => TabXem {
             ten: tab.into(),
@@ -376,7 +408,7 @@ fn gio_utc(d: NaiveDateTime) -> DateTime<Utc> {
 }
 
 /// Khóa chống ghi trùng khi đưa lại. Kiểm kê: dòng lặp y hệt chỉ vào một lần. Nhập, xuất: hai dòng giống nhau là hai lượt, `lan` = thứ mấy.
-fn khoa_nhap(l: &Luot, dem: &mut HashMap<String, usize>) -> String {
+pub fn khoa_nhap(l: &Luot, dem: &mut HashMap<String, usize>) -> String {
     let goc = format!("{}|{}|{}|{}", l.muc.ma.to_uppercase(), l.kho, l.luc, l.so);
     if l.viec == "KIEM" {
         return goc;
@@ -445,6 +477,13 @@ pub async fn chay(pool: &PgPool, mut b: Bang, cung: &[String], ghi: bool) -> Res
     if !ghi {
         return Ok(kq);
     }
+    them_muc(&mut tx, &moi).await?;
+    them_luot(&mut tx, &luot, None).await?;
+    tx.commit().await?;
+    Ok(kq)
+}
+
+pub async fn them_muc(c: &mut PgConnection, moi: &[Muc]) -> Result<(), sqlx::Error> {
     let lay = |f: fn(&Muc) -> &String| moi.iter().map(|m| f(m).clone()).collect::<Vec<String>>();
     sqlx::query("INSERT INTO vat_tu (ma, ten, quy_cach, nhom, dvt, ghi_chu, loai) SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[])")
         .bind(lay(|m| &m.ma))
@@ -454,15 +493,21 @@ pub async fn chay(pool: &PgPool, mut b: Bang, cung: &[String], ghi: bool) -> Res
         .bind(lay(|m| &m.dvt))
         .bind(lay(|m| &m.ghi_chu))
         .bind(lay(|m| &m.loai))
-        .execute(&mut *tx)
+        .execute(c)
         .await?;
-    sqlx::query("INSERT INTO vat_tu_kho (ten) SELECT unnest($1::text[]) ON CONFLICT DO NOTHING").bind(&kq.kho).execute(&mut *tx).await?;
-    let id: HashMap<String, Uuid> = sqlx::query_as::<_, (String, Uuid)>("SELECT upper(ma), id FROM vat_tu").fetch_all(&mut *tx).await?.into_iter().collect();
-    let id_kho: HashMap<String, Uuid> = sqlx::query_as::<_, (String, Uuid)>("SELECT upper(ten), id FROM vat_tu_kho").fetch_all(&mut *tx).await?.into_iter().collect();
+    Ok(())
+}
+
+/// Thêm các lượt (khóa, lượt), theo đúng thứ tự; kho chưa có thì thêm. Vật tư phải có sẵn. `nguon` = nguồn đồng bộ, nếu có.
+pub async fn them_luot(c: &mut PgConnection, luot: &[(String, &Luot)], nguon: Option<Uuid>) -> Result<(), sqlx::Error> {
+    let kho: BTreeSet<&str> = luot.iter().map(|(_, l)| l.kho.as_str()).collect();
+    sqlx::query("INSERT INTO vat_tu_kho (ten) SELECT unnest($1::text[]) ON CONFLICT DO NOTHING").bind(kho.into_iter().collect::<Vec<_>>()).execute(&mut *c).await?;
+    let id: HashMap<String, Uuid> = sqlx::query_as::<_, (String, Uuid)>("SELECT upper(ma), id FROM vat_tu").fetch_all(&mut *c).await?.into_iter().collect();
+    let id_kho: HashMap<String, Uuid> = sqlx::query_as::<_, (String, Uuid)>("SELECT upper(ten), id FROM vat_tu_kho").fetch_all(&mut *c).await?.into_iter().collect();
     let cot = |f: &dyn Fn(&Luot) -> String| luot.iter().map(|(_, l)| f(l)).collect::<Vec<String>>();
     sqlx::query(
-        "INSERT INTO vat_tu_phieu (vat_tu_id, so_luong, kho_id, luc, tinh_trang, ghi_chu, nguoi_ten, khoa_nhap, viec, dung_cho) \
-         SELECT v, s::numeric, k, l, t, g, n, h, w, d FROM unnest($1::uuid[], $2::float8[], $3::uuid[], $4::timestamptz[], $5::text[], $6::text[], $7::text[], $8::text[], $9::text[], $10::text[]) \
+        "INSERT INTO vat_tu_phieu (vat_tu_id, so_luong, kho_id, luc, tinh_trang, ghi_chu, nguoi_ten, khoa_nhap, viec, dung_cho, nguon) \
+         SELECT v, s::numeric, k, l, t, g, n, h, w, d, $11 FROM unnest($1::uuid[], $2::float8[], $3::uuid[], $4::timestamptz[], $5::text[], $6::text[], $7::text[], $8::text[], $9::text[], $10::text[]) \
          WITH ORDINALITY AS x(v, s, k, l, t, g, n, h, w, d, i) ORDER BY i",
     )
     .bind(luot.iter().map(|(_, l)| id[&l.muc.ma.to_uppercase()]).collect::<Vec<_>>())
@@ -475,14 +520,27 @@ pub async fn chay(pool: &PgPool, mut b: Bang, cung: &[String], ghi: bool) -> Res
     .bind(luot.iter().map(|(k, _)| k.clone()).collect::<Vec<_>>())
     .bind(cot(&|l| l.viec.to_string()))
     .bind(cot(&|l| l.dung_cho.clone()))
-    .execute(&mut *tx)
+    .bind(nguon)
+    .execute(c)
     .await?;
-    tx.commit().await?;
-    Ok(kq)
+    Ok(())
 }
 
 pub async fn xem_tab(user: &AuthUser, links: &str) -> Vec<TepXem> {
     nhieu_bang::xem(crate::server::db::pool(), KHOA, user.id, links, |_, t, l| nhan_tab(t, l)).await
+}
+
+/// Tab nào dùng làm nguồn đồng bộ được.
+pub async fn nguon_tab(user: &AuthUser, links: &str) -> Result<Vec<TepXem>, ServerFnError> {
+    use crate::server::xem_tab_nguon::{nguon_voi, vung};
+    let nhan = |tab: &str, luoi: &[Vec<String>]| {
+        let mut x = nhan_tab(tab, luoi);
+        if x.loi.is_empty() {
+            x.kem = BTreeMap::from([("vung".to_string(), vung(tab, luoi))]);
+        }
+        x
+    };
+    nguon_voi(crate::server::db::pool(), user.id, crate::api::sheet_sources::VAT_TU, links, nhan).await.map_err(loi_he_thong)
 }
 
 /// `chon`: (link, tên tab, loại của vật tư mới).

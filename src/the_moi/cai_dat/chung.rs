@@ -54,6 +54,11 @@ pub struct Tao {
 }
 
 impl Tao {
+    /// Số của thẻ đang sửa; 0 = thêm mới.
+    pub fn so(&self) -> i32 {
+        self.goc.with_value(|g| g.as_ref().map_or(0, |g| g.so))
+    }
+
     pub fn moi(goc: Option<TheQuanLy>) -> Self {
         let sua = goc.is_some();
         let l = match &goc {

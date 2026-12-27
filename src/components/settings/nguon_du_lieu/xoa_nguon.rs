@@ -32,6 +32,8 @@ pub(super) fn DeleteSourceModal(item: SheetSourceItem, on_close: Callback<()>, o
             <p class="text-sm leading-relaxed text-slate-300">
                 {if item.kind == crate::api::du_lieu_chung::KIND {
                     "Xóa khai báo nguồn này trong ứng dụng. File Google Sheet không bị ảnh hưởng. Các mục đã đọc từ nguồn này vẫn còn trong ứng dụng nhưng chuyển sang \"Ngừng\". Nếu chỉ muốn tạm dừng, hãy dùng nút Tắt."
+                } else if crate::api::sheet_sources::la_the(&item.kind) {
+                    "Xóa khai báo nguồn này trong ứng dụng. File Google Sheet không bị ảnh hưởng. Dữ liệu đã đọc từ nguồn này ở lại trong thẻ và sửa được trong ứng dụng. Nếu chỉ muốn tạm dừng, hãy dùng nút Tắt."
                 } else {
                     "Chỉ xóa khai báo nguồn này trong ứng dụng. File Google Sheet và dữ liệu đã có trong ứng dụng không bị ảnh hưởng. Nếu chỉ muốn tạm dừng, hãy dùng nút Tắt."
                 }}

@@ -94,7 +94,7 @@ fn TuFile(t: Tao) -> impl IntoView {
             if !cung_cot(ds.iter().map(|c| &c.tab)) {
                 return Err("Các tab đã tick khác cột nhau. Một thẻ chỉ lấy các tab có cùng cột; tab khác thì tạo thẻ riêng.".to_string());
             }
-            let d = the_moi_doc_tab(dau.link.clone(), dau.tab.ten.clone()).await.map_err(|e| err_text(&e))?;
+            let d = the_moi_doc_tab(0, dau.link.clone(), dau.tab.ten.clone()).await.map_err(|e| err_text(&e))?;
             Ok((d, ds))
         }
     });
@@ -118,7 +118,7 @@ fn TuFile(t: Tao) -> impl IntoView {
     let ban = nhan_cot.pending();
     view! {
         <div class="mb-4 flex flex-col gap-3 rounded-xl border border-ui-line p-3 md:p-4" data-testid="tu-file">
-            <ChonNhieuBang n=t.tep doc=Callback::new(|l| Box::pin(the_moi_xem_tab(l)) as DangDoc) />
+            <ChonNhieuBang n=t.tep doc=Callback::new(|l| Box::pin(the_moi_xem_tab(0, l)) as DangDoc) />
             <CauLoi loi />
             <button type="button" class=format!("{NUT_CHINH} w-fit") data-testid="nhan-cot" disabled=move || ban.get() || t.tep.so_chon() == 0 on:click=move |_| { nhan_cot.dispatch(()); }>{move || if ban.get() { "Đang đọc…" } else { "Nhận các cột" }}</button>
             {move || t.d.with(|d| (!d.l.dua_vao.is_empty()).then(|| format!("Đã nhận {} cột: {}", d.l.the.o.len(), d.l.the.o.iter().map(|o| o.ten.as_str()).collect::<Vec<_>>().join(", "))))

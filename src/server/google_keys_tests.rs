@@ -200,6 +200,9 @@ fn apps_and_kinds() {
     assert_eq!(GoogleApp::from_source_kind("maintenance_log"), GoogleApp::Maintenance);
     assert_eq!(GoogleApp::from_source_kind("repair_log"), GoogleApp::Maintenance);
     assert_eq!(GoogleApp::from_source_kind("banquet"), GoogleApp::Events);
+    assert_eq!(GoogleApp::from_source_kind("vat_tu"), GoogleApp::VatTu);
+    assert_eq!(GoogleApp::from_source_kind("tt3"), GoogleApp::The(3));
+    assert_eq!((GoogleApp::parse("tt3"), GoogleApp::The(3).as_str()), (Some(GoogleApp::The(3)), "tt3"));
     assert_eq!(GoogleApp::SuaChua.as_str(), "suachua");
 }
 
@@ -292,7 +295,7 @@ async fn per_app_keys_default_and_delete_rules() {
     assert_eq!(email_for(App::SuaChua).as_deref(), Some("one@fake.test"));
     let picks = app_picks(&pool).await.unwrap();
     assert_eq!(apps_using(k2, false, &picks), vec![GoogleApp::HoSo]);
-    assert_eq!(apps_using(k1, true, &picks).len(), 5);
+    assert_eq!(apps_using(k1, true, &picks).len(), 6);
 
     // Default key cannot go while others exist.
     let e = delete(&pool, boss, k1).await.unwrap_err();

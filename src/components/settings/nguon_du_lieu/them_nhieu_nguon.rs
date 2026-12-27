@@ -9,18 +9,19 @@ use super::chung::{interval_label, kind_label, CANCEL_CLASS, INPUT_CLASS, INTERV
 use crate::api::du_lieu_chung::{dlc_luu_nguon, dlc_xem_tab, dlc_xem_truoc, DanhSach, NguonInput, XemTruoc};
 use crate::api::equipment::MutationResult;
 use crate::api::nhieu_bang::TabChon;
-use crate::api::sheet_sources::{create_sheet_source, sheet_source_tabs, SheetSourceInput};
+use crate::api::sheet_sources::{create_sheet_source, sheet_source_tabs, SheetSourceInput, VAT_TU};
 use crate::components::format::fmt_int;
 use crate::components::modal::Modal;
 use crate::components::nhieu_bang::{ChonNhieuBang, DangDoc, NhieuBang};
 use crate::components::toast::Toasts;
 use crate::components::ui::err_text;
+use crate::vat_tu::api::vattu_nguon_tab;
 
 const TEN_DAI: usize = 60;
 
 #[derive(Clone)]
 pub(super) enum LoaiNguon {
-    /// `kind` của Bảo trì, Lịch tiệc, Năng Lượng
+    /// `kind` của Bảo trì, Lịch tiệc, Năng Lượng, Vật tư, thẻ tự tạo
     DongBo(String),
     DungChung(DanhSach),
 }
@@ -82,6 +83,7 @@ pub(super) fn ThemNhieuNguon(
     let banquet = matches!(&loai, LoaiNguon::DongBo(k) if k == "banquet");
     let loai = StoredValue::new(loai);
     let doc = Callback::new(move |l: String| match loai.get_value() {
+        LoaiNguon::DongBo(k) if k == VAT_TU => Box::pin(vattu_nguon_tab(l)) as DangDoc,
         LoaiNguon::DongBo(k) => Box::pin(sheet_source_tabs(k, l)) as DangDoc,
         LoaiNguon::DungChung(d) => Box::pin(dlc_xem_tab(d.id, l)) as DangDoc,
     });

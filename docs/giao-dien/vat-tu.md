@@ -5,7 +5,7 @@ Người dùng 26/12/2026: "Làm 1 thẻ có tên là vật tư đi". Đã gửi
 ## Đã chốt
 
 - **1b.** Một thẻ chứa cả vật tư tiêu hao và thiết bị, dụng cụ; có ô lọc để tách.
-- **2a.** Đưa dữ liệu từ Google Sheet vào một lần, sau đó làm trong app, lưu ở database. Sheet cũ giữ nguyên, app không ghi lên.
+- **2a.** Đưa dữ liệu từ Google Sheet vào một lần, sau đó làm trong app, lưu ở database. Sheet cũ giữ nguyên, app không ghi lên. **Thêm 27/12/2026** (người dùng: "thẻ vật tư cũng không có chỗ chọn nguồn"): Vật tư có ô riêng ở Cài đặt dữ liệu, thêm nhiều nguồn, tự đồng bộ theo chu kỳ (`quan-tri.md` › Cài đặt mới). Cách đưa vào một lần vẫn dùng được.
 - **3a.** Số còn = lần kiểm kê gần nhất **của từng kho** + nhập − xuất sau đó, cộng các kho lại. Chưa kiểm kê lần nào thì ghi "Chưa kiểm", không ghi 0.
 - **4a.** Người quản trị và Admin nhập, xuất, kiểm kê; mở cho vai trò khác ở Cài đặt.
 - Màn hình: thẻ Trang chủ (Đã hết, Sắp hết, Lượt xuất), Tổng quan, Danh sách vật tư, Chi tiết, Nhập xuất, Kiểm kê. Màu `#8a5a1f`.
@@ -56,4 +56,4 @@ Chọn theo loại, theo nhóm, hoặc riêng từng vật tư (riêng > nhóm >
 
 ## Trong code
 
-`src/vat_tu/` (`api.rs`, `logic.rs`, `server/`, `giao_dien/`), `src/home/card_vat_tu.rs`, nhóm database `vat_tu` (`migrations_nhom/vat_tu/`), quyền `vattu.*` ở `src/apps.rs`. Số còn không lưu thành cột mà tính từ các lượt (`SO_CON` ở `server/doc.rs`). Ranh giới gói: `tests/vat_tu_isolation.rs`.
+`src/vat_tu/` (`api.rs`, `logic.rs`, `server/`, `giao_dien/`), `src/home/card_vat_tu.rs`, nhóm database `vat_tu` (`migrations_nhom/vat_tu/`), quyền `vattu.*` ở `src/apps.rs`. Số còn không lưu thành cột mà tính từ các lượt (`SO_CON` ở `server/doc.rs`). Đồng bộ theo nguồn: `server/dong_bo.rs`. Ranh giới gói: `tests/vat_tu_isolation.rs`.

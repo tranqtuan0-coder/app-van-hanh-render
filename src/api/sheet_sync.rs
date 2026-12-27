@@ -104,9 +104,9 @@ impl SyncPreview {
         self.kind == crate::api::du_lieu_chung::KIND
     }
 
-    /// Dòng không còn trong Sheet bị xóa khỏi app khi đồng bộ (lịch Banquet, Năng Lượng); loại khác giữ nguyên.
+    /// Dòng không còn trong Sheet bị xóa khỏi app khi đồng bộ (lịch Banquet, Năng Lượng, Vật tư, thẻ tự tạo); loại khác giữ nguyên.
     pub fn removes_missing(&self) -> bool {
-        self.kind == "banquet" || crate::nang_luong::cot::la_nang_luong(&self.kind)
+        self.kind == "banquet" || crate::nang_luong::cot::la_nang_luong(&self.kind) || crate::api::sheet_sources::la_the(&self.kind)
     }
 
     /// Có dòng không còn trong Sheet mà lượt đồng bộ sẽ xóa hoặc ngừng.

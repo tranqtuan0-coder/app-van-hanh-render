@@ -84,6 +84,7 @@ mod tests {
             luc: Default::default(),
             d: [("Ngày", "2026-12-24"), ("Số lượng", "1200"), ("Đơn giá", "2.5")].map(|(a, b)| (ma(a), b.to_string())).into(),
             tep: Default::default(),
+            tu_sheet: false,
         };
         let b = bang(&t, "Tháng 12/2026", &[d]);
         assert_eq!(b.headers, ["Ngày", "Loại", "Vật tư", "Số lượng", "Đơn giá", "Người nhập", "Thành tiền", "Người nhập"]);

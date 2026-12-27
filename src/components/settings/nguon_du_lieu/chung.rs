@@ -34,6 +34,8 @@ pub(super) fn kind_label(kind: &str) -> &'static str {
         "repair_log" => "Lịch sử sửa chữa",
         "banquet" => "Lịch Banquet",
         crate::api::du_lieu_chung::KIND => "Dữ liệu chung",
+        crate::api::sheet_sources::VAT_TU => crate::components::nav::card_name("vattu"),
+        k if crate::the_tu_tao::la_khoa(k) => crate::components::nav::card_name(crate::giao_dien::giu(k)),
         k => crate::nang_luong::cot::theo_kind(k).map_or("Khác", |f| f.ten),
     }
 }
@@ -173,12 +175,43 @@ pub(super) enum AppTab {
     LichTiec,
     HoSo,
     NangLuong,
+    VatTu,
     DuLieuChung,
+    /// Thẻ tự tạo, theo số của thẻ (`?the=tt3`)
+    The(i32),
     CaiDat,
 }
 
 impl AppTab {
-    pub(super) const ALL: [AppTab; 7] = [AppTab::BaoTri, AppTab::Mr, AppTab::LichTiec, AppTab::HoSo, AppTab::NangLuong, AppTab::DuLieuChung, AppTab::CaiDat];
+    /// Các ô có sẵn, theo thứ tự nút.
+    pub(super) const ALL: [AppTab; 8] = [AppTab::BaoTri, AppTab::Mr, AppTab::LichTiec, AppTab::HoSo, AppTab::NangLuong, AppTab::VatTu, AppTab::DuLieuChung, AppTab::CaiDat];
+
+    /// Mọi nút: các ô có sẵn, mỗi thẻ tự tạo một nút, cuối cùng là Kết nối.
+    pub(super) fn tat_ca() -> Vec<AppTab> {
+        let the = crate::giao_dien::dang().the_moi.iter().filter_map(|t| crate::the_tu_tao::so_cua(&t.khoa)).map(AppTab::The).collect::<Vec<_>>();
+        let (cuoi, dau) = Self::ALL.split_last().expect("có ô Kết nối");
+        dau.iter().copied().chain(the).chain([*cuoi]).collect()
+    }
+
+    /// Địa chỉ của ô.
+    pub(super) fn href(self) -> String {
+        match self {
+            AppTab::The(_) => format!("/settings?tab=sources&the={}", self.key()),
+            _ => format!("/settings?tab=sources&o={}", self.key()),
+        }
+    }
+
+    /// Mã ứng dụng để chọn khóa Google (mục B của Kết nối).
+    pub(super) fn app(self) -> &'static str {
+        match self {
+            AppTab::LichTiec => "events",
+            AppTab::NangLuong => "nangluong",
+            AppTab::VatTu => "vattu",
+            AppTab::DuLieuChung => "common_data",
+            AppTab::The(_) => self.key(),
+            _ => "maintenance",
+        }
+    }
 
     pub(super) fn key(self) -> &'static str {
         match self {
@@ -187,7 +220,9 @@ impl AppTab {
             AppTab::LichTiec => "lich-tiec",
             AppTab::HoSo => "ho-so",
             AppTab::NangLuong => "nang-luong",
+            AppTab::VatTu => "vat-tu",
             AppTab::DuLieuChung => "du-lieu-chung",
+            AppTab::The(so) => crate::giao_dien::giu(&crate::the_tu_tao::khoa(so)),
             AppTab::CaiDat => "cai-dat",
         }
     }
@@ -199,19 +234,21 @@ impl AppTab {
             AppTab::LichTiec => crate::components::nav::card_name("events"),
             AppTab::HoSo => crate::components::nav::card_name("hoso"),
             AppTab::NangLuong => crate::components::nav::card_name("nangluong"),
+            AppTab::VatTu => crate::components::nav::card_name("vattu"),
             AppTab::DuLieuChung => "Dữ liệu chung",
+            AppTab::The(_) => crate::components::nav::card_name(self.key()),
             AppTab::CaiDat => "Kết nối",
         }
     }
 }
 
-/// Đọc `o` từ chuỗi query (có hoặc không có dấu `?` đầu). Thiếu hoặc lạ ⇒ Bảo trì.
+/// Đọc `the=tt3` rồi `o` từ chuỗi query (có hoặc không có dấu `?` đầu). Thiếu hoặc lạ ⇒ Bảo trì.
 pub(super) fn o_from_search(search: &str) -> AppTab {
-    let value = search
-        .trim_start_matches('?')
-        .split('&')
-        .find_map(|kv| kv.strip_prefix("o="))
-        .unwrap_or("");
+    let lay = |k: &str| search.trim_start_matches('?').split('&').find_map(|kv| kv.strip_prefix(k)).unwrap_or("");
+    if let Some(so) = crate::the_tu_tao::so_cua(lay("the=")) {
+        return AppTab::The(so);
+    }
+    let value = lay("o=");
     AppTab::ALL.into_iter().find(|t| t.key() == value).unwrap_or(AppTab::BaoTri)
 }
 
@@ -455,6 +492,10 @@ mod tests {
         assert_eq!(o_from_search("?o=ho-so&tab=sources"), AppTab::HoSo);
         assert_eq!(o_from_search("?tab=sources&o=nang-luong"), AppTab::NangLuong);
         assert_eq!(o_from_search("?tab=sources&o=du-lieu-chung&ds=x"), AppTab::DuLieuChung);
+        assert_eq!(o_from_search("?tab=sources&o=vat-tu"), AppTab::VatTu);
+        assert_eq!(o_from_search("?tab=sources&the=tt3"), AppTab::The(3));
+        assert_eq!(AppTab::The(3).href(), "/settings?tab=sources&the=tt3");
+        assert_eq!(o_from_search("?tab=sources&the=moi"), AppTab::BaoTri);
         assert_eq!(o_from_search("?o=la"), AppTab::BaoTri);
         assert_eq!(o_from_search("?foo=o=mr"), AppTab::BaoTri);
     }

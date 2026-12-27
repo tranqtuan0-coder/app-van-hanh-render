@@ -72,7 +72,7 @@ pub async fn period_years(app: String) -> Result<PeriodYears, ServerFnError> {
     };
     let earliest = match earliest_sql {
         Some(sql) => sqlx::query_scalar::<_, Option<i32>>(sql).fetch_one(read_pool).await.map_err(db_error)?,
-        None if the_moi.is_some() => sqlx::query_scalar("SELECT EXTRACT(YEAR FROM min(ngay))::int FROM the_tu_tao_dong WHERE the_so = $1").bind(the_moi).fetch_one(pool).await.map_err(db_error)?,
+        None if the_moi.is_some() => crate::server::the_tu_tao::nam_dau(pool, the_moi.unwrap_or_default()).await.map_err(db_error)?,
         None if app == "maintenance" => crate::server::plan_page::earliest_year(pool).await.map_err(db_error)?,
         None => None,
     };

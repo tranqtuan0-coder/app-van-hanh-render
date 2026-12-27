@@ -27,6 +27,7 @@ pub mod mua;
 pub mod nguoi_ho_tro;
 pub mod nhieu_bang;
 pub mod nhat_ky;
+pub mod nguon_chung;
 pub mod plan_page;
 pub mod quet_qr;
 pub mod repair_history;
@@ -37,6 +38,9 @@ pub mod sheets;
 pub mod source_issues;
 pub mod sync_lock;
 pub mod sync_schedule;
+pub mod the_nguon;
+#[cfg(test)]
+mod the_nguon_tests;
 pub mod the_tu_tao;
 pub mod tien_do;
 pub mod timing;

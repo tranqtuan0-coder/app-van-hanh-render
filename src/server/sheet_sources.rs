@@ -4,7 +4,7 @@ use serde_json::{json, Value};
 use sqlx::types::Uuid;
 use sqlx::{FromRow, PgPool};
 
-use crate::api::sheet_sources::{SheetSourceInput, KINDS};
+use crate::api::sheet_sources::{la_loai, la_the, SheetSourceInput};
 use crate::server::sheets::parse_sheet_input;
 
 #[derive(Debug)]
@@ -60,7 +60,7 @@ pub struct Clean {
 /// Pure validation shared by create/update/test (friendly messages, no DB).
 pub fn clean_input(input: &SheetSourceInput) -> Result<Clean, String> {
     let kind = input.kind.trim().to_string();
-    if !KINDS.contains(&kind.as_str()) {
+    if !la_loai(&kind) {
         return Err("Loại nguồn không hợp lệ".to_string());
     }
     let label = input.label.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -188,6 +188,9 @@ pub async fn update_in(tx: &mut sqlx::PgConnection, actor: Uuid, id: Uuid, input
         .fetch_optional(&mut *tx)
         .await?
         .ok_or_else(|| SourceError::Invalid("Không tìm thấy nguồn".to_string()))?;
+    if before.kind != c.kind && (la_the(&before.kind) || la_the(&c.kind)) {
+        return Err(SourceError::Invalid("Nguồn của thẻ này không đổi sang loại khác được. Xóa nguồn rồi thêm ở đúng thẻ.".to_string()));
+    }
     sqlx::query(
         "UPDATE sheet_sources SET kind = $2, label = $3, sheet_id = $4, sheet_range = $5, \
          header_row = $6, updated_at = now(), \

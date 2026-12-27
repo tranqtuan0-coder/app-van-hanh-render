@@ -454,3 +454,22 @@ pub async fn vattu_doc_sheet(chon: Vec<(String, String, String)>, cung: Vec<Stri
     let user = crate::api::auth::require_admin().await?;
     server::nhap_sheet::doc(&user, &chon, &cung, ghi).await
 }
+
+/// Các tab của những Google Sheet vừa dán, để thêm nguồn đồng bộ.
+#[server(prefix = "/api/vattu")]
+pub async fn vattu_nguon_tab(links: String) -> Result<Vec<crate::api::nhieu_bang::TepXem>, ServerFnError> {
+    let user = crate::api::auth::require_admin().await?;
+    server::nhap_sheet::nguon_tab(&user, &links).await
+}
+
+/// Nút "Kiểm tra dữ liệu" của nguồn (chỉ ADMIN).
+#[server(prefix = "/api/vattu")]
+pub async fn preview_vattu_sync(source_id: String) -> Result<crate::api::sheet_sync::SyncPreview, ServerFnError> {
+    server::dong_bo::bam_tay(&source_id, false, false).await
+}
+
+/// Đồng bộ thật (chỉ ADMIN), sau khi đã xem kết quả kiểm tra.
+#[server(prefix = "/api/vattu")]
+pub async fn commit_vattu_sync(source_id: String, #[server(default)] confirm: bool) -> Result<crate::api::sheet_sync::SyncPreview, ServerFnError> {
+    server::dong_bo::bam_tay(&source_id, true, confirm).await
+}

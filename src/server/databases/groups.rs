@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use sqlx::types::Uuid;
 use sqlx::PgPool;
 
-use crate::api::databases::{group, GROUPS, GROUP_NAME_MAX, SYSTEM_GROUP};
+use crate::api::databases::{group, groups, GROUP_NAME_MAX, SYSTEM_GROUP};
 
 const SYSTEM_ERROR: &str = "Lỗi hệ thống, vui lòng thử lại.";
 
@@ -28,7 +28,7 @@ pub fn shown_name(code: &str, names: &HashMap<String, String>) -> String {
 
 /// Size in bytes of each table (table, indexes, TOAST) on the main database. A table that does not exist counts 0.
 pub async fn table_sizes(pool: &PgPool) -> Result<HashMap<String, i64>, String> {
-    let tables: Vec<String> = GROUPS.iter().flat_map(|g| g.tables.iter().map(|t| t.to_string())).collect();
+    let tables: Vec<String> = groups().iter().flat_map(|g| g.tables.iter().map(|t| t.to_string())).collect();
     let rows: Vec<(String, i64)> = sqlx::query_as(
         "SELECT t, COALESCE(pg_total_relation_size(to_regclass('public.' || quote_ident(t))), 0)::bigint FROM unnest($1::text[]) AS t",
     )
@@ -49,7 +49,7 @@ pub fn check_name(code: &str, name: &str, names: &HashMap<String, String>) -> Re
         return Err(format!("Tên nhóm tối đa {GROUP_NAME_MAX} ký tự."));
     }
     let lower = n.to_lowercase();
-    if let Some(other) = GROUPS.iter().filter(|g| g.code != code).find(|g| shown_name(g.code, names).to_lowercase() == lower) {
+    if let Some(other) = groups().into_iter().filter(|g| g.code != code).find(|g| shown_name(g.code, names).to_lowercase() == lower) {
         return Err(format!("Tên này đang dùng cho nhóm \"{}\" (mã {}). Chọn tên khác.", shown_name(other.code, names), other.code));
     }
     Ok(n.to_string())
@@ -107,6 +107,7 @@ mod tests {
     use std::collections::BTreeSet;
 
     use super::*;
+    use crate::api::databases::GROUPS;
 
     /// Every table created by a migration (and not dropped later) is in exactly one group: a new table must be put in
     /// `GROUPS` (src/api/databases.rs), or it would be left behind when its group moves to another database.

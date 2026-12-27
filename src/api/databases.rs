@@ -73,7 +73,32 @@ pub const GROUPS: &[GroupDef] = &[
     },
 ];
 
+/// Nhóm dữ liệu của một thẻ tự tạo: mã = khóa thẻ (`tt3`), tên gốc = tên thẻ, hai bảng `tt3_dong`, `tt3_tep`.
+pub fn nhom_the(khoa: &str, ten: &str) -> &'static GroupDef {
+    use std::collections::HashMap;
+    use std::sync::{LazyLock, Mutex};
+    type Nho = HashMap<(&'static str, &'static str), &'static GroupDef>;
+    static NHOM: LazyLock<Mutex<Nho>> = LazyLock::new(Default::default);
+    let giu = crate::giao_dien::giu;
+    let (code, ten) = (giu(khoa), giu(ten));
+    NHOM.lock().unwrap_or_else(|e| e.into_inner()).entry((code, ten)).or_insert_with(|| {
+        let tables: &'static [&'static str] = Box::leak(Box::new([giu(&format!("{code}_dong")), giu(&format!("{code}_tep"))]));
+        Box::leak(Box::new(GroupDef { code, app: ten, default_name: ten, tables }))
+    })
+}
+
+/// Mọi nhóm: nhóm có sẵn, mỗi thẻ tự tạo một nhóm, Hệ thống đứng cuối.
+pub fn groups() -> Vec<&'static GroupDef> {
+    let (cuoi, mut ra): (Vec<_>, Vec<_>) = GROUPS.iter().partition(|g| g.code == SYSTEM_GROUP);
+    ra.extend(crate::giao_dien::dang().the_moi.iter().map(|t| nhom_the(&t.khoa, &t.ten)));
+    ra.extend(cuoi);
+    ra
+}
+
 pub fn group(code: &str) -> Option<&'static GroupDef> {
+    if crate::the_tu_tao::la_khoa(code) {
+        return crate::giao_dien::dang().the_moi.iter().find(|t| t.khoa == code).map(|t| nhom_the(&t.khoa, &t.ten));
+    }
     GROUPS.iter().find(|g| g.code == code)
 }
 
@@ -83,6 +108,7 @@ pub fn move_block(code: &str) -> Option<&'static str> {
     match code {
         SYSTEM_GROUP => Some("Luôn ở database chính"),
         "tiec" | "ho_so" | "kho_cc_dc" | "so_lieu_nang_luong" | "vat_tu" | "bang_dung_chung" | "thiet_bi" | "lich_su_bao_tri" | "lich_su_sua_chua" | "phieu_yeu_cau" => None,
+        c if group(c).is_some() && crate::the_tu_tao::la_khoa(c) => None,
         c if group(c).is_some_and(|g| !g.tables.is_empty()) => Some(NOT_MOVABLE_YET),
         _ => Some("Chưa có bảng để chuyển."),
     }
@@ -364,7 +390,7 @@ pub async fn list_databases() -> Result<Vec<DatabaseItem>, ServerFnError> {
     let locs = crate::server::databases::transfer::locations(pool).await.map_err(ServerFnError::new)?;
     let chips_of = |db: Option<sqlx::types::Uuid>| -> Vec<String> {
         let mut out = Vec::new();
-        for g in GROUPS.iter().filter(|g| !g.tables.is_empty()) {
+        for g in groups().into_iter().filter(|g| !g.tables.is_empty()) {
             let name = if g.code == SYSTEM_GROUP { "Hệ thống".to_string() } else { crate::server::databases::groups::shown_name(g.code, &names) };
             let loc = locs.get(g.code).cloned().unwrap_or_default();
             if loc.database_id == db {
@@ -536,8 +562,9 @@ pub async fn list_data_groups() -> Result<Vec<DataGroupItem>, ServerFnError> {
     let sum = |id: Option<sqlx::types::Uuid>, g: &GroupDef| -> Option<i64> {
         sizes.get(&id).cloned().flatten().map(|m| g.tables.iter().map(|t| m.get(*t).copied().unwrap_or(0)).sum())
     };
-    Ok(GROUPS
-        .iter()
+    // `groups` ở trên là module của máy chủ
+    Ok(crate::api::databases::groups()
+        .into_iter()
         .map(|g| {
             let loc = locs.get(g.code).cloned().unwrap_or_default();
             let size = sum(loc.database_id, g);

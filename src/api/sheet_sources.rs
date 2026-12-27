@@ -17,6 +17,19 @@ pub const KINDS: [&str; 9] = [
     crate::api::du_lieu_chung::KIND,
 ];
 
+/// Nguồn của thẻ Vật tư.
+pub const VAT_TU: &str = "vat_tu";
+
+/// Loại nguồn hợp lệ: loại có sẵn, Vật tư, hoặc khóa của một thẻ tự tạo (`tt3`).
+pub fn la_loai(kind: &str) -> bool {
+    KINDS.contains(&kind) || la_the(kind)
+}
+
+/// Nguồn của Vật tư, thẻ tự tạo: loại đi theo thẻ, không đổi được khi sửa nguồn.
+pub fn la_the(kind: &str) -> bool {
+    kind == VAT_TU || crate::the_tu_tao::la_khoa(kind)
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct SheetSourceItem {
     pub id: String,
@@ -280,6 +293,13 @@ pub async fn sheet_source_tabs(kind: String, links: String) -> Result<Vec<crate:
     crate::server::xem_tab_nguon::nguon(crate::server::db::pool(), me.id, &kind, &links).await.map_err(db_error)
 }
 
+/// Nguồn của thẻ tự tạo: thẻ phải còn và không đang ghi lên chính tab đó.
+#[cfg(feature = "ssr")]
+async fn kiem_nguon_the(input: &SheetSourceInput) -> Result<Result<(), String>, ServerFnError> {
+    let Ok(id) = crate::server::sheets::parse_sheet_input(&input.sheet_input) else { return Ok(Ok(())) };
+    crate::server::the_nguon::kiem(crate::server::db::pool(), input.kind.trim(), &id, &input.sheet_range).await.map_err(db_error)
+}
+
 #[server]
 pub async fn create_sheet_source(input: SheetSourceInput) -> Result<MutationResult, ServerFnError> {
     use crate::api::auth::require_admin;
@@ -289,6 +309,9 @@ pub async fn create_sheet_source(input: SheetSourceInput) -> Result<MutationResu
     let Ok(me) = require_admin().await else {
         return Ok(MutationResult::failure(DENIED));
     };
+    if let Err(m) = kiem_nguon_the(&input).await? {
+        return Ok(MutationResult::failure(m));
+    }
     match sheet_sources::create(db::pool(), me.id, &input).await {
         Ok(id) => Ok(MutationResult { ok: true, message: "Đã thêm nguồn Google Sheet".to_string(), code: id.to_string() }),
         Err(SourceError::Db(e)) => Err(db_error(e)),
@@ -309,6 +332,9 @@ pub async fn update_sheet_source(id: String, input: SheetSourceInput) -> Result<
         Ok(v) => v,
         Err(m) => return Ok(MutationResult::failure(m)),
     };
+    if let Err(m) = kiem_nguon_the(&input).await? {
+        return Ok(MutationResult::failure(m));
+    }
     match sheet_sources::update(db::pool(), me.id, id, &input).await {
         Ok(()) => Ok(ok_result("Đã lưu nguồn Google Sheet".to_string())),
         Err(SourceError::Db(e)) => Err(db_error(e)),
@@ -349,8 +375,24 @@ pub async fn delete_sheet_source(id: String) -> Result<MutationResult, ServerFnE
         Ok(v) => v,
         Err(m) => return Ok(MutationResult::failure(m)),
     };
+    let kind = sheet_sources::get(db::pool(), id).await.map_err(db_error)?.map(|s| s.kind).unwrap_or_default();
+    // Thẻ tự tạo: dòng của nguồn ở lại trong thẻ, từ nay sửa được trong app
+    if let Some(so) = crate::the_tu_tao::so_cua(&kind) {
+        use crate::server::the_tu_tao::{nguon_go, Loi};
+        match nguon_go(db::pool(), so, id).await {
+            Ok(()) => {}
+            Err(Loi::Db(e)) => return Err(db_error(e)),
+            Err(Loi::Bao(m)) => return Ok(MutationResult::failure(m)),
+        }
+    }
+    // Vật tư: lượt của nguồn ở lại, từ nay sửa được trong app
+    if kind == VAT_TU {
+        if let Err(m) = crate::server::nguon_chung::go_vat_tu(id).await? {
+            return Ok(MutationResult::failure(m));
+        }
+    }
     // Nguồn Dữ liệu chung: mục của nguồn chuyển sang "Ngừng" trước khi mất khai báo
-    if sheet_sources::get(db::pool(), id).await.map_err(db_error)?.is_some_and(|s| s.kind == crate::api::du_lieu_chung::KIND) {
+    if kind == crate::api::du_lieu_chung::KIND {
         use crate::server::sheet_sync::db::SyncError;
         match crate::server::du_lieu_chung::dong_bo::nguon_sap_go(db::pool(), me.id, id).await {
             Ok(()) => {}
@@ -416,7 +458,12 @@ pub async fn test_sheet_source(
                 Some(id) => crate::server::du_lieu_chung::dong_bo::khai_bao(pool, id).await.map_err(db_error)?,
                 None => None,
             };
+            let the = match crate::the_tu_tao::so_cua(&saved_kind) {
+                Some(so) => crate::server::the_tu_tao::mot(pool, so).await.map_err(db_error)?,
+                None => None,
+            };
             let found = match crate::server::sheet_sync::parse::Kind::parse(&saved_kind) {
+                None if the.is_some() => the.map(|t| (IssueCode::MissingColumn, crate::server::the_nguon::tim(&t.the, &rows, header_row).map(|c| c.bao_cao))),
                 Some(kind) => Some(crate::server::sheet_sync::parse::classify_refusal(kind, &rows, header_row)),
                 None if khai_bao.is_some() => khai_bao.map(|(ds, ghep)| {
                     let tieu_de: Vec<String> = rows.get(header_row.max(1) as usize - 1).map(|r| r.iter().map(|h| crate::server::import::text::clean(h)).collect()).unwrap_or_default();

@@ -13,7 +13,7 @@
 
 ## A. Làm được ngay
 
-1. **Thẻ tự tạo và Vật tư có tab ở Cài đặt dữ liệu như Bảo trì, Năng Lượng** (người dùng 27/12/2026: "thêm thẻ nhưng lại không cho thêm database... thẻ vật tư cũng không có chỗ chọn nguồn... yêu cầu của tôi là các tính năng phải giống các thẻ đang làm. tức là có thể tự sinh ra các tab cài đặt"). Mỗi thẻ: nhiều nguồn Google Sheet, chu kỳ tự đồng bộ, Kiểm tra kết nối, Kiểm tra dữ liệu, một dòng ở mục D để chọn database riêng.
+Không còn việc nào. (Thẻ tự tạo và Vật tư có ô ở Cài đặt dữ liệu, chọn được database: đã viết 27/12/2026, `giao-dien/quan-tri.md` › Cài đặt mới.)
 
 ## B. Cần người dùng chốt hoặc gửi thông tin
 

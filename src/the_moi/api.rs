@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::api::equipment::MutationResult;
 use crate::api::nhieu_bang::TepXem;
+use crate::api::sheet_sync::SyncPreview;
 use crate::components::ui::DeviceChoice;
 use crate::the_tu_tao::{Dong, TheTuTao};
 
@@ -110,6 +111,12 @@ pub struct TheQuanLy {
     pub the: TheTuTao,
     pub so_dong: i64,
     pub so_tep: i64,
+    /// Chưa đọc được dữ liệu của thẻ (database giữ thẻ mất kết nối)
+    pub loi_db: bool,
+    /// Tên database đang giữ dữ liệu của thẻ
+    pub db: String,
+    /// Người xem là admin gốc: đổi được database
+    pub goc: bool,
     /// Mã các ô đang có dữ liệu
     pub co_du_lieu: Vec<String>,
     pub mau: String,
@@ -134,6 +141,9 @@ pub struct LuuThe {
     pub vai_tro_nhap: Vec<String>,
     /// Tab đã chọn ở "Đã có sẵn file": tạo thẻ xong thì đưa dữ liệu vào luôn. Mỗi mục (link hoặc mã file, tab)
     pub dua_vao: Vec<(String, String)>,
+    /// Thêm mới: database giữ dữ liệu của thẻ (chỉ admin gốc chọn được); rỗng = Database chính
+    #[serde(default)]
+    pub db: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -199,8 +209,15 @@ pub async fn the_moi_xoa_tep(so: i32, id: String) -> Result<MutationResult, Serv
 
 #[server]
 pub async fn the_moi_ds() -> Result<Vec<TheQuanLy>, ServerFnError> {
-    crate::api::auth::require_admin().await?;
-    server::quan_ly::ds().await
+    let user = crate::api::auth::require_admin().await?;
+    server::quan_ly::ds(&user).await
+}
+
+/// Các database phụ còn trống (mã, tên) để chọn cho thẻ mới. Không phải admin gốc thì danh sách rỗng.
+#[server]
+pub async fn the_moi_ds_db() -> Result<Vec<(String, String)>, ServerFnError> {
+    let user = crate::api::auth::require_admin().await?;
+    server::quan_ly::ds_db(&user).await
 }
 
 #[server(input = server_fn::codec::Json)]
@@ -216,17 +233,17 @@ pub async fn the_moi_xoa(so: i32) -> Result<MutationResult, ServerFnError> {
     server::quan_ly::xoa(&user, so).await
 }
 
-/// Các tab của những link vừa thêm (mỗi dòng một link).
+/// Các tab của những link vừa thêm (mỗi dòng một link). `so` = 0: thẻ chưa tạo.
 #[server]
-pub async fn the_moi_xem_tab(links: String) -> Result<Vec<TepXem>, ServerFnError> {
+pub async fn the_moi_xem_tab(#[server(default)] so: i32, links: String) -> Result<Vec<TepXem>, ServerFnError> {
     let user = crate::api::auth::require_admin().await?;
-    Ok(server::sheet::xem_tab(&user, &links).await)
+    Ok(server::sheet::xem_tab(&user, so, &links).await)
 }
 
 #[server]
-pub async fn the_moi_doc_tab(link: String, tab: String) -> Result<DocTab, ServerFnError> {
+pub async fn the_moi_doc_tab(#[server(default)] so: i32, link: String, tab: String) -> Result<DocTab, ServerFnError> {
     let user = crate::api::auth::require_admin().await?;
-    server::sheet::doc_tab(&user, &link, &tab).await
+    server::sheet::doc_tab(&user, so, &link, &tab).await
 }
 
 /// Đưa dữ liệu của một tab vào thẻ đang có; cột ghép theo tên ô.
@@ -241,4 +258,18 @@ pub async fn the_moi_dua_vao(so: i32, link: String, tab: String) -> Result<Mutat
 pub async fn the_moi_dong_bo(so: i32) -> Result<MutationResult, ServerFnError> {
     let user = crate::api::auth::require_admin().await?;
     server::sheet::dong_bo_ngay(&user, so).await
+}
+
+/// Nút "Kiểm tra dữ liệu" của một nguồn thuộc thẻ tự tạo (chỉ ADMIN).
+#[server]
+pub async fn preview_the_sync(source_id: String) -> Result<SyncPreview, ServerFnError> {
+    crate::api::auth::require_admin().await?;
+    server::sheet::bam_tay(&source_id, false, false).await
+}
+
+/// Đồng bộ thật (chỉ ADMIN), sau khi đã xem kết quả kiểm tra.
+#[server]
+pub async fn commit_the_sync(source_id: String, #[server(default)] confirm: bool) -> Result<SyncPreview, ServerFnError> {
+    crate::api::auth::require_admin().await?;
+    server::sheet::bam_tay(&source_id, true, confirm).await
 }

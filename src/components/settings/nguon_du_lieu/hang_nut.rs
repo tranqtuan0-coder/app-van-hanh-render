@@ -3,7 +3,7 @@
 use leptos::prelude::*;
 use leptos_router::hooks::use_navigate;
 use crate::api::google_keys::GoogleKeyItem;
-use crate::api::sheet_sources::SheetSourceItem;
+use crate::api::sheet_sources::{SheetSourceItem, VAT_TU};
 use crate::ho_so::api::SettingsView as HoSoSettings;
 use crate::sua_chua::api::SettingsView as SuaChuaSettings;
 use super::chung::{AppTab, Dot, dot_for_hoso, dot_for_keys, dot_for_mr, dot_for_sheets, keys_dot_title};
@@ -23,7 +23,7 @@ fn dot_view(dot: Option<Dot>, title: Option<&'static str>) -> impl IntoView {
 #[component]
 pub(super) fn HangNutApp(
     current: Signal<AppTab>,
-    /// Đang mở một thẻ tự tạo: không nút nào ở hàng này sáng
+    /// Đang ở màn Thêm thẻ, Sửa thẻ: không nút nào ở hàng này sáng
     an: Signal<bool>,
     list: Loaded<Vec<SheetSourceItem>>,
     mr: Loaded<SuaChuaSettings>,
@@ -33,7 +33,7 @@ pub(super) fn HangNutApp(
     root: Loaded<bool>,
 ) -> impl IntoView {
     let navigate = use_navigate();
-    let buttons = AppTab::ALL
+    let buttons = AppTab::tat_ca()
         .into_iter()
         .map(|tab| {
             // Chấm nằm trong Suspense riêng: máy chủ đợi dữ liệu rồi mới vẽ, trình duyệt hydrate khớp
@@ -48,6 +48,7 @@ pub(super) fn HangNutApp(
                                 // Chưa khai nguồn nào thì vàng (thiếu nguồn Điện)
                                 AppTab::NangLuong => list.await.ok().map(|i| dot_for_sheets(&i, &crate::nang_luong::cot::KINDS, Some("energy_dien"))),
                                 AppTab::DuLieuChung => list.await.ok().map(|i| dot_for_sheets(&i, &[crate::api::du_lieu_chung::KIND], None)),
+                                AppTab::VatTu | AppTab::The(_) => list.await.ok().map(|i| dot_for_sheets(&i, &[if tab == AppTab::VatTu { VAT_TU } else { tab.key() }], None)),
                                 AppTab::Mr => mr.await.ok().map(|s| dot_for_mr(&s)),
                                 AppTab::HoSo => hoso.await.ok().map(|s| dot_for_hoso(&s)),
                                 AppTab::CaiDat => {
@@ -69,7 +70,7 @@ pub(super) fn HangNutApp(
                     format!("{base} border-white/10 text-slate-200 hover:bg-white/5 hover:text-white")
                 }
             };
-            let href = format!("/settings?tab=sources&o={}", tab.key());
+            let href = tab.href();
             let navigate = navigate.clone();
             let link = move || {
                 let target = href.clone();

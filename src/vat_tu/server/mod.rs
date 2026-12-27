@@ -2,6 +2,7 @@
 
 pub mod anh;
 pub mod doc;
+pub mod dong_bo;
 pub mod ghi;
 pub mod nhap_sheet;
 #[cfg(test)]

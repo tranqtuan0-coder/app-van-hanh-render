@@ -441,7 +441,18 @@ Cập nhật 16/12/2026 (F10):
   6. File tối đa 10 MB.
   7. Bản nháp chỉ lưu trên máy đang dùng.
   8. Xóa thẻ, xóa dòng trong app không đụng Google Sheet.
-  9. Dữ liệu luôn lưu ở database chính.
+  9. ~~Dữ liệu luôn lưu ở database chính.~~ Bỏ 27/12/2026, xem dưới.
+
+**Thẻ tự tạo và Vật tư có ô cài đặt như Bảo trì, Năng Lượng** (người dùng 27/12/2026: "thêm thẻ nhưng lại không cho thêm database. điều này là không hợp lý. thẻ vật tư cũng không có chỗ chọn nguồn... yêu cầu của tôi là các tính năng phải giống các thẻ đang làm. tức là có thể tự sinh ra các tab cài đặt giống như thẻ bảo trì, năng lượng"):
+
+- Mỗi thẻ thêm xong tự có: một nút có chấm màu cùng hàng với Bảo trì, Năng Lượng; danh sách nguồn Google Sheet (+ Thêm nguồn, trạng thái, tự đồng bộ, lần gần nhất, Kiểm tra kết nối, Kiểm tra dữ liệu, Đồng bộ); một dòng chọn khóa ở Kết nối › B; một dòng ở Kết nối › D để chọn, chuyển database. Vật tư cũng vậy.
+- Bước 3 của Thêm thẻ: admin gốc chọn Database chính hoặc một database phụ còn trống. Quy định "mỗi database phụ chỉ giữ một nhóm" (20/12/2026) giữ nguyên.
+- Điểm tự chọn, chờ duyệt:
+  1. Dòng lấy từ Sheet chỉ sửa trên Sheet; dòng nhập trong app không bị đồng bộ đụng tới.
+  2. Vật tư: đồng bộ chỉ điền ô còn trống của vật tư, không đè, không xóa vật tư. Lượt nhập, xuất, kiểm kê theo đúng Sheet.
+  3. Lần đồng bộ làm mất hơn một nửa số dòng của nguồn (từ 20 dòng) thì dừng, chờ bấm xác nhận.
+  4. Xóa nguồn thì dữ liệu đã đọc ở lại trong app và sửa được.
+  5. Thẻ mới dùng khóa Google của Dữ liệu chung cho tới khi chọn khóa khác.
 
 ## Thẻ Vật tư
 

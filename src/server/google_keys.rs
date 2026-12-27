@@ -32,17 +32,26 @@ pub enum GoogleApp {
     HoSo,
     NangLuong,
     CommonData,
+    VatTu,
+    /// Thẻ tự tạo số n
+    The(i32),
 }
 
 impl GoogleApp {
-    pub const ALL: [GoogleApp; 6] = [
+    /// Ứng dụng có sẵn. Cả thẻ tự tạo: `tat_ca`.
+    pub const ALL: [GoogleApp; 7] = [
         GoogleApp::Maintenance,
         GoogleApp::SuaChua,
         GoogleApp::Events,
         GoogleApp::HoSo,
         GoogleApp::NangLuong,
         GoogleApp::CommonData,
+        GoogleApp::VatTu,
     ];
+
+    pub fn tat_ca() -> Vec<GoogleApp> {
+        GoogleApp::ALL.into_iter().chain(crate::giao_dien::dang().the_moi.iter().filter_map(|t| GoogleApp::parse(&t.khoa))).collect()
+    }
 
     /// Stable code stored in `app_google_keys.app`.
     pub fn as_str(self) -> &'static str {
@@ -53,11 +62,14 @@ impl GoogleApp {
             GoogleApp::HoSo => "hoso",
             GoogleApp::NangLuong => "nangluong",
             GoogleApp::CommonData => "common_data",
+            GoogleApp::VatTu => "vattu",
+            GoogleApp::The(n) => crate::giao_dien::giu(&crate::the_tu_tao::khoa(n)),
         }
     }
 
     pub fn parse(s: &str) -> Option<GoogleApp> {
-        GoogleApp::ALL.into_iter().find(|a| a.as_str() == s.trim())
+        let s = s.trim();
+        crate::the_tu_tao::so_cua(s).map(GoogleApp::The).or_else(|| GoogleApp::ALL.into_iter().find(|a| a.as_str() == s))
     }
 
     /// Name shown to the user.
@@ -69,6 +81,8 @@ impl GoogleApp {
             GoogleApp::HoSo => crate::components::nav::card_name("hoso"),
             GoogleApp::NangLuong => crate::components::nav::card_name("nangluong"),
             GoogleApp::CommonData => "Dữ liệu chung",
+            GoogleApp::VatTu => crate::components::nav::card_name("vattu"),
+            GoogleApp::The(n) => crate::components::nav::card_name(crate::giao_dien::giu(&crate::the_tu_tao::khoa(n))),
         }
     }
 
@@ -77,7 +91,9 @@ impl GoogleApp {
         match kind {
             "banquet" => GoogleApp::Events,
             crate::api::du_lieu_chung::KIND => GoogleApp::CommonData,
+            crate::api::sheet_sources::VAT_TU => GoogleApp::VatTu,
             k if crate::nang_luong::cot::la_nang_luong(k) => GoogleApp::NangLuong,
+            k if crate::the_tu_tao::la_khoa(k) => GoogleApp::parse(k).unwrap_or(GoogleApp::CommonData),
             _ => GoogleApp::Maintenance,
         }
     }
@@ -479,7 +495,7 @@ pub async fn list(pool: &PgPool) -> Result<Vec<KeyInfo>, sqlx::Error> {
 pub async fn app_picks(pool: &PgPool) -> Result<Vec<(GoogleApp, Option<Uuid>)>, sqlx::Error> {
     let rows: Vec<(String, Option<Uuid>)> = sqlx::query_as("SELECT app, key_id FROM app_google_keys").fetch_all(pool).await?;
     let map: HashMap<String, Option<Uuid>> = rows.into_iter().collect();
-    Ok(GoogleApp::ALL.into_iter().map(|a| (a, map.get(a.as_str()).copied().flatten())).collect())
+    Ok(GoogleApp::tat_ca().into_iter().map(|a| (a, map.get(a.as_str()).copied().flatten())).collect())
 }
 
 /// Apps that end up using key `id`: the ones that picked it, plus every app without a pick when it is the Default key.

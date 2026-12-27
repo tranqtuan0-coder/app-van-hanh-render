@@ -263,7 +263,7 @@ Phần dùng chung (26/12/2026), chỗ mới nhận dữ liệu dạng bảng th
 | Tool › Tạo mẫu QR, nguồn của form | Sheet, Excel, CSV | Nối thành một bảng. Sheet đọc lại được khi có thay đổi |
 | Tool › Đổi ID thiết bị | Sheet, Excel, CSV | Dồn vào bảng đang soạn |
 | Dữ liệu chung › + Thêm nhiều file, nhiều tab | Sheet | Mỗi tab một nguồn, cột tự ghép, xem trước rồi lưu. "+ Thêm nguồn" vẫn dùng khi phải tự ghép cột |
-| Nguồn của Bảo trì, Lịch tiệc, Năng Lượng | Sheet | Mỗi tab một nguồn, tự tìm hàng tiêu đề |
+| Nguồn của Bảo trì, Lịch tiệc, Năng Lượng, Vật tư, thẻ tự tạo | Sheet | Mỗi tab một nguồn, tự tìm hàng tiêu đề |
 | Cài đặt dữ liệu › Thêm thẻ | Sheet, Excel, CSV | Các tab cùng cột gom vào một thẻ, cột tự nhận theo tên ô; dòng đã có thì bỏ qua. Khác cột thì báo, mỗi loại một thẻ |
 
 Chưa làm: xem `docs/viec-con-lai.md`.

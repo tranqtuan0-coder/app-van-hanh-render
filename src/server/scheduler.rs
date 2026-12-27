@@ -143,6 +143,8 @@ fn note_skipped(kind: &str, label: &str, ok: bool, msg: &str) {
         "maintenance_log" => lookup::BAO_TRI,
         "repair_log" => lookup::SUA_CHUA,
         k if crate::nang_luong::cot::la_nang_luong(k) => "so_lieu_nang_luong",
+        crate::api::sheet_sources::VAT_TU => "vat_tu",
+        k if crate::the_tu_tao::la_khoa(k) => k,
         crate::api::du_lieu_chung::KIND => crate::server::du_lieu_chung::NHOM,
         _ => return,
     };
@@ -194,7 +196,7 @@ pub async fn run_one(pool: &PgPool, actor: Uuid, id: Uuid, kind: &str) -> Option
         };
     }
     let chung = kind == crate::api::du_lieu_chung::KIND;
-    if chung || crate::nang_luong::cot::la_nang_luong(kind) {
+    if chung || crate::nang_luong::cot::la_nang_luong(kind) || crate::api::sheet_sources::la_the(kind) {
         let src = match sheet_sources::get(pool, id).await {
             Ok(Some(s)) => s,
             Ok(None) => return Some((false, "Không tìm thấy nguồn".to_string())),
@@ -202,6 +204,10 @@ pub async fn run_one(pool: &PgPool, actor: Uuid, id: Uuid, kind: &str) -> Option
         };
         let ket_qua = if chung {
             crate::server::du_lieu_chung::dong_bo::chay_nguon(pool, actor, &src, true, false, true).await
+        } else if kind == crate::api::sheet_sources::VAT_TU {
+            crate::vat_tu::sync::chay_nguon(pool, actor, &src, true, false, true).await
+        } else if crate::the_tu_tao::la_khoa(kind) {
+            crate::server::the_nguon::chay_nguon(pool, actor, &src, true, false, true).await
         } else {
             crate::nang_luong::sync::chay_nguon(pool, actor, &src, true, false, true).await
         };

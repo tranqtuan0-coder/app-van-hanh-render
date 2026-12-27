@@ -189,11 +189,13 @@ pub async fn sua_duoc(u: &AuthUser, ds: &mut [Phieu]) -> Result<(), ServerFnErro
     if ds.is_empty() || !feature_allowed(u, "vattu.phieu_sua").await? {
         return Ok(());
     }
+    let ids: Vec<Uuid> = ds.iter().filter_map(|p| p.id.parse().ok()).collect();
     if u.role.can_edit() {
-        ds.iter_mut().for_each(|p| p.editable = true);
+        // Lượt của nguồn đồng bộ thì sửa trên Sheet
+        let sheet: Vec<String> = sqlx::query_scalar("SELECT id::text FROM vat_tu_phieu WHERE id = ANY($1) AND nguon IS NOT NULL").bind(&ids).fetch_all(&du_lieu()).await.map_err(loi_he_thong)?;
+        ds.iter_mut().for_each(|p| p.editable = !sheet.contains(&p.id));
         return Ok(());
     }
-    let ids: Vec<Uuid> = ds.iter().filter_map(|p| p.id.parse().ok()).collect();
     let cua: Vec<String> = sqlx::query_scalar("SELECT id::text FROM vat_tu_phieu WHERE id = ANY($1) AND nguoi_id = $2 AND tao_luc >= $3 AND khoa_nhap IS NULL")
         .bind(&ids)
         .bind(u.id)

@@ -97,6 +97,8 @@ pub async fn sua_phieu(user: &AuthUser, id: &str, p: &LuuPhieu) -> Result<DaLuu,
     }
 }
 
+const CUA_SHEET: &str = "Dòng này lấy từ Google Sheet. Sửa trên Sheet rồi đồng bộ.";
+
 type DaDoi = (Uuid, Uuid, String, Option<f64>, &'static str, serde_json::Value);
 
 /// Sửa tại chỗ, thời điểm của lượt giữ nguyên nên số còn tự tính lại.
@@ -112,13 +114,14 @@ pub async fn doi_phieu(pool: &PgPool, u: &AuthUser, id: &str, p: &LuuPhieu) -> R
         theo_so: Option<f64>,
         nguoi_id: Option<Uuid>,
         tao_luc: chrono::DateTime<chrono::Utc>,
+        tu_sheet: bool,
         ten: String,
         ca_dong: serde_json::Value,
     }
     // Khóa vật tư trước, cùng thứ tự với `ghi_phieu`
     let vt: Option<Uuid> = sqlx::query_scalar("SELECT id FROM vat_tu WHERE id = (SELECT vat_tu_id FROM vat_tu_phieu WHERE id = $1) FOR UPDATE").bind(id).fetch_optional(&mut *tx).await?;
     let cu: Option<Cu> = sqlx::query_as(
-        "SELECT f.vat_tu_id, f.viec, f.kho_id, f.kho_den, f.theo_so::float8 AS theo_so, f.nguoi_id, f.tao_luc, v.ten, to_jsonb(f) - 'id' - 'stt' - 'vat_tu_id' - 'khoa_nhap' AS ca_dong \
+        "SELECT f.vat_tu_id, f.viec, f.kho_id, f.kho_den, f.theo_so::float8 AS theo_so, f.nguoi_id, f.tao_luc, f.nguon IS NOT NULL AS tu_sheet, v.ten, to_jsonb(f) - 'id' - 'stt' - 'vat_tu_id' - 'khoa_nhap' AS ca_dong \
          FROM vat_tu_phieu f JOIN vat_tu v ON v.id = f.vat_tu_id WHERE f.id = $1 AND f.vat_tu_id = $2",
     )
     .bind(id)
@@ -126,6 +129,9 @@ pub async fn doi_phieu(pool: &PgPool, u: &AuthUser, id: &str, p: &LuuPhieu) -> R
     .fetch_optional(&mut *tx)
     .await?;
     let Some(cu) = cu else { return bao("Dòng này đã được xóa.") };
+    if cu.tu_sheet {
+        return bao(CUA_SHEET);
+    }
     if !han_sua::duoc_sua(u, cu.nguoi_id, cu.tao_luc) {
         return bao(han_sua::HET_HAN);
     }
@@ -409,7 +415,7 @@ pub async fn xoa_phieu(user: &AuthUser, id: &str) -> Result<MutationResult, Serv
     let Ok(id) = Uuid::parse_str(id) else { return Ok(MutationResult::failure("Không tìm thấy dòng này.")) };
     let w = routing::writer(NHOM).map_err(ServerFnError::new)?;
     let cu: Option<(Uuid, String, String, f64, serde_json::Value)> = sqlx::query_as(
-        "DELETE FROM vat_tu_phieu f USING vat_tu v WHERE v.id = f.vat_tu_id AND f.id = $1 \
+        "DELETE FROM vat_tu_phieu f USING vat_tu v WHERE v.id = f.vat_tu_id AND f.id = $1 AND f.nguon IS NULL \
          RETURNING v.id, f.viec, v.ma || ' · ' || v.ten, f.so_luong::float8, to_jsonb(f) - 'id' - 'stt' - 'vat_tu_id' - 'khoa_nhap'",
     )
     .bind(id)
@@ -417,7 +423,10 @@ pub async fn xoa_phieu(user: &AuthUser, id: &str) -> Result<MutationResult, Serv
     .await
     .map_err(loi_he_thong)?;
     drop(w);
-    let Some((vt, viec, ten, sl, cu)) = cu else { return Ok(MutationResult::failure("Dòng này đã được xóa.")) };
+    let Some((vt, viec, ten, sl, cu)) = cu else {
+        let con: Option<Uuid> = sqlx::query_scalar("SELECT id FROM vat_tu_phieu WHERE id = $1").bind(id).fetch_optional(&super::du_lieu()).await.map_err(loi_he_thong)?;
+        return Ok(MutationResult::failure(if con.is_some() { CUA_SHEET } else { "Dòng này đã được xóa." }));
+    };
     nhat_ky(user.id, Some(vt), "DELETE", format!("Xóa một lần {} {}: {ten}", ten_viec(&viec).to_lowercase(), viet_so(sl)), Some(cu)).await;
     tra_gon(Ok("Đã xóa, số còn đã tính lại.".into()))
 }

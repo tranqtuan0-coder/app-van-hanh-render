@@ -8,11 +8,19 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 /// Các "cửa" duy nhất mà module khác được dùng (khớp `src/vat_tu/mod.rs`).
-const DOORS: [&str; 3] = ["api", "pages", "http"];
+const DOORS: [&str; 4] = ["api", "pages", "http", "sync"];
 
 /// Phần còn lại của ứng dụng mà gói Vật tư được phép dùng (đường dẫn `crate::<nhóm>::<module>`).
 /// Muốn bám thêm vào module khác phải thêm dòng ở đây, để việc đó là có chủ ý.
-const ALLOWED_OUTWARD: [&str; 23] = [
+const ALLOWED_OUTWARD: [&str; 30] = [
+    // Nguồn Google Sheet ở Cài đặt dữ liệu, tự đồng bộ
+    "api::sheet_sources",
+    "api::sheet_sync",
+    "server::nguon_chung",
+    "server::sheet_sources",
+    "server::sheet_sync",
+    "server::sync_lock",
+    "server::xem_tab_nguon",
     "server::han_sua", // Người theo dõi sửa dòng của mình tới hết ngày hôm sau
     // Lấy nhiều file, nhiều tab: phần dùng chung của mọi nơi nhận dữ liệu dạng bảng
     "api::nhieu_bang",

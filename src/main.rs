@@ -84,6 +84,10 @@ async fn main() {
     if failed > 0 {
         tracing::error!("Có {failed} nhóm dữ liệu chưa cập nhật được cấu trúc, đang chỉ xem (xem mã tra cứu ở dòng lỗi phía trên).");
     }
+    // Dòng của thẻ tự tạo còn ở bảng chung của bản app trước: chuyển sang bảng riêng của từng thẻ
+    if let Err(e) = maintenance_dashboard::server::the_tu_tao::chuyen_bang_cu(&pool).await {
+        tracing::error!("Chuyển dòng của thẻ tự tạo sang bảng riêng: {e}");
+    }
     // L025: đổi mã bộ phận "KT" viết cứng của 4 dòng tấm sân khấu / catwalk (kho CC-DC) sang bộ phận "Kỹ thuật".
     maintenance_dashboard::event_visual::khoi_dong::sua_ma_bo_phan_ccdc(&pool).await;
     // L030: đọc lại (chạy nền) PDF của phiếu BEO lưu trước khi app biết đọc số khách và các ô BEO mới.

@@ -44,6 +44,7 @@ pub(super) const APPS: &[(&str, &str)] = &[
     ("events", "Lịch tiệc"),
     ("hoso", "Hồ sơ"),
     ("nangluong", "Năng Lượng"),
+    ("vattu", "Vật tư"),
     ("common_data", "Dữ liệu chung"),
 ];
 
@@ -51,18 +52,19 @@ pub(super) const APPS: &[(&str, &str)] = &[
 pub(super) fn app_present(code: &str) -> bool {
     match code {
         "maintenance" | "suachua" | "events" | "hoso" | "common_data" => true,
-        "nangluong" => crate::apps::find("nangluong").is_some(),
+        "nangluong" | "vattu" => crate::apps::find(code).is_some(),
         _ => false,
     }
 }
 
 pub(super) fn app_label(code: &str) -> &'static str {
-    APPS.iter().find(|(c, _)| *c == code).map(|(c, l)| crate::giao_dien::ten_muc(c, l)).unwrap_or("Ứng dụng khác")
+    present_apps().find(|(c, _)| *c == code).map_or("Ứng dụng khác", |(_, l)| l)
 }
 
-/// Codes of the apps that exist now, in display order.
+/// Codes of the apps that exist now, in display order; then one per custom card.
 pub(super) fn present_apps() -> impl Iterator<Item = (&'static str, &'static str)> {
-    APPS.iter().map(|(c, l)| (*c, crate::giao_dien::ten_muc(c, l))).filter(|(c, _)| app_present(c))
+    let the = crate::giao_dien::dang().the_moi.iter().map(|t| crate::giao_dien::giu(&t.khoa)).map(|k| (k, crate::components::nav::card_name(k))).collect::<Vec<_>>();
+    APPS.iter().map(|(c, l)| (*c, crate::giao_dien::ten_muc(c, l))).filter(|(c, _)| app_present(c)).chain(the)
 }
 
 /// Labels of the apps (only the ones that exist now), in display order.

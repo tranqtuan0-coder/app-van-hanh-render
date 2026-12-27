@@ -714,9 +714,10 @@ Câu trả lời chốt ở `docs/giao-dien/quan-tri.md` mục D ("Phần 2 – 
 
 ## 9x. Thẻ tự tạo: Cài đặt dữ liệu › + Thêm thẻ (migration 0070, 26/12/2026, nhánh `cai-dat-du-lieu`)
 
-- Khóa thẻ `tt<số>`, trang `/the/<khóa>/tong-quan`, `/the/<khóa>`, `/the/<khóa>/nhap`. Bảng: `the_tu_tao`, `the_tu_tao_dong`, `the_tu_tao_tep`.
+- Khóa thẻ `tt<số>`, trang `/the/<khóa>/tong-quan`, `/the/<khóa>`, `/the/<khóa>/nhap`. Bảng: `the_tu_tao`; mỗi thẻ có `tt<số>_dong`, `tt<số>_tep` riêng (migration 0077). Lúc app khởi động, `chuyen_bang_cu` chuyển dòng từ hai bảng chung cũ `the_tu_tao_dong`, `the_tu_tao_tep` sang.
 - `src/the_tu_tao/`: kiểu ô, mẫu, phép tính (khối nền). `src/server/the_tu_tao.rs`: đọc, ghi database. `src/the_moi/`: gói đóng kín, cửa ghi ở đầu `mod.rs`; test ranh giới `tests/the_moi_isolation.rs`, test quyền và xóa thật `tests/the_moi_pg.rs`.
 - Hàm server `/api/the_moi_*` không có tiền tố app vì một hàm dùng cho mọi thẻ: hàm tự kiểm quyền theo số thẻ. Tên thẻ không lộ ra trước khi đăng nhập (`giao_dien::nhung`).
+- Mỗi thẻ là một nhóm dữ liệu (`api/databases.rs::group`), một loại nguồn (`sheet_sources.kind = tt<số>`), một ứng dụng chọn khóa Google. Đồng bộ nguồn: `src/server/the_nguon.rs`; Vật tư: `src/vat_tu/server/dong_bo.rs`. Test: `src/server/the_nguon_tests.rs`.
 - Ghi Google Sheet: `src/server/ghi_sheet/them_cuoi.rs`, chỉ thêm dòng ở cuối.
 
 ## 10. Chạy test

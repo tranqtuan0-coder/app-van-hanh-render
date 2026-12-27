@@ -96,8 +96,9 @@ pub fn target_of(kind: &str) -> Option<SyncTarget> {
         "repair_log" => Some(SyncTarget::RepairLog),
         "banquet" => Some(SyncTarget::Banquet),
         crate::api::du_lieu_chung::KIND => Some(SyncTarget::DuLieuChung),
+        crate::api::sheet_sources::VAT_TU => Some(SyncTarget::VatTu),
         k if crate::nang_luong::cot::la_nang_luong(k) => Some(SyncTarget::NangLuong),
-        _ => None,
+        k => crate::the_tu_tao::so_cua(k).map(SyncTarget::The),
     }
 }
 

@@ -3,7 +3,7 @@
 use leptos::prelude::*;
 use crate::components::modal::Modal;
 use crate::components::toast::Toasts;
-use crate::api::sheet_sources::{create_sheet_source, test_sheet_source, update_sheet_source, SheetCheckResult, SheetSourceInput, SheetSourceItem, KINDS};
+use crate::api::sheet_sources::{create_sheet_source, test_sheet_source, update_sheet_source, SheetCheckResult, SheetSourceInput, la_the, SheetSourceItem, KINDS};
 use super::chung::{CANCEL_CLASS, ERROR_CLASS, INPUT_CLASS, LABEL_CLASS, NETWORK_ERROR, SUBMIT_CLASS, kind_label};
 use super::ket_qua_kiem_tra::CheckResultView;
 
@@ -123,7 +123,7 @@ pub(super) fn SourceFormModal(
             <div class="space-y-4">
                 <label class="block">
                     <span class=LABEL_CLASS>"Loại dữ liệu"</span>
-                    {if is_edit {
+                    {if is_edit && !la_the(&kind.get_untracked()) {
                         view! {
                             <select class=INPUT_CLASS on:change=move |ev| kind.set(event_target_value(&ev))>
                                 {kind_options}
@@ -131,7 +131,7 @@ pub(super) fn SourceFormModal(
                         }
                         .into_any()
                     } else {
-                        // Loại đã chọn từ nhóm đang bấm "+ Thêm nguồn": không cho đổi
+                        // Loại đã chọn từ nhóm đang bấm "+ Thêm nguồn", hoặc nguồn đi theo thẻ: không cho đổi
                         view! {
                             <p class="flex h-11 items-center rounded-xl border border-white/10 bg-white/5 px-3.5 text-sm text-white" data-testid="source-kind">
                                 {kind_label(&kind.get_untracked())}

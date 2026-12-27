@@ -11,7 +11,10 @@ use crate::api::import::IssueDto;
 use crate::api::sheet_sync::{commit_sheet_sync, preview_sheet_sync, SyncPreview};
 use crate::event_visual::api::{commit_banquet_sync, preview_banquet_sync};
 use crate::nang_luong::api::{commit_energy_sync, preview_energy_sync};
+use crate::api::sheet_sources::{la_the, VAT_TU};
 use crate::nang_luong::cot::la_nang_luong;
+use crate::the_moi::api::{commit_the_sync, preview_the_sync};
+use crate::vat_tu::api::{commit_vattu_sync, preview_vattu_sync};
 
 const CANCEL_CLASS: &str = "h-10 rounded-xl border border-white/10 px-4 text-sm text-slate-300 transition hover:bg-white/5 hover:text-white disabled:cursor-not-allowed disabled:opacity-60";
 const SUBMIT_CLASS: &str = "h-10 rounded-xl bg-cyan-400 px-5 text-sm font-semibold text-slate-950 transition hover:bg-cyan-300 disabled:cursor-not-allowed disabled:opacity-60";
@@ -29,10 +32,33 @@ fn kind_noun(kind: &str) -> &'static str {
     }
 }
 
+/// Chạy thử một nguồn theo loại, không ghi gì.
+pub async fn xem_truoc(kind: &str, id: String) -> Result<SyncPreview, ServerFnError> {
+    match kind {
+        "banquet" => preview_banquet_sync(id).await,
+        k if la_nang_luong(k) => preview_energy_sync(id).await,
+        DU_LIEU_CHUNG => preview_common_sync(id).await,
+        VAT_TU => preview_vattu_sync(id).await,
+        k if la_the(k) => preview_the_sync(id).await,
+        _ => preview_sheet_sync(id).await,
+    }
+}
+
+async fn dong_bo(kind: &str, id: String, confirm: bool, hash: String) -> Result<SyncPreview, ServerFnError> {
+    match kind {
+        "banquet" => commit_banquet_sync(id, confirm).await,
+        k if la_nang_luong(k) => commit_energy_sync(id, confirm).await,
+        DU_LIEU_CHUNG => commit_common_sync(id, confirm).await,
+        VAT_TU => commit_vattu_sync(id, confirm).await,
+        k if la_the(k) => commit_the_sync(id, confirm).await,
+        _ => commit_sheet_sync(id, confirm, hash).await,
+    }
+}
+
 #[component]
 pub fn SheetSyncModal(
     source_id: String,
-    /// Loại nguồn: "banquet" và Năng Lượng dùng hàm đồng bộ riêng, các loại khác dùng hàm bảo trì.
+    /// Loại nguồn, quyết định hàm đồng bộ (`xem_truoc`, `dong_bo`).
     kind: String,
     label: String,
     on_close: Callback<()>,
@@ -49,14 +75,12 @@ pub fn SheetSyncModal(
     // Kết quả đang hiển thị: lúc đầu là bản xem trước, sau khi bấm "Đồng bộ app" là kết quả thật.
     let shown = RwSignal::new(None::<SyncPreview>);
 
-    let is_banquet = kind == "banquet";
-    let is_energy = la_nang_luong(&kind);
-    let is_common = kind == DU_LIEU_CHUNG;
+    let kind = StoredValue::new(kind);
     let id_for_preview = source_id.clone();
     let preview = Action::new(move |_: &()| {
-        let id = id_for_preview.clone();
+        let (kind, id) = (kind.get_value(), id_for_preview.clone());
         async move {
-            if is_banquet { preview_banquet_sync(id).await } else if is_energy { preview_energy_sync(id).await } else if is_common { preview_common_sync(id).await } else { preview_sheet_sync(id).await }
+            xem_truoc(&kind, id).await
         }
     });
     // Tự xem trước ngay khi mở hộp thoại
@@ -65,10 +89,10 @@ pub fn SheetSyncModal(
     let id_for_commit = source_id.clone();
     // (ticked "I reviewed the changes", data_hash of the preview that was shown)
     let commit = Action::new(move |(confirm, hash): &(bool, String)| {
-        let id = id_for_commit.clone();
+        let (kind, id) = (kind.get_value(), id_for_commit.clone());
         let (confirm, hash) = (*confirm, hash.clone());
         async move {
-            if is_banquet { commit_banquet_sync(id, confirm).await } else if is_energy { commit_energy_sync(id, confirm).await } else if is_common { commit_common_sync(id, confirm).await } else { commit_sheet_sync(id, confirm, hash).await }
+            dong_bo(&kind, id, confirm, hash).await
         }
     });
     // Tick of the large-change confirmation; reset whenever a new preview arrives.

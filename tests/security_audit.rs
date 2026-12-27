@@ -159,6 +159,9 @@ const EDITOR_FEATURE: &[(&str, &str)] = &[("delete_repair_entry", "maintenance.r
 /// Chỉ Admin: người dùng, nhập dữ liệu, nhật ký.
 const ADMIN: &[&str] = &[
     "the_moi_ds",
+    "the_moi_ds_db",
+    "preview_the_sync",
+    "commit_the_sync",
     "the_moi_luu",
     "the_moi_xoa",
     "the_moi_xem_tab",

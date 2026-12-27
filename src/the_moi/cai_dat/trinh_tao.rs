@@ -161,14 +161,11 @@ pub fn TrinhTao(goc: Option<TheQuanLy>) -> impl IntoView {
     }
 }
 
-/// Lưu lần này làm mất dữ liệu gì: bỏ ô đang có dữ liệu, hoặc chuyển sang đọc từ Sheet.
+/// Lưu lần này làm mất dữ liệu gì: bỏ ô đang có dữ liệu.
 fn mat_gi(t: Tao) -> Option<String> {
     let moi = t.d.with_untracked(|d| d.l.the.clone());
     t.goc.with_value(|g| {
         let g = g.as_ref()?;
-        if g.so_dong > 0 && g.the.noi.kieu != KieuNoi::DocSheet && moi.noi.kieu == KieuNoi::DocSheet {
-            return Some(format!("Chuyển sang đọc từ Google Sheet sẽ xóa {} dòng, {} ảnh và file đang có trong app. Xóa thật, không lấy lại được.", g.so_dong, g.so_tep));
-        }
         let bo: Vec<&str> = g.co_du_lieu.iter().filter(|m| moi.o(m).is_none()).map(|m| g.the.ten_o(m)).collect();
         (!bo.is_empty()).then(|| format!("Bỏ ô {} sẽ xóa dữ liệu đã nhập ở các ô đó, trong tối đa {} dòng. Xóa thật, không lấy lại được.", bo.join(", "), g.so_dong))
     })

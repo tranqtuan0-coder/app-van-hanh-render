@@ -22,7 +22,7 @@ pub mod pages {
 }
 
 pub mod ui {
-    pub use super::cai_dat::{the_mo, CaiDatThe, HangThe};
+    pub use super::cai_dat::{the_mo, CaiDatThe, NutThemThe, TheMo};
 }
 
 #[cfg(feature = "ssr")]

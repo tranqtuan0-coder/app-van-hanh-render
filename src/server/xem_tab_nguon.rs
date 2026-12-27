@@ -14,7 +14,7 @@ use crate::api::du_lieu_chung::{Cot, KIND};
 use crate::api::nhieu_bang::{TabXem, TepXem, DAU_TAM};
 
 /// Vùng đọc của tab: ít nhất tới cột Z, bảng rộng hơn thì tới cột tiêu đề cuối.
-fn vung(tab: &str, luoi: &[Vec<String>]) -> String {
+pub fn vung(tab: &str, luoi: &[Vec<String>]) -> String {
     let rong = luoi.iter().map(Vec::len).max().unwrap_or(0).max(26);
     format!("'{}'!A:{}", tab.replace('\'', "''"), column_letter(rong - 1))
 }
@@ -86,8 +86,32 @@ fn chi_sheet(links: &str) -> String {
 }
 
 pub async fn nguon(pool: &PgPool, me: Uuid, kind: &str, links: &str) -> Result<Vec<TepXem>, sqlx::Error> {
+    if let Some(so) = crate::the_tu_tao::so_cua(kind) {
+        let Some(t) = super::the_tu_tao::mot(pool, so).await? else { return Ok(vec![]) };
+        return nguon_voi(pool, me, kind, links, |tab, luoi| nhan_the(&t.the, tab, luoi)).await;
+    }
+    nguon_voi(pool, me, kind, links, |tab, luoi| nhan(kind, tab, luoi)).await
+}
+
+/// Tab của thẻ tự tạo: có cột trùng ô của thẻ.
+fn nhan_the(the: &crate::the_tu_tao::TheTuTao, tab: &str, luoi: &[Vec<String>]) -> TabXem {
+    let mut x = nhan_chung(tab, luoi);
+    if x.loi.is_empty() {
+        let c = super::the_nguon::tim(the, luoi, 0);
+        let loi = super::the_nguon::loi_cot(the, c.as_ref());
+        match c.filter(|_| loi.is_empty()) {
+            None => return TabXem::khong_lay(tab, loi),
+            Some(c) => (x.hang, x.kieu) = (c.hang + 1, format!("Khớp {} cột, tiêu đề ở hàng {}", c.cot.len(), c.hang + 1)),
+        }
+    }
+    x.kem.insert("vung".into(), vung(tab, luoi));
+    x
+}
+
+/// Như `nguon`, nơi gọi tự nhận tab (Vật tư ở khối thẻ).
+pub async fn nguon_voi(pool: &PgPool, me: Uuid, kind: &str, links: &str, nhan: impl Fn(&str, &[Vec<String>]) -> TabXem) -> Result<Vec<TepXem>, sqlx::Error> {
     let ds: Vec<_> = sheet_sources::list(pool).await?.into_iter().filter(|s| s.kind == kind).collect();
-    let mut tep = xem(pool, GoogleApp::from_source_kind(kind), me, &chi_sheet(links), |_, t, l| nhan(kind, t, l)).await;
+    let mut tep = xem(pool, GoogleApp::from_source_kind(kind), me, &chi_sheet(links), |_, t, l| nhan(t, l)).await;
     danh_dau(&mut tep, &ds);
     Ok(tep)
 }

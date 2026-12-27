@@ -1,14 +1,99 @@
 //! Thẻ tự tạo trong database: cấu hình thẻ, dòng dữ liệu, ảnh và file. Quyền do nơi gọi kiểm.
 //! Xóa là xóa thật, không có bước ẩn: nơi gọi phải hỏi xác nhận trước.
+//!
+//! Cấu hình (`the_tu_tao`) và nhật ký luôn ở database chính. Dòng, ảnh, file của mỗi thẻ nằm ở hai bảng riêng `tt<số>_dong`,
+//! `tt<số>_tep`, là một nhóm dữ liệu chuyển được sang database khác như nhóm của thẻ có sẵn (Cài đặt dữ liệu › Kết nối › D).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, NaiveDate, Utc};
 use serde_json::Value;
 use sqlx::types::{Json, Uuid};
-use sqlx::{PgPool, Postgres, Transaction};
+use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 
-use crate::the_tu_tao::{Dong, TheTuTao, TEP_TOI_DA};
+use super::databases::group_migrations::GroupMigration;
+use super::databases::{routing, transfer};
+use super::sheet_sources::{self, SheetSourceRow, SourceError};
+use super::sync_lock::{self, SyncTarget};
+use crate::api::sheet_sources::SheetSourceInput;
+use crate::the_tu_tao::{khoa, Dong, KieuNoi, Noi, TheTuTao, TEP_TOI_DA};
+
+/// Hai bảng của một thẻ (`{K}` = khóa thẻ). Sửa cấu trúc: thêm bản số 2 ở `cap_nhat`, không sửa câu này.
+/// `nguoi_id` không có khóa ngoại vì tài khoản ở database chính; `nguon` = nguồn Google Sheet của dòng, NULL = nhập trong app.
+const BANG: &str = "CREATE TABLE IF NOT EXISTS {K}_dong (
+    id         BIGINT      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    du_lieu    JSONB       NOT NULL,
+    ngay       DATE        NOT NULL,
+    nguoi_id   UUID,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    ban        INT         NOT NULL DEFAULT 1,
+    len_sheet  TIMESTAMPTZ,
+    nguon      UUID
+);
+CREATE INDEX IF NOT EXISTS {K}_dong_ngay_idx ON {K}_dong (ngay DESC, id DESC);
+CREATE TABLE IF NOT EXISTS {K}_tep (
+    id         UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    dong_id    BIGINT      NOT NULL REFERENCES {K}_dong (id) ON DELETE CASCADE,
+    o          TEXT        NOT NULL,
+    ten        TEXT        NOT NULL,
+    kieu       TEXT        NOT NULL,
+    du_lieu    BYTEA       NOT NULL CHECK (octet_length(du_lieu) BETWEEN 1 AND 10485760),
+    nguoi_id   UUID,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS {K}_tep_dong_idx ON {K}_tep (dong_id);";
+
+/// Các bản cấu trúc bảng của một thẻ, chạy như `migrations_nhom/` trên database đang giữ thẻ.
+pub fn cap_nhat(khoa: &str) -> Vec<GroupMigration> {
+    vec![GroupMigration::new(1, "tao_bang", &BANG.replace("{K}", khoa))]
+}
+
+/// Câu lệnh trên bảng của một thẻ: `{D}` = bảng dòng, `{T}` = bảng ảnh, file.
+fn cl(so: i32, cau: &str) -> String {
+    let k = khoa(so);
+    cau.replace("{D}", &format!("{k}_dong")).replace("{T}", &format!("{k}_tep"))
+}
+
+/// Database đang giữ dữ liệu của thẻ, để đọc.
+pub fn noi_doc(p: &PgPool, so: i32) -> PgPool {
+    routing::pool_or(&khoa(so), p)
+}
+
+/// Một lần ghi: giao dịch ở database chính (cấu hình, nhật ký) và ở database giữ dữ liệu của thẻ, nếu khác.
+struct Ghi {
+    chinh: Transaction<'static, Postgres>,
+    rieng: Option<Transaction<'static, Postgres>>,
+    _w: routing::Writer,
+}
+
+impl Ghi {
+    async fn mo(p: &PgPool, so: i32) -> Result<Self, Loi> {
+        let w = routing::writer_with(&khoa(so), p).map_err(Loi::Bao)?;
+        let rieng = if w.on_main { None } else { Some(w.pool.begin().await?) };
+        Ok(Ghi { chinh: p.begin().await?, rieng, _w: w })
+    }
+
+    /// Nơi có hai bảng của thẻ.
+    fn d(&mut self) -> &mut PgConnection {
+        match &mut self.rieng {
+            Some(t) => &mut *t,
+            None => &mut self.chinh,
+        }
+    }
+
+    /// Giao dịch ở database có hai bảng của thẻ (để giữ khóa đồng bộ).
+    fn giao_dich(&mut self) -> &mut Transaction<'static, Postgres> {
+        self.rieng.as_mut().unwrap_or(&mut self.chinh)
+    }
+
+    /// Dữ liệu trước, nhật ký sau.
+    async fn xong(self) -> Result<(), sqlx::Error> {
+        if let Some(t) = self.rieng {
+            t.commit().await?;
+        }
+        self.chinh.commit().await
+    }
+}
 
 #[derive(Debug)]
 pub enum Loi {
@@ -28,6 +113,7 @@ fn bao<T>(cau: &str) -> Result<T, Loi> {
 }
 
 const DA_DOI: &str = "Có người vừa sửa mục này. Hãy tải lại trang rồi sửa tiếp.";
+const CUA_SHEET: &str = "Dòng này lấy từ Google Sheet. Sửa trên Sheet rồi bấm Đồng bộ.";
 const KHONG_CON: &str = "Mục này không còn. Hãy tải lại trang.";
 
 #[derive(Clone, Debug, PartialEq)]
@@ -67,6 +153,8 @@ pub struct DongLuu {
     pub d: Dong,
     /// Mã file → tên file
     pub tep: HashMap<String, String>,
+    /// Lấy từ một nguồn Google Sheet: sửa trên Sheet, không sửa trong app
+    pub tu_sheet: bool,
 }
 
 async fn ghi_nhat_ky(tx: &mut Transaction<'_, Postgres>, ai: Uuid, loai: &str, viec: &str, cau: String, truoc: Option<Value>, sau: Option<Value>) -> Result<(), sqlx::Error> {
@@ -92,7 +180,7 @@ pub async fn ds(p: &PgPool) -> Result<Vec<The>, sqlx::Error> {
 async fn kiem_ten(tx: &mut Transaction<'_, Postgres>, ten: &str, tru: i32) -> Result<(), Loi> {
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('the_tu_tao', 0))").execute(&mut **tx).await?;
     let trung: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM the_tu_tao WHERE so <> $2 AND lower(cau_hinh->>'ten') = lower($1))").bind(ten).bind(tru).fetch_one(&mut **tx).await?;
-    let minh = crate::the_tu_tao::khoa(tru);
+    let minh = khoa(tru);
     let co_san = crate::components::nav::card_keys().into_iter().any(|k| k != minh && crate::components::nav::card_name(k).to_lowercase() == ten.to_lowercase());
     if trung || co_san {
         return Err(Loi::Bao(format!("Đã có thẻ tên \"{ten}\".")));
@@ -106,22 +194,32 @@ pub async fn them(p: &PgPool, ai: Uuid, the: TheTuTao) -> Result<i32, Loi> {
     let mut tx = p.begin().await?;
     kiem_ten(&mut tx, &the.ten, 0).await?;
     let so: i32 = sqlx::query_scalar("INSERT INTO the_tu_tao (cau_hinh, nguoi_id) VALUES ($1, $2) RETURNING so").bind(Json(&the)).bind(ai).fetch_one(&mut *tx).await?;
+    for m in cap_nhat(&khoa(so)) {
+        // Từng câu một: `raw_sql` nhiều câu không dùng được trong hàm server (lỗi biên dịch về thời gian sống)
+        for cau in m.sql.split(";\n") {
+            sqlx::query(cau).execute(&mut *tx).await?;
+        }
+        sqlx::query("INSERT INTO _nhom_migrations (nhom, version, ten, checksum) VALUES ($1, $2, $3, $4)").bind(khoa(so)).bind(m.version).bind(&m.name).bind(&m.checksum).execute(&mut *tx).await?;
+    }
+    // Khóa Google như Dữ liệu chung: màn Thêm thẻ vừa đọc file bằng khóa đó
+    sqlx::query("INSERT INTO app_google_keys (app, key_id) SELECT $1, key_id FROM app_google_keys WHERE app = 'common_data' AND key_id IS NOT NULL").bind(khoa(so)).execute(&mut *tx).await?;
+    nguon_tu_noi(&mut tx, ai, so, &the, None).await?;
     ghi_nhat_ky(&mut tx, ai, "the_tu_tao", "CREATE", format!("Thêm thẻ {}", the.ten), None, serde_json::to_value(&the).ok()).await?;
     tx.commit().await?;
     Ok(so)
 }
 
 /// Mã ô đang có dữ liệu (chữ, ảnh hoặc file) của một thẻ.
-const O_CO_DU_LIEU: &str = "SELECT k FROM the_tu_tao_dong, jsonb_object_keys(du_lieu) k WHERE the_so = $1 UNION SELECT t.o FROM the_tu_tao_tep t JOIN the_tu_tao_dong d ON d.id = t.dong_id WHERE d.the_so = $1";
+const O_CO_DU_LIEU: &str = "SELECT k FROM {D}, jsonb_object_keys(du_lieu) k UNION SELECT o FROM {T}";
 
 /// Sửa cấu hình. Ô đã có dữ liệu không được đổi kiểu: chữ cũ đọc theo kiểu mới sẽ sai. Bỏ một ô đang có dữ liệu thì
 /// xóa luôn dữ liệu của ô đó, chỉ khi người dùng đã xác nhận (`dong_y_xoa`).
 pub async fn sua(p: &PgPool, ai: Uuid, so: i32, ban: i32, the: TheTuTao, dong_y_xoa: bool) -> Result<(), Loi> {
     let the = the.sach().map_err(Loi::Bao)?;
-    let mut tx = p.begin().await?;
-    kiem_ten(&mut tx, &the.ten, so).await?;
+    let mut g = Ghi::mo(p, so).await?;
+    kiem_ten(&mut g.chinh, &the.ten, so).await?;
     // FOR UPDATE: đợi người đang nhập dòng (giữ FOR SHARE) xong rồi mới xét ô nào có dữ liệu
-    let cu: Option<(i32, Json<TheTuTao>)> = sqlx::query_as("SELECT ban, cau_hinh FROM the_tu_tao WHERE so = $1 FOR UPDATE").bind(so).fetch_optional(&mut *tx).await?;
+    let cu: Option<(i32, Json<TheTuTao>)> = sqlx::query_as("SELECT ban, cau_hinh FROM the_tu_tao WHERE so = $1 FOR UPDATE").bind(so).fetch_optional(&mut *g.chinh).await?;
     let Some((ban_cu, Json(cu))) = cu else { return bao(KHONG_CON) };
     if ban_cu != ban {
         return bao(DA_DOI);
@@ -129,7 +227,7 @@ pub async fn sua(p: &PgPool, ai: Uuid, so: i32, ban: i32, the: TheTuTao, dong_y_
     if cu == the {
         return Ok(());
     }
-    let co: Vec<String> = sqlx::query_scalar(O_CO_DU_LIEU).bind(so).fetch_all(&mut *tx).await?;
+    let co: Vec<String> = sqlx::query_scalar(&cl(so, O_CO_DU_LIEU)).fetch_all(g.d()).await?;
     if let Some(c) = cu.o.iter().find(|c| co.contains(&c.ma) && the.o(&c.ma).is_some_and(|o| o.loai != c.loai)) {
         return Err(Loi::Bao(format!("Ô \"{}\" đã có dữ liệu, không đổi kiểu được. Hãy thêm ô mới.", c.ten)));
     }
@@ -139,50 +237,84 @@ pub async fn sua(p: &PgPool, ai: Uuid, so: i32, ban: i32, the: TheTuTao, dong_y_
         if !dong_y_xoa {
             return Err(Loi::Bao(format!("Bỏ ô đang có dữ liệu: {ten}. Cần xác nhận xóa dữ liệu của ô.")));
         }
-        sqlx::query("DELETE FROM the_tu_tao_tep t USING the_tu_tao_dong d WHERE d.id = t.dong_id AND d.the_so = $1 AND t.o = ANY($2)").bind(so).bind(&bo).execute(&mut *tx).await?;
-        sqlx::query("UPDATE the_tu_tao_dong SET du_lieu = du_lieu - $2::text[], ban = ban + 1 WHERE the_so = $1 AND du_lieu ?| $2::text[]").bind(so).bind(&bo).execute(&mut *tx).await?;
-        ghi_nhat_ky(&mut tx, ai, "the_tu_tao", "DELETE", format!("Thẻ {}: xóa ô và dữ liệu: {ten}", the.ten), None, None).await?;
+        sqlx::query(&cl(so, "DELETE FROM {T} WHERE o = ANY($1)")).bind(&bo).execute(g.d()).await?;
+        sqlx::query(&cl(so, "UPDATE {D} SET du_lieu = du_lieu - $1::text[], ban = ban + 1 WHERE du_lieu ?| $1::text[]")).bind(&bo).execute(g.d()).await?;
+        ghi_nhat_ky(&mut g.chinh, ai, "the_tu_tao", "DELETE", format!("Thẻ {}: xóa ô và dữ liệu: {ten}", the.ten), None, None).await?;
     }
+    nguon_tu_noi(&mut g.chinh, ai, so, &the, Some(&cu.noi)).await?;
     // Đổi sang Sheet khác thì mọi dòng tính là chưa ghi lên Sheet đó
     if (&cu.noi.link, &cu.noi.tab) != (&the.noi.link, &the.noi.tab) {
-        sqlx::query("UPDATE the_tu_tao_dong SET len_sheet = NULL WHERE the_so = $1 AND len_sheet IS NOT NULL").bind(so).execute(&mut *tx).await?;
-        sqlx::query("UPDATE the_tu_tao SET sheet_luc = NULL, sheet_thu = NULL, sheet_tu = NULL, sheet_loi = '' WHERE so = $1").bind(so).execute(&mut *tx).await?;
+        sqlx::query(&cl(so, "UPDATE {D} SET len_sheet = NULL WHERE len_sheet IS NOT NULL AND nguon IS NULL")).execute(g.d()).await?;
+        sqlx::query("UPDATE the_tu_tao SET sheet_luc = NULL, sheet_thu = NULL, sheet_tu = NULL, sheet_loi = '' WHERE so = $1").bind(so).execute(&mut *g.chinh).await?;
     }
-    sqlx::query("UPDATE the_tu_tao SET cau_hinh = $2, ban = ban + 1 WHERE so = $1").bind(so).bind(Json(&the)).execute(&mut *tx).await?;
+    sqlx::query("UPDATE the_tu_tao SET cau_hinh = $2, ban = ban + 1 WHERE so = $1").bind(so).bind(Json(&the)).execute(&mut *g.chinh).await?;
     if cu.ten != the.ten || cu.goi != the.goi {
-        don_giao_dien(&mut tx, &crate::the_tu_tao::khoa(so), false).await?;
+        don_giao_dien(&mut g.chinh, &khoa(so), false).await?;
     }
-    ghi_nhat_ky(&mut tx, ai, "the_tu_tao", "UPDATE", format!("Sửa thẻ {}", the.ten), serde_json::to_value(&cu).ok(), serde_json::to_value(&the).ok()).await?;
-    tx.commit().await?;
+    ghi_nhat_ky(&mut g.chinh, ai, "the_tu_tao", "UPDATE", format!("Sửa thẻ {}", the.ten), serde_json::to_value(&cu).ok(), serde_json::to_value(&the).ok()).await?;
+    g.xong().await?;
     Ok(())
 }
 
 /// Mã các ô đang có dữ liệu, để màn sửa thẻ biết bỏ ô nào thì phải hỏi.
 pub async fn o_co_du_lieu(p: &PgPool, so: i32) -> Result<Vec<String>, sqlx::Error> {
-    sqlx::query_scalar(O_CO_DU_LIEU).bind(so).fetch_all(p).await
+    sqlx::query_scalar(&cl(so, O_CO_DU_LIEU)).fetch_all(&noi_doc(p, so)).await
 }
 
 /// (số dòng, số ảnh và file) của thẻ, để hộp xác nhận xóa ghi rõ.
 pub async fn dem(p: &PgPool, so: i32) -> Result<(i64, i64), sqlx::Error> {
-    sqlx::query_as("SELECT (SELECT count(*) FROM the_tu_tao_dong WHERE the_so = $1), (SELECT count(*) FROM the_tu_tao_tep t JOIN the_tu_tao_dong d ON d.id = t.dong_id WHERE d.the_so = $1)").bind(so).fetch_one(p).await
+    sqlx::query_as(&cl(so, "SELECT (SELECT count(*) FROM {D}), (SELECT count(*) FROM {T})")).fetch_one(&noi_doc(p, so)).await
 }
 
-/// Xóa thật thẻ cùng mọi dòng, ảnh, file của thẻ.
+async fn bo_bang(c: &mut PgConnection, so: i32) -> Result<(), sqlx::Error> {
+    sqlx::query(&cl(so, "DROP TABLE IF EXISTS {T}, {D}")).execute(&mut *c).await?;
+    sqlx::query("DELETE FROM _nhom_migrations WHERE nhom = $1").bind(khoa(so)).execute(c).await?;
+    Ok(())
+}
+
+/// Xóa thật thẻ cùng mọi dòng, ảnh, file, nguồn Google Sheet của thẻ; cả bản cũ còn giữ sau khi chuyển database.
 pub async fn xoa(p: &PgPool, ai: Uuid, so: i32) -> Result<(), Loi> {
+    let khoa = khoa(so);
+    if routing::is_moving(&khoa) {
+        return Err(Loi::Bao(routing::READ_ONLY.into()));
+    }
+    // Đợi người đang nhập xong, rồi không cho ghi nữa
+    let _khoa_ghi = routing::lock_writes(&khoa).await;
     let mut tx = p.begin().await?;
     let the: Option<Json<TheTuTao>> = sqlx::query_scalar("SELECT cau_hinh FROM the_tu_tao WHERE so = $1 FOR UPDATE").bind(so).fetch_optional(&mut *tx).await?;
     let Some(Json(the)) = the else { return bao(KHONG_CON) };
-    let tep = sqlx::query("DELETE FROM the_tu_tao_tep t USING the_tu_tao_dong d WHERE d.id = t.dong_id AND d.the_so = $1").bind(so).execute(&mut *tx).await?.rows_affected();
-    let dong = sqlx::query("DELETE FROM the_tu_tao_dong WHERE the_so = $1").bind(so).execute(&mut *tx).await?.rows_affected();
+    let (dong, tep) = dem(p, so).await?;
+    let vi_tri = transfer::location(p, &khoa).await.map_err(Loi::Bao)?;
+    let mut noi_khac = Vec::new();
+    for id in [vi_tri.database_id, vi_tri.old_database_id.filter(|_| vi_tri.old_kept)].into_iter().flatten() {
+        noi_khac.push(transfer::endpoint(p, Some(id)).await.map_err(Loi::Bao)?.pool.begin().await?);
+    }
+    bo_bang(&mut tx, so).await?;
+    for t in noi_khac.iter_mut() {
+        bo_bang(t, so).await?;
+    }
     sqlx::query("DELETE FROM the_tu_tao WHERE so = $1").bind(so).execute(&mut *tx).await?;
-    let khoa = crate::the_tu_tao::khoa(so);
     don_giao_dien(&mut tx, &khoa, true).await?;
-    sqlx::query("DELETE FROM app_settings WHERE app_key = $1").bind(&khoa).execute(&mut *tx).await?;
-    for bang in ["feature_settings", "feature_user_overrides"] {
-        sqlx::query(&format!("DELETE FROM {bang} WHERE split_part(feature_key, '.', 1) = $1")).bind(&khoa).execute(&mut *tx).await?;
+    for cau in [
+        "DELETE FROM sheet_sources WHERE kind = $1",
+        "DELETE FROM data_group_locations WHERE code = $1",
+        "DELETE FROM data_groups WHERE code = $1",
+        "DELETE FROM app_google_keys WHERE app = $1",
+        "DELETE FROM app_settings WHERE app_key = $1",
+        "DELETE FROM feature_settings WHERE split_part(feature_key, '.', 1) = $1",
+        "DELETE FROM feature_user_overrides WHERE split_part(feature_key, '.', 1) = $1",
+    ] {
+        sqlx::query(cau).bind(&khoa).execute(&mut *tx).await?;
     }
     ghi_nhat_ky(&mut tx, ai, "the_tu_tao", "DELETE", format!("Xóa thẻ {}: {dong} dòng, {tep} ảnh và file", the.ten), None, None).await?;
+    // Database chính trước: nếu database phụ mất kết nối đúng lúc này thì chỉ còn bảng thừa ở đó, thẻ không ở trạng thái dở dang
     tx.commit().await?;
+    for t in noi_khac {
+        if let Err(e) = t.commit().await {
+            tracing::error!("Xóa thẻ {khoa}: chưa xóa được bảng ở database phụ: {e}");
+        }
+    }
+    routing::set(&khoa, None);
     Ok(())
 }
 
@@ -208,23 +340,23 @@ fn kiem_dong(the: &TheTuTao, vao: &Dong) -> Result<Dong, Loi> {
 
 /// `nay` = ngày hôm nay theo giờ của app.
 pub async fn them_dong(p: &PgPool, ai: Uuid, so: i32, vao: &Dong, nay: NaiveDate) -> Result<i64, Loi> {
-    let mut tx = p.begin().await?;
-    let the = doc_the(&mut tx, so).await?;
+    let mut g = Ghi::mo(p, so).await?;
+    let the = doc_the(&mut g.chinh, so).await?;
     let d = kiem_dong(&the, vao)?;
-    let id: i64 = sqlx::query_scalar("INSERT INTO the_tu_tao_dong (the_so, du_lieu, ngay, nguoi_id) VALUES ($1, $2, $3, $4) RETURNING id").bind(so).bind(Json(&d)).bind(ngay_cua(&the, &d, nay)).bind(ai).fetch_one(&mut *tx).await?;
-    ghi_nhat_ky(&mut tx, ai, "the_tu_tao_dong", "CREATE", format!("{}: nhập {} số {id}", the.ten, the.goi), None, serde_json::to_value(&d).ok()).await?;
-    tx.commit().await?;
+    let id: i64 = sqlx::query_scalar(&cl(so, "INSERT INTO {D} (du_lieu, ngay, nguoi_id) VALUES ($1, $2, $3) RETURNING id")).bind(Json(&d)).bind(ngay_cua(&the, &d, nay)).bind(ai).fetch_one(g.d()).await?;
+    ghi_nhat_ky(&mut g.chinh, ai, "the_tu_tao_dong", "CREATE", format!("{}: nhập {} số {id}", the.ten, the.goi), None, serde_json::to_value(&d).ok()).await?;
+    g.xong().await?;
     Ok(id)
 }
 
 /// Đưa nhiều dòng vào một lần (từ Excel, Google Sheet). Dòng giống hệt dòng đã có thì bỏ qua để đưa lại cùng file không
 /// ra hai lần. `da_len`: dòng lấy từ chính Sheet mà thẻ ghi ra, không ghi ngược lên lần nữa. Trả về (số dòng thêm, số dòng đã có).
 pub async fn them_nhieu(p: &PgPool, ai: Uuid, so: i32, vao: Vec<Dong>, nay: NaiveDate, tu: &str, da_len: bool) -> Result<(usize, usize), Loi> {
-    let mut tx = p.begin().await?;
+    let mut g = Ghi::mo(p, so).await?;
     // Khóa ghi trên thẻ: hai người đưa cùng một file cùng lúc không ra hai bản
-    let the: Option<Json<TheTuTao>> = sqlx::query_scalar("SELECT cau_hinh FROM the_tu_tao WHERE so = $1 FOR UPDATE").bind(so).fetch_optional(&mut *tx).await?;
+    let the: Option<Json<TheTuTao>> = sqlx::query_scalar("SELECT cau_hinh FROM the_tu_tao WHERE so = $1 FOR UPDATE").bind(so).fetch_optional(&mut *g.chinh).await?;
     let Some(Json(the)) = the else { return bao("Thẻ này không còn. Hãy tải lại trang.") };
-    let co: Vec<Json<Dong>> = sqlx::query_scalar("SELECT du_lieu FROM the_tu_tao_dong WHERE the_so = $1").bind(so).fetch_all(&mut *tx).await?;
+    let co: Vec<Json<Dong>> = sqlx::query_scalar(&cl(so, "SELECT du_lieu FROM {D}")).fetch_all(g.d()).await?;
     // Trong một file, hai hàng giống nhau vẫn là hai dòng: đếm số lần chứ không chỉ xem có hay không
     let mut da: HashMap<Dong, usize> = HashMap::new();
     for Json(d) in co {
@@ -240,43 +372,211 @@ pub async fn them_nhieu(p: &PgPool, ai: Uuid, so: i32, vao: Vec<Dong>, nay: Naiv
             _ => moi.push(d),
         }
     }
-    chen_nhieu(&mut tx, Some(ai), so, &the, &moi, nay, da_len).await?;
+    chen_nhieu(g.d(), Some(ai), so, &the, &moi, nay, da_len, None).await?;
     if !moi.is_empty() {
-        ghi_nhat_ky(&mut tx, ai, "the_tu_tao_dong", "CREATE", format!("{}: đưa {} dòng từ {tu}", the.ten, moi.len()), None, None).await?;
+        ghi_nhat_ky(&mut g.chinh, ai, "the_tu_tao_dong", "CREATE", format!("{}: đưa {} dòng từ {tu}", the.ten, moi.len()), None, None).await?;
     }
-    tx.commit().await?;
+    g.xong().await?;
     Ok((moi.len(), trung))
 }
 
-async fn chen_nhieu(tx: &mut Transaction<'_, Postgres>, ai: Option<Uuid>, so: i32, the: &TheTuTao, moi: &[Dong], nay: NaiveDate, da_len: bool) -> Result<(), sqlx::Error> {
+#[allow(clippy::too_many_arguments)]
+async fn chen_nhieu(c: &mut PgConnection, ai: Option<Uuid>, so: i32, the: &TheTuTao, moi: &[Dong], nay: NaiveDate, da_len: bool, nguon: Option<Uuid>) -> Result<(), sqlx::Error> {
     for (k, khuc) in moi.chunks(1000).enumerate() {
         crate::server::tien_do::bao("Đang ghi dòng mới", k * 1000, moi.len());
         let (d, ngay): (Vec<Json<&Dong>>, Vec<NaiveDate>) = khuc.iter().map(|d| (Json(d), ngay_cua(the, d, nay))).unzip();
-        sqlx::query("INSERT INTO the_tu_tao_dong (the_so, du_lieu, ngay, nguoi_id, len_sheet) SELECT $1, d, n, $4, CASE WHEN $5 THEN now() END FROM unnest($2::jsonb[], $3::date[]) WITH ORDINALITY t(d, n, i) ORDER BY i")
-            .bind(so)
+        sqlx::query(&cl(so, "INSERT INTO {D} (du_lieu, ngay, nguoi_id, len_sheet, nguon) SELECT d, n, $3, CASE WHEN $4 THEN now() END, $5 FROM unnest($1::jsonb[], $2::date[]) WITH ORDINALITY t(d, n, i) ORDER BY i"))
             .bind(d)
             .bind(ngay)
             .bind(ai)
             .bind(da_len)
-            .execute(&mut **tx)
+            .bind(nguon)
+            .execute(&mut *c)
             .await?;
     }
     Ok(())
 }
 
-/// Thẻ đọc từ Google Sheet: thay toàn bộ dòng bằng nội dung vừa đọc. `false` = không có gì đổi.
-pub async fn thay_het(p: &PgPool, so: i32, moi: &[Dong], nay: NaiveDate) -> Result<bool, sqlx::Error> {
-    let mut tx = p.begin().await?;
-    let the: Option<Json<TheTuTao>> = sqlx::query_scalar("SELECT cau_hinh FROM the_tu_tao WHERE so = $1 FOR UPDATE").bind(so).fetch_optional(&mut *tx).await?;
-    let Some(Json(the)) = the.filter(|t| t.noi.kieu == crate::the_tu_tao::KieuNoi::DocSheet) else { return Ok(false) };
-    let cu: Vec<Json<Dong>> = sqlx::query_scalar("SELECT du_lieu FROM the_tu_tao_dong WHERE the_so = $1 ORDER BY id").bind(so).fetch_all(&mut *tx).await?;
-    if cu.len() == moi.len() && cu.iter().zip(moi).all(|(a, b)| a.0 == *b) {
-        return Ok(false);
+/// Đặt (sửa) nguồn Google Sheet theo ô "Nơi lưu" của thẻ chọn "Đọc từ Google Sheet". Nguồn nằm ở Cài đặt dữ liệu như nguồn của
+/// thẻ có sẵn; `cu` = nơi lưu trước khi sửa.
+async fn nguon_tu_noi(tx: &mut Transaction<'_, Postgres>, ai: Uuid, so: i32, the: &TheTuTao, cu: Option<&Noi>) -> Result<(), Loi> {
+    let n = &the.noi;
+    let cu = cu.filter(|c| c.kieu == KieuNoi::DocSheet);
+    if n.kieu != KieuNoi::DocSheet || cu.is_some_and(|c| (&c.link, &c.tab, c.phut) == (&n.link, &n.tab, n.phut)) {
+        return Ok(());
     }
-    sqlx::query("DELETE FROM the_tu_tao_dong WHERE the_so = $1").bind(so).execute(&mut *tx).await?;
-    chen_nhieu(&mut tx, None, so, &the, moi, nay, true).await?;
+    let loi = |e| match e {
+        SourceError::Invalid(c) => Loi::Bao(format!("Nguồn Google Sheet của thẻ: {c}.")),
+        SourceError::Db(e) => Loi::Db(e),
+    };
+    let mut id: Option<Uuid> = None;
+    let cac: Vec<(String, String)> = cu.into_iter().chain([n]).map(|n| (n.link.clone(), vung(&n.tab))).collect();
+    for (link, tab) in cac {
+        id = sqlx::query_scalar("SELECT id FROM sheet_sources WHERE kind = $1 AND sheet_id = $2 AND sheet_range = $3").bind(khoa(so)).bind(link).bind(tab).fetch_optional(&mut **tx).await?;
+        if id.is_some() {
+            break;
+        }
+    }
+    let (kind, vung_doc) = (khoa(so), vung(&n.tab));
+    let id = match id {
+        Some(id) => {
+            let (label, header_row): (String, i32) = sqlx::query_as("SELECT label, header_row FROM sheet_sources WHERE id = $1").bind(id).fetch_one(&mut **tx).await?;
+            sheet_sources::update_in(tx, ai, id, &SheetSourceInput { kind, label, sheet_input: n.link.clone(), sheet_range: vung_doc, header_row }).await.map_err(loi)?;
+            id
+        }
+        None => {
+            let ngan = |s: &str, n: usize| s.chars().take(n).collect::<String>();
+            let label = format!("{} ({kind})", ngan(&format!("{} · {}", ngan(&the.ten, 24), n.tab), 45));
+            let trung: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM sheet_sources WHERE label = $1)").bind(&label).fetch_one(&mut **tx).await?;
+            let label = if trung { format!("{} {}", ngan(&label, 50), chrono::Utc::now().format("%H%M%S")) } else { label };
+            sheet_sources::create_in(tx, ai, &SheetSourceInput { kind, label, sheet_input: n.link.clone(), sheet_range: vung_doc, header_row: 1 }).await.map_err(loi)?
+        }
+    };
+    sqlx::query("UPDATE sheet_sources SET sync_interval_minutes = $2 WHERE id = $1").bind(id).bind(n.phut.clamp(5, 10080)).execute(&mut **tx).await?;
+    Ok(())
+}
+
+/// Vùng đọc cả một tab.
+pub fn vung(tab: &str) -> String {
+    format!("'{}'", tab.replace('\'', "''"))
+}
+
+/// So một nguồn Google Sheet với dòng của nguồn đó trong app.
+#[derive(Debug, Default)]
+pub struct KetQuaNguon {
+    /// Dòng sẽ thêm (đã thêm), dòng không còn trong Sheet
+    pub moi: Vec<Dong>,
+    pub bo: Vec<Dong>,
+    pub giu: usize,
+    /// Khác rỗng = mất nhiều dòng, cần người xác nhận; lượt này chưa ghi gì nếu chưa xác nhận
+    pub can_xac_nhan: String,
+    pub da_ghi: bool,
+}
+
+/// Từ số dòng này trở lên mà mất hơn một nửa thì phải có người xác nhận (tránh nhầm file, nhầm tab).
+const XOA_NHIEU_TU: usize = 20;
+
+/// Cho dòng của nguồn trong app giống hệt nguồn: thêm dòng mới, xóa dòng không còn, giữ nguyên dòng cũ (không đổi số dòng).
+/// Dòng nhập trong app và dòng của nguồn khác không đụng tới. `Ok(None)` = lượt khác đang đồng bộ thẻ này.
+#[allow(clippy::too_many_arguments)]
+pub async fn dong_bo_nguon(p: &PgPool, ai: Uuid, so: i32, src: &SheetSourceRow, vao: Vec<Dong>, nay: NaiveDate, ghi: bool, xac_nhan: bool) -> Result<Option<KetQuaNguon>, Loi> {
+    let mut g = Ghi::mo(p, so).await?;
+    if !sync_lock::try_xact(g.giao_dich(), SyncTarget::The(so)).await? {
+        return Ok(None);
+    }
+    let the = doc_the(&mut g.chinh, so).await?;
+    // Dòng của nguồn này, và dòng chưa thuộc nguồn nào (đưa vào từ chính file này trước đó, nguồn cũ đã xóa): giống hệt thì
+    // nhận về nguồn này, không ra hai lần. Dòng có ảnh, file thì để yên.
+    let co: Vec<(i64, Json<Dong>, bool)> =
+        sqlx::query_as(&cl(so, "SELECT id, du_lieu, nguon IS NOT NULL FROM {D} d WHERE nguon = $1 OR (nguon IS NULL AND NOT EXISTS (SELECT 1 FROM {T} WHERE dong_id = d.id)) ORDER BY nguon IS NULL DESC, id DESC")).bind(src.id).fetch_all(g.d()).await?;
+    let tong = co.iter().filter(|c| c.2).count();
+    let mut da: HashMap<Dong, Vec<(i64, bool)>> = HashMap::new();
+    for (id, Json(d), cua_nguon) in co {
+        da.entry(d).or_default().push((id, cua_nguon));
+    }
+    let (mut kq, mut nhan) = (KetQuaNguon::default(), Vec::new());
+    for d in vao {
+        match da.get_mut(&d).and_then(Vec::pop) {
+            Some((id, cua_nguon)) => {
+                kq.giu += 1;
+                if !cua_nguon {
+                    nhan.push(id);
+                }
+            }
+            None => kq.moi.push(d),
+        }
+    }
+    let mut bo = Vec::new();
+    for (d, ds) in da {
+        for (id, _) in ds.into_iter().filter(|x| x.1) {
+            bo.push((id, d.clone()));
+        }
+    }
+    bo.sort_by_key(|b| b.0);
+    let (bo, noi_dung): (Vec<i64>, Vec<Dong>) = bo.into_iter().unzip();
+    kq.bo = noi_dung;
+    if tong >= XOA_NHIEU_TU && bo.len() * 2 > tong {
+        kq.can_xac_nhan = format!("Thay đổi lớn: sẽ xóa {}/{tong} dòng đang có (hơn 50 %).", bo.len());
+    }
+    if !ghi || (!kq.can_xac_nhan.is_empty() && !xac_nhan) {
+        return Ok(Some(kq));
+    }
+    if !nhan.is_empty() {
+        sqlx::query(&cl(so, "UPDATE {D} SET nguon = $1, len_sheet = coalesce(len_sheet, now()) WHERE id = ANY($2)")).bind(src.id).bind(&nhan).execute(g.d()).await?;
+    }
+    if !bo.is_empty() {
+        sqlx::query(&cl(so, "DELETE FROM {D} WHERE id = ANY($1)")).bind(&bo).execute(g.d()).await?;
+    }
+    chen_nhieu(g.d(), None, so, &the, &kq.moi, nay, true, Some(src.id)).await?;
+    if !kq.moi.is_empty() || !bo.is_empty() {
+        sqlx::query("INSERT INTO maintenance_history (user_id, entity_type, entity_id, action, summary) VALUES ($1, 'sheet_source', $2, 'IMPORT', $3)")
+            .bind(ai)
+            .bind(src.id)
+            .bind(format!("Đồng bộ {} từ \"{}\": thêm {}, xóa {}, không đổi {}", the.ten, src.label, kq.moi.len(), bo.len(), kq.giu))
+            .execute(&mut *g.chinh)
+            .await?;
+    }
+    g.xong().await?;
+    kq.da_ghi = true;
+    Ok(Some(kq))
+}
+
+/// Sắp xóa một nguồn: dòng đã đọc về ở lại trong thẻ, sửa được như dòng nhập trong app.
+pub async fn nguon_go(p: &PgPool, so: i32, nguon: Uuid) -> Result<(), Loi> {
+    let w = routing::writer_with(&khoa(so), p).map_err(Loi::Bao)?;
+    sqlx::query(&cl(so, "UPDATE {D} SET nguon = NULL WHERE nguon = $1")).bind(nguon).execute(&w.pool).await?;
+    Ok(())
+}
+
+/// Dòng, ảnh còn ở bảng chung của các bản app trước chuyển sang bảng riêng của từng thẻ. Mỗi thẻ một giao dịch, đủ số dòng, số
+/// ảnh mới xóa ở bảng cũ. Chạy lúc khởi động và ở mỗi lượt lập lịch: bản app cũ còn chạy trong lúc deploy vẫn ghi vào bảng chung.
+pub async fn chuyen_bang_cu(p: &PgPool) -> Result<(), sqlx::Error> {
+    let cac: Vec<i32> = sqlx::query_scalar("SELECT DISTINCT the_so FROM the_tu_tao_dong ORDER BY 1").fetch_all(p).await?;
+    for so in cac {
+        match chuyen_mot(p, so).await {
+            Ok(Some((dong, tep))) => tracing::info!("Thẻ {}: đã chuyển {dong} dòng, {tep} ảnh và file sang bảng riêng.", khoa(so)),
+            Ok(None) => tracing::warn!("Thẻ {}: còn dòng ở bảng chung, chưa chuyển được (nhóm dữ liệu ở database khác hoặc số dòng không khớp).", khoa(so)),
+            Err(e) => tracing::error!("Thẻ {}: chuyển dòng sang bảng riêng lỗi, dữ liệu vẫn ở bảng chung: {e}", khoa(so)),
+        }
+    }
+    Ok(())
+}
+
+async fn chuyen_mot(p: &PgPool, so: i32) -> Result<Option<(u64, u64)>, sqlx::Error> {
+    let Ok(w) = routing::writer_with(&khoa(so), p) else { return Ok(None) };
+    if !w.on_main {
+        return Ok(None);
+    }
+    let mut tx = p.begin().await?;
+    // Khóa thẻ: không ai thêm dòng vào bảng cũ trong lúc chuyển
+    let the: Option<Json<TheTuTao>> = sqlx::query_scalar("SELECT cau_hinh FROM the_tu_tao WHERE so = $1 FOR UPDATE").bind(so).fetch_optional(&mut *tx).await?;
+    let Some(Json(the)) = the else { return Ok(None) };
+    // Dòng của thẻ đọc Sheet là của nguồn vừa lập từ ô "Nơi lưu" (migration 0077)
+    let nguon: Option<Uuid> = if the.noi.kieu == KieuNoi::DocSheet {
+        sqlx::query_scalar("SELECT id FROM sheet_sources WHERE kind = $1 AND sheet_id = $2 AND sheet_range = $3").bind(khoa(so)).bind(&the.noi.link).bind(vung(&the.noi.tab)).fetch_optional(&mut *tx).await?
+    } else {
+        None
+    };
+    let dong = sqlx::query(&cl(so, "INSERT INTO {D} (id, du_lieu, ngay, nguoi_id, created_at, ban, len_sheet, nguon) OVERRIDING SYSTEM VALUE SELECT id, du_lieu, ngay, nguoi_id, created_at, ban, len_sheet, CASE WHEN nguoi_id IS NULL THEN $2::uuid END FROM the_tu_tao_dong WHERE the_so = $1"))
+        .bind(so)
+        .bind(nguon)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+    let tep = sqlx::query(&cl(so, "INSERT INTO {T} (id, dong_id, o, ten, kieu, du_lieu, nguoi_id, created_at) SELECT t.id, t.dong_id, t.o, t.ten, t.kieu, t.du_lieu, t.nguoi_id, t.created_at FROM the_tu_tao_tep t JOIN the_tu_tao_dong d ON d.id = t.dong_id WHERE d.the_so = $1"))
+        .bind(so)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+    let tep_cu = sqlx::query("DELETE FROM the_tu_tao_tep t USING the_tu_tao_dong d WHERE d.id = t.dong_id AND d.the_so = $1").bind(so).execute(&mut *tx).await?.rows_affected();
+    let dong_cu = sqlx::query("DELETE FROM the_tu_tao_dong WHERE the_so = $1").bind(so).execute(&mut *tx).await?.rows_affected();
+    if (dong, tep) != (dong_cu, tep_cu) {
+        return Ok(None);
+    }
+    // Chừa 1.000 số: bản app cũ có thêm dòng trong lúc deploy thì lần chuyển sau không trùng số
+    sqlx::query(&cl(so, "SELECT setval(pg_get_serial_sequence('{D}', 'id'), (SELECT max(id) FROM {D}) + 1000)")).execute(&mut *tx).await?;
     tx.commit().await?;
-    Ok(true)
+    Ok(Some((dong, tep)))
 }
 
 /// Ghi lại lần đọc, ghi Google Sheet gần nhất. `loi` rỗng = tốt.
@@ -285,25 +585,24 @@ pub async fn ghi_sheet_xong(p: &PgPool, so: i32, loi: &str) -> Result<(), sqlx::
     Ok(())
 }
 
-/// (lúc đọc, ghi Sheet gần nhất dạng "14:05 26/12/2026", câu lỗi, số dòng chưa ghi lên Sheet).
+/// (lúc ghi Sheet gần nhất dạng "14:05 26/12/2026", câu lỗi, số dòng chưa ghi lên Sheet).
 pub async fn tinh_trang_sheet(p: &PgPool, so: i32) -> Result<(String, String, i64), sqlx::Error> {
-    let r: Option<(Option<String>, String, i64)> = sqlx::query_as(
-        "SELECT to_char(sheet_luc AT TIME ZONE 'Asia/Ho_Chi_Minh', 'HH24:MI DD/MM/YYYY'), sheet_loi, (SELECT count(*) FROM the_tu_tao_dong WHERE the_so = so AND len_sheet IS NULL) FROM the_tu_tao WHERE so = $1",
-    )
-    .bind(so)
-    .fetch_optional(p)
-    .await?;
-    Ok(r.map(|(l, e, n)| (l.unwrap_or_default(), e, n)).unwrap_or_default())
+    let r: Option<(Option<String>, String)> = sqlx::query_as("SELECT to_char(sheet_luc AT TIME ZONE 'Asia/Ho_Chi_Minh', 'HH24:MI DD/MM/YYYY'), sheet_loi FROM the_tu_tao WHERE so = $1").bind(so).fetch_optional(p).await?;
+    let Some((luc, loi)) = r else { return Ok(Default::default()) };
+    let cho = sqlx::query_scalar(&cl(so, "SELECT count(*) FROM {D} WHERE len_sheet IS NULL")).fetch_one(&noi_doc(p, so)).await?;
+    Ok((luc.unwrap_or_default(), loi, cho))
 }
 
 /// Dòng chưa ghi lên Sheet, cũ trước.
 pub async fn cho_len_sheet(p: &PgPool, so: i32, toi_da: i64) -> Result<Vec<(i64, Dong)>, sqlx::Error> {
-    let r: Vec<(i64, Json<Dong>)> = sqlx::query_as("SELECT id, du_lieu FROM the_tu_tao_dong WHERE the_so = $1 AND len_sheet IS NULL ORDER BY id LIMIT $2").bind(so).bind(toi_da).fetch_all(p).await?;
+    let r: Vec<(i64, Json<Dong>)> = sqlx::query_as(&cl(so, "SELECT id, du_lieu FROM {D} WHERE len_sheet IS NULL ORDER BY id LIMIT $1")).bind(toi_da).fetch_all(&noi_doc(p, so)).await?;
     Ok(r.into_iter().map(|(i, Json(d))| (i, d)).collect())
 }
 
-pub async fn da_len_sheet(p: &PgPool, id: &[i64]) -> Result<(), sqlx::Error> {
-    sqlx::query("UPDATE the_tu_tao_dong SET len_sheet = now() WHERE id = ANY($1)").bind(id).execute(p).await?;
+/// Lỗi khi nhóm dữ liệu của thẻ đang chuyển database: lượt sau tìm lại trên Sheet rồi mới ghi nên không ghi hai lần.
+pub async fn da_len_sheet(p: &PgPool, so: i32, id: &[i64]) -> Result<(), Loi> {
+    let w = routing::writer_with(&khoa(so), p).map_err(Loi::Bao)?;
+    sqlx::query(&cl(so, "UPDATE {D} SET len_sheet = now() WHERE id = ANY($1)")).bind(id).execute(&w.pool).await?;
     Ok(())
 }
 
@@ -317,49 +616,57 @@ pub async fn dang_gui(p: &PgPool, so: i32) -> Result<Option<i32>, sqlx::Error> {
     sqlx::query_scalar("SELECT sheet_tu FROM the_tu_tao WHERE so = $1").bind(so).fetch_optional(p).await.map(Option::flatten)
 }
 
-/// (số thẻ, còn bao nhiêu giây tới lượt đọc hoặc ghi Google Sheet). Thẻ ghi Sheet chỉ có mặt khi còn dòng chưa ghi; ghi lỗi
-/// thì 5 phút sau thử lại.
+/// (số thẻ, còn bao nhiêu giây tới lượt ghi Google Sheet) của thẻ còn dòng chưa ghi; ghi lỗi thì 5 phút sau thử lại.
 pub async fn toi_han_sheet(p: &PgPool) -> Result<Vec<(i32, f64)>, sqlx::Error> {
-    sqlx::query_as(
-        "SELECT so, coalesce(extract(epoch FROM sheet_thu + make_interval(mins => CASE WHEN cau_hinh->'noi'->>'kieu' = 'doc_sheet' THEN (cau_hinh->'noi'->>'phut')::int WHEN sheet_loi <> '' THEN 5 ELSE 0 END) - now()), 0)::float8 \
-         FROM the_tu_tao t WHERE cau_hinh->'noi'->>'kieu' = 'doc_sheet' \
-            OR (cau_hinh->'noi'->>'kieu' = 'ghi_sheet' AND EXISTS (SELECT 1 FROM the_tu_tao_dong d WHERE d.the_so = t.so AND d.len_sheet IS NULL))",
+    let cac: Vec<(i32, f64)> = sqlx::query_as(
+        "SELECT so, coalesce(extract(epoch FROM sheet_thu + make_interval(mins => CASE WHEN sheet_loi <> '' THEN 5 ELSE 0 END) - now()), 0)::float8 \
+         FROM the_tu_tao WHERE cau_hinh->'noi'->>'kieu' = 'ghi_sheet'",
     )
     .fetch_all(p)
-    .await
+    .await?;
+    let mut ra = Vec::new();
+    for (so, cho) in cac {
+        match sqlx::query_scalar::<_, bool>(&cl(so, "SELECT EXISTS (SELECT 1 FROM {D} WHERE len_sheet IS NULL)")).fetch_one(&noi_doc(p, so)).await {
+            Ok(true) => ra.push((so, cho)),
+            Ok(false) => {}
+            Err(e) => tracing::warn!("Thẻ {}: chưa xem được dòng chờ ghi lên Sheet: {e}", khoa(so)),
+        }
+    }
+    Ok(ra)
 }
 
-async fn dong_de_sua(tx: &mut Transaction<'_, Postgres>, so: i32, id: i64, ban: i32) -> Result<(Dong, NaiveDate), Loi> {
-    let r: Option<(i32, Json<Dong>, NaiveDate)> = sqlx::query_as("SELECT ban, du_lieu, ngay FROM the_tu_tao_dong WHERE id = $1 AND the_so = $2 FOR UPDATE").bind(id).bind(so).fetch_optional(&mut **tx).await?;
+async fn dong_de_sua(c: &mut PgConnection, so: i32, id: i64, ban: i32) -> Result<(Dong, NaiveDate), Loi> {
+    let r: Option<(i32, Json<Dong>, NaiveDate, bool)> = sqlx::query_as(&cl(so, "SELECT ban, du_lieu, ngay, nguon IS NOT NULL FROM {D} WHERE id = $1 FOR UPDATE")).bind(id).fetch_optional(c).await?;
     match r {
         None => bao(KHONG_CON),
-        Some((b, _, _)) if b != ban => bao(DA_DOI),
-        Some((_, Json(d), ngay)) => Ok((d, ngay)),
+        Some((_, _, _, true)) => bao(CUA_SHEET),
+        Some((b, ..)) if b != ban => bao(DA_DOI),
+        Some((_, Json(d), ngay, _)) => Ok((d, ngay)),
     }
 }
 
 pub async fn sua_dong(p: &PgPool, ai: Uuid, so: i32, id: i64, ban: i32, vao: &Dong) -> Result<(), Loi> {
-    let mut tx = p.begin().await?;
-    let the = doc_the(&mut tx, so).await?;
-    let (cu, ngay) = dong_de_sua(&mut tx, so, id, ban).await?;
+    let mut g = Ghi::mo(p, so).await?;
+    let the = doc_the(&mut g.chinh, so).await?;
+    let (cu, ngay) = dong_de_sua(g.d(), so, id, ban).await?;
     let d = kiem_dong(&the, vao)?;
     if d == cu {
         return Ok(());
     }
-    sqlx::query("UPDATE the_tu_tao_dong SET du_lieu = $2, ngay = $3, ban = ban + 1 WHERE id = $1").bind(id).bind(Json(&d)).bind(ngay_cua(&the, &d, ngay)).execute(&mut *tx).await?;
-    ghi_nhat_ky(&mut tx, ai, "the_tu_tao_dong", "UPDATE", format!("{}: sửa {} số {id}", the.ten, the.goi), serde_json::to_value(&cu).ok(), serde_json::to_value(&d).ok()).await?;
-    tx.commit().await?;
+    sqlx::query(&cl(so, "UPDATE {D} SET du_lieu = $2, ngay = $3, ban = ban + 1 WHERE id = $1")).bind(id).bind(Json(&d)).bind(ngay_cua(&the, &d, ngay)).execute(g.d()).await?;
+    ghi_nhat_ky(&mut g.chinh, ai, "the_tu_tao_dong", "UPDATE", format!("{}: sửa {} số {id}", the.ten, the.goi), serde_json::to_value(&cu).ok(), serde_json::to_value(&d).ok()).await?;
+    g.xong().await?;
     Ok(())
 }
 
 /// Xóa thật một dòng cùng ảnh, file của dòng.
 pub async fn xoa_dong(p: &PgPool, ai: Uuid, so: i32, id: i64, ban: i32) -> Result<(), Loi> {
-    let mut tx = p.begin().await?;
-    let the = doc_the(&mut tx, so).await?;
-    let (cu, _) = dong_de_sua(&mut tx, so, id, ban).await?;
-    sqlx::query("DELETE FROM the_tu_tao_dong WHERE id = $1").bind(id).execute(&mut *tx).await?;
-    ghi_nhat_ky(&mut tx, ai, "the_tu_tao_dong", "DELETE", format!("{}: xóa {} số {id}", the.ten, the.goi), serde_json::to_value(&cu).ok(), None).await?;
-    tx.commit().await?;
+    let mut g = Ghi::mo(p, so).await?;
+    let the = doc_the(&mut g.chinh, so).await?;
+    let (cu, _) = dong_de_sua(g.d(), so, id, ban).await?;
+    sqlx::query(&cl(so, "DELETE FROM {D} WHERE id = $1")).bind(id).execute(g.d()).await?;
+    ghi_nhat_ky(&mut g.chinh, ai, "the_tu_tao_dong", "DELETE", format!("{}: xóa {} số {id}", the.ten, the.goi), serde_json::to_value(&cu).ok(), None).await?;
+    g.xong().await?;
     Ok(())
 }
 
@@ -371,36 +678,47 @@ pub async fn mot(p: &PgPool, so: i32) -> Result<Option<The>, sqlx::Error> {
 
 /// Người nhập một dòng. `None` = không có dòng này; `Some(None)` = tài khoản đã xóa.
 pub async fn chu_dong(p: &PgPool, so: i32, id: i64) -> Result<Option<(Option<Uuid>, DateTime<Utc>)>, sqlx::Error> {
-    sqlx::query_as("SELECT nguoi_id, created_at FROM the_tu_tao_dong WHERE id = $1 AND the_so = $2").bind(id).bind(so).fetch_optional(p).await
+    sqlx::query_as(&cl(so, "SELECT nguoi_id, created_at FROM {D} WHERE id = $1")).bind(id).fetch_optional(&noi_doc(p, so)).await
 }
 
 /// Dòng đang giữ một file.
 pub async fn dong_cua_tep(p: &PgPool, so: i32, tep: Uuid) -> Result<Option<i64>, sqlx::Error> {
-    sqlx::query_scalar("SELECT d.id FROM the_tu_tao_tep t JOIN the_tu_tao_dong d ON d.id = t.dong_id WHERE t.id = $1 AND d.the_so = $2").bind(tep).bind(so).fetch_optional(p).await
+    sqlx::query_scalar(&cl(so, "SELECT dong_id FROM {T} WHERE id = $1")).bind(tep).fetch_optional(&noi_doc(p, so)).await
 }
 
 /// Các dòng có ngày trong [`tu`, `den`), mới nhất trước. `None` = không chặn đầu đó.
 pub async fn ds_dong(p: &PgPool, so: i32, tu: Option<NaiveDate>, den: Option<NaiveDate>) -> Result<Vec<DongLuu>, sqlx::Error> {
-    type R = (i64, i32, NaiveDate, Option<String>, Option<Uuid>, DateTime<Utc>, Json<Dong>, Json<HashMap<String, String>>, Json<HashMap<String, String>>);
-    let r: Vec<R> = sqlx::query_as(
-        "SELECT d.id, d.ban, d.ngay, u.full_name, d.nguoi_id, d.created_at, d.du_lieu, \
-                coalesce((SELECT jsonb_object_agg(o, ds) FROM (SELECT o, string_agg(id::text, ',' ORDER BY created_at, id) ds FROM the_tu_tao_tep WHERE dong_id = d.id GROUP BY o) t), '{}'), \
-                coalesce((SELECT jsonb_object_agg(id::text, ten) FROM the_tu_tao_tep WHERE dong_id = d.id), '{}') \
-         FROM the_tu_tao_dong d LEFT JOIN users u ON u.id = d.nguoi_id \
-         WHERE d.the_so = $1 AND ($2::date IS NULL OR d.ngay >= $2) AND ($3::date IS NULL OR d.ngay < $3) \
+    type R = (i64, i32, NaiveDate, Option<Uuid>, DateTime<Utc>, Json<Dong>, Json<HashMap<String, String>>, Json<HashMap<String, String>>, bool);
+    let r: Vec<R> = sqlx::query_as(&cl(
+        so,
+        "SELECT d.id, d.ban, d.ngay, d.nguoi_id, d.created_at, d.du_lieu, \
+                coalesce((SELECT jsonb_object_agg(o, ds) FROM (SELECT o, string_agg(id::text, ',' ORDER BY created_at, id) ds FROM {T} WHERE dong_id = d.id GROUP BY o) t), '{}'), \
+                coalesce((SELECT jsonb_object_agg(id::text, ten) FROM {T} WHERE dong_id = d.id), '{}'), d.nguon IS NOT NULL \
+         FROM {D} d WHERE ($1::date IS NULL OR d.ngay >= $1) AND ($2::date IS NULL OR d.ngay < $2) \
          ORDER BY d.ngay DESC, d.id DESC",
-    )
-    .bind(so)
+    ))
     .bind(tu)
     .bind(den)
-    .fetch_all(p)
+    .fetch_all(&noi_doc(p, so))
     .await?;
+    // Tên người ở database chính
+    let ai: HashSet<Uuid> = r.iter().filter_map(|r| r.3).collect();
+    let ten: HashMap<Uuid, String> = if ai.is_empty() {
+        HashMap::new()
+    } else {
+        sqlx::query_as("SELECT id, full_name FROM users WHERE id = ANY($1)").bind(ai.into_iter().collect::<Vec<_>>()).fetch_all(p).await?.into_iter().collect()
+    };
     Ok(r.into_iter()
-        .map(|(id, ban, ngay, nguoi, nguoi_id, luc, Json(mut d), Json(o_tep), Json(tep))| {
+        .map(|(id, ban, ngay, nguoi_id, luc, Json(mut d), Json(o_tep), Json(tep), tu_sheet)| {
             d.extend(o_tep);
-            DongLuu { id, ban, ngay, nguoi: nguoi.unwrap_or_default(), nguoi_id, luc, d, tep }
+            DongLuu { id, ban, ngay, nguoi: nguoi_id.and_then(|i| ten.get(&i).cloned()).unwrap_or_default(), nguoi_id, luc, d, tep, tu_sheet }
         })
         .collect())
+}
+
+/// Năm của dòng sớm nhất.
+pub async fn nam_dau(p: &PgPool, so: i32) -> Result<Option<i32>, sqlx::Error> {
+    sqlx::query_scalar(&cl(so, "SELECT EXTRACT(YEAR FROM min(ngay))::int FROM {D}")).fetch_one(&noi_doc(p, so)).await
 }
 
 /// Một ảnh hoặc file gửi lên.
@@ -414,48 +732,47 @@ pub struct TepMoi<'a> {
 
 pub async fn them_tep(p: &PgPool, ai: Uuid, so: i32, dong: i64, o: &str, t: TepMoi<'_>) -> Result<Uuid, Loi> {
     let TepMoi { ten, kieu, lan, nd } = t;
-    let mut tx = p.begin().await?;
-    let the = doc_the(&mut tx, so).await?;
+    let mut g = Ghi::mo(p, so).await?;
+    let the = doc_the(&mut g.chinh, so).await?;
     let Some(muc) = the.o(o).filter(|o| o.loai.la_tep()) else { return bao("Thẻ không có ô ảnh, file này. Hãy tải lại trang.") };
     // Khóa dòng: hai ảnh gửi cùng lúc vẫn đếm đúng
-    let con: Option<i64> = sqlx::query_scalar("SELECT id FROM the_tu_tao_dong WHERE id = $1 AND the_so = $2 FOR UPDATE").bind(dong).bind(so).fetch_optional(&mut *tx).await?;
-    if con.is_none() {
-        return bao(KHONG_CON);
+    match sqlx::query_scalar::<_, bool>(&cl(so, "SELECT nguon IS NOT NULL FROM {D} WHERE id = $1 FOR UPDATE")).bind(dong).fetch_optional(g.d()).await? {
+        None => return bao(KHONG_CON),
+        Some(true) => return bao(CUA_SHEET),
+        Some(false) => {}
     }
-    let id: Uuid = sqlx::query_scalar("SELECT CASE WHEN $1 = '' THEN gen_random_uuid() ELSE md5($1 || '/' || $2)::uuid END").bind(lan).bind(dong.to_string()).fetch_one(&mut *tx).await?;
-    if sqlx::query_scalar::<_, bool>("SELECT EXISTS (SELECT 1 FROM the_tu_tao_tep WHERE id = $1 AND dong_id = $2)").bind(id).bind(dong).fetch_one(&mut *tx).await? {
+    let id: Uuid = sqlx::query_scalar("SELECT CASE WHEN $1 = '' THEN gen_random_uuid() ELSE md5($1 || '/' || $2)::uuid END").bind(lan).bind(dong.to_string()).fetch_one(g.d()).await?;
+    if sqlx::query_scalar::<_, bool>(&cl(so, "SELECT EXISTS (SELECT 1 FROM {T} WHERE id = $1 AND dong_id = $2)")).bind(id).bind(dong).fetch_one(g.d()).await? {
         return Ok(id);
     }
-    let da: i64 = sqlx::query_scalar("SELECT count(*) FROM the_tu_tao_tep WHERE dong_id = $1 AND o = $2").bind(dong).bind(o).fetch_one(&mut *tx).await?;
+    let da: i64 = sqlx::query_scalar(&cl(so, "SELECT count(*) FROM {T} WHERE dong_id = $1 AND o = $2")).bind(dong).bind(o).fetch_one(g.d()).await?;
     if da as usize >= TEP_TOI_DA {
         return Err(Loi::Bao(format!("Ô \"{}\" đã đủ {TEP_TOI_DA} ảnh, file.", muc.ten)));
     }
-    sqlx::query("INSERT INTO the_tu_tao_tep (dong_id, o, ten, kieu, du_lieu, nguoi_id, id) VALUES ($1, $2, $3, $4, $5, $6, $7)").bind(dong).bind(o).bind(ten).bind(kieu).bind(nd).bind(ai).bind(id).execute(&mut *tx).await?;
-    ghi_nhat_ky(&mut tx, ai, "the_tu_tao_dong", "UPDATE", format!("{}: thêm {ten} vào {} số {dong}", the.ten, the.goi), None, None).await?;
-    tx.commit().await?;
+    sqlx::query(&cl(so, "INSERT INTO {T} (dong_id, o, ten, kieu, du_lieu, nguoi_id, id) VALUES ($1, $2, $3, $4, $5, $6, $7)")).bind(dong).bind(o).bind(ten).bind(kieu).bind(nd).bind(ai).bind(id).execute(g.d()).await?;
+    ghi_nhat_ky(&mut g.chinh, ai, "the_tu_tao_dong", "UPDATE", format!("{}: thêm {ten} vào {} số {dong}", the.ten, the.goi), None, None).await?;
+    g.xong().await?;
     Ok(id)
 }
 
 pub async fn xoa_tep(p: &PgPool, ai: Uuid, so: i32, id: Uuid) -> Result<(), Loi> {
-    let mut tx = p.begin().await?;
-    let the = doc_the(&mut tx, so).await?;
-    let r: Option<(String, i64)> = sqlx::query_as("DELETE FROM the_tu_tao_tep t USING the_tu_tao_dong d WHERE t.id = $1 AND d.id = t.dong_id AND d.the_so = $2 RETURNING t.ten, d.id")
+    let mut g = Ghi::mo(p, so).await?;
+    let the = doc_the(&mut g.chinh, so).await?;
+    let r: Option<(String, i64)> = sqlx::query_as(&cl(so, "DELETE FROM {T} WHERE id = $1 RETURNING ten, dong_id"))
         .bind(id)
-        .bind(so)
-        .fetch_optional(&mut *tx)
+        .fetch_optional(g.d())
         .await?;
     let Some((ten, dong)) = r else { return bao(KHONG_CON) };
-    ghi_nhat_ky(&mut tx, ai, "the_tu_tao_dong", "UPDATE", format!("{}: xóa {ten} khỏi {} số {dong}", the.ten, the.goi), None, None).await?;
-    tx.commit().await?;
+    ghi_nhat_ky(&mut g.chinh, ai, "the_tu_tao_dong", "UPDATE", format!("{}: xóa {ten} khỏi {} số {dong}", the.ten, the.goi), None, None).await?;
+    g.xong().await?;
     Ok(())
 }
 
 /// (tên, kiểu, nội dung). Phải đúng thẻ `so`: quyền được kiểm theo thẻ.
 pub async fn tep(p: &PgPool, so: i32, id: Uuid) -> Result<Option<(String, String, Vec<u8>)>, sqlx::Error> {
-    sqlx::query_as("SELECT t.ten, t.kieu, t.du_lieu FROM the_tu_tao_tep t JOIN the_tu_tao_dong d ON d.id = t.dong_id WHERE t.id = $1 AND d.the_so = $2")
+    sqlx::query_as(&cl(so, "SELECT ten, kieu, du_lieu FROM {T} WHERE id = $1"))
         .bind(id)
-        .bind(so)
-        .fetch_optional(p)
+        .fetch_optional(&noi_doc(p, so))
         .await
 }
 
@@ -552,13 +869,14 @@ mod tests {
         let k1 = them_dong(&p, a, khac, &vao, nay).await.unwrap();
         them_dong(&p, a, khac, &vao, nay).await.unwrap();
         them_tep(&p, a, khac, k1, &anh, tep_thu("k.jpg", "")).await.unwrap();
-        assert!(cau(xoa_dong(&p, a, so, k1, 1).await).contains("không còn"), "không xóa được dòng của thẻ khác");
+        assert!(cau(xoa_dong(&p, a, so, k1 + 900, 1).await).contains("không còn"));
         xoa_dong(&p, a, khac, k1, 1).await.unwrap();
         assert_eq!(dem(&p, khac).await.unwrap(), (1, 0));
         xoa(&p, a, so).await.unwrap();
         assert!(cau(xoa(&p, a, so).await).contains("không còn"));
         assert!(cau(them_dong(&p, a, so, &vao, nay).await).contains("không còn"));
-        assert_eq!((dem(&p, so).await.unwrap(), dem(&p, khac).await.unwrap()), ((0, 0), (1, 0)));
+        let con_bang: bool = sqlx::query_scalar("SELECT to_regclass($1) IS NOT NULL").bind(format!("{}_dong", khoa(so))).fetch_one(&p).await.unwrap();
+        assert_eq!((con_bang, dem(&p, khac).await.unwrap()), (false, (1, 0)));
         assert!(them(&p, a, the.clone()).await.unwrap() > khac, "số của thẻ đã xóa không dùng lại");
         let xoa_ls: String = sqlx::query_scalar("SELECT summary FROM maintenance_history WHERE summary LIKE 'Xóa thẻ%'").fetch_one(&p).await.unwrap();
         assert!(xoa_ls.contains("1 dòng, 0 ảnh"));

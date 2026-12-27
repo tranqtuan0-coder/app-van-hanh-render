@@ -134,6 +134,9 @@ fn sql_error(e: &sqlx::Error) -> String {
 
 /// Path of an update file as written in the repository (shown in the error, so the reader knows which file to open).
 pub fn file_path(code: &str, m: &GroupMigration) -> String {
+    if crate::the_tu_tao::la_khoa(code) {
+        return format!("src/server/the_tu_tao.rs (BANG, bản {})", m.version);
+    }
     format!("migrations_nhom/{code}/{:04}_{}.sql", m.version, m.name)
 }
 
@@ -284,6 +287,13 @@ pub async fn run_all(main: &PgPool) -> usize {
         };
         match apply(main, code, &list).await {
             Ok(n) if n > 0 => tracing::info!("nhóm dữ liệu {code}: đã chạy {n} bản cập nhật."),
+            Ok(_) => {}
+            Err(_) => failed += 1,
+        }
+    }
+    for t in &crate::giao_dien::dang().the_moi {
+        match apply(main, &t.khoa, &crate::server::the_tu_tao::cap_nhat(&t.khoa)).await {
+            Ok(n) if n > 0 => tracing::info!("thẻ {}: đã chạy {n} bản cập nhật.", t.khoa),
             Ok(_) => {}
             Err(_) => failed += 1,
         }

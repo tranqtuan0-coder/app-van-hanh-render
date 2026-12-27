@@ -7,16 +7,17 @@ use leptos::prelude::*;
 use super::chung::*;
 use crate::components::nhieu_bang::{ChonNhieuBang, DangDoc};
 use crate::components::ui::err_text;
-use crate::the_moi::api::{the_moi_doc_tab, the_moi_xem_tab};
+use crate::the_moi::api::{the_moi_doc_tab, the_moi_ds_db, the_moi_xem_tab};
+use super::DUONG;
 use crate::the_moi::giao_dien::chung::*;
 use crate::the_tu_tao::tu_bang::tim_cot;
 use crate::the_tu_tao::{KieuNoi, CHU_KY};
 
 /// (kiểu, tên, hợp khi, cách lưu, cần gì)
 const NOI: [(KieuNoi, &str, &str, &str, &str); 3] = [
-    (KieuNoi::App, "Lưu trong app", "nhập trên điện thoại, nhiều người nhập, có ảnh.", "mỗi lần nhập một dòng, lưu ở Database chính.", "không cần gì thêm. Cần file thì bấm Xuất Excel."),
+    (KieuNoi::App, "Lưu trong app", "nhập trên điện thoại, nhiều người nhập, có ảnh.", "mỗi lần nhập một dòng, lưu ở database chọn bên dưới.", "không cần gì thêm. Cần file thì bấm Xuất Excel."),
     (KieuNoi::GhiSheet, "Lưu trong app + ghi ra Google Sheet", "có người chỉ quen xem Sheet.", "app là bản chính, mỗi dòng mới ghi thêm vào cuối Sheet. App không thêm cột, không sửa dòng cũ trên Sheet.", "link Sheet, chia sẻ quyền Người chỉnh sửa."),
-    (KieuNoi::DocSheet, "Đọc từ Google Sheet", "mọi người vẫn nhập trên Sheet.", "app lấy về theo lịch, xem và tính trong app. Không nhập, không đính ảnh trong app.", "link Sheet, một hàng tiêu đề."),
+    (KieuNoi::DocSheet, "Đọc từ Google Sheet", "mọi người vẫn nhập trên Sheet.", "app lấy về theo lịch, xem và tính trong app. Tạo thẻ xong thêm được nhiều nguồn khác ở nút của thẻ. Không nhập, không đính ảnh trong app.", "link Sheet, một hàng tiêu đề."),
 ];
 
 fn goi_y(co: CoSan) -> KieuNoi {
@@ -48,13 +49,11 @@ pub fn view(t: Tao) -> impl IntoView {
         } else {
             view! { <GhepSheet t /> }.into_any()
         }}
-        {move || (kieu() != KieuNoi::DocSheet).then(|| view! {
-            <section class=format!("{KHUNG} flex flex-wrap items-center gap-x-6 gap-y-1 text-sm")>
-                <span><span class="text-ui-muted">"Database: "</span><b>"Database chính"</b></span>
+            <section class=format!("{KHUNG} flex flex-wrap items-center gap-x-6 gap-y-2 text-sm")>
+                <ChonDatabase t />
                 <span><span class="text-ui-muted">"Giữ dữ liệu: "</span><b>"Mãi mãi"</b></span>
                 <span class="text-ui-muted md:ml-auto">"Ước tính: 20 dòng/ngày ≈ 7.300 dòng/năm"</span>
             </section>
-        })}
         {huong_dan(&[
             "Chọn dữ liệu đang ở đâu. App đánh dấu “Gợi ý cho thẻ này” ở cách hợp nhất.",
             "Có Google Sheet: dán link, tick đúng một tab, rồi xem từng ô đã khớp với cột nào.",
@@ -62,6 +61,32 @@ pub fn view(t: Tao) -> impl IntoView {
             "Đổi cách lưu sau này được, ở Cài đặt dữ liệu › bấm tên thẻ › Sửa thẻ.",
         ])}
     }
+}
+
+/// Database giữ dòng, ảnh, file của thẻ. Thêm mới: admin gốc chọn database đang trống; thẻ đã có thì đổi ở Kết nối › D.
+#[component]
+fn ChonDatabase(t: Tao) -> impl IntoView {
+    if let Some((db, goc)) = t.goc.with_value(|g| g.as_ref().map(|g| (g.db.clone(), g.goc))) {
+        return view! {
+            <span><span class="text-ui-muted">"Database: "</span><b>{db}</b>
+                {goc.then(|| view! { <a class="ml-2 font-semibold text-ui-accent" href=format!("{DUONG}&o=cai-dat&muc=d")>"Đổi database"</a> })}
+            </span>
+        }
+        .into_any();
+    }
+    let ds = LocalResource::new(the_moi_ds_db);
+    view! {
+        <label class="flex items-center gap-2"><span class="text-ui-muted">"Database:"</span>
+            <select class=format!("{O} w-auto min-w-52") data-testid="chon-db" on:change=move |e| t.d.update(|d| d.l.db = event_target_value(&e))>
+                <option value="">"Database chính"</option>
+                {move || ds.get().and_then(|r| r.ok()).unwrap_or_default().into_iter().map(|(id, ten)| {
+                    let chon = t.d.with_untracked(|d| d.l.db == id);
+                    view! { <option value=id selected=chon>{ten}</option> }
+                }).collect_view()}
+            </select>
+        </label>
+    }
+    .into_any()
 }
 
 /// Đưa dữ liệu cũ vào một lần lúc lưu thẻ: nhiều file, nhiều tab.
@@ -75,7 +100,7 @@ fn DuaVao(t: Tao) -> impl IntoView {
         <section class=KHUNG data-testid="dua-vao">
             <h3 class="m-0 text-base font-bold">"Đưa dữ liệu đang có vào app"</h3>
             <p class="m-0 mb-3 mt-1 text-[0.8125rem] text-ui-muted">"Cột trùng tên ô thì app tự nhận. Dòng đã có thì bỏ qua, đưa lại cùng file không ra hai lần."</p>
-            <ChonNhieuBang n=t.tep doc=Callback::new(|l| Box::pin(the_moi_xem_tab(l)) as DangDoc) khi_doi=doi />
+            <ChonNhieuBang n=t.tep doc=Callback::new(move |l| Box::pin(the_moi_xem_tab(t.so(), l)) as DangDoc) khi_doi=doi />
         </section>
     }
 }
@@ -88,7 +113,7 @@ fn GhepSheet(t: Tao) -> impl IntoView {
         let ds = t.tab.da_chon();
         async move {
             let [mot] = &ds[..] else { return Err("Tick đúng một tab.".to_string()) };
-            the_moi_doc_tab(mot.link.clone(), mot.tab.ten.clone()).await.map_err(|e| err_text(&e))
+            the_moi_doc_tab(t.so(), mot.link.clone(), mot.tab.ten.clone()).await.map_err(|e| err_text(&e))
         }
     });
     Effect::new(move |_| match doc.value().get() {
@@ -129,7 +154,7 @@ fn GhepSheet(t: Tao) -> impl IntoView {
     view! {
         <section class=KHUNG data-testid="ghep-sheet">
             <h3 class=TIEU_DE>"Google Sheet"</h3>
-            <ChonNhieuBang n=t.tab excel=false doc=Callback::new(|l| Box::pin(the_moi_xem_tab(l)) as DangDoc) />
+            <ChonNhieuBang n=t.tab excel=false doc=Callback::new(move |l| Box::pin(the_moi_xem_tab(t.so(), l)) as DangDoc) />
             <button type="button" class=format!("{NUT_PHU} mt-3") data-testid="dung-tab" disabled=move || ban.get() || t.tab.so_chon() == 0 on:click=move |_| { doc.dispatch(()); }>{move || if ban.get() { "Đang đọc…" } else { "Dùng tab này" }}</button>
             <div class="mt-3"><CauLoi loi /></div>
             {move || t.the(|t| (!t.noi.tab.is_empty()).then(|| t.noi.tab.clone())).map(|tab| view! {

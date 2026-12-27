@@ -1,4 +1,4 @@
-//! Phần của thẻ tự tạo trong Cài đặt dữ liệu: nút "+ Thêm thẻ", hàng nút các thẻ đã thêm, trang quản lý một thẻ, màn thêm và sửa thẻ.
+//! Phần của thẻ tự tạo trong Cài đặt dữ liệu: nút "+ Thêm thẻ", trang quản lý một thẻ, màn thêm và sửa thẻ.
 
 mod buoc_cac_o;
 mod buoc_cuoi;
@@ -19,7 +19,6 @@ use super::api::TheQuanLy;
 use super::giao_dien::chung::{NUT_CHINH, TRONG};
 use crate::components::ssr_once::reactive_view;
 use crate::components::ui::err_text;
-use crate::giao_dien::dang;
 
 pub type Ds = Resource<Result<Vec<TheQuanLy>, ServerFnError>>;
 
@@ -43,21 +42,12 @@ pub fn the_mo(search: &str) -> Option<TheMo> {
     Some(if lay("sua=").is_some() { TheMo::Sua(so) } else { TheMo::Xem(so) })
 }
 
-/// Nút "+ Thêm thẻ" và các thẻ đã thêm. Đứng trên hàng nút ứng dụng.
+/// Nút "+ Thêm thẻ". Mỗi thẻ đã thêm là một nút trong hàng nút ứng dụng (`settings/nguon_du_lieu/hang_nut.rs`).
 #[component]
-pub fn HangThe(#[prop(into)] dang_mo: Signal<Option<TheMo>>) -> impl IntoView {
-    let nut = dang().the_moi.iter().cloned().map(|t| {
-        let so = crate::the_tu_tao::so_cua(&t.khoa);
-        let lop = move || {
-            let mau = if so.is_some_and(|s| dang_mo.get() == Some(TheMo::Xem(s))) { "border-ui-accent-2 bg-ui-accent-2 text-ui-surface" } else { "border-ui-line-strong bg-ui-surface text-ui-ink hover:bg-ui-chip-soft" };
-            format!("inline-flex h-10 items-center rounded-xl border px-4 text-sm font-medium no-underline {mau}")
-        };
-        view! { <A href=format!("{DUONG}&the={}", t.khoa) attr:class=lop>{crate::components::nav::card_name(crate::giao_dien::giu(&t.khoa))}</A> }
-    }).collect_view();
+pub fn NutThemThe() -> impl IntoView {
     view! {
-        <div class="mb-3 flex flex-wrap items-center gap-2" data-testid="hang-the">
+        <div class="mb-3" data-testid="hang-the">
             <A href=format!("{DUONG}&the=moi") attr:class=format!("{NUT_CHINH} inline-flex items-center no-underline") attr:data-testid="them-the">"+ Thêm thẻ"</A>
-            {nut}
         </div>
     }
 }
