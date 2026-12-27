@@ -27,6 +27,25 @@ use crate::api::gui_drive::{DriveCuaToi, DriveNguoi};
 
 const DRIVE: &str = "https://www.googleapis.com/auth/drive";
 pub const TRA_VE: &str = "/google-drive/xong";
+/// Trang mở được khi chưa đăng nhập: Google cần link quyền riêng tư mới cho Publish app.
+pub const RIENG_TU: &str = "/quyen-rieng-tu";
+const CHU_RIENG_TU: &str = "<!DOCTYPE html><html lang=\"vi\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
+<title>Quyền riêng tư</title></head><body style=\"font:1rem/1.6 sans-serif;max-width:42rem;margin:0 auto;padding:2rem 1.25rem;color:#1b2330\">\
+<h1>Quyền riêng tư</h1>\
+<p>Ứng dụng nội bộ để quản lý thiết bị, bảo trì, sửa chữa và hồ sơ. Chỉ người có tài khoản do quản trị viên cấp mới dùng được.</p>\
+<h2>Dữ liệu Google được dùng</h2>\
+<ul><li>Địa chỉ email: để hiện tài khoản Google đang kết nối.</li>\
+<li>Google Drive: để tải ảnh, hồ sơ bạn gửi lên thư mục lưu trữ chung bằng tài khoản của bạn. Ứng dụng không đọc, sửa, xóa file khác trên Drive của bạn.</li></ul>\
+<h2>Lưu trữ và chia sẻ</h2>\
+<p>Mã kết nối và email được lưu trong cơ sở dữ liệu của ứng dụng, không hiển thị lại, không bán, không dùng cho quảng cáo, không chuyển cho bên khác.</p>\
+<h2>Ngắt kết nối</h2>\
+<p>Vào Cài đặt › Tài khoản của tôi, bấm Ngắt kết nối: mã kết nối và email bị xóa khỏi ứng dụng. Bạn cũng có thể thu lại quyền ở trang quản lý Tài khoản Google. File đã gửi vẫn ở trên Drive.</p>\
+<h2>Liên hệ</h2><p>Quản trị viên của ứng dụng.</p></body></html>";
+
+pub async fn rieng_tu() -> axum::response::Html<&'static str> {
+    axum::response::Html(CHU_RIENG_TU)
+}
+
 const CHUA_CAI: &str = "Admin gốc chưa cài mã kết nối Google Drive.";
 
 /// Địa chỉ của Google; đổi được bằng `GOOGLE_OAUTH_BASE` CHỈ để kiểm thử với máy giả.

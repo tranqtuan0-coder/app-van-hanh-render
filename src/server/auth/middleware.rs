@@ -14,6 +14,7 @@ const TAM_NGHI: &str = "<!DOCTYPE html><html lang=\"vi\"><head><meta charset=\"u
 fn is_public(path: &str) -> bool {
     path == "/login"
         || path == "/healthz"
+        || path == crate::server::gui_drive::RIENG_TU
         || path == "/favicon.ico"
         || path == "/logo"
         || path == "/event-visual.css"
@@ -138,6 +139,7 @@ mod tests {
             "/xem/pdfjs/pdf.worker.min.mjs",
             "/api/login12345",
             "/healthz",
+            "/quyen-rieng-tu",
         ] {
             assert!(is_public(path), "{path} phải công khai");
         }

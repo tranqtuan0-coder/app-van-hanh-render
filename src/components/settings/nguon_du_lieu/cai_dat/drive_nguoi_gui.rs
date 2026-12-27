@@ -10,7 +10,7 @@ use crate::components::ui::err_text;
 
 const BUOC: &[&str] = &[
     "Mở console.cloud.google.com, chọn dự án đang dùng cho khóa Google. Vào APIs & Services › Library, bật Google Drive API.",
-    "Vào Google Auth Platform (OAuth consent screen): chọn External, điền tên app và email, rồi bấm Publish app để chuyển sang In production. Để Testing thì mỗi người phải kết nối lại sau 7 ngày.",
+    "Vào Google Auth Platform (OAuth consent screen): chọn External, điền tên app và email, rồi vào Branding điền trang chủ (địa chỉ app trên mạng, thêm /login), Privacy policy (địa chỉ đó, thêm /quyen-rieng-tu), Authorized domains (tên miền của app). Lưu, sang Audience bấm Publish app để chuyển sang In production. Để Testing thì mỗi người phải kết nối lại sau 7 ngày.",
     "Vào Clients › Create client, loại Web application. Ô Authorized JavaScript origins (phía trên) để trống. Ở ô Authorized redirect URIs (phía dưới) bấm Add URI, dán địa chỉ bên dưới. Dùng app ở nhiều địa chỉ (máy local, Render) thì thêm mỗi địa chỉ một dòng.",
     "Bấm Create, rồi bấm Download JSON ngay trong bảng vừa hiện ra và chọn file đó ở đây.",
     "Trên Drive, chia sẻ thư mục lưu ảnh, hồ sơ cho email Google của từng người gửi với quyền Người chỉnh sửa.",

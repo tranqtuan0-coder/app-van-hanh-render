@@ -157,6 +157,7 @@ async fn main() {
             ServeFile::new(format!("{site_root}/ho-so.css")),
         )
         .route("/healthz", get(healthz))
+        .route(maintenance_dashboard::server::gui_drive::RIENG_TU, get(maintenance_dashboard::server::gui_drive::rieng_tu))
         // Tải dữ liệu ra CSV/Excel (nằm trong vùng yêu cầu đăng nhập vì ở trước lớp middleware bên dưới)
         // Nhật ký hoạt động (Cài đặt, chỉ Admin)
         // Đăng nhập Google để file gửi lên Drive tính vào tài khoản của người gửi
