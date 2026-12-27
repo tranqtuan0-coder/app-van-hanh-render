@@ -21,7 +21,7 @@ pub fn Frame(children: Children) -> impl IntoView {
     view! {
         <AppShell>
             // Khung sáng: bảng màu đảo `.theme-warm` (style/tailwind.css); text-slate-100 ở đây = chữ đậm
-            <div class="theme-warm relative overflow-x-hidden text-slate-100">
+            <div class="theme-warm relative overflow-x-clip text-slate-100">
                 <ToastHost />
 
                 // KHÔNG thêm `backdrop-blur`/`transform`/`filter` vào khung này: chúng làm `position: fixed`

@@ -214,6 +214,7 @@ async fn main() {
         .route("/equipment/anh/{id}", get(maintenance_dashboard::server::anh_thiet_bi::xem))
         .route("/events/xuat", get(maintenance_dashboard::event_visual::http::export_handler))
         .route("/ho-so/xuat", get(maintenance_dashboard::ho_so::http::export_handler))
+        .route("/bao-cao/xuat", get(maintenance_dashboard::bao_cao::http::tai))
         .route("/vat-tu/xuat", get(maintenance_dashboard::vat_tu::http::export_handler))
         .route(
             "/vat-tu/anh",

@@ -4,13 +4,15 @@
 use axum::extract::Query;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
+use leptos::prelude::ServerFnError;
 use serde::Deserialize;
 
 use crate::api::export::ExportParams;
+use crate::server::auth::users::AuthUser;
 use crate::components::ui::day::Day;
-use crate::components::ui::period::PeriodQuery;
+use crate::components::ui::period::{Period, PeriodQuery};
 use crate::nang_luong::api::Ngay;
-use crate::nang_luong::cot::{theo_slug, FileNangLuong, So};
+use crate::nang_luong::cot::{theo_slug, FileNangLuong, So, FILES};
 use crate::server::export::{audit::DATASET_ENERGY, http as export, Table};
 
 #[derive(Debug, Default, Deserialize)]
@@ -103,10 +105,20 @@ pub async fn export_handler(Query(q): Query<ExportQuery>, headers: HeaderMap) ->
     export::send(pool, user.id, &user.username, DATASET_ENERGY, &ten_file, bang(f, &p.label(), &ngay), xlsx, &nhat_ky).await
 }
 
+/// Bộ số cho thẻ Báo cáo, cùng bảng với file xuất. `None` = không có bộ này hoặc không được xem.
+pub async fn bao_cao(u: &AuthUser, bo: &str, k: Period) -> Result<Option<Table>, ServerFnError> {
+    let Some(f) = FILES.iter().find(|f| f.feature == bo) else { return Ok(None) };
+    if !crate::api::auth::feature_allowed(u, f.feature).await? {
+        return Ok(None);
+    }
+    let (ngay, _) = super::doc::dong_cua(crate::server::db::pool(), f, k).await.map_err(super::loi_he_thong)?;
+    Ok(Some(bang(f, "", &ngay)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::nang_luong::cot::{DIEN, FILES, NUOC_CAP};
+    use crate::nang_luong::cot::{DIEN, NUOC_CAP};
 
     #[test]
     fn bang_dung_cot_va_cot_so() {

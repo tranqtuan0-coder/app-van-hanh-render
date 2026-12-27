@@ -4,10 +4,13 @@
 use axum::extract::Query;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
+use leptos::prelude::ServerFnError;
 use serde::Deserialize;
 
 use super::doc;
 use crate::api::export::ExportParams;
+use crate::components::ui::period::Period;
+use crate::server::auth::users::AuthUser;
 use crate::server::export::{audit::DATASET_SUPPLIES, http as export, Table};
 use crate::vat_tu::api::*;
 use crate::vat_tu::logic::Muc;
@@ -104,4 +107,23 @@ pub async fn export_handler(Query(q): Query<Hoi>, headers: HeaderMap) -> Respons
     };
     let nhat_ky = ExportParams { status, ..Default::default() };
     export::send(crate::server::db::pool(), user.id, &user.username, DATASET_SUPPLIES, ten, bang, xlsx, &nhat_ky).await
+}
+
+/// Bộ số cho thẻ Báo cáo: lần nhập, xuất trong kỳ; hoặc danh sách vật tư (số còn hiện tại). `None` = không được xem.
+pub async fn bao_cao(u: &AuthUser, bo: &str, k: Period) -> Result<Option<Table>, ServerFnError> {
+    let p = super::du_lieu();
+    let quyen = match bo {
+        "vattu.nhap_xuat" => "vattu.phieu",
+        "vattu.ton" => "vattu.view",
+        _ => return Ok(None),
+    };
+    if !crate::api::auth::feature_allowed(u, quyen).await? {
+        return Ok(None);
+    }
+    if bo == "vattu.ton" {
+        return Ok(Some(bang_danh_sach(&doc::tat_ca(&p, None).await.map_err(super::loi_he_thong)?)));
+    }
+    let l = LocPhieu { ky: Some(k.ky.param()), nam: Some(k.year), trang: 1, ..Default::default() };
+    let (ds, _) = doc::cac_phieu(&p, &l, 0, DONG_TOI_DA).await.map_err(super::loi_he_thong)?;
+    Ok(Some(bang_phieu("", &ds)))
 }

@@ -4,9 +4,12 @@
 use axum::extract::Query;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
+use leptos::prelude::ServerFnError;
 use serde::Deserialize;
 
 use crate::api::export::ExportParams;
+use crate::components::ui::period::{Ky, Period};
+use crate::server::auth::users::AuthUser;
 use crate::event_visual::api::{BeoWeek, PartTiles, PartyMonth};
 use crate::event_visual::stage_text::stage_caption;
 use crate::server::export::{audit::DATASET_EVENTS, http as export, Table};
@@ -162,6 +165,15 @@ pub async fn export_handler(Query(q): Query<ExportQuery>, headers: HeaderMap) ->
     // Nhật ký tải ghi đúng tên bảng: "Lịch tiệc tháng 12/2026", "Lịch tiệc tuần 51 · …"
     let log = ExportParams { status: table.preamble[0][0].clone(), ..Default::default() };
     export::send(crate::server::db::pool(), user.id, &user.username, DATASET_EVENTS, &name, table, xlsx, &log).await
+}
+
+/// Bộ số cho thẻ Báo cáo: tiệc trong một tháng, cùng bảng với file xuất. `None` = không được xem.
+pub async fn bao_cao(u: &AuthUser, bo: &str, k: Period) -> Result<Option<Table>, ServerFnError> {
+    let Ky::Month(m) = k.ky else { return Ok(None) };
+    if bo != "events.tiec" || !crate::api::auth::feature_allowed(u, "events.month").await? {
+        return Ok(None);
+    }
+    Ok(Some(bang_thang(&super::parties::party_month(Some(k.year), Some(m)).await?)))
 }
 
 #[cfg(test)]

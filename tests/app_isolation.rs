@@ -81,6 +81,7 @@ fn all_server_functions() -> Vec<Found> {
     files.push(root.join("sua_chua").join("api.rs"));
     files.push(root.join("nang_luong").join("api.rs"));
     files.push(root.join("vat_tu").join("api.rs"));
+    files.push(root.join("bao_cao").join("api.rs"));
     files.push(root.join("the_moi").join("api.rs"));
     files.push(root.join("tool").join("api.rs"));
     files.push(root.join("tool").join("quet.rs"));
@@ -110,6 +111,8 @@ fn every_server_function_has_the_prefix_of_its_app() {
             None
         } else if f.file.ends_with("vat_tu/api.rs") {
             Some("vattu")
+        } else if f.file.ends_with("bao_cao/api.rs") {
+            Some("baocao")
         } else if f.file.ends_with("nang_luong/api.rs") {
             Some("nangluong")
         } else if f.file.ends_with("event_visual/api.rs") || f.file.ends_with("event_visual/api/ccdc.rs") {

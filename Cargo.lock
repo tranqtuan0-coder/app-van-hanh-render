@@ -1725,6 +1725,34 @@ dependencies = [
 ]
 
 [[package]]
+name = "khoi_bao_cao"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "console_error_panic_hook",
+ "futures-util",
+ "js-sys",
+ "khoi_nen",
+ "khoi_the",
+ "leptos",
+ "leptos_axum",
+ "leptos_meta",
+ "leptos_router",
+ "rust_xlsxwriter",
+ "serde",
+ "serde_json",
+ "serde_qs",
+ "sqlx",
+ "tokio",
+ "tracing",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+ "zip 9.10.0",
+]
+
+[[package]]
 name = "khoi_ho_tro"
 version = "0.1.0"
 dependencies = [
@@ -2207,6 +2235,7 @@ dependencies = [
  "hex",
  "js-sys",
  "jsonwebtoken",
+ "khoi_bao_cao",
  "khoi_ho_tro",
  "khoi_nen",
  "khoi_the",

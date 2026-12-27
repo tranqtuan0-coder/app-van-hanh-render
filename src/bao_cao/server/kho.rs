@@ -1,0 +1,114 @@
+//! Báo cáo, mẫu đã lưu, bảng màu ở database chính.
+
+use std::collections::HashMap;
+
+use chrono::{DateTime, FixedOffset, Utc};
+use sqlx::types::{Json, Uuid};
+use sqlx::PgPool;
+
+use crate::bao_cao::api::{BangMauLuu, MauLuu, TomTat};
+use crate::bao_cao::kieu::{BangMau, Hien, KetQua, NoiDung, Slide};
+
+/// Số của từng slide, theo `Slide::id`.
+pub type So = HashMap<u32, KetQua>;
+
+pub struct Luu {
+    pub noi: NoiDung,
+    pub so: So,
+    pub ban: i32,
+    pub so_luc: DateTime<Utc>,
+}
+
+pub fn gio(t: DateTime<Utc>) -> String {
+    let vn = FixedOffset::east_opt(7 * 3600).expect("múi giờ +7");
+    t.with_timezone(&vn).format("%d/%m/%Y %H:%M").to_string()
+}
+
+pub async fn ds(p: &PgPool) -> Result<Vec<TomTat>, sqlx::Error> {
+    type R = (Uuid, Json<NoiDung>, Option<String>, DateTime<Utc>, DateTime<Utc>);
+    let r: Vec<R> = sqlx::query_as("SELECT b.id, b.noi_dung, u.full_name, b.sua_luc, b.so_luc FROM bao_cao b LEFT JOIN users u ON u.id = b.tao_boi ORDER BY b.sua_luc DESC LIMIT 500").fetch_all(p).await?;
+    Ok(r.into_iter()
+        .map(|(id, Json(mut n), nguoi, sua, so)| {
+            let so_slide = n.slide.len();
+            n.slide.retain(|s| s.hien == Hien::Bia);
+            n.slide.truncate(1);
+            if n.slide.is_empty() {
+                n.slide.push(Slide { hien: Hien::Bia, tieu_de: n.ten.clone(), phu: n.ky.ten(), ..Default::default() });
+            }
+            TomTat { id: id.to_string(), ten: n.ten.clone(), ky: n.ky, so_voi: n.so_voi, so_slide, nguoi: nguoi.unwrap_or_default(), luc: gio(sua), so_luc: gio(so), bia: n }
+        })
+        .collect())
+}
+
+pub async fn mot(p: &PgPool, id: Uuid) -> Result<Option<Luu>, sqlx::Error> {
+    let r: Option<(Json<NoiDung>, Json<So>, i32, DateTime<Utc>)> = sqlx::query_as("SELECT noi_dung, du_lieu, ban, so_luc FROM bao_cao WHERE id = $1").bind(id).fetch_optional(p).await?;
+    Ok(r.map(|(Json(noi), Json(so), ban, so_luc)| Luu { noi, so, ban, so_luc }))
+}
+
+async fn nhat_ky(tx: &mut sqlx::PgConnection, ai: Uuid, viec: &str, cau: String) -> Result<(), sqlx::Error> {
+    sqlx::query("INSERT INTO maintenance_history (user_id, entity_type, action, summary) VALUES ($1, 'bao_cao', $2, $3)").bind(ai).bind(viec).bind(cau).execute(tx).await?;
+    Ok(())
+}
+
+pub async fn them(p: &PgPool, ai: Uuid, n: &NoiDung, so: &So) -> Result<Uuid, sqlx::Error> {
+    let mut tx = p.begin().await?;
+    let id: Uuid = sqlx::query_scalar("INSERT INTO bao_cao (noi_dung, du_lieu, tao_boi) VALUES ($1, $2, $3) RETURNING id").bind(Json(n)).bind(Json(so)).bind(ai).fetch_one(&mut *tx).await?;
+    nhat_ky(&mut tx, ai, "CREATE", format!("Tạo báo cáo \"{}\"", n.ten.trim())).await?;
+    tx.commit().await?;
+    Ok(id)
+}
+
+/// `false` = người khác vừa sửa hoặc xóa. `tinh_lai` = có số vừa tính lại.
+pub async fn sua(p: &PgPool, ai: Uuid, id: Uuid, ban: i32, n: &NoiDung, so: &So, tinh_lai: bool) -> Result<bool, sqlx::Error> {
+    let mut tx = p.begin().await?;
+    let r = sqlx::query("UPDATE bao_cao SET noi_dung = $3, du_lieu = $4, ban = ban + 1, sua_luc = now(), so_luc = CASE WHEN $5 THEN now() ELSE so_luc END WHERE id = $1 AND ban = $2")
+        .bind(id)
+        .bind(ban)
+        .bind(Json(n))
+        .bind(Json(so))
+        .bind(tinh_lai)
+        .execute(&mut *tx)
+        .await?;
+    if r.rows_affected() == 0 {
+        return Ok(false);
+    }
+    nhat_ky(&mut tx, ai, "UPDATE", format!("Sửa báo cáo \"{}\"", n.ten.trim())).await?;
+    tx.commit().await?;
+    Ok(true)
+}
+
+pub async fn xoa(p: &PgPool, ai: Uuid, id: &[Uuid]) -> Result<usize, sqlx::Error> {
+    let mut tx = p.begin().await?;
+    let ten: Vec<String> = sqlx::query_scalar("DELETE FROM bao_cao WHERE id = ANY($1) RETURNING noi_dung->>'ten'").bind(id).fetch_all(&mut *tx).await?;
+    for t in &ten {
+        nhat_ky(&mut tx, ai, "DELETE", format!("Xóa báo cáo \"{t}\"")).await?;
+    }
+    tx.commit().await?;
+    Ok(ten.len())
+}
+
+pub async fn mau(p: &PgPool) -> Result<Vec<MauLuu>, sqlx::Error> {
+    let r: Vec<(Uuid, String, Json<NoiDung>)> = sqlx::query_as("SELECT id, ten, noi_dung FROM bao_cao_mau ORDER BY luc DESC LIMIT 100").fetch_all(p).await?;
+    Ok(r.into_iter().map(|(id, ten, Json(noi))| MauLuu { id: id.to_string(), ten, noi }).collect())
+}
+
+pub async fn luu_mau(p: &PgPool, ai: Uuid, ten: &str, n: &NoiDung) -> Result<(), sqlx::Error> {
+    sqlx::query("INSERT INTO bao_cao_mau (ten, noi_dung, tao_boi) VALUES ($1, $2, $3)").bind(ten).bind(Json(n)).bind(ai).execute(p).await.map(|_| ())
+}
+
+pub async fn xoa_mau(p: &PgPool, id: Uuid) -> Result<(), sqlx::Error> {
+    sqlx::query("DELETE FROM bao_cao_mau WHERE id = $1").bind(id).execute(p).await.map(|_| ())
+}
+
+pub async fn bang_mau(p: &PgPool) -> Result<Vec<BangMauLuu>, sqlx::Error> {
+    let r: Vec<(Uuid, String, Json<BangMau>)> = sqlx::query_as("SELECT id, ten, mau FROM bao_cao_bang_mau ORDER BY luc LIMIT 60").fetch_all(p).await?;
+    Ok(r.into_iter().map(|(id, ten, Json(mau))| BangMauLuu { id: id.to_string(), ten, mau }).collect())
+}
+
+pub async fn luu_bang_mau(p: &PgPool, ai: Uuid, ten: &str, m: &BangMau) -> Result<(), sqlx::Error> {
+    sqlx::query("INSERT INTO bao_cao_bang_mau (ten, mau, tao_boi) VALUES ($1, $2, $3)").bind(ten).bind(Json(m)).bind(ai).execute(p).await.map(|_| ())
+}
+
+pub async fn xoa_bang_mau(p: &PgPool, id: Uuid) -> Result<(), sqlx::Error> {
+    sqlx::query("DELETE FROM bao_cao_bang_mau WHERE id = $1").bind(id).execute(p).await.map(|_| ())
+}

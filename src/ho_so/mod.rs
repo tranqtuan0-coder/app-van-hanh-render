@@ -11,6 +11,7 @@
 //! | `ui` | panel Cài đặt → Cài đặt dữ liệu → Hồ sơ kỹ thuật | trang Cài đặt |
 //! | `http` | `GET /ho-so/tep/{id}` (xem/tải file), `POST /ho-so/them` (thêm/gia hạn), `POST /ho-so/huong-dan/them` (thêm hướng dẫn / file) | `src/main.rs` |
 //! | `sync` | việc nền: đưa file đã lưu lên Drive, ghi Sheet | `src/server/scheduler.rs` |
+//! | `bao_cao` | bảng số liệu cho thẻ Báo cáo: danh sách hồ sơ | `src/bao_cao` |
 
 pub mod api;
 #[cfg_attr(not(feature = "ssr"), allow(dead_code))] // phần tính cho server không dùng trên trình duyệt
@@ -45,4 +46,10 @@ pub mod http {
     pub use super::server::http::{add_handler, disposition, file_handler};
     pub use super::server::xuat_file::export_handler;
     pub use super::huong_dan::server::add_handler as huong_dan_add_handler;
+}
+
+/// Bộ số cho thẻ Báo cáo, chỉ có trên server. Tự kiểm quyền xem của người gọi.
+#[cfg(feature = "ssr")]
+pub mod bao_cao {
+    pub use super::server::xuat_file::bao_cao as bang;
 }

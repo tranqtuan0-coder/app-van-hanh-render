@@ -11,6 +11,7 @@
 //! | `ui` | panel Cài đặt → Cài đặt dữ liệu → Sửa chữa, ô Bộ phận kỹ thuật ở Cài đặt giao diện, khối Sửa chữa ở Chi tiết thiết bị | trang Cài đặt, Chi tiết thiết bị |
 //! | `http` | `POST /sua-chua/anh` (gửi ảnh) và `GET /sua-chua/anh/{id}` (xem ảnh) | `src/main.rs` |
 //! | `sync` | việc nền: ghi Sheet, nhập dòng mới, tải ảnh lên Drive | `src/server/scheduler.rs` |
+//! | `bao_cao` | bảng số liệu cho thẻ Báo cáo: phiếu báo trong kỳ | `src/bao_cao` |
 
 pub mod api;
 #[cfg_attr(not(feature = "ssr"), allow(dead_code))] // phần tính cho server không dùng trên trình duyệt
@@ -40,4 +41,10 @@ pub mod pages {
 pub mod ui {
     pub use super::giao_dien::{DeviceRepairLinks, SupportDepartmentBox, TechDepartmentBox};
     pub use super::settings::SuaChuaSourcePanel;
+}
+
+/// Bộ số cho thẻ Báo cáo, chỉ có trên server. Tự kiểm quyền xem của người gọi.
+#[cfg(feature = "ssr")]
+pub mod bao_cao {
+    pub use super::server::xuat_file::{bao_cao as bang, thay_het};
 }

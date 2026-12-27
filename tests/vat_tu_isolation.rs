@@ -8,7 +8,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 /// Các "cửa" duy nhất mà module khác được dùng (khớp `src/vat_tu/mod.rs`).
-const DOORS: [&str; 4] = ["api", "pages", "http", "sync"];
+const DOORS: [&str; 5] = ["api", "pages", "http", "sync", "bao_cao"];
 
 /// Phần còn lại của ứng dụng mà gói Vật tư được phép dùng (đường dẫn `crate::<nhóm>::<module>`).
 /// Muốn bám thêm vào module khác phải thêm dòng ở đây, để việc đó là có chủ ý.

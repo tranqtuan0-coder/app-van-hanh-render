@@ -3,11 +3,14 @@
 use axum::extract::{Path, Query};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
+use leptos::prelude::ServerFnError;
 use serde::Deserialize;
 
 use super::doc::{ky_cua, loc};
 use super::{duoc, p, the};
 use crate::api::export::ExportParams;
+use crate::components::ui::Period;
+use crate::server::auth::users::AuthUser;
 use crate::server::export::{audit::DATASET_THE_MOI, http as export, Table};
 use crate::server::the_tu_tao::DongLuu;
 use crate::the_tu_tao::{so_cua, tinh, LoaiO, TheTuTao};
@@ -65,6 +68,16 @@ pub async fn export_handler(Path(khoa): Path<String>, Query(q): Query<Hoi>, head
     let nhat_ky = ExportParams { status: format!("{} · {}", t.the.ten, k.label()), ..Default::default() };
     let ten = format!("the-{khoa}-{}-{}", k.ky.param(), k.year);
     export::send(p(), u.id, &u.username, DATASET_THE_MOI, &ten, bang(&t.the, &k.label(), &ds), xlsx, &nhat_ky).await
+}
+
+/// Bộ số cho thẻ Báo cáo: các dòng của một thẻ tự tạo. `None` = không có thẻ hoặc không được xem.
+pub async fn bao_cao(u: &AuthUser, bo: &str, k: Period) -> Result<Option<Table>, ServerFnError> {
+    let Some(so) = bo.strip_suffix(".dong").and_then(so_cua) else { return Ok(None) };
+    let Some(t) = the(so).await? else { return Ok(None) };
+    if !duoc(u, so, "view").await? {
+        return Ok(None);
+    }
+    Ok(Some(bang(&t.the, "", &loc(&t, k, "").await?)))
 }
 
 #[cfg(test)]

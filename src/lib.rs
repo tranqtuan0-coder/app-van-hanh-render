@@ -1,7 +1,8 @@
 #![recursion_limit = "256"]
 
-// KHỐI ỨNG DỤNG: ráp khối nền (`src/nen.rs`), khối thẻ (`src/the.rs`) và khối hỗ trợ (`src/ho_tro.rs`) thành app.
+// KHỐI ỨNG DỤNG: ráp khối nền (`src/nen.rs`), khối thẻ (`src/the.rs`), khối hỗ trợ (`src/ho_tro.rs`) và khối báo cáo (`src/khoi_bao_cao.rs`) thành app.
 pub use khoi_nen::{apps, browser, giao_dien, state, the_tu_tao};
+pub use khoi_bao_cao::bao_cao;
 pub use khoi_ho_tro::tool;
 pub use khoi_the::{event_visual, ho_so, nang_luong, sua_chua, the_moi, vat_tu};
 

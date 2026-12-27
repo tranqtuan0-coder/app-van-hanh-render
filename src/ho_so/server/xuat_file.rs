@@ -4,9 +4,11 @@
 use axum::extract::Query;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
+use leptos::prelude::ServerFnError;
 use serde::Deserialize;
 
 use crate::api::export::ExportParams;
+use crate::server::auth::users::AuthUser;
 use crate::ho_so::api::ItemRow;
 use crate::server::export::{audit::DATASET_RECORDS, http as export, Table};
 
@@ -91,6 +93,37 @@ pub async fn export_handler(Query(q): Query<ExportQuery>, headers: HeaderMap) ->
     let status = list.rows.iter().find(|r| r.status == q.tinh_trang).map(|r| r.label.clone()).unwrap_or_default();
     let log = ExportParams { status, type_label: q.loai.clone(), search: q.tim.clone(), ..Default::default() };
     export::send(crate::server::db::pool(), user.id, &user.username, DATASET_RECORDS, "danh-sach-ho-so", t, xlsx, &log).await
+}
+
+/// Bộ số cho thẻ Báo cáo: cả danh sách, không lọc theo kỳ. `None` = không được xem.
+pub async fn bao_cao(u: &AuthUser, bo: &str) -> Result<Option<Table>, ServerFnError> {
+    if bo != "hoso.danh_sach" || !crate::api::auth::feature_allowed(u, "hoso.view").await? {
+        return Ok(None);
+    }
+    let ds = super::service::list_view(u).await?;
+    if !ds.configured {
+        return Err(ServerFnError::new("Chưa khai báo nguồn dữ liệu cho Hồ sơ."));
+    }
+    if ds.problem.is_some() {
+        return Err(ServerFnError::new("Chưa đọc được Google Sheet của Hồ sơ, thử lại sau."));
+    }
+    let mut t = table(&ds.rows, "", "", "");
+    // Chữ tình trạng có số ngày nên không gộp được: thêm cột nhóm và cột số ngày
+    let nhom = |s: &str| {
+        match s {
+            "r" => "Hết hạn",
+            "a" => "Sắp hết hạn",
+            "g" => "Còn hạn",
+            _ => "Chưa có hạn",
+        }
+        .to_string()
+    };
+    for (r, d) in t.rows.iter_mut().zip(&ds.rows) {
+        r.extend([nhom(&d.status), if d.end.is_empty() { String::new() } else { d.days.to_string() }]);
+    }
+    t.headers.extend(["NHÓM HẠN".to_string(), "CÒN (NGÀY)".to_string()]);
+    t.number_cols.push(t.headers.len() - 1);
+    Ok(Some(t))
 }
 
 #[cfg(test)]

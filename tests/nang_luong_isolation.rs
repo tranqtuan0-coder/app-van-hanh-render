@@ -8,7 +8,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 /// Các "cửa" duy nhất mà module khác được dùng (khớp `src/nang_luong/mod.rs`).
-const DOORS: [&str; 6] = ["api", "cot", "pages", "ui", "http", "sync"];
+const DOORS: [&str; 7] = ["api", "cot", "pages", "ui", "http", "sync", "bao_cao"];
 
 /// Phần còn lại của ứng dụng mà gói Năng Lượng được phép dùng (đường dẫn `crate::<nhóm>::<module>`).
 /// Muốn bám thêm vào module khác phải thêm dòng ở đây, để việc đó là có chủ ý.

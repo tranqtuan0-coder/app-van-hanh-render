@@ -6,10 +6,13 @@
 use axum::extract::Query;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
+use leptos::prelude::ServerFnError;
 use serde::Deserialize;
 
 use super::repo::{self, Actor};
 use crate::api::export::ExportParams;
+use crate::components::ui::period::Period;
+use crate::server::auth::users::AuthUser;
 use crate::server::export::{audit::DATASET_TICKETS, data::{ExportError, MAX_ROWS}, http as export, Table};
 use crate::sua_chua::api::*;
 use crate::sua_chua::logic;
@@ -92,6 +95,10 @@ pub async fn table(pool: &sqlx::PgPool, a: &Actor, f: &RepairFilter) -> Result<T
     if items.len() as i64 > MAX_ROWS {
         return Err(ExportError::TooMany);
     }
+    Ok(khung(f, items))
+}
+
+fn khung(f: &RepairFilter, items: Vec<RepairItem>) -> Table {
     let heads = [
         ("MÃ PHIẾU", 16.0),
         ("NGÀY BÁO", 17.0),
@@ -111,7 +118,7 @@ pub async fn table(pool: &sqlx::PgPool, a: &Actor, f: &RepairFilter) -> Result<T
         ("NGÀY ĐÓNG", 17.0),
         ("PHẢN HỒI KỸ THUẬT", 46.0),
     ];
-    Ok(Table {
+    Table {
         sheet_name: crate::apps::SUACHUA_NAME.to_string(),
         preamble: vec![vec![format!("{} · {}", crate::apps::SUACHUA_NAME, scope_label(f))]],
         headers: heads.iter().map(|h| h.0.to_string()).collect(),
@@ -119,7 +126,7 @@ pub async fn table(pool: &sqlx::PgPool, a: &Actor, f: &RepairFilter) -> Result<T
         widths: heads.iter().map(|h| h.1).collect(),
         centered_from: None,
         number_cols: Vec::new(),
-    })
+    }
 }
 
 pub async fn export_handler(Query(q): Query<ExportQuery>, headers: HeaderMap) -> Response {
@@ -152,4 +159,26 @@ pub async fn export_handler(Query(q): Query<ExportQuery>, headers: HeaderMap) ->
     scope.extend(category.map(|c| format!("Hạng mục: {c}")));
     let log = ExportParams { status: scope.join(" · "), search: f.search.clone(), ..Default::default() };
     export::send(pool, user.id, &user.username, DATASET_TICKETS, file_name(&f), table, xlsx, &log).await
+}
+
+/// Người này thấy MỌI phiếu, không chỉ phiếu của mình và bộ phận mình. Báo cáo lưu số chung cho nhiều người xem
+/// nên chỉ người thấy mọi phiếu mới được lấy và xem số phiếu trong báo cáo.
+pub async fn thay_het(u: &AuthUser) -> Result<bool, ServerFnError> {
+    Ok(crate::api::auth::feature_allowed(u, "suachua.view").await? && super::service::actor(u).await.map_err(hong)?.is_tech)
+}
+
+fn hong(e: sqlx::Error) -> ServerFnError {
+    tracing::error!("sua_chua: lỗi database: {e}");
+    ServerFnError::new("Lỗi hệ thống, vui lòng thử lại sau.")
+}
+
+/// Bộ số cho thẻ Báo cáo: phiếu báo trong kỳ, cùng cột với file xuất. `None` = không được xem.
+pub async fn bao_cao(u: &AuthUser, bo: &str, k: Period) -> Result<Option<Table>, ServerFnError> {
+    if bo != "suachua.phieu" || !thay_het(u).await? {
+        return Ok(None);
+    }
+    let a = super::service::actor(u).await.map_err(hong)?;
+    let f = RepairFilter { tab: "ALL".into(), ky: Some(k.ky.param()), nam: Some(k.year), ..Default::default() };
+    let (_, ds) = repo::reported_items(crate::server::db::pool(), &a, &f, MAX_ROWS).await.map_err(hong)?;
+    Ok(Some(khung(&f, ds)))
 }

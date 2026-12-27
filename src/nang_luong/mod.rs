@@ -12,6 +12,7 @@
 //! | `ui` | 2 dòng so sánh với kỳ trước, cùng kỳ năm trước; khung Điều kiện kiểm tra | thẻ Trang chủ, Cài đặt dữ liệu |
 //! | `http` | `GET /nang-luong/xuat` (Excel, CSV) | `src/main.rs` |
 //! | `sync` | đồng bộ một nguồn, so tiêu đề cột, ghi lên Sheet | bộ lập lịch, Kiểm tra kết nối, hàng chờ ghi Sheet (nối ở `main.rs`) |
+//! | `bao_cao` | bảng số liệu cho thẻ Báo cáo: số theo ngày của một file | `src/bao_cao` |
 //!
 //! Chờ bổ sung (người dùng chưa chốt, G5): tên cột Chỉ số điện tòa nhà.
 
@@ -54,4 +55,10 @@ pub mod sync {
     pub use super::server::doc_sheet::bang_chu;
     pub use super::server::dong_bo::chay_nguon;
     pub use super::server::ghi::ghi_sheet;
+}
+
+/// Bộ số cho thẻ Báo cáo, chỉ có trên server. Tự kiểm quyền xem của người gọi.
+#[cfg(feature = "ssr")]
+pub mod bao_cao {
+    pub use super::server::xuat_file::bao_cao as bang;
 }

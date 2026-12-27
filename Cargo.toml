@@ -6,7 +6,7 @@ edition = "2021"
 build = false
 
 [workspace]
-members = ["crates/nen", "crates/the", "crates/ho_tro"]
+members = ["crates/nen", "crates/the", "crates/ho_tro", "crates/bao_cao"]
 exclude = ["crates/beo-parser"]
 
 [lib]
@@ -48,12 +48,14 @@ beo-parser = { path = "crates/beo-parser", optional = true }
 khoi_nen = { path = "crates/nen" }
 khoi_the = { path = "crates/the" }
 khoi_ho_tro = { path = "crates/ho_tro" }
+khoi_bao_cao = { path = "crates/bao_cao" }
 
 [features]
 hydrate = [
     "khoi_nen/hydrate",
     "khoi_the/hydrate",
     "khoi_ho_tro/hydrate",
+    "khoi_bao_cao/hydrate",
     "leptos/hydrate",
     "dep:console_error_panic_hook",
     "dep:wasm-bindgen",
@@ -65,6 +67,7 @@ ssr = [
     "khoi_nen/ssr",
     "khoi_the/ssr",
     "khoi_ho_tro/ssr",
+    "khoi_bao_cao/ssr",
     "dep:axum",
     "dep:tokio",
     "dep:leptos_axum",

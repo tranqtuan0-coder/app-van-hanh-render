@@ -1,0 +1,66 @@
+# Code của khối này nằm trong `src/` như mọi phần khác; gốc của khối là `src/khoi_bao_cao.rs`.
+[package]
+name = "khoi_bao_cao"
+version = "0.1.0"
+edition = "2021"
+build = false
+
+[lib]
+path = "../../src/khoi_bao_cao.rs"
+
+[dependencies]
+leptos = { version = "0.8.0", features = ["nightly"] }
+leptos_router = { version = "0.8.0", features = ["nightly"] }
+axum = { version = "0.8.0", optional = true }
+console_error_panic_hook = { version = "0.1", optional = true }
+leptos_axum = { version = "0.8.0", optional = true }
+leptos_meta = { version = "0.8.0" }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time", "signal", "sync"], optional = true }
+wasm-bindgen = { version = "0.2.106", optional = true }
+web-sys = { version = "0.3", features = ["File", "FileList", "HtmlInputElement", "Blob", "Document", "Element", "DomRect", "HtmlElement", "Window", "Node", "Request", "RequestInit", "Response", "Headers", "HtmlCanvasElement", "CanvasRenderingContext2d", "ImageBitmap", "Url", "Selection", "Storage", "Location", "MediaQueryList", "MutationObserver", "MutationObserverInit", "NodeList", "CssStyleDeclaration"], optional = true }
+wasm-bindgen-futures = { version = "0.4", optional = true }
+js-sys = { version = "0.3", optional = true }
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-webpki", "postgres", "migrate", "macros", "chrono", "uuid", "json"], optional = true }
+futures-util = { version = "0.3", default-features = false, optional = true }
+chrono = { version = "0.4", default-features = false, features = ["std", "clock"], optional = true }
+serde_json = { version = "1", optional = true }
+serde = { version = "1", features = ["derive"] }
+tracing = { version = "0.1", optional = true }
+# Ghi file PowerPoint: nén ZIP, sổ số liệu nằm trong từng biểu đồ
+rust_xlsxwriter = { version = "0.84", optional = true }
+zip = { version = "9.10", default-features = false, features = ["deflate-flate2"], optional = true }
+khoi_nen = { path = "../nen" }
+khoi_the = { path = "../the" }
+
+[features]
+hydrate = [
+    "khoi_nen/hydrate",
+    "khoi_the/hydrate",
+    "leptos/hydrate",
+    "dep:console_error_panic_hook",
+    "dep:wasm-bindgen",
+    "dep:web-sys",
+    "dep:wasm-bindgen-futures",
+    "dep:js-sys",
+]
+ssr = [
+    "khoi_nen/ssr",
+    "khoi_the/ssr",
+    "dep:axum",
+    "dep:tokio",
+    "dep:leptos_axum",
+    "dep:sqlx",
+    "dep:futures-util",
+    "dep:chrono",
+    "dep:serde_json",
+    "dep:tracing",
+    "dep:zip",
+    "dep:rust_xlsxwriter",
+    "leptos/ssr",
+    "leptos_meta/ssr",
+    "leptos_router/ssr",
+]
+
+[dev-dependencies]
+serde_qs = "0.15"
+khoi_nen = { path = "../nen", features = ["thu"] }

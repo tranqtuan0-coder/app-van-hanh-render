@@ -122,6 +122,7 @@ pub const ORDER: &[(&str, &[Row])] = &[
             page("vattu.doc_sheet", "Đưa dữ liệu từ Google Sheet"),
         ],
     ),
+    ("baocao", &[page("baocao.xem", "Xem báo cáo"), sub("baocao.sua", "Tạo, sửa, xóa báo cáo"), page("baocao.tai", "Tải PowerPoint")]),
     ("tool", &[page("tool.dlc", "Dữ liệu chung"), sub("tool.dlc_sync", "Đồng bộ lại nguồn"), page("tool.qr", "Tạo mã QR code"), sub("tool.qr_sua", "Sửa mẫu QR"), page("tool.anh", "Chèn ảnh vào ô")]),
 ];
 
@@ -143,7 +144,7 @@ pub const HIDDEN: &[&str] = &[
 pub const HIDDEN_APPS: &[&str] = &["mail"];
 
 /// The app tabs: (value of `o` in the URL, app key). The first one is the default.
-pub const TABS: [(&str, &str); 7] = [("bao-tri", "maintenance"), ("mr", "suachua"), ("lich-tiec", "events"), ("ho-so", "hoso"), ("nang-luong", "nangluong"), ("vat-tu", "vattu"), ("tool", "tool")];
+pub const TABS: [(&str, &str); 8] = [("bao-tri", "maintenance"), ("mr", "suachua"), ("lich-tiec", "events"), ("ho-so", "hoso"), ("nang-luong", "nangluong"), ("vat-tu", "vattu"), ("bao-cao", "baocao"), ("tool", "tool")];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AppTab {
@@ -153,11 +154,12 @@ pub enum AppTab {
     HoSo,
     NangLuong,
     VatTu,
+    BaoCao,
     Tool,
 }
 
 impl AppTab {
-    pub const ALL: [AppTab; 7] = [AppTab::BaoTri, AppTab::Mr, AppTab::LichTiec, AppTab::HoSo, AppTab::NangLuong, AppTab::VatTu, AppTab::Tool];
+    pub const ALL: [AppTab; 8] = [AppTab::BaoTri, AppTab::Mr, AppTab::LichTiec, AppTab::HoSo, AppTab::NangLuong, AppTab::VatTu, AppTab::BaoCao, AppTab::Tool];
 
     fn index(self) -> usize {
         match self {
@@ -167,7 +169,8 @@ impl AppTab {
             AppTab::HoSo => 3,
             AppTab::NangLuong => 4,
             AppTab::VatTu => 5,
-            AppTab::Tool => 6,
+            AppTab::BaoCao => 6,
+            AppTab::Tool => 7,
         }
     }
     /// Value of `o` in the URL.

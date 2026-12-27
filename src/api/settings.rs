@@ -12,7 +12,7 @@ use crate::api::equipment::MutationResult;
 
 pub const ROLES: [&str; 3] = ["ADMIN", "EDITOR", "VIEWER"];
 /// Entity filter keys (E3): (filter key, label). One key may cover several `entity_type` values, see `audit_entity_types`.
-pub const AUDIT_ENTITY_FILTERS: [(&str, &str); 13] = [
+pub const AUDIT_ENTITY_FILTERS: [(&str, &str); 14] = [
     ("equipment", "Thiết bị"),
     ("account", "Tài khoản"),
     ("department", "Bộ phận"),
@@ -25,6 +25,7 @@ pub const AUDIT_ENTITY_FILTERS: [(&str, &str); 13] = [
     ("hoso", "Hồ sơ"),
     ("energy", "Năng Lượng"),
     ("supplies", "Vật tư"),
+    ("report", "Báo cáo"),
     ("settings", "Cài đặt"),
 ];
 
@@ -43,6 +44,7 @@ pub fn audit_entity_types(key: &str) -> &'static [&'static str] {
         "hoso" => &["hoso"],
         "energy" => &["energy"],
         "supplies" => &["vat_tu"],
+        "report" => &["bao_cao"],
         "settings" => &["google_key", "app_google_key", "database", "data_group", "mail_server", "nhat_ky", "giao_dien"],
         _ => &[],
     }
@@ -84,6 +86,7 @@ pub fn entity_label(entity: &str) -> &'static str {
         "hoso" => crate::components::nav::card_name("hoso"),
         "energy" => crate::components::nav::card_name("nangluong"),
         "vat_tu" => crate::components::nav::card_name("vattu"),
+        "bao_cao" => crate::components::nav::card_name("baocao"),
         "the_tu_tao" | "the_tu_tao_dong" => "Thẻ tự tạo",
         "google_key" | "app_google_key" | "database" | "data_group" | "mail_server" | "nhat_ky" | "giao_dien" => "Cài đặt",
         "dang_nhap" | "tai" => "—",

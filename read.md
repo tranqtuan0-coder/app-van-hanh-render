@@ -720,6 +720,14 @@ Câu trả lời chốt ở `docs/giao-dien/quan-tri.md` mục D ("Phần 2 – 
 - Mỗi thẻ là một nhóm dữ liệu (`api/databases.rs::group`), một loại nguồn (`sheet_sources.kind = tt<số>`), một ứng dụng chọn khóa Google. Đồng bộ nguồn: `src/server/the_nguon.rs`; Vật tư: `src/vat_tu/server/dong_bo.rs`. Test: `src/server/the_nguon_tests.rs`.
 - Ghi Google Sheet: `src/server/ghi_sheet/them_cuoi.rs`, chỉ thêm dòng ở cuối.
 
+## 9y. Báo cáo (PowerPoint) (migration 0079, 27/12/2026, nhánh `kieu-26`)
+
+- Trang `/bao-cao` (danh sách), `/bao-cao/tao` (4 bước), `/bao-cao/<id>` (xem, đổi kỳ, tải). Thiết kế, điểm tự chọn, sơ đồ code: `docs/giao-dien/bao-cao.md`.
+- Khối riêng `src/khoi_bao_cao.rs`, `crates/bao_cao`, dùng khối nền và khối thẻ. Hàm máy chủ có tiền tố `baocao_`.
+- Chỉ đọc số từ các thẻ qua hàm xuất file của thẻ đó, không ghi vào dữ liệu của thẻ. Người xem không có quyền ở thẻ nào thì slide lấy số từ thẻ đó không hiện số, file tải về cũng vậy.
+- Số liệu đứng yên trong báo cáo đã lưu; chỉ đổi khi bấm "Cập nhật số liệu". "Đổi kỳ" tạo báo cáo mới, báo cáo cũ giữ nguyên.
+- Hình trên màn hình và file `.pptx` vẽ từ cùng một nguồn (`src/bao_cao/ve/`), biểu đồ trong file là biểu đồ PowerPoint sửa được.
+
 ## 10. Chạy test
 
 Yêu cầu: Rust nightly (theo `rust-toolchain.toml`), target `wasm32-unknown-unknown`.

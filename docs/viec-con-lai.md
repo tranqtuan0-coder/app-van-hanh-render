@@ -11,23 +11,25 @@
 
 | Ngày | Yêu cầu (nguyên văn) | Các bước |
 |---|---|---|
-| 27/12 | "tôi muốn có 1 báo cáo bằng powerpoint. báo cáo tháng, quý, năm. các hạng mục tôi chọn trong app, hoặc có thể thêm nguồn bên ngoài, có thể tự chọn nội dung hiển thị. có phân tích nếu là dữ liệu bảng. có thể thêm slide… tải về được" (thiết kế ở nhánh đang làm, lên `main` cùng phần 1) | ✓ Thiết kế, duyệt · ▶ Phần 1: thẻ, nguồn trong app, gợi ý, kiểu, màu, đổi kỳ, tải · ○ Phần 2: nguồn ngoài, ghép nguồn, so sánh chéo, ảnh bìa, ảnh trước / sau · ○ Phần 3: tinh chỉnh từng slide |
-| 27/12 | "có lưu các bản tạo sẵn, sau này cần làm chỉ cần thay đổi kỳ lọc là ra kết quả mới không" | ✓ Đổi kỳ ra báo cáo mới, bản cũ giữ nguyên · ▶ Kiểm cùng phần 1 |
-| 27/12 | "tìm thêm mẫu đi" · "Ok. Thêm 12 mẫu" | ✓ Tìm mẫu · ✓ Viết kiểu 15 đến 26 · ✓ Slide Nhiều biểu đồ · ▶ Test đầy đủ, đo RAM, merge |
+| 27/12 | "tôi muốn có 1 báo cáo bằng powerpoint. báo cáo tháng, quý, năm. các hạng mục tôi chọn trong app, hoặc có thể thêm nguồn bên ngoài, có thể tự chọn nội dung hiển thị. có phân tích nếu là dữ liệu bảng. có thể thêm slide… tải về được" (`giao-dien/bao-cao.md`) | ✓ Thiết kế, duyệt · ✓ Phần 1: thẻ, nguồn trong app, gợi ý, kiểu, màu, đổi kỳ, tải · ○ Phần 2: nguồn ngoài, ghép nguồn, so sánh chéo, ảnh bìa, ảnh trước / sau · ○ Phần 3: tinh chỉnh từng slide |
+| 27/12 | "có lưu các bản tạo sẵn, sau này cần làm chỉ cần thay đổi kỳ lọc là ra kết quả mới không" | ✓ Đổi kỳ ra báo cáo mới, bản cũ giữ nguyên · ✓ Kiểm trên app thử |
+| 27/12 | "tìm thêm mẫu đi" · "Ok. Thêm 12 mẫu" | ✓ Tìm mẫu · ✓ Viết kiểu 15 đến 26 · ✓ Slide Nhiều biểu đồ · ✓ Test đầy đủ, đo RAM, merge |
 | 27/12 | "App đang lag, việc tải dữ liệu trên máy local đang chậm" | ✓ Đo từng trang, tìm nguyên nhân · ✓ Sửa · ✓ Đo lại (L062) · ○ Người dùng xác nhận trên máy |
 | 27/12 | "Tại sao lại để lỗi này xảy ra" (về việc app chậm) | ✓ Ghi nguyên nhân ở L062 · ✓ Thêm bước đo tốc độ bắt buộc trước khi merge (`quy-trinh-repo.md` mục 5.1) |
 | 27/12 | "Tất cả các ý kiến, mục tôi yêu cầu đều phải được ghi nhận từng bước để chuẩn bị kỹ" | ✓ Sổ này · ✓ Quy tắc trong `CLAUDE.md` |
 
 | Nhóm | Số việc |
 |---|---|
-| A. Làm được ngay, không cần người dùng | 0 |
+| A. Làm được ngay, không cần người dùng | 1 |
 | B. Cần người dùng chốt hoặc gửi thông tin | 10 |
 | C. Đã có code, chờ thử với dữ liệu, máy thật | 6 |
-| D. Điểm tự chọn đang chạy trong app, chờ duyệt | 11 nhóm |
+| D. Điểm tự chọn đang chạy trong app, chờ duyệt | 12 nhóm |
 
 ## A. Làm được ngay
 
-Không còn việc nào. (Thẻ tự tạo và Vật tư có ô ở Cài đặt dữ liệu, chọn được database: đã viết 27/12/2026, `giao-dien/quan-tri.md` › Cài đặt mới.)
+1. **Tách khối Thẻ `khoi_the`** trước khi viết Báo cáo phần 2: RAM khi dựng đo 27/12/2026 là 3.602 MB, quá ngưỡng 3,5 GB phải tách (`quy-trinh-repo.md` mục 5.1).
+
+(Thẻ tự tạo và Vật tư có ô ở Cài đặt dữ liệu, chọn được database: đã viết 27/12/2026, `giao-dien/quan-tri.md` › Cài đặt mới.)
 
 ## B. Cần người dùng chốt hoặc gửi thông tin
 
@@ -64,6 +66,7 @@ App đang chạy theo các điểm này. Đã chốt 3 điểm ngày 26/12/2026:
 | Dữ liệu chung | `quan-tri.md`, `tool-ho-tro.md` | 10 + 8 + 10, lịch tự đồng bộ |
 | Ghi ngược Sheet; tách quyền; Xem thử; Thông báo | `quan-tri.md` | 7 + 7, Xem thử, 4 |
 | Năng Lượng | `nang-luong.md` | 10 + 9 + 6, cách tính trung bình |
+| Báo cáo | `bao-cao.md` | 10 |
 | Bảo trì | `bao-tri.md` | ảnh thiết bị, sửa trong danh sách, Người thực hiện |
 | Sửa chữa | `sua-chua.md` mục 4 | điểm 22/12, cách nhận dòng, Xuất file, tách quyền |
 | Hồ sơ, Hướng dẫn vận hành | `ho-so.md` | 9 + 14 |

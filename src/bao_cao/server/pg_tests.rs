@@ -1,0 +1,104 @@
+//! Test với Postgres thật (TEST_DATABASE_URL; database thử, bị xóa sạch). Chạy `--test-threads=1`.
+
+use sqlx::postgres::PgPoolOptions;
+use sqlx::types::Uuid;
+use sqlx::PgPool;
+
+use super::kho::{self, So};
+use super::viec::{che, KHONG_QUYEN};
+use crate::bao_cao::diem::dat_diem;
+use crate::bao_cao::kieu::*;
+
+async fn dung() -> Option<(PgPool, Uuid)> {
+    let Ok(url) = std::env::var("TEST_DATABASE_URL") else {
+        eprintln!("Bỏ qua: chưa đặt TEST_DATABASE_URL");
+        return None;
+    };
+    let p = PgPoolOptions::new().max_connections(4).connect(&url).await.expect("kết nối database thử");
+    sqlx::raw_sql("DROP SCHEMA public CASCADE; CREATE SCHEMA public;").execute(&p).await.unwrap();
+    crate::server::db::run_migrations(&p).await.expect("chạy migration");
+    let id = sqlx::query_scalar("INSERT INTO users (username, full_name, password_hash, role) VALUES ('thu', 'Người Thử', 'x', 'EDITOR') RETURNING id").fetch_one(&p).await.unwrap();
+    Some((p, id))
+}
+
+fn noi() -> NoiDung {
+    let s = |id, hien, bo: &str| Slide { id, hien, tieu_de: format!("Slide {id}"), bo: bo.into(), ..Default::default() };
+    let o = |bo: &str| OChon { ten: bo.into(), bo: bo.into(), ..Default::default() };
+    NoiDung {
+        ten: "Báo cáo Tháng 12/2026".into(),
+        ky: KyBaoCao::tu_ma("t12", 2026).unwrap(),
+        so_voi: SoVoi::KyTruoc,
+        nguon: vec!["nangluong.dien".into(), "suachua.phieu".into()],
+        kieu: 1,
+        mau: None,
+        kieu_loai: Default::default(),
+        slide: vec![s(1, Hien::Bia, ""), Slide { o: vec![o("nangluong.dien"), o("suachua.phieu")], ..s(2, Hien::OSo, "") }, s(3, Hien::CotNhanXet, "nangluong.dien"), Slide { nhan_xet: Some(vec!["Có 38 phiếu".into()]), ..s(4, Hien::Tron, "suachua.phieu") }],
+    }
+}
+
+fn so_cua(n: &NoiDung) -> Vec<KetQua> {
+    let nx = |c: &str| KetQua { nhan_xet: vec![c.into()], nhan: vec!["A".into()], ..Default::default() };
+    let o = |t: &str, s: &str| OKetQua { ten: t.into(), so: s.into(), ..Default::default() };
+    let mut k = vec![KetQua::default(), KetQua { o: vec![o("Điện", "100"), o("Phiếu", "38")], ..Default::default() }, nx("Tổng 100 kWh"), nx("Tổng 38 phiếu")];
+    dat_diem(n, &mut k);
+    k
+}
+
+#[test]
+fn khong_co_quyen_thi_khong_thay_so_o_dau_ca() {
+    let mut n = noi();
+    let mut k = so_cua(&n);
+    assert_eq!(k[1].nhan_xet.len(), 2);
+    n.slide[1].nhan_xet = Some(vec!["Sửa tay: 38 phiếu".into()]);
+    n.slide[3].loc = Some(LocDong { cot: "ĐỐI TƯỢNG".into(), gia_tri: vec!["38".into()] });
+    che(&mut n, &mut k, &["nangluong.dien".to_string()]);
+    assert_eq!((k[1].o.len(), n.slide[1].o.len(), k[1].nhan_xet.len()), (1, 1, 1));
+    assert_eq!(k[3].trong, KHONG_QUYEN);
+    let het = format!("{k:?}{:?}", n.slide);
+    assert!(!het.contains("38"), "còn sót số bị che: {het}");
+    // Slide nhiều biểu đồ: biểu đồ, ô nào không được xem thì che, còn lại giữ
+    let mut n = noi();
+    n.slide = vec![Slide { id: 1, hien: Hien::Nhieu, o: n.slide[1].o.clone(), con: vec![Slide { id: 2, ..n.slide[2].clone() }, Slide { id: 3, loc: Some(LocDong { cot: "ĐỐI TƯỢNG".into(), gia_tri: vec!["38".into()] }), ..n.slide[3].clone() }], ..Default::default() }];
+    let cu = so_cua(&noi());
+    let mut k = vec![KetQua { o: cu[1].o.clone(), con: vec![cu[2].clone(), cu[3].clone()], ..Default::default() }];
+    che(&mut n, &mut k, &["nangluong.dien".to_string()]);
+    assert_eq!((k[0].o.len(), k[0].con[0].nhan_xet.len(), k[0].con[1].trong.as_str()), (1, 1, KHONG_QUYEN));
+    assert!(!format!("{k:?}{:?}", n.slide[0].con[1].loc).contains("38"));
+    // Đủ quyền thì không đụng gì
+    let mut n = noi();
+    let mut k = so_cua(&n);
+    let cu = (n.clone(), k.clone());
+    che(&mut n, &mut k, &["nangluong.dien".to_string(), "suachua.phieu".to_string()]);
+    assert_eq!((n, k), cu);
+}
+
+#[tokio::test]
+async fn luu_sua_xoa() {
+    let Some((p, ai)) = dung().await else { return };
+    let n = noi();
+    let so: So = n.slide.iter().map(|s| s.id).zip(so_cua(&n)).collect();
+    let id = kho::them(&p, ai, &n, &so).await.unwrap();
+    let m = kho::mot(&p, id).await.unwrap().unwrap();
+    assert_eq!((&m.noi, &m.so, m.ban), (&n, &so, 1));
+    let d = kho::ds(&p).await.unwrap();
+    assert_eq!((d.len(), d[0].so_slide, d[0].bia.slide.len(), d[0].nguoi.as_str()), (1, 4, 1, "Người Thử"));
+    // Hai người cùng sửa: người lưu sau bị từ chối
+    assert!(kho::sua(&p, ai, id, 1, &n, &so, false).await.unwrap());
+    assert!(!kho::sua(&p, ai, id, 1, &n, &so, false).await.unwrap());
+    assert_eq!(kho::mot(&p, id).await.unwrap().unwrap().so_luc, m.so_luc, "không tính lại thì giữ giờ lấy số");
+    assert_eq!(kho::xoa(&p, ai, &[id, Uuid::from_u128(9)]).await.unwrap(), 1);
+    assert!(kho::mot(&p, id).await.unwrap().is_none());
+    let nhat_ky: i64 = sqlx::query_scalar("SELECT count(*) FROM maintenance_history WHERE entity_type = 'bao_cao'").fetch_one(&p).await.unwrap();
+    assert_eq!(nhat_ky, 3);
+
+    kho::luu_mau(&p, ai, "Mẫu tháng", &n).await.unwrap();
+    let v = kho::mau(&p).await.unwrap();
+    assert_eq!((v[0].ten.as_str(), &v[0].noi), ("Mẫu tháng", &n));
+    kho::xoa_mau(&p, v[0].id.parse().unwrap()).await.unwrap();
+    let b = BangMau::tu(["0F5F63", "E0A526", "8CC0BE", "D3E7E6", "083A3D"]);
+    kho::luu_bang_mau(&p, ai, "Riêng", &b).await.unwrap();
+    assert_eq!((kho::mau(&p).await.unwrap().len(), &kho::bang_mau(&p).await.unwrap()[0].mau), (0, &b));
+
+    // Nhật ký tải nhận định dạng PowerPoint
+    crate::server::export::audit::record(&p, ai, "baocao", "pptx", 4, &Default::default()).await.unwrap();
+}

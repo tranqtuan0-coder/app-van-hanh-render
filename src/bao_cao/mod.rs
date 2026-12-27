@@ -1,0 +1,31 @@
+//! GÓI BÁO CÁO: báo cáo tháng, quý, năm dạng PowerPoint. Phần đã chốt: `docs/giao-dien/bao-cao.md`.
+//!
+//! Báo cáo lưu cách dựng (`kieu::NoiDung`) và số đã tính (`kieu::KetQua`). Số lấy từ cửa `bao_cao` của từng thẻ.
+//! `ve` xếp hình một slide; ảnh xem trước và file `.pptx` cùng vẽ từ đó.
+
+pub mod api;
+mod diem;
+mod giao_dien;
+#[cfg(feature = "ssr")]
+mod goi_y;
+pub mod kieu;
+#[cfg(feature = "ssr")]
+mod pptx;
+mod so;
+#[cfg(feature = "ssr")]
+mod server;
+#[cfg(feature = "ssr")]
+mod tinh;
+mod ve;
+
+/// Đường dẫn thuần HTTP (ngoài Leptos), chỉ có trên server.
+#[cfg(feature = "ssr")]
+pub mod http {
+    pub use super::server::tai::tai;
+}
+
+pub mod pages {
+    pub use super::giao_dien::danh_sach::DanhSachPage;
+    pub use super::giao_dien::soan::SoanPage;
+    pub use super::giao_dien::xem::XemPage;
+}

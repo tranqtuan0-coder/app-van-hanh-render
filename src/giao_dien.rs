@@ -19,6 +19,7 @@ pub fn mau_goc(khoa: &str) -> &'static str {
         "hoso" => "#1d5fa3",
         "nangluong" => "#1d7a46",
         "vattu" => "#8a5a1f",
+        "baocao" => "#a1466b",
         k if crate::the_tu_tao::la_khoa(k) => MAU_THE_MOI[k[2..].parse::<usize>().unwrap_or(1).wrapping_sub(1) % MAU_THE_MOI.len()],
         _ => MAU_GOC,
     }

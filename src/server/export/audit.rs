@@ -61,6 +61,9 @@ pub const DATASET_ENERGY: &str = "nangluong";
 /// Danh sách vật tư, các lần nhập xuất.
 pub const DATASET_SUPPLIES: &str = "vattu";
 
+/// Báo cáo PowerPoint (tên báo cáo, kỳ nằm ở bộ lọc).
+pub const DATASET_REPORT: &str = "baocao";
+
 /// Thẻ tự tạo (tên thẻ và kỳ nằm ở bộ lọc).
 pub const DATASET_THE_MOI: &str = "the_moi";
 
@@ -91,6 +94,9 @@ pub fn dataset_label(code: &str) -> String {
     }
     if code == DATASET_SUPPLIES {
         return "Vật tư".to_string();
+    }
+    if code == DATASET_REPORT {
+        return "Báo cáo PowerPoint".to_string();
     }
     if code == DATASET_EVENTS {
         return "Lịch tiệc".to_string();

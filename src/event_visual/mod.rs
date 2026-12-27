@@ -1,6 +1,6 @@
 //! GÓI LỊCH TIỆC (Lịch tháng, Lịch tuần, chi tiết phiếu BEO, mô phỏng sân khấu, ghép tiệc ↔ phiếu, quét mail).
 //!
-//! Gói này đóng kín: phần còn lại của ứng dụng CHỈ được dùng Lịch tiệc qua sáu "cửa" dưới đây, không với vào file bên trong.
+//! Gói này đóng kín: phần còn lại của ứng dụng CHỈ được dùng Lịch tiệc qua bảy "cửa" dưới đây, không với vào file bên trong.
 //! Nhờ vậy sửa hay thêm module khác không làm hỏng Lịch tiệc, và sửa bên trong Lịch tiệc không buộc phải sửa chỗ khác.
 //! Ranh giới được canh bằng `tests/lich_tiec_isolation.rs` (test hỏng nghĩa là có ai đó đã với vào bên trong).
 //!
@@ -12,6 +12,7 @@
 //! | `http` | đường dẫn thuần HTTP: `GET /events/{id}/pdf` và `GET /events/{id}/layout-pdf` | `src/main.rs` |
 //! | `sync` | đồng bộ lịch Banquet từ Google Sheet, lịch tự quét mail | bộ lập lịch, test tích hợp |
 //! | `khoi_dong` | bước sửa dữ liệu lúc khởi động (L025: mã bộ phận "KT" của kho CC-DC; L030: đọc lại phiếu BEO đã lưu) | `src/main.rs` |
+//! | `bao_cao` | bảng số liệu cho thẻ Báo cáo: tiệc trong tháng | `src/bao_cao` |
 //!
 //! Việc của gói và các phụ thuộc được phép (danh sách trắng) nằm trong `tests/lich_tiec_isolation.rs`.
 
@@ -56,4 +57,10 @@ pub mod khoi_dong {
     pub use super::server::ccdc::bo_phan_kt::chay_khi_khoi_dong as sua_ma_bo_phan_ccdc;
     pub use super::server::doc_lai::chay_nen as doc_lai_beo;
     pub use super::server::don_file::chay_nen as don_file_beo;
+}
+
+/// Bộ số cho thẻ Báo cáo, chỉ có trên server. Tự kiểm quyền xem của người gọi.
+#[cfg(feature = "ssr")]
+pub mod bao_cao {
+    pub use super::server::xuat_file::bao_cao as bang;
 }

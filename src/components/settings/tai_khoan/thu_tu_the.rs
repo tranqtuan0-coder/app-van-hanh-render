@@ -121,9 +121,9 @@ mod tests {
         // suachua bị ẩn: đưa events lên thì đổi chỗ với maintenance
         let shown = ["maintenance", "events", "hoso"];
         swap(&mut o, &shown, "events", true);
-        assert_eq!(o, ["events", "suachua", "maintenance", "hoso", "nangluong", "vattu"]);
+        assert_eq!(o, ["events", "suachua", "maintenance", "hoso", "nangluong", "vattu", "baocao"]);
         swap(&mut o, &["events", "maintenance", "hoso"], "events", true);
         swap(&mut o, &["events", "maintenance", "hoso"], "hoso", false);
-        assert_eq!(o, ["events", "suachua", "maintenance", "hoso", "nangluong", "vattu"]);
+        assert_eq!(o, ["events", "suachua", "maintenance", "hoso", "nangluong", "vattu", "baocao"]);
     }
 }

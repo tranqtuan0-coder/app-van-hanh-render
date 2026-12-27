@@ -10,6 +10,7 @@
 //! | `pages` | các trang `/the/<khóa>/...` | `src/app.rs` |
 //! | `http` | xuất Excel/CSV, gửi và xem ảnh, file | `src/main.rs` |
 //! | `sync` | đọc, ghi Google Sheet theo lịch | `src/server/scheduler.rs` |
+//! | `bao_cao` | bảng số liệu cho thẻ Báo cáo: các dòng của thẻ | `src/bao_cao` |
 
 pub mod api;
 mod cai_dat;
@@ -34,4 +35,10 @@ pub mod http {
 #[cfg(feature = "ssr")]
 pub mod sync {
     pub use super::server::sheet::{secs_until_next, tick};
+}
+
+/// Bộ số cho thẻ Báo cáo, chỉ có trên server. Tự kiểm quyền xem của người gọi.
+#[cfg(feature = "ssr")]
+pub mod bao_cao {
+    pub use super::server::xuat_file::bao_cao as bang;
 }

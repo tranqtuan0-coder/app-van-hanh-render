@@ -9,6 +9,7 @@
 //! | `pages` | các trang `/vat-tu/...` | `src/app.rs` |
 //! | `http` | xuất Excel/CSV, gửi và xem ảnh | `src/main.rs` |
 //! | `sync` | đồng bộ nguồn Google Sheet | `server/scheduler.rs` |
+//! | `bao_cao` | bảng số liệu cho thẻ Báo cáo: nhập xuất, danh sách | `src/bao_cao` |
 
 pub mod api;
 mod giao_dien;
@@ -33,4 +34,10 @@ pub mod http {
 #[cfg(feature = "ssr")]
 pub mod sync {
     pub use super::server::dong_bo::chay_nguon;
+}
+
+/// Bộ số cho thẻ Báo cáo, chỉ có trên server. Tự kiểm quyền xem của người gọi.
+#[cfg(feature = "ssr")]
+pub mod bao_cao {
+    pub use super::server::xuat_file::bao_cao as bang;
 }
