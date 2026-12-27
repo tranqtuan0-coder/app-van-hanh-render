@@ -31,11 +31,13 @@ rust_xlsxwriter = { version = "0.84", optional = true }
 zip = { version = "9.10", default-features = false, features = ["deflate-flate2"], optional = true }
 khoi_nen = { path = "../nen" }
 khoi_the = { path = "../the" }
+khoi_the_hai = { path = "../the_hai" }
 
 [features]
 hydrate = [
     "khoi_nen/hydrate",
     "khoi_the/hydrate",
+    "khoi_the_hai/hydrate",
     "leptos/hydrate",
     "dep:console_error_panic_hook",
     "dep:wasm-bindgen",
@@ -46,6 +48,7 @@ hydrate = [
 ssr = [
     "khoi_nen/ssr",
     "khoi_the/ssr",
+    "khoi_the_hai/ssr",
     "dep:axum",
     "dep:tokio",
     "dep:leptos_axum",

@@ -14,7 +14,7 @@ Ghi ngày 19/12/2026 theo yêu cầu của người dùng. Mọi người và m�
 > **⚠ VIẾT CODE PHẢI TỐI ƯU NGAY TỪ ĐẦU, KHÔNG ĐỢI LỖI MỚI LÀM** (người dùng yêu cầu 22/12/2026; chi tiết mục 5):
 > - Đây là hướng viết code, không phải cách chữa lỗi: mọi code mới chọn cách tốn ít tài nguyên (RAM khi build, thời gian build, tốc độ chạy) ngay khi viết.
 > - Cờ `ENV RUSTFLAGS="--cfg erase_components"` trong `Dockerfile` là cấu hình mặc định của dự án, không xóa (đo 22/12/2026: build cần ~4,7 GB thay vì ~12,5 GB; `read.md` L029).
-> - **Mức RAM khi dựng app: tối đa 4 GB** (người dùng yêu cầu 23/12/2026: "Giảm xuống còn 4gb. Chấp nhận build lâu hơn"; thay mức 7 GB trước đó). App dựng thành 5 khối lần lượt (mục 5.1). Lúc mới tách, còn 3 khối: dựng trọn trong giới hạn cứng 4 GB, cao nhất **2.967 MB** (trước đó 5.913 MB), 33 phút trên máy thử. Số đo mới nhất: `read.md` mục 9v.
+> - **Mức RAM khi dựng app: tối đa 4 GB** (người dùng yêu cầu 23/12/2026: "Giảm xuống còn 4gb. Chấp nhận build lâu hơn"; thay mức 7 GB trước đó). App dựng thành 6 khối lần lượt (mục 5.1). Lúc mới tách, còn 3 khối: dựng trọn trong giới hạn cứng 4 GB, cao nhất **2.967 MB** (trước đó 5.913 MB), 33 phút trên máy thử. Số đo mới nhất: `read.md` mục 9v.
 > - Phần code lớn (thẻ/tính năng mới, thư viện mới trong `Cargo.toml`): đo bộ nhớ build trước khi merge, ghi số đo vào báo cáo; không đợi Render báo hết bộ nhớ mới đo.
 
 > **⚠ KHÔNG TỰ TẠO THÔNG TIN, KHÔNG BÁO CÁO SAI SỰ THẬT** (người dùng yêu cầu 22/12/2026):
@@ -218,17 +218,18 @@ Chia theo 3 dạng, mỗi dạng theo cấp bậc **chung → từng thẻ → t
 
 - Tối ưu là yêu cầu khi viết, không phải việc làm sau khi có lỗi. Có hai cách viết cho cùng kết quả thì chọn cách tốn ít RAM/thời gian build và chạy nhanh hơn; ghi lý do chọn trong báo cáo.
 - **Build:** giữ cờ `erase_components` và hai bước dựng lần lượt trong `Dockerfile`. **Người dùng yêu cầu 23/12/2026: RAM khi dựng tối đa 4 GB** ("Giảm xuống còn 4gb. Chấp nhận build lâu hơn"; thay mức 7 GB). Đo trên 4 GB thì không merge, phải tối ưu trước.
-- **App dựng thành 5 khối, khối sau dùng khối trước, không gọi ngược lên** (code vẫn nằm trong `src/`, chỉ khai báo ở file gốc của khối):
+- **App dựng thành 6 khối, khối sau dùng khối trước, không gọi ngược lên** (code vẫn nằm trong `src/`, chỉ khai báo ở file gốc của khối):
 
 | Khối | File gốc | Gồm | RAM cao nhất khi dựng (máy chủ, 23/12/2026) |
 |---|---|---|---|
 | Nền `khoi_nen` | `src/nen.rs`, `crates/nen` | phần dùng chung, đăng nhập, phân quyền, database, Google Sheet, phần máy chủ của Bảo trì | 1.969 MB |
-| Thẻ `khoi_the` | `src/the.rs`, `crates/the` | Lịch tiệc, Hồ sơ, Năng Lượng, Sửa chữa | 2.967 MB (lúc còn Tool hỗ trợ) |
+| Thẻ `khoi_the` | `src/the.rs`, `crates/the` | Lịch tiệc, Hồ sơ, Năng Lượng | 2.538 MB |
+| Thẻ hai `khoi_the_hai` | `src/the_hai.rs`, `crates/the_hai` | Sửa chữa, Vật tư, thẻ tự tạo. Dùng khối nền và khối thẻ (tách 27/12/2026) | 2.088 MB |
 | Hỗ trợ `khoi_ho_tro` | `src/ho_tro.rs`, `crates/ho_tro` | Tool hỗ trợ (Dữ liệu chung, Chuyển đổi dữ liệu, Đổi ID thiết bị, Mã QR). Ngang hàng khối thẻ, hai khối không gọi nhau | tách 24/12/2026, cao nhất 1.560 MB; cả bản dựng cao nhất 2.411 MB (`read.md` 9r) |
-| Báo cáo `khoi_bao_cao` | `src/khoi_bao_cao.rs`, `crates/bao_cao` | Thẻ Báo cáo (PowerPoint). Dùng khối nền và khối thẻ | 990 MB; cả bản dựng cao nhất 3.602 MB ở khối Thẻ (27/12/2026) |
+| Báo cáo `khoi_bao_cao` | `src/khoi_bao_cao.rs`, `crates/bao_cao` | Thẻ Báo cáo (PowerPoint). Dùng khối nền và khối thẻ | 990 MB; cả bản dựng cao nhất 2.711 MB (27/12/2026) |
 | Ứng dụng | `src/lib.rs`, `src/main.rs` | Trang chủ, các trang Bảo trì, Quản trị, bộ lập lịch, đường dẫn | 2.322 MB |
 
-  - Thẻ mới: khai báo ở `src/the.rs`; tool mới: `src/ho_tro.rs`. Khối nào đo được trên 3,5 GB thì tách thêm một khối mới (thêm `crates/<tên>/Cargo.toml` trỏ tới `src/<tên>.rs`), không đợi chạm 4 GB.
+  - Thẻ mới: khai báo ở `src/the_hai.rs`; tool mới: `src/ho_tro.rs`. Khối nào đo được trên 3,5 GB thì tách thêm một khối mới (thêm `crates/<tên>/Cargo.toml` trỏ tới `src/<tên>.rs`), không đợi chạm 4 GB.
   - Module con của `server`, `api`, `components` thuộc khối nào thì khai báo ở khối đó: khối nền ghi trong `mod.rs`, khối trên ghi trong file gốc của khối.
   - Thư viện mới: thêm vào `Cargo.toml` của khối dùng nó.
   - Khối nền cần gọi phần ở khối trên (ví dụ đánh thức bộ lập lịch) thì đưa phần dùng chung xuống khối nền (`sync_schedule::wake`), không gọi ngược.

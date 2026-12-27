@@ -6,7 +6,7 @@ edition = "2021"
 build = false
 
 [workspace]
-members = ["crates/nen", "crates/the", "crates/ho_tro", "crates/bao_cao"]
+members = ["crates/nen", "crates/the", "crates/the_hai", "crates/ho_tro", "crates/bao_cao"]
 exclude = ["crates/beo-parser"]
 
 [lib]
@@ -47,6 +47,7 @@ reqwest = { version = "0.13", features = ["json", "form", "query"], optional = t
 beo-parser = { path = "crates/beo-parser", optional = true }
 khoi_nen = { path = "crates/nen" }
 khoi_the = { path = "crates/the" }
+khoi_the_hai = { path = "crates/the_hai" }
 khoi_ho_tro = { path = "crates/ho_tro" }
 khoi_bao_cao = { path = "crates/bao_cao" }
 
@@ -54,6 +55,7 @@ khoi_bao_cao = { path = "crates/bao_cao" }
 hydrate = [
     "khoi_nen/hydrate",
     "khoi_the/hydrate",
+    "khoi_the_hai/hydrate",
     "khoi_ho_tro/hydrate",
     "khoi_bao_cao/hydrate",
     "leptos/hydrate",
@@ -66,6 +68,7 @@ hydrate = [
 ssr = [
     "khoi_nen/ssr",
     "khoi_the/ssr",
+    "khoi_the_hai/ssr",
     "khoi_ho_tro/ssr",
     "khoi_bao_cao/ssr",
     "dep:axum",

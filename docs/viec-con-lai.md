@@ -21,14 +21,14 @@
 
 | Nhóm | Số việc |
 |---|---|
-| A. Làm được ngay, không cần người dùng | 1 |
+| A. Làm được ngay, không cần người dùng | 0 |
 | B. Cần người dùng chốt hoặc gửi thông tin | 10 |
 | C. Đã có code, chờ thử với dữ liệu, máy thật | 6 |
 | D. Điểm tự chọn đang chạy trong app, chờ duyệt | 12 nhóm |
 
 ## A. Làm được ngay
 
-1. **Tách khối Thẻ `khoi_the`** trước khi viết Báo cáo phần 2: RAM khi dựng đo 27/12/2026 là 3.602 MB, quá ngưỡng 3,5 GB phải tách (`quy-trinh-repo.md` mục 5.1).
+Không còn việc nào ngoài Sổ yêu cầu bên dưới.
 
 (Thẻ tự tạo và Vật tư có ô ở Cài đặt dữ liệu, chọn được database: đã viết 27/12/2026, `giao-dien/quan-tri.md` › Cài đặt mới.)
 

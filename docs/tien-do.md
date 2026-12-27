@@ -52,6 +52,7 @@ Gom về `docs/viec-con-lai.md` nhóm B, C, D (người dùng 26/12/2026: "gom v
 
 | Ngày | Việc | Commit (dev `main`) |
 |---|---|---|
+| 27/12/2026 | **Tách khối Thẻ làm hai** (`khoi_the`, `khoi_the_hai`): RAM dựng cao nhất từ 3.602 MB còn 2.711 MB. 1018 test đạt | nhánh `tach-the` |
 | 27/12/2026 | **Báo cáo PowerPoint, phần 1** (migration 0079, `giao-dien/bao-cao.md`): nguồn trong app, app gợi ý slide, 26 kiểu, đổi màu, đổi kỳ, tải `.pptx`. 1018 test đạt; RAM dựng cao nhất 3.602 MB. Chưa mở bằng PowerPoint thật | nhánh `kieu-26` |
 | 27/12/2026 | **App local bớt chậm** (L062): file giao diện bản local 250 MB còn 32 MB, khởi động và các trang bớt lượt hỏi database nối tiếp; bước đo tốc độ trước khi merge (`quy-trinh-repo.md` 5.1, `examples/mang_xa.py`) | nhánh `nhanh-local` |
 | 27/12/2026 | **Google Drive: hai cách gửi chạy song song, admin gốc chọn cho mọi người và từng người** (migration 0078; `giao-dien/quan-tri.md` mục F); trang `/quyen-rieng-tu` để điền ở Google Branding; hướng dẫn lấy mã ghi rõ ô nào để trống. 997 test đạt, 1 hỏng (`feature_split_pg`: dùng chung kết nối database với test chạy trước đã tắt), chạy lại riêng file đó 5 lượt đều đạt. Bản `beef357` dựng trong giới hạn cứng 4 GB, cao nhất 3.563 MB (khoi_the), 47 phút. Thử với Google giả; chưa thử tài khoản Google thật | nhánh `drive-hai-cach` |

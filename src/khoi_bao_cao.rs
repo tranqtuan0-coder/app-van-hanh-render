@@ -3,7 +3,8 @@
 #![recursion_limit = "256"]
 
 pub use khoi_nen::{api, apps, browser, components, giao_dien, state, the_tu_tao};
-pub use khoi_the::{event_visual, ho_so, nang_luong, sua_chua, the_moi, vat_tu};
+pub use khoi_the::{event_visual, ho_so, nang_luong};
+pub use khoi_the_hai::{sua_chua, the_moi, vat_tu};
 
 #[cfg(feature = "ssr")]
 pub use khoi_nen::server;
