@@ -42,10 +42,15 @@ pub async fn tai(Query(q): Query<Hoi>, headers: HeaderMap) -> Response {
     if audit::record(pool, user.id, audit::DATASET_REPORT, "pptx", so_slide, &nhat_ky).await.is_err() {
         return export::text_error(StatusCode::INTERNAL_SERVER_ERROR, LOI);
     }
+    let ids: Vec<String> = b.noi.slide.iter().flat_map(|s| s.anh.iter().map(|a| a.id.clone())).collect();
+    let anh = match super::anh::nhieu(pool, &user, &ids).await {
+        Ok(a) => a,
+        Err(_) => return export::text_error(StatusCode::INTERNAL_SERVER_ERROR, LOI),
+    };
     let luc = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
     let tep = tokio::task::spawn_blocking(move || {
         let trang: Vec<_> = b.noi.slide.iter().zip(&b.kq).enumerate().map(|(i, (s, k))| ve::ve(&b.noi, s, k, i + 1)).collect();
-        pptx::ghi(&b.noi.ten, &trang, &luc)
+        pptx::ghi(&b.noi.ten, &trang, &anh, &luc)
     })
     .await;
     let Ok(Ok(tep)) = tep else { return export::text_error(StatusCode::INTERNAL_SERVER_ERROR, "Không tạo được file PowerPoint, vui lòng thử lại.") };

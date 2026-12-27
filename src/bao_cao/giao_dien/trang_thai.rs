@@ -49,7 +49,7 @@ impl Soan {
                         .iter()
                         .map(|s| match so.get(&s.id) {
                             Some((k, kq)) if *k == khoa(n, s) => kq.clone(),
-                            _ if s.hien == Hien::Bia => KetQua::default(),
+                            _ if s.hien.khong_so() => KetQua::default(),
                             _ => KetQua { trong: "Đang tính…".into(), ..Default::default() },
                         })
                         .collect();
@@ -81,7 +81,7 @@ impl Soan {
             }
             let can = self.noi.with(|n| {
                 self.so.with(|so| {
-                    let slide: Vec<Slide> = n.slide.iter().filter(|s| s.hien != Hien::Bia && so.get(&s.id).map_or(true, |(k, _)| *k != khoa(n, s))).cloned().collect();
+                    let slide: Vec<Slide> = n.slide.iter().filter(|s| !s.hien.khong_so() && so.get(&s.id).map_or(true, |(k, _)| *k != khoa(n, s))).cloned().collect();
                     (!slide.is_empty()).then(|| NoiDung { slide, ..n.clone() })
                 })
             });

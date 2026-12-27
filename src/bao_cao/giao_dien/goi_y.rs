@@ -14,7 +14,7 @@ use crate::components::ui::err_text;
 fn cach_khac(mut slide: Vec<Slide>, lan: usize) -> Vec<Slide> {
     for s in &mut slide {
         let cac: &[Hien] = match (&s.gop, s.hien) {
-            (_, Hien::Bia | Hien::OSo | Hien::Bang | Hien::Nhieu) => continue,
+            (_, Hien::Bia | Hien::TruocSau | Hien::KeHoach | Hien::OSo | Hien::Bang | Hien::Nhieu) => continue,
             (Gop::Cot(_), _) if !s.so_sanh => &[Hien::Tron, Hien::ThanhNgang, Hien::CotNhanXet],
             (Gop::Cot(_), _) => &[Hien::BangBieuDo, Hien::Cot],
             _ if s.so_sanh => &[Hien::Duong, Hien::BangBieuDo, Hien::Cot],

@@ -1,6 +1,10 @@
 //! Đọc số liệu đã đồng bộ cho Trang chủ, Tổng quan, các trang số liệu và file xuất.
 //! Một ngày có ở nhiều nguồn cùng loại (ví dụ đổi file) thì lấy dòng ghi sau cùng.
 
+use std::future::Future;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
 use chrono::NaiveDate;
 use leptos::prelude::ServerFnError;
 use sqlx::PgPool;
@@ -22,6 +26,39 @@ type Dong = (NaiveDate, String, String, Vec<Option<f64>>);
 pub async fn dong_cua(pool: &PgPool, f: &FileNangLuong, p: Period) -> Result<(Vec<Ngay>, Vec<MucKy>), sqlx::Error> {
     let (tu, den) = p.range();
     let (Some(tu), Some(den)) = (tu.to_naive(), den.to_naive()) else { return Ok(Default::default()) };
+    dong_theo_lich(pool, f, tu, den, doc_lich(pool, tu, den)).await
+}
+
+async fn doc_lich(pool: &PgPool, tu: NaiveDate, den: NaiveDate) -> Result<Arc<kiem::Lich>, sqlx::Error> {
+    Ok(Arc::new(kiem::lich(pool, kiem::cai_dat(pool).await?.tu_ngay, tu, den).await?))
+}
+
+type MotLich = Arc<tokio::sync::OnceCell<Arc<kiem::Lich>>>;
+/// Lịch vừa đọc của từng khoảng ngày, giữ vài giây.
+static LICH_CHUNG: Mutex<Vec<(NaiveDate, NaiveDate, Instant, MotLich)>> = Mutex::new(Vec::new());
+const GIU_LICH: Duration = Duration::from_secs(3);
+
+/// Như `dong_cua`, cho báo cáo đọc nhiều sổ cùng một kỳ trong một lượt: các sổ dùng chung một lần đọc lịch.
+pub async fn dong_cho_bao_cao(pool: &PgPool, f: &FileNangLuong, p: Period) -> Result<Vec<Ngay>, sqlx::Error> {
+    let (tu, den) = p.range();
+    let (Some(tu), Some(den)) = (tu.to_naive(), den.to_naive()) else { return Ok(Default::default()) };
+    let o = {
+        let mut l = LICH_CHUNG.lock().unwrap_or_else(|e| e.into_inner());
+        l.retain(|x| x.2.elapsed() < GIU_LICH);
+        match l.iter().find(|x| (x.0, x.1) == (tu, den)) {
+            Some(x) => x.3.clone(),
+            None => {
+                let o = MotLich::default();
+                l.push((tu, den, Instant::now(), o.clone()));
+                o
+            }
+        }
+    };
+    let lich = async { o.get_or_try_init(|| doc_lich(pool, tu, den)).await.cloned() };
+    Ok(dong_theo_lich(pool, f, tu, den, lich).await?.0)
+}
+
+async fn dong_theo_lich(pool: &PgPool, f: &FileNangLuong, tu: NaiveDate, den: NaiveDate, lich: impl Future<Output = Result<Arc<kiem::Lich>, sqlx::Error>>) -> Result<(Vec<Ngay>, Vec<MucKy>), sqlx::Error> {
     let nhom = routing::pool_or(NHOM, pool);
     let rows = sqlx::query_as::<_, Dong>(
         "SELECT DISTINCT ON (ngay) ngay, su_kien, nguoi_nhap, so FROM nang_luong_ngay \
@@ -31,7 +68,6 @@ pub async fn dong_cua(pool: &PgPool, f: &FileNangLuong, p: Period) -> Result<(Ve
     .bind(tu)
     .bind(den)
     .fetch_all(&nhom);
-    let lich = async { kiem::lich(pool, kiem::cai_dat(pool).await?.tu_ngay, tu, den).await };
     let (rows, lich) = tokio::try_join!(rows, lich)?;
     let tb = TrungBinh::tinh(rows.iter().filter_map(|r| {
         let m = lich.cua(r.0)?;

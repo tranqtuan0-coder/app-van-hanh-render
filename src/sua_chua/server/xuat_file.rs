@@ -182,3 +182,17 @@ pub async fn bao_cao(u: &AuthUser, bo: &str, k: Period) -> Result<Option<Table>,
     let (_, ds) = repo::reported_items(crate::server::db::pool(), &a, &f, MAX_ROWS).await.map_err(hong)?;
     Ok(Some(khung(&f, ds)))
 }
+
+/// Phiếu báo trong kỳ có ảnh lúc báo hoặc lúc xong: (phiếu, ảnh lúc báo, ảnh lúc xong). `None` = không được xem.
+pub async fn phieu_co_anh(u: &AuthUser, k: Period) -> Result<Option<Vec<(RepairItem, Vec<String>, Vec<String>)>>, ServerFnError> {
+    if !thay_het(u).await? {
+        return Ok(None);
+    }
+    let a = super::service::actor(u).await.map_err(hong)?;
+    let f = RepairFilter { tab: "ALL".into(), ky: Some(k.ky.param()), nam: Some(k.year), ..Default::default() };
+    let (_, ds) = repo::reported_items(crate::server::db::pool(), &a, &f, MAX_ROWS).await.map_err(hong)?;
+    let ds: Vec<_> = ds.into_iter().filter(|p| p.photos > 0).collect();
+    let anh = repo::photo_ids(crate::server::db::pool(), &ds.iter().map(|p| p.id.clone()).collect::<Vec<_>>()).await.map_err(hong)?;
+    let cua = |id: &str, luc: &str| anh.iter().filter(|x| x.0 == id && x.2 == luc).map(|x| x.1.clone()).collect::<Vec<_>>();
+    Ok(Some(ds.into_iter().map(|p| { let (t, s) = (cua(&p.id, "REQUEST"), cua(&p.id, "RESULT")); (p, t, s) }).filter(|x| !x.1.is_empty() || !x.2.is_empty()).collect()))
+}

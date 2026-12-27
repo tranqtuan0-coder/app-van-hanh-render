@@ -190,7 +190,7 @@ pub fn tinh_het<'a>(n: &NoiDung, bang: &dyn Fn(&str) -> Option<&'a Bang>, bang_c
 pub fn tinh_slide<'a>(s: &Slide, bang: &dyn Fn(&str) -> Option<&'a Bang>, bang_cu: &dyn Fn(&str) -> Option<&'a Bang>, ky: KyBaoCao, ky_cu: Option<KyBaoCao>) -> KetQua {
     let trong = |t: &str| KetQua { trong: t.into(), ..Default::default() };
     match s.hien {
-        Hien::Bia => KetQua::default(),
+        Hien::Bia | Hien::TruocSau | Hien::KeHoach => KetQua::default(),
         Hien::OSo => {
             if s.o.is_empty() {
                 return trong("Chưa chọn ô số nào");

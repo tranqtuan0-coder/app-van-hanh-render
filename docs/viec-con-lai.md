@@ -11,13 +11,15 @@
 
 | Ngày | Yêu cầu (nguyên văn) | Các bước |
 |---|---|---|
-| 27/12 | "tôi muốn có 1 báo cáo bằng powerpoint. báo cáo tháng, quý, năm. các hạng mục tôi chọn trong app, hoặc có thể thêm nguồn bên ngoài, có thể tự chọn nội dung hiển thị. có phân tích nếu là dữ liệu bảng. có thể thêm slide… tải về được" (`giao-dien/bao-cao.md`) | ✓ Thiết kế, duyệt · ✓ Phần 1: thẻ, nguồn trong app, gợi ý, kiểu, màu, đổi kỳ, tải · ✓ Phần 2a: nguồn ngoài, ghép nguồn, so sánh chéo · ▶ Phần 2b: ảnh bìa, ảnh trước / sau · ○ Phần 3: tinh chỉnh từng slide |
+| 27/12 | "tôi muốn có 1 báo cáo bằng powerpoint. báo cáo tháng, quý, năm. các hạng mục tôi chọn trong app, hoặc có thể thêm nguồn bên ngoài, có thể tự chọn nội dung hiển thị. có phân tích nếu là dữ liệu bảng. có thể thêm slide… tải về được" (`giao-dien/bao-cao.md`) | ✓ Thiết kế, duyệt · ✓ Phần 1: thẻ, nguồn trong app, gợi ý, kiểu, màu, đổi kỳ, tải · ✓ Phần 2a: nguồn ngoài, ghép nguồn, so sánh chéo · ✓ Phần 2b: ảnh bìa, ảnh trước / sau · ○ Phần 3: tinh chỉnh từng slide |
 | 27/12 | "có lưu các bản tạo sẵn, sau này cần làm chỉ cần thay đổi kỳ lọc là ra kết quả mới không" | ✓ Đổi kỳ ra báo cáo mới, bản cũ giữ nguyên · ✓ Kiểm trên app thử |
 | 27/12 | "tìm thêm mẫu đi" · "Ok. Thêm 12 mẫu" | ✓ Tìm mẫu · ✓ Viết kiểu 15 đến 26 · ✓ Slide Nhiều biểu đồ · ✓ Test đầy đủ, đo RAM, merge |
 | 27/12 | "App đang lag, việc tải dữ liệu trên máy local đang chậm" | ✓ Đo từng trang, tìm nguyên nhân · ✓ Sửa · ✓ Đo lại (L062) · ○ Người dùng xác nhận trên máy |
 | 27/12 | "Tại sao lại để lỗi này xảy ra" (về việc app chậm) | ✓ Ghi nguyên nhân ở L062 · ✓ Thêm bước đo tốc độ bắt buộc trước khi merge (`quy-trinh-repo.md` mục 5.1) |
 | 27/12 | "Tất cả các ý kiến, mục tôi yêu cầu đều phải được ghi nhận từng bước để chuẩn bị kỹ" | ✓ Sổ này · ✓ Quy tắc trong `CLAUDE.md` |
 | 27/12 | "kiểm tra lại tính toán của thẻ tổng quan. hôm nay 5, 7 ngày tới 7, sao đếm ra 5" | ✓ Tìm nguyên nhân: ô "Tháng" của thẻ Lịch tiệc ở Trang chủ chỉ đếm từ hôm nay tới cuối tháng · ✓ Sửa thành trọn tháng, khớp trang Tổng quan Lịch tiệc · ✓ Test, kiểm trên app thử |
+| 27/12 | "Tôi đang thấy bất cập về báo cáo. 1. Không thêm ảnh, không đổi mẫu ảnh bìa slide được. Không có add slide mẫu" | ✓ Chọn ảnh bìa · ✓ Ảnh trước, sau từ phiếu sửa chữa · ✓ Đổi mẫu bìa ngay ở slide bìa · ✓ Chèn ảnh vào slide · ✓ Nút "+ Slide mẫu": xem mẫu, bấm là thêm |
+| 27/12 | "2. Vì là báo cáo nên phải có thêm kế hoạch, không có chỗ để chọn kế hoạch cho kỳ tiếp" | ✓ Slide Kế hoạch kỳ tiếp: chọn việc từ các thẻ, tự gõ thêm · ✓ Có sẵn trong gợi ý báo cáo · ✓ Đổi kỳ thì kế hoạch theo kỳ mới |
 
 | Nhóm | Số việc |
 |---|---|

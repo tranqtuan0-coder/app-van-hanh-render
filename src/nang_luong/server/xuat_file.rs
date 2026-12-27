@@ -111,7 +111,7 @@ pub async fn bao_cao(u: &AuthUser, bo: &str, k: Period) -> Result<Option<Table>,
     if !crate::api::auth::feature_allowed(u, f.feature).await? {
         return Ok(None);
     }
-    let (ngay, _) = super::doc::dong_cua(crate::server::db::pool(), f, k).await.map_err(super::loi_he_thong)?;
+    let ngay = super::doc::dong_cho_bao_cao(crate::server::db::pool(), f, k).await.map_err(super::loi_he_thong)?;
     Ok(Some(bang(f, "", &ngay)))
 }
 

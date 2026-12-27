@@ -127,10 +127,10 @@ fn ky_dung(ky: KyBaoCao) -> Result<KyBaoCao, ServerFnError> {
 
 /// Các nguồn trong app chọn được và nguồn ngoài, phần ghép, phần so sánh của báo cáo đang soạn, kèm số dòng của kỳ.
 #[server(prefix = "/api/baocao", input = server_fn::codec::Json)]
-pub async fn baocao_nguon(ky: KyBaoCao, so_voi: SoVoi, ket_hop: KetHop) -> Result<Vec<BoSo>, ServerFnError> {
+pub async fn baocao_nguon(ky: KyBaoCao, ket_hop: KetHop) -> Result<Vec<BoSo>, ServerFnError> {
     let u = require_editor().await?;
     ket_hop.kiem().map_err(ServerFnError::new)?;
-    nguon::cac_bo(&u, ky_dung(ky)?, so_voi, &ket_hop).await
+    nguon::cac_bo(&u, ky_dung(ky)?, &ket_hop).await
 }
 
 /// Các tab của Google Sheet vừa dán link, file Excel, CSV vừa chọn.
@@ -195,9 +195,56 @@ pub async fn baocao_xoa(id: Vec<String>) -> Result<usize, ServerFnError> {
 #[server(prefix = "/api/baocao", input = server_fn::codec::Json)]
 pub async fn baocao_luu_mau(ten: String, noi: NoiDung) -> Result<Vec<MauLuu>, ServerFnError> {
     let u = require_editor().await?;
+    // Ảnh của phiếu, việc lấy từ thẻ thuộc kỳ này, không đi theo mẫu
+    let mut noi = noi;
+    noi.slide.retain(|s| s.hien != Hien::TruocSau || s.bo != BO_PHIEU);
+    noi.slide.iter_mut().for_each(|s| s.viec.retain(|v| v.bo.is_empty()));
     noi.kiem().map_err(ServerFnError::new)?;
     kho::luu_mau(p(), u.id, &ten_gon(&ten, 80)?, &noi).await.map_err(hong)?;
     kho::mau(p()).await.map_err(hong)
+}
+
+/// Việc của kỳ tiếp lấy từ một thẻ.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct NhomViec {
+    pub ten: String,
+    pub viec: Vec<ViecKH>,
+    /// Có chữ = chưa đọc được
+    pub loi: String,
+}
+
+#[server(prefix = "/api/baocao", input = server_fn::codec::Json)]
+pub async fn baocao_ke_hoach(ky: KyBaoCao) -> Result<Vec<NhomViec>, ServerFnError> {
+    let u = require_editor().await?;
+    Ok(super::server::ke_hoach::cac_nhom(&u, ky_dung(ky)?, None).await)
+}
+
+/// Phiếu sửa chữa báo trong kỳ có ảnh, để đưa vào slide trước / sau.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PhieuAnh {
+    pub ma: String,
+    pub ten: String,
+    pub vi_tri: String,
+    pub mo_ta: String,
+    pub bao: String,
+    /// Ngày đóng phiếu; rỗng = chưa đóng
+    pub xong: String,
+    /// Id ảnh ở thẻ Sửa chữa: lúc báo, lúc xong
+    pub truoc: Vec<String>,
+    pub sau: Vec<String>,
+}
+
+#[server(prefix = "/api/baocao", input = server_fn::codec::Json)]
+pub async fn baocao_phieu_anh(ky: KyBaoCao) -> Result<Vec<PhieuAnh>, ServerFnError> {
+    let u = require_editor().await?;
+    super::server::anh::phieu(&u, ky_dung(ky)?).await
+}
+
+/// Chép ảnh của phiếu vào báo cáo, trả về đúng thứ tự.
+#[server(prefix = "/api/baocao", input = server_fn::codec::Json)]
+pub async fn baocao_lay_anh(id: Vec<String>) -> Result<Vec<AnhChen>, ServerFnError> {
+    let u = require_editor().await?;
+    super::server::anh::lay(p(), &u, &id).await
 }
 
 #[server(prefix = "/api/baocao")]

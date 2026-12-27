@@ -64,7 +64,7 @@ pub const GROUPS: &[GroupDef] = &[
             "cd_phien", "cd_nguon", "cd_bang", "cd_bang_dong", "cd_mau", "cd_lan", "cd_doi",
             "bang_tam", "bang_tam_tab",
             "anh_thiet_bi", "bong_bong_tin",
-            "bao_cao", "bao_cao_mau", "bao_cao_bang_mau", "bao_cao_tep",
+            "bao_cao", "bao_cao_mau", "bao_cao_bang_mau", "bao_cao_tep", "bao_cao_anh",
             "the_tu_tao", "the_tu_tao_dong", "the_tu_tao_tep",
             "qr_mau", "qr_ban", "qr_ma", "qr_quet", "qr_in", "qr_form", "qr_form_ban", "qr_form_gui", "qr_form_anh", "qr_tat", "qr_tat_ls", "qr_form_ghi",
             "chen_anh_tep", "chen_anh_anh", "chen_anh_lan",

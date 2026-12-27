@@ -53,6 +53,7 @@ Gom về `docs/viec-con-lai.md` nhóm B, C, D (người dùng 26/12/2026: "gom v
 | Ngày | Việc | Commit (dev `main`) |
 |---|---|---|
 | 27/12/2026 | **Báo cáo PowerPoint, phần 2a** (migration 0080): nguồn ngoài Google Sheet, Excel, CSV; ghép nguồn; so sánh chéo (`giao-dien/bao-cao.md`). Google Sheet, Drive thật: chưa thử. 1030 test qua, dựng tốn cao nhất 2.709 MB RAM | `main` |
+| 27/12/2026 | **Báo cáo PowerPoint, phần 2b** (migration 0081): ảnh bìa, ảnh trước / sau của phiếu sửa chữa, chèn ảnh vào slide, mẫu bìa, "+ Slide mẫu", kế hoạch kỳ tiếp (`giao-dien/bao-cao.md`, điểm 10, 15–18). Đọc nguồn lần đầu 7,9 còn 3,3 giây ở trễ 200 ms (L063). 1033 test qua. File .pptx đã mở bằng LibreOffice, chưa mở bằng PowerPoint thật. Dựng cao nhất 2,7 GB RAM | `main` |
 | 27/12/2026 | **Tách khối Thẻ làm hai** (`khoi_the`, `khoi_the_hai`): RAM dựng cao nhất từ 3.602 MB còn 2.711 MB. 1018 test đạt | nhánh `tach-the` |
 | 27/12/2026 | **Báo cáo PowerPoint, phần 1** (migration 0079, `giao-dien/bao-cao.md`): nguồn trong app, app gợi ý slide, 26 kiểu, đổi màu, đổi kỳ, tải `.pptx`. 1018 test đạt; RAM dựng cao nhất 3.602 MB. Chưa mở bằng PowerPoint thật | nhánh `kieu-26` |
 | 27/12/2026 | **App local bớt chậm** (L062): file giao diện bản local 250 MB còn 32 MB, khởi động và các trang bớt lượt hỏi database nối tiếp; bước đo tốc độ trước khi merge (`quy-trinh-repo.md` 5.1, `examples/mang_xa.py`) | nhánh `nhanh-local` |

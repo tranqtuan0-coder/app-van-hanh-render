@@ -112,6 +112,24 @@ pub async fn upload_handler(Query(q): Query<UploadQuery>, headers: HeaderMap, bo
     reply(StatusCode::OK, true, "Đã lưu ảnh.")
 }
 
+/// Nội dung ảnh: chờ tải lên thì ở database, còn lại đọc từ Drive.
+async fn noi_dung(data: Option<Vec<u8>>, drive: Option<String>) -> Result<Option<Vec<u8>>, String> {
+    let (None, Some(id)) = (&data, drive) else { return Ok(data) };
+    let loi = |e: super::google::GErr| e.message(crate::server::sheets::service_account_email(crate::server::sheets::GoogleApp::SuaChua).as_deref());
+    Google::connect().await.map_err(loi)?.download(&id).await.map(Some).map_err(loi)
+}
+
+/// Nội dung một ảnh của phiếu người này được xem (thẻ Báo cáo).
+pub async fn anh(u: &crate::server::auth::users::AuthUser, id: &str) -> Result<Vec<u8>, String> {
+    let hong = |e: String| {
+        tracing::error!("sua_chua: đọc ảnh cho báo cáo: {e}");
+        "Lỗi hệ thống, vui lòng thử lại sau.".to_string()
+    };
+    let a = super::service::actor(u).await.map_err(|e| hong(e.to_string()))?;
+    let Some(f) = repo::photo_get(&pool(), &a, id).await.map_err(|e| hong(e.to_string()))? else { return Err("Ảnh này không còn.".into()) };
+    noi_dung(f.data, f.drive_file_id).await?.ok_or_else(|| "Ảnh này không còn.".into())
+}
+
 pub async fn photo_handler(Path(id): Path<String>, headers: HeaderMap) -> Response {
     let Some(user) = super::auth::http_user(&headers).await else {
         return StatusCode::UNAUTHORIZED.into_response();
@@ -132,16 +150,10 @@ pub async fn photo_handler(Path(id): Path<String>, headers: HeaderMap) -> Respon
             return StatusCode::INTERNAL_SERVER_ERROR.into_response();
         }
     };
-    let bytes = match (photo.data, photo.drive_file_id) {
-        (Some(d), _) => d,
-        (None, Some(file_id)) => match Google::connect().await {
-            Ok(g) => match g.download(&file_id).await {
-                Ok(b) => b,
-                Err(e) => return (StatusCode::BAD_GATEWAY, e.message(crate::server::sheets::service_account_email(crate::server::sheets::GoogleApp::SuaChua).as_deref())).into_response(),
-            },
-            Err(e) => return (StatusCode::BAD_GATEWAY, e.message(crate::server::sheets::service_account_email(crate::server::sheets::GoogleApp::SuaChua).as_deref())).into_response(),
-        },
-        (None, None) => return StatusCode::NOT_FOUND.into_response(),
+    let bytes = match noi_dung(photo.data, photo.drive_file_id).await {
+        Ok(Some(b)) => b,
+        Ok(None) => return StatusCode::NOT_FOUND.into_response(),
+        Err(e) => return (StatusCode::BAD_GATEWAY, e).into_response(),
     };
     // Chỉ phục vụ đúng loại ảnh đã lưu (kiểm lại bằng byte đầu, không tin dữ liệu cũ)
     let Some((mime, _)) = logic::sniff_image(&bytes) else { return StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response() };

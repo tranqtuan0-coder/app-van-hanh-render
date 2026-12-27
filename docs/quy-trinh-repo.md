@@ -237,7 +237,7 @@ Chia theo 3 dạng, mỗi dạng theo cấp bậc **chung → từng thẻ → t
 - Mỗi phần code lớn: đo RAM dựng bản chính thức (hai lệnh như `Dockerfile`, `CARGO_BUILD_JOBS=1`) trước khi merge và ghi số đo.
 - **Đo tốc độ trước mỗi lần merge (L062):** chạy app qua `examples/mang_xa.py` (giả đường tới database trễ 200 ms), ghi vào báo cáo:
   - Thời gian từ lúc chạy app tới lúc mở được trang đăng nhập. Mức ngày 27/12/2026: 14 giây.
-  - Thời gian tải xong của Trang chủ và mọi trang vừa sửa. Trên 1 giây thì tìm câu hỏi nối tiếp; câu nào không cần kết quả của câu trước thì hỏi cùng lúc (`try_join!`).
+  - Thời gian tải xong của Trang chủ và mọi trang vừa sửa, gồm cả các câu gọi `/api/…` sau khi trang mở, đo lần đầu lúc chưa có gì trong bộ nhớ (L063). Trên 1 giây thì tìm câu hỏi nối tiếp; câu nào không cần kết quả của câu trước thì hỏi cùng lúc (`try_join!`).
   - Kích thước file `.wasm` của bản local. Mức ngày 27/12/2026: 32 MB.
 - **Thư viện mới:** chỉ thêm khi cần, bật ít tính năng nhất (`features`), chỉ cho phần dùng (`ssr` hoặc `hydrate`), và đo lại bộ nhớ build.
 - **Chạy:** truy vấn database gọn (không đọc cả bảng khi chỉ cần vài dòng, tránh gọi lặp trong vòng lặp), không tải dữ liệu người dùng không cần (cùng ý "chỉ hiện cái người dùng cần").

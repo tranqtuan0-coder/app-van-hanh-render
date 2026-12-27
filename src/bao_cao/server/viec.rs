@@ -5,7 +5,7 @@ use sqlx::types::Uuid;
 use sqlx::PgPool;
 
 use super::kho::{self, So};
-use super::{hong, nguon};
+use super::{hong, ke_hoach, nguon};
 use crate::bao_cao::api::BaoCao;
 use crate::bao_cao::diem::dat_diem;
 use crate::bao_cao::kieu::*;
@@ -43,7 +43,12 @@ pub fn che(n: &mut NoiDung, kq: &mut [KetQua], duoc: &[String]) {
     }
     let an = |b: &&str| !b.is_empty() && !duoc.iter().any(|d| d == b);
     for (s, k) in n.slide.iter_mut().zip(kq.iter_mut()) {
-        if matches!(s.hien, Hien::OSo | Hien::Nhieu) {
+        if s.hien == Hien::KeHoach {
+            s.viec.retain(|v| !an(&v.bo.as_str()));
+        } else if matches!(s.hien, Hien::OSo | Hien::Nhieu) {
+            if !s.cac_bo().iter().any(an) {
+                continue;
+            }
             // Ô, biểu đồ nào không được xem thì bỏ. Câu sửa tay có thể nhắc số bị che nên cũng bỏ
             if s.o.iter().any(|o| an(&o.bo.as_str())) {
                 let giu: Vec<bool> = s.o.iter().map(|o| !an(&o.bo.as_str())).collect();
@@ -61,6 +66,10 @@ pub fn che(n: &mut NoiDung, kq: &mut [KetQua], duoc: &[String]) {
             }
         } else if s.cac_bo().iter().any(an) {
             (s.nhan_xet, s.loc) = (None, None);
+            if s.hien == Hien::TruocSau {
+                s.anh.clear();
+                s.tieu_de = s.hien.ten().into();
+            }
             *k = KetQua { trong: KHONG_QUYEN.into(), ..Default::default() };
         }
     }
@@ -68,7 +77,7 @@ pub fn che(n: &mut NoiDung, kq: &mut [KetQua], duoc: &[String]) {
 }
 
 fn theo_slide(n: &NoiDung, so: &mut So) -> Vec<KetQua> {
-    n.slide.iter().map(|s| so.remove(&s.id).unwrap_or_else(|| if s.hien == Hien::Bia { KetQua::default() } else { KetQua { trong: "Chưa có số liệu, bấm Cập nhật số liệu".into(), ..Default::default() } })).collect()
+    n.slide.iter().map(|s| so.remove(&s.id).unwrap_or_else(|| if s.hien.khong_so() { KetQua::default() } else { KetQua { trong: "Chưa có số liệu, bấm Cập nhật số liệu".into(), ..Default::default() } })).collect()
 }
 
 fn thanh_so(n: &NoiDung, kq: Vec<KetQua>) -> So {
@@ -115,7 +124,7 @@ pub async fn luu(u: &AuthUser, id: Option<(&str, i32)>, mut n: NoiDung) -> Resul
     let cung_ky = (cu.noi.ky, cu.noi.so_voi) == (n.ky, n.so_voi);
     let giu = |s: &Slide| cung_ky && cu.so.contains_key(&s.id) && cu.noi.slide.iter().any(|c| c.id == s.id && c.cung_so(s)) && cu.noi.phan_ket_hop(s) == n.phan_ket_hop(s);
     let doi: Vec<bool> = n.slide.iter().map(|s| !giu(s)).collect();
-    let tinh_lai = n.slide.iter().zip(&doi).any(|(s, d)| *d && s.hien != Hien::Bia);
+    let tinh_lai = n.slide.iter().zip(&doi).any(|(s, d)| *d && !s.hien.khong_so());
     let mut kq = if tinh_lai {
         // Chỉ đọc các bộ số của slide có đổi
         let con = NoiDung { slide: n.slide.iter().zip(&doi).filter(|(_, d)| **d).map(|(s, _)| s.clone()).collect(), ..n.clone() };
@@ -150,5 +159,6 @@ pub async fn ky_moi(u: &AuthUser, id: &str, ky: KyBaoCao, so_voi: SoVoi) -> Resu
         return Err(ServerFnError::new(format!("Báo cáo này đang là {}. Chọn kỳ khác, hoặc bấm Cập nhật số liệu.", ky.ten())));
     }
     l.noi.doi_ky(ky, so_voi);
+    ke_hoach::theo_ky(u, &mut l.noi).await?;
     luu(u, None, l.noi).await
 }

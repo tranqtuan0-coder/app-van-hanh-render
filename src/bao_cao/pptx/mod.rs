@@ -53,8 +53,11 @@ fn la_o_san(h: &Hinh) -> Option<&Chu> {
     }
 }
 
-/// Ghi cả báo cáo. `ten` = tiêu đề trong thuộc tính file.
-pub fn ghi(ten: &str, trang: &[Trang], luc_iso: &str) -> Result<Vec<u8>, String> {
+/// Ảnh theo id: nội dung, đuôi file (`jpeg`, `png`).
+pub type CacAnh = std::collections::HashMap<String, (Vec<u8>, &'static str)>;
+
+/// Ghi cả báo cáo. `ten` = tiêu đề trong thuộc tính file. Ảnh không có trong `anh` thì để trống chỗ đó.
+pub fn ghi(ten: &str, trang: &[Trang], anh: &CacAnh, luc_iso: &str) -> Result<Vec<u8>, String> {
     let loi = |e: &dyn std::fmt::Display| {
         tracing::error!("ghi file PowerPoint: {e}");
         "Không tạo được file PowerPoint.".to_string()
@@ -81,6 +84,7 @@ pub fn ghi(ten: &str, trang: &[Trang], luc_iso: &str) -> Result<Vec<u8>, String>
 
     let mut so_bd = 0usize;
     let mut bang_do = Vec::new();
+    let mut da_anh: Vec<&str> = Vec::new();
     for (i, t) in trang.iter().enumerate() {
         let mut v = Ve::default();
         let mut x = String::new();
@@ -94,6 +98,18 @@ pub fn ghi(ten: &str, trang: &[Trang], luc_iso: &str) -> Result<Vec<u8>, String>
                     r.push((id.clone(), "chart", format!("../charts/chart{so_bd}.xml")));
                     v.khung_bieu_do(b, &id)
                 }
+                Hinh::Anh(a) => match anh.get(&a.id) {
+                    Some((_, duoi)) => {
+                        let i = da_anh.iter().position(|x| *x == a.id).unwrap_or_else(|| {
+                            da_anh.push(&a.id);
+                            da_anh.len() - 1
+                        });
+                        let id = format!("rId{}", r.len() + 1);
+                        r.push((id.clone(), "image", format!("../media/image{}.{duoi}", i + 1)));
+                        v.anh(a, &id)
+                    }
+                    None => String::new(),
+                },
                 h => match la_o_san(h) {
                     Some(c) => v.o_san(c, false),
                     None => v.mot_hinh(h),
@@ -170,7 +186,7 @@ pub fn ghi(ten: &str, trang: &[Trang], luc_iso: &str) -> Result<Vec<u8>, String>
         ),
     );
 
-    let mut loai = String::from(r#"<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="xlsx" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"/>"#);
+    let mut loai = String::from(r#"<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpeg" ContentType="image/jpeg"/><Default Extension="png" ContentType="image/png"/><Default Extension="xlsx" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"/>"#);
     let mut khai = |duong: String, l: &str| {
         let _ = write!(loai, r#"<Override PartName="/{duong}" ContentType="application/vnd.openxmlformats-{l}+xml"/>"#);
     };
@@ -191,6 +207,11 @@ pub fn ghi(ten: &str, trang: &[Trang], luc_iso: &str) -> Result<Vec<u8>, String>
     }
     for (i, b) in bang_do.iter().enumerate() {
         tep.push((format!("ppt/embeddings/Microsoft_Excel_Sheet{}.xlsx", i + 1), bieu_do::so_tinh(b).map_err(|e| loi(&e))?));
+    }
+
+    for (i, id) in da_anh.iter().enumerate() {
+        let (nd, duoi) = &anh[*id];
+        tep.push((format!("ppt/media/image{}.{duoi}", i + 1), nd.clone()));
     }
 
     // Chỉ ghi file, không ghi mục thư mục: PowerPoint báo file hỏng nếu có

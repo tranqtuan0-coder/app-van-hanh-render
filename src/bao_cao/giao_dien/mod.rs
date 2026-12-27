@@ -1,5 +1,8 @@
 //! Màn hình của thẻ Báo cáo. Các bước tạo báo cáo dùng chung `trang_thai::Soan`.
 
+mod anh;
+mod ke_hoach;
+mod mau_slide;
 mod chung;
 pub mod danh_sach;
 mod goi_y;

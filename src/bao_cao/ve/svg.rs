@@ -66,6 +66,16 @@ fn mot(s: &mut String, h: &Hinh) {
             }
             write!(s, r##"<line x1="{x:.1}" y1="{y:.1}" x2="{x2:.1}" y2="{y2:.1}" stroke="#{mau}" stroke-width="{:.1}"/>"##, day * PT)
         }
+        Hinh::Anh(a) => write!(
+            s,
+            r#"<image href="/bao-cao/anh/{}" x="{:.1}" y="{:.1}" width="{:.1}" height="{:.1}" preserveAspectRatio="xMidYMid slice"><title>{}</title></image>"#,
+            thoat(&a.id),
+            a.o.x * I,
+            a.o.y * I,
+            a.o.w * I,
+            a.o.h * I,
+            thoat(&a.mo_ta)
+        ),
         Hinh::Chu(c) => {
             chu(s, c);
             Ok(())
@@ -264,7 +274,7 @@ fn doc(s: &mut String, b: &BieuDo, o: Khung) {
     let tai = |i: usize| b.chuoi.iter().filter_map(move |c| c.2.get(i).copied().flatten());
     let lon = (0..n).map(|i| if chong { tai(i).sum() } else { tai(i).fold(0.0, f64::max) }).chain(b.duong.as_ref().map(|d| d.2)).fold(0.0, f64::max);
     let nho = (0..n).flat_map(tai).chain(b.duong.as_ref().map(|d| d.2)).fold(0.0, f64::min);
-    let bc = buoc(lon - nho);
+    let bc = if b.nguyen_nho() { 1.0 } else { buoc(lon - nho) };
     let min = (nho / bc).floor() * bc;
     let max = if lon <= 0.0 && min < 0.0 { 0.0 } else { (lon / bc).ceil().max(1.0) * bc };
     let vach: Vec<f64> = (0..=(((max - min) / bc).round() as usize)).map(|i| min + i as f64 * bc).collect();

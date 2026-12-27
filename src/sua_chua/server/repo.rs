@@ -1874,6 +1874,14 @@ pub struct PhotoFile {
     pub data: Option<Vec<u8>>,
 }
 
+/// Ảnh của nhiều phiếu: (id phiếu, id ảnh, lúc chụp), ảnh cũ trước.
+pub async fn photo_ids(main: &PgPool, repairs: &[String]) -> Result<Vec<(String, String, String)>, sqlx::Error> {
+    if repairs.is_empty() {
+        return Ok(vec![]);
+    }
+    sqlx::query_as("SELECT repair_id::text, id::text, stage FROM facility_repair_photos WHERE repair_id::text = ANY($1) ORDER BY created_at, id").bind(repairs).fetch_all(&data(main)).await
+}
+
 /// Ảnh để xem (đã kiểm quyền xem yêu cầu chứa nó).
 pub async fn photo_get(main: &PgPool, a: &Actor, photo_id: &str) -> Result<Option<PhotoFile>, sqlx::Error> {
     let pool = &data(main);

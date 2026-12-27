@@ -291,6 +291,36 @@ pub struct Bia {
     pub mau_phu: String,
 }
 
+/// Bìa có ảnh: trả về chỗ đặt ảnh, bỏ hình trang trí nằm ở chỗ đó, thu chữ về phần còn lại.
+pub fn bia_co_anh(ki: &Kieu, b: &mut Bia) -> Khung {
+    let (o, bo): (Khung, fn(&Khung) -> bool) = match ki.so {
+        3 => (k(0.0, 0.0, 5.9, CAO), |h| h.x < 5.9),
+        5 => (k(0.0, 3.4, RONG, 4.1), |h| h.y >= 3.0),
+        10 => (k(0.0, 0.0, RONG, CAO), |h| h.w >= RONG),
+        11 | 19 => (k(8.0, 0.0, RONG - 8.0, CAO), |h| h.x >= 2.5),
+        _ => (k(8.0, 0.0, RONG - 8.0, CAO), |h| h.x >= 5.5),
+    };
+    b.hinh.retain(|h| match h {
+        Hinh::O { o, .. } | Hinh::Elip { o, .. } | Hinh::Net { o, .. } => !bo(o),
+        _ => true,
+    });
+    if !matches!(ki.so, 3 | 5 | 10) {
+        for t in [&mut b.td, &mut b.phu] {
+            t.x = t.x.min(1.0);
+            t.w = t.w.min(7.6 - t.x);
+        }
+        // Khung trắng giữa trang của kiểu 19 thu lại theo chữ
+        for h in &mut b.hinh {
+            if let Hinh::O { o, bo, .. } = h {
+                if *bo > 0.0 && ki.so == 19 {
+                    (o.x, o.w) = (0.6, 7.0);
+                }
+            }
+        }
+    }
+    o
+}
+
 pub fn bia(ki: &Kieu) -> Bia {
     let m = &ki.m;
     let mut a = Vec::new();

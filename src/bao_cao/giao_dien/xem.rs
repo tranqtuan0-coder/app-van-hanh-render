@@ -75,7 +75,7 @@ fn Xem(b: BaoCao, moi: RwSignal<u32>) -> impl IntoView {
             {slide.into_iter().map(|(t, a, xem_lai)| view! {
                 <figure class="relative m-0 overflow-hidden rounded-xl border border-ui-line bg-ui-surface">
                     <div role="img" aria-label=t inner_html=a></div>
-                    {xem_lai.then(|| view! { <span class="absolute right-2 top-2 rounded-full bg-ui-warn-bg px-2.5 py-1 text-xs font-semibold text-ui-warn-ink">"Nhận xét cần xem lại"</span> })}
+                    {xem_lai.then(|| view! { <span class="absolute right-2 top-2 rounded-full bg-ui-warn-bg px-2.5 py-1 text-xs font-semibold text-ui-warn-ink">"Cần xem lại"</span> })}
                 </figure>
             }).collect_view()}
         </div>

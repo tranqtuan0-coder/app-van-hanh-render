@@ -200,6 +200,22 @@ pub fn bat_thuong(ky: KyBaoCao, bo: &[GoiYBo], can_chu_y: impl Fn(&Slide) -> boo
     ra
 }
 
+/// Thêm slide kế hoạch kỳ tiếp vào cuối, mỗi nhóm việc lấy lần lượt cho đều tới `toi_da` việc. Không có việc thì thôi.
+pub fn them_ke_hoach(mut ra: Vec<Slide>, ky: KyBaoCao, nhom: &[Vec<ViecKH>], toi_da: usize) -> Vec<Slide> {
+    let dai = nhom.iter().map(Vec::len).max().unwrap_or(0);
+    let mut lay: Vec<(usize, usize)> = (0..dai).flat_map(|i| (0..nhom.len()).filter(move |j| i < nhom[*j].len()).map(move |j| (j, i))).take(toi_da).collect();
+    if lay.is_empty() {
+        return ra;
+    }
+    lay.sort_unstable();
+    let nen = Slide { tieu_de: ten_ke_hoach(ky), ..Default::default() };
+    let moi = slide_ke_hoach(&nen, lay.into_iter().map(|(j, i)| nhom[j][i].clone()).collect());
+    ra.truncate(SLIDE_TOI_DA - moi.len());
+    ra.extend(moi);
+    danh_so(&mut ra);
+    ra
+}
+
 fn danh_so(s: &mut [Slide]) {
     for (i, s) in s.iter_mut().flat_map(|s| {
         let Slide { id, con, .. } = s;

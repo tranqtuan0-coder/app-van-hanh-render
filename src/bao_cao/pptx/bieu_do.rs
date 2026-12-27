@@ -136,13 +136,14 @@ pub fn xml(b: &BieuDo) -> String {
         let luoi = if b.so { String::new() } else { format!(r#"<c:majorGridlines><c:spPr><a:ln w="9525">{}</a:ln></c:spPr></c:majorGridlines>"#, mau(&b.mau_luoi)) };
         let _ = write!(
             ve,
-            r#"<c:valAx><c:axId val="222222222"/><c:scaling><c:orientation val="minMax"/>{}</c:scaling><c:delete val="{}"/><c:axPos val="{}"/>{luoi}<c:numFmt formatCode="{}" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:spPr><a:ln><a:noFill/></a:ln></c:spPr>{}<c:crossAx val="111111111"/><c:crosses val="autoZero"/><c:crossBetween val="{}"/></c:valAx>"#,
+            r#"<c:valAx><c:axId val="222222222"/><c:scaling><c:orientation val="minMax"/>{}</c:scaling><c:delete val="{}"/><c:axPos val="{}"/>{luoi}<c:numFmt formatCode="{}" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:spPr><a:ln><a:noFill/></a:ln></c:spPr>{}<c:crossAx val="111111111"/><c:crosses val="autoZero"/><c:crossBetween val="{}"/>{}</c:valAx>"#,
             if am { "" } else { r#"<c:min val="0"/>"# },
             b.so as u8,
             if ngang { "t" } else { "l" },
             thoat(dinh_dang(b)),
             chu(co, &b.mau_mo, false),
-            if b.kieu == KieuBieuDo::Vung { "midCat" } else { "between" }
+            if b.kieu == KieuBieuDo::Vung { "midCat" } else { "between" },
+            if b.nguyen_nho() { r#"<c:majorUnit val="1"/>"# } else { "" }
         );
     }
     let giai = if b.chu_giai { format!(r#"<c:legend><c:legendPos val="t"/><c:overlay val="0"/>{}</c:legend>"#, chu(co + 100, &b.mau_chu, false)) } else { String::new() };

@@ -1332,3 +1332,11 @@ Ghi mọi lỗi từ lúc build đến lúc deploy tính năng. Quy tắc ghi: `
 - **Đo trước / sau (trễ 200 ms):** khởi động 51 giây còn 14 giây; Trang chủ 2,0–2,8 còn 1,8 giây; Điện 2,0–2,2 còn 0,8 giây; Danh sách thiết bị 1,0–1,4 còn 0,8 giây; Cài đặt 1,2–1,4 còn 0,4 giây; Tổng quan sửa chữa vẫn 1,2 giây (chưa sửa). File giao diện local 250 MB còn 32 MB, trình duyệt nạp 0,8–0,95 giây còn 0,2 giây.
 - **Phòng lại:** bước đo bắt buộc ở `docs/quy-trinh-repo.md` mục 5.1; log khởi động ghi "Đường tới database: khoảng N ms mỗi lượt hỏi".
 - **Chưa biết:** máy của người dùng cách database bao nhiêu ms, chưa đo trên máy đó.
+
+### L063. Trang Tạo báo cáo đọc nguồn gần 8 giây khi database ở xa: Đã sửa
+- **Triệu chứng:** đo ở trễ 200 ms, trang mở nhanh (822 ms) nhưng danh sách nguồn gần 8 giây mới hiện.
+- **Nguyên nhân:** đọc cả kỳ so sánh dù màn hình không hiện; mỗi nguồn đọc kỳ này xong mới đọc kỳ trước; mỗi sổ Năng Lượng đọc lại cùng một lịch; chạy từng nhóm 6 nguồn, nguồn nhanh phải chờ nguồn chậm.
+- **Vì sao phần 2a không thấy:** chỉ đo thời gian tải trang, không đo các câu gọi sau khi trang mở.
+- **Cách sửa:** `src/bao_cao/server/nguon.rs` (`nhieu_bo`, bỏ kỳ so sánh ở `cac_bo`), `dong_cho_bao_cao` ở `src/nang_luong/server/doc.rs` (các sổ dùng chung một lần đọc lịch).
+- **Đo trước / sau (trễ 200 ms):** lần đầu 7,9 còn 3,3 giây; các lần sau trong 2 phút 0,2 đến 0,8 giây.
+- **Phòng lại:** `docs/quy-trinh-repo.md` mục 5.1 đo cả các câu gọi sau khi trang mở.

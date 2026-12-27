@@ -8,7 +8,7 @@ pub fn diem(n: &NoiDung, kq: &[KetQua]) -> Vec<String> {
     let mut them = Vec::new();
     // Biểu đồ con trùng số với một slide khác thì đã có câu ở slide đó
     let con = n.slide.iter().zip(kq).flat_map(|(s, k)| s.con.iter().zip(&k.con)).filter(|(c, _)| !n.slide.iter().any(|s| s.cung_bieu_do(c)));
-    for (s, k) in n.slide.iter().zip(kq).filter(|(s, _)| !matches!(s.hien, Hien::Bia | Hien::OSo | Hien::Nhieu)).chain(con).filter(|(_, k)| k.trong.is_empty()) {
+    for (s, k) in n.slide.iter().zip(kq).filter(|(s, _)| !s.hien.khong_so() && !matches!(s.hien, Hien::OSo | Hien::Nhieu)).chain(con).filter(|(_, k)| k.trong.is_empty()) {
         let ten = s.tieu_de.trim();
         let ghep = |c: &str| format!("{ten}: {}", c.chars().next().map(|a| a.to_lowercase().chain(c.chars().skip(1)).collect::<String>()).unwrap_or_default());
         let mut c = k.nhan_xet.iter();

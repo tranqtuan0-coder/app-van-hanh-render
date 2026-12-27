@@ -2,8 +2,11 @@
 
 use leptos::prelude::*;
 
+use super::anh::CacAnh;
+use super::ke_hoach::CacViec;
 use super::chung::*;
-use super::trang_thai::Soan;
+use super::trang_thai::{AnhSlide, Soan};
+use crate::bao_cao::ve::kieu_slide::KIEU;
 use crate::bao_cao::kieu::*;
 
 const O_NHO: &str = "h-9 w-full rounded-lg border border-ui-line-strong bg-ui-surface px-2.5 text-sm text-ui-ink";
@@ -51,11 +54,35 @@ pub fn SuaSlide(soan: Soan, id: u32) -> impl IntoView {
         <div class="flex flex-col gap-3">
             <label class="block"><span class=NHAN>"Tiêu đề"</span><input class=O_NHO maxlength="120" prop:value=move || soan.lay(id, |s| s.tieu_de.clone()) on:input=move |e| soan.sua(id, |s| s.tieu_de = event_target_value(&e)) /></label>
             {move || match hien.get() {
-                Hien::Bia => view! { <label class="block"><span class=NHAN>"Dòng phụ"</span><input class=O_NHO maxlength="200" prop:value=move || soan.lay(id, |s| s.phu.clone()) on:input=move |e| soan.sua(id, |s| s.phu = event_target_value(&e)) /></label> }.into_any(),
-                Hien::OSo => view! { <CachHien soan id hien con=false /><CacO soan id /><NhanXet soan id /> }.into_any(),
+                Hien::Bia => view! { <label class="block"><span class=NHAN>"Dòng phụ"</span><input class=O_NHO maxlength="200" prop:value=move || soan.lay(id, |s| s.phu.clone()) on:input=move |e| soan.sua(id, |s| s.phu = event_target_value(&e)) /></label><CacAnh soan id /><MauBia soan id /> }.into_any(),
+                Hien::KeHoach => view! { <CacViec soan id /><CacAnh soan id /> }.into_any(),
+                Hien::TruocSau => view! { <CacAnh soan id /><NhanXet soan id /> }.into_any(),
+                Hien::OSo => view! { <CachHien soan id hien con=false /><CacO soan id /><NhanXet soan id /><CacAnh soan id /> }.into_any(),
                 Hien::Nhieu => view! { <CachHien soan id hien con=false /><CacCon soan id /><CacO soan id hang=true /> }.into_any(),
-                h => view! { <CachHien soan id hien con=false /><SoLieu soan id h />{(h != Hien::Tron).then(|| view! { <NhanXet soan id /> })} }.into_any(),
+                h => view! { <CachHien soan id hien con=false /><SoLieu soan id h />{(h != Hien::Tron).then(|| view! { <NhanXet soan id /> })}<CacAnh soan id /> }.into_any(),
             }}
+        </div>
+    }
+}
+
+/// Đổi mẫu cho riêng slide bìa này, ảnh bìa giữ nguyên.
+#[component]
+fn MauBia(soan: Soan, id: u32) -> impl IntoView {
+    const DAU: usize = 6;
+    let het = RwSignal::new(false);
+    let dang = Memo::new(move |_| soan.noi.with(|n| n.tim(id).map_or(n.kieu, |s| n.kieu_cua(s))));
+    view! {
+        <div>
+            <span class=NHAN>"Mẫu bìa"</span>
+            <div class="grid grid-cols-2 gap-2" data-testid="mau-bia">
+                {move || KIEU.into_iter().take(if het.get() { KIEU.len() } else { DAU }).map(|(so, ten, _)| view! {
+                    <button type="button" class=move || format!("cursor-pointer rounded-lg border-2 p-0.5 text-left {}", if dang.get() == so { "border-ui-accent-2" } else { "border-ui-line" }) aria-pressed=move || (dang.get() == so).to_string() data-kieu=so on:click=move |_| soan.sua(id, |s| s.kieu = Some(so))>
+                        <AnhSlide soan id kieu=so />
+                        <span class="block truncate px-1 text-xs">{format!("{so}. {ten}")}</span>
+                    </button>
+                }).collect_view()}
+            </div>
+            <button type="button" class=format!("{NUT_NHO} mt-2") on:click=move |_| het.update(|h| *h = !*h)>{move || if het.get() { "Ẩn bớt ▴".to_string() } else { format!("Hiện {} mẫu khác ▾", KIEU.len() - DAU) }}</button>
         </div>
     }
 }
@@ -196,7 +223,7 @@ fn CacCon(soan: Soan, id: u32) -> impl IntoView {
     let ds_lay = Signal::derive(move || {
         let co = soan.lay(id, |s| s.con.clone());
         let mut v = vec![(String::new(), "+ Thêm biểu đồ".to_string()), ("@moi".to_string(), "Biểu đồ mới".to_string())];
-        soan.noi.with(|n| v.extend(n.slide.iter().filter(|s| !s.bo.is_empty() && !matches!(s.hien, Hien::Bia | Hien::OSo | Hien::Nhieu) && !co.iter().any(|c| c.cung_bieu_do(s))).map(|s| (s.id.to_string(), format!("Từ slide: {}", s.tieu_de)))));
+        soan.noi.with(|n| v.extend(n.slide.iter().filter(|s| !s.bo.is_empty() && !s.hien.khong_so() && !matches!(s.hien, Hien::OSo | Hien::Nhieu) && !co.iter().any(|c| c.cung_bieu_do(s))).map(|s| (s.id.to_string(), format!("Từ slide: {}", s.tieu_de)))));
         v
     });
     let them = Callback::new(move |v: String| {

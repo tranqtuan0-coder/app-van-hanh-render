@@ -92,7 +92,7 @@ fn moi_kieu_ghi_duoc_file_dung() {
     for so in 1..=SO_KIEU {
         for (ten, m) in &mau {
             (n.kieu, n.mau) = (so, m.clone());
-            let f = ghi(&n.ten, &trang(&n, &kq), "2026-12-27T00:00:00Z").unwrap();
+            let f = ghi(&n.ten, &trang(&n, &kq), &Default::default(), "2026-12-27T00:00:00Z").unwrap();
             let mut z = zip::ZipArchive::new(std::io::Cursor::new(&f)).unwrap();
             let muc: Vec<String> = (0..z.len()).map(|i| z.by_index(i).unwrap().name().unwrap().to_string()).collect();
             assert!(muc.iter().all(|m| !m.ends_with('/')), "có mục thư mục");
@@ -115,7 +115,12 @@ fn chu_doc_ro_va_khong_ra_ngoai() {
     let (mut n, kq) = mau_so();
     let mut bang_mau: Vec<Option<BangMau>> = ve::kieu_slide::BANG_MAU.iter().map(|b| Some(BangMau::tu(b.1))).collect();
     bang_mau.extend([None, Some(BangMau::tu(["7B1E3A", "D98E73", "C9A0AC", "EBD9DE", "4A0F22"])), Some(BangMau::tu(["FFFFFF", "FFFF00", "EEEEEE", "FFFFFF", "DDDDDD"]))]);
-    for so in 1..=SO_KIEU {
+    let n_goc = n.clone();
+    for (so, co_anh) in (1..=SO_KIEU).flat_map(|s| [(s, false), (s, true)]) {
+        n = n_goc.clone();
+        if co_anh {
+            n.slide.iter_mut().filter(|s| s.hien.anh_toi_da() > 0).for_each(|s| s.anh = vec![AnhChen { id: "a".repeat(36), rong: 900, cao: 1200, chu: String::new() }]);
+        }
         for m in &bang_mau {
             (n.kieu, n.mau) = (so, m.clone());
             for (i, t) in trang(&n, &kq).iter().enumerate() {
@@ -137,6 +142,49 @@ fn chu_doc_ro_va_khong_ra_ngoai() {
                     }
                 }
             }
+        }
+    }
+}
+
+/// Bìa có ảnh ở mọi kiểu: chữ không nằm trên ảnh; ảnh, bố cục ghi đúng vào file. Slide trước / sau hiện đủ ảnh.
+#[test]
+fn anh_bia_va_anh_truoc_sau() {
+    use crate::bao_cao::ve::hinh::*;
+    let (mut n, kq) = mau_so();
+    let anh = |c: char, rong, cao, chu: &str| AnhChen { id: std::iter::repeat_n(c, 36).collect(), rong, cao, chu: chu.into() };
+    n.slide[0].anh = vec![anh('a', 1600, 900, "")];
+    n.slide[1] = Slide { id: 2, hien: Hien::TruocSau, tieu_de: "Cửa phòng kho tầng hầm".into(), anh: vec![anh('b', 900, 1600, "Trước · 02/12 08:15"), anh('c', 1600, 1200, "Sau · 03/12 16:40")], nhan_xet: Some(vec!["Phiếu SC-1".into(), "Vị trí: Tầng hầm · kho".into(), "Bản lề gãy, cửa không đóng được".into()]), ..Default::default() };
+    n.slide.truncate(2);
+    let mut kq: Vec<KetQua> = kq.into_iter().take(2).collect();
+    kq[1] = KetQua::default();
+    n.kiem().unwrap();
+    // Ảnh JPEG nhỏ thật để mở được bằng PowerPoint
+    let d = std::env::var("BAO_CAO_THU").ok().and_then(|d| std::fs::read(format!("{d}/anh.jpg")).ok()).unwrap_or_else(|| vec![0xFF, 0xD8, 0xFF]);
+    let cac: super::CacAnh = n.slide.iter().flat_map(|s| s.anh.iter().map(|a| (a.id.clone(), (d.clone(), "jpeg")))).collect();
+    // Kế hoạch: mọi việc đều hiện, kể cả câu dài
+    let viec = (0..VIEC_MOT_SLIDE).map(|i| ViecKH { viec: format!("Bảo trì hệ thống lạnh trung tâm và quạt hút khu bếp tầng {i}, thay lọc gió, vệ sinh dàn"), luc: "05/01 – 20/01".into(), ai: "Tổ Kỹ Thuật".into(), ghi: "Phối hợp nhà thầu, báo trước hai ngày".into(), bo: String::new() }).collect();
+    n.slide.push(Slide { id: 3, hien: Hien::KeHoach, tieu_de: "Kế hoạch Tháng 1/2027".into(), viec, ..Default::default() });
+    kq.push(KetQua::default());
+    for so in 1..=SO_KIEU {
+        n.kieu = so;
+        let t = trang(&n, &kq);
+        assert!(t[2].hinh.iter().any(|h| matches!(h, Hinh::Bang(b) if b.dong.len() == VIEC_MOT_SLIDE + 1 && b.o.y + b.o.h <= 7.0)), "kiểu {so}: thiếu việc");
+        let a = t[0].hinh.iter().find_map(|h| if let Hinh::Anh(a) = h { Some(a) } else { None }).unwrap();
+        for h in &t[0].hinh {
+            let Hinh::Chu(c) = h else { continue };
+            assert!(c.o.w >= 5.0, "kiểu {so}: chữ hẹp {:?}", c.o);
+            let ngoai = c.o.x + c.o.w <= a.o.x || c.o.x >= a.o.x + a.o.w || c.o.y + c.o.h <= a.o.y || c.o.y >= a.o.y + a.o.h;
+            assert!(ngoai || so == 10, "kiểu {so}: chữ {:?} nằm trên ảnh {:?}", c.o, a.o);
+        }
+        for h in &t[1].hinh {
+            let Hinh::Anh(a) = h else { continue };
+            assert!((a.o.w / a.o.h - a.rong as f64 / a.cao as f64).abs() < 0.01 && a.o.x >= 0.0 && a.o.y + a.o.h <= CAO, "kiểu {so}: {:?}", a.o);
+        }
+        let f = ghi(&n.ten, &t, &cac, "2026-12-27T00:00:00Z").unwrap();
+        let mut z = zip::ZipArchive::new(std::io::Cursor::new(&f)).unwrap();
+        assert_eq!((0..z.len()).filter(|i| z.by_index(*i).unwrap().name().unwrap().starts_with("ppt/media/")).count(), 3);
+        if let Ok(d) = std::env::var("BAO_CAO_THU") {
+            std::fs::write(format!("{d}/a{so:02}.pptx"), f).unwrap();
         }
     }
 }

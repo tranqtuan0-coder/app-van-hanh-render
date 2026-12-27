@@ -4,7 +4,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
-use futures_util::future::join_all;
+use futures_util::future::{join, join_all, try_join};
+use futures_util::stream::{self, StreamExt};
 use leptos::prelude::ServerFnError;
 
 use super::{hong, ngoai};
@@ -151,6 +152,14 @@ async fn doc(u: &AuthUser, bo: &Khai, ky: KyBaoCao, moi: bool) -> Result<Option<
     Ok(Some(b))
 }
 
+/// Một bộ số ở một kỳ. `None` = không được xem hoặc không có bộ này.
+pub async fn doc_khoa(u: &AuthUser, khoa: &str, ky: KyBaoCao) -> Result<Option<Arc<Bang>>, ServerFnError> {
+    match moi_bo().into_iter().find(|k| k.khoa == khoa) {
+        Some(k) => doc(u, &k, ky, false).await,
+        None => Ok(None),
+    }
+}
+
 /// Số bộ đọc cùng lúc: kỳ dài thì mỗi bộ đã đọc nhiều tháng cùng lúc nên bớt lại, không chiếm hết kết nối database.
 fn cung_luc(ky: KyBaoCao) -> usize {
     match ky.loai {
@@ -160,20 +169,17 @@ fn cung_luc(ky: KyBaoCao) -> usize {
     }
 }
 
-/// Các thẻ có số chọn được trong kỳ, kèm số dòng của kỳ và kỳ so sánh.
-pub async fn cac_bo(u: &AuthUser, ky: KyBaoCao, so_voi: SoVoi, kh: &KetHop) -> Result<Vec<BoSo>, ServerFnError> {
-    let cu = ky.so_voi(so_voi);
+/// Các thẻ có số chọn được trong kỳ, kèm số dòng của kỳ. Kỳ so sánh để bước gợi ý đọc, chỉ của nguồn đã chọn.
+pub async fn cac_bo(u: &AuthUser, ky: KyBaoCao, kh: &KetHop) -> Result<Vec<BoSo>, ServerFnError> {
     let khai = moi_bo();
     let mut ra = Vec::new();
-    for nhom in khai.chunks(cung_luc(ky)) {
-        for b in join_all(nhom.iter().map(|k| mot_bo(u, k, ky, cu))).await {
-            ra.extend(b?.map(|b| b.0));
-        }
+    for b in nhieu_bo(u, &khai, ky, None).await {
+        ra.extend(b?.map(|b| b.0));
     }
     let rieng = khoa_ket_hop(kh);
     if !rieng.is_empty() {
         // Bảng của các thẻ vừa đọc ở trên nên không phải đọc lại
-        let d = doc_het(u, kh, &rieng, ky, cu, false).await?;
+        let d = doc_het(u, kh, &rieng, ky, None, false).await?;
         ra.extend(rieng.iter().map(|k| bo_ket_hop(kh, k, &d)));
     }
     Ok(ra)
@@ -207,7 +213,15 @@ fn bo_ket_hop(kh: &KetHop, khoa: &str, d: &DocHet) -> BoSo {
     }
 }
 
-async fn mot_bo(u: &AuthUser, k: &Khai, ky: KyBaoCao, cu: Option<KyBaoCao>) -> Result<Option<(BoSo, Arc<Bang>)>, ServerFnError> {
+type MotBo = Result<Option<(BoSo, Arc<Bang>)>, ServerFnError>;
+
+/// Đọc các bộ theo thứ tự, luôn có tối đa `cung_luc` bộ đang đọc: bộ nào xong thì bộ sau vào ngay.
+async fn nhieu_bo(u: &AuthUser, khai: &[Khai], ky: KyBaoCao, cu: Option<KyBaoCao>) -> Vec<MotBo> {
+    let viec: Vec<_> = khai.iter().map(|k| mot_bo(u, k, ky, cu)).collect();
+    stream::iter(viec).buffered(cung_luc(ky)).collect().await
+}
+
+async fn mot_bo(u: &AuthUser, k: &Khai, ky: KyBaoCao, cu: Option<KyBaoCao>) -> MotBo {
     let mut b = BoSo {
         khoa: k.khoa.clone(),
         the: k.the.clone(),
@@ -220,7 +234,14 @@ async fn mot_bo(u: &AuthUser, k: &Khai, ky: KyBaoCao, cu: Option<KyBaoCao>) -> R
         bao: String::new(),
         loi: String::new(),
     };
-    let bang = match doc(u, k, ky, false).await {
+    let truoc = async {
+        match cu.filter(|_| k.theo_ky) {
+            Some(c) => doc(u, k, c, false).await.ok().flatten().map_or(0, |t| t.dong.len()),
+            None => 0,
+        }
+    };
+    let (bang, truoc) = join(doc(u, k, ky, false), truoc).await;
+    let bang = match bang {
         Ok(Some(t)) => t,
         Ok(None) => return Ok(None),
         Err(e) => {
@@ -230,9 +251,7 @@ async fn mot_bo(u: &AuthUser, k: &Khai, ky: KyBaoCao, cu: Option<KyBaoCao>) -> R
         }
     };
     (b.cot, b.gia_tri, b.so_dong) = (bang.cot.clone(), gia_tri(&bang), bang.dong.len());
-    if let Some(c) = cu.filter(|_| k.theo_ky) {
-        b.so_dong_truoc = doc(u, k, c, false).await.ok().flatten().map_or(0, |t| t.dong.len());
-    }
+    b.so_dong_truoc = truoc;
     Ok(Some((b, bang)))
 }
 
@@ -279,12 +298,13 @@ async fn doc_het(u: &AuthUser, kh: &KetHop, can: &[String], ky: KyBaoCao, cu: Op
     let khai: Vec<Khai> = moi_bo().into_iter().filter(|k| het.contains(&k.khoa)).collect();
     for nhom in khai.chunks(cung_luc(ky)) {
         let doc_hai = nhom.iter().map(|k| async move {
-            let nay = doc(u, k, ky, moi).await?;
-            let truoc = match cu.filter(|_| k.theo_ky) {
-                Some(cu) => doc(u, k, cu, moi).await?,
-                None => None,
+            let truoc = async {
+                match cu.filter(|_| k.theo_ky) {
+                    Some(cu) => doc(u, k, cu, moi).await,
+                    None => Ok(None),
+                }
             };
-            Ok::<_, ServerFnError>((nay, truoc))
+            try_join(doc(u, k, ky, moi), truoc).await
         });
         for (k, r) in nhom.iter().zip(join_all(doc_hai).await) {
             match r {
@@ -351,7 +371,7 @@ fn dat(d: &mut DocHet, khoa: &str, f: impl Fn(&dyn Fn(&str) -> Option<Arc<Bang>>
 }
 
 fn het_slide(n: &NoiDung) -> Vec<String> {
-    let mut can: Vec<String> = n.slide.iter().flat_map(|s| s.cac_bo()).filter(|b| !b.is_empty()).map(String::from).collect();
+    let mut can: Vec<String> = n.slide.iter().filter(|s| !s.hien.khong_so()).flat_map(|s| s.cac_bo()).filter(|b| !b.is_empty()).map(String::from).collect();
     can.sort_unstable();
     can.dedup();
     can
@@ -395,10 +415,7 @@ pub async fn goi_y(u: &AuthUser, ky: KyBaoCao, so_voi: SoVoi, nguon: &[String], 
     let mut cac: Vec<GoiYBo> = Vec::new();
     let mut bang: HashMap<String, Arc<Bang>> = HashMap::new();
     let khai: Vec<Khai> = moi_bo().into_iter().filter(|k| nguon.contains(&k.khoa)).collect();
-    let mut doc_duoc = Vec::new();
-    for nhom in khai.chunks(cung_luc(ky)) {
-        doc_duoc.extend(join_all(nhom.iter().map(|k| mot_bo(u, k, ky, cu))).await);
-    }
+    let doc_duoc = nhieu_bo(u, &khai, ky, cu).await;
     for (k, r) in khai.iter().zip(doc_duoc) {
         let Some((b, t)) = r? else { continue };
         let tong = FILES.iter().find(|f| f.feature == k.khoa).map(|f| (f.so[f.tong].ten, f.don_vi));
@@ -426,9 +443,11 @@ pub async fn goi_y(u: &AuthUser, ky: KyBaoCao, so_voi: SoVoi, nguon: &[String], 
         }
         _ => false,
     };
+    // Kỳ sau hỏng một thẻ thì chỉ thiếu việc của thẻ đó
+    let viec: Vec<Vec<ViecKH>> = super::ke_hoach::cac_nhom(u, ky, Some(nguon)).await.into_iter().map(|n| n.viec).filter(|v| !v.is_empty()).collect();
     Ok(vec![
-        ("Tóm tắt cho cấp trên".into(), goi_y::bao_cao(ky, &cac, 1)),
-        (format!("Đầy đủ trong {}", match ky.loai { LoaiKy::Thang(_) => "tháng", LoaiKy::Quy(_) => "quý", LoaiKy::Nam => "năm" }), goi_y::bao_cao(ky, &cac, 9)),
+        ("Tóm tắt cho cấp trên".into(), goi_y::them_ke_hoach(goi_y::bao_cao(ky, &cac, 1), ky, &viec, VIEC_MOT_SLIDE)),
+        (format!("Đầy đủ trong {}", match ky.loai { LoaiKy::Thang(_) => "tháng", LoaiKy::Quy(_) => "quý", LoaiKy::Nam => "năm" }), goi_y::them_ke_hoach(goi_y::bao_cao(ky, &cac, 9), ky, &viec, 3 * VIEC_MOT_SLIDE)),
         ("Trang tổng hợp".into(), goi_y::tong_hop(ky, &cac)),
         ("Chỉ điểm bất thường".into(), goi_y::bat_thuong(ky, &cac, can_chu_y)),
     ])

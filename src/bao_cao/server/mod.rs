@@ -1,5 +1,7 @@
 //! Phần máy chủ của thẻ Báo cáo: đọc số từ các thẻ, lưu báo cáo, tải file.
 
+pub mod anh;
+pub mod ke_hoach;
 pub mod kho;
 pub mod ngoai;
 pub mod nguon;

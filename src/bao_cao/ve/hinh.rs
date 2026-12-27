@@ -124,6 +124,13 @@ pub struct BieuDo {
     pub mo_ta: String,
 }
 
+impl BieuDo {
+    /// Toàn số nguyên, lớn nhất tới 5: trục số chia từng đơn vị, chia nhỏ hơn thì nhãn lặp lại.
+    pub fn nguyen_nho(&self) -> bool {
+        self.kieu != KieuBieuDo::CotChong && self.chuoi.iter().flat_map(|c| &c.2).flatten().all(|v| v.fract() == 0.0 && (0.0..=5.0).contains(v))
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Hinh {
     O { o: Khung, nen: Option<Nen>, vien: Option<(String, f64)>, bo: f64, bong: bool },
@@ -132,6 +139,32 @@ pub enum Hinh {
     Chu(Chu),
     Bang(BangVe),
     BieuDo(BieuDo),
+    Anh(AnhVe),
+}
+
+/// Ảnh; khung khác tỷ lệ ảnh thì cắt phần thừa hai bên, ảnh nằm giữa.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AnhVe {
+    pub o: Khung,
+    pub id: String,
+    pub rong: u32,
+    pub cao: u32,
+    pub mo_ta: String,
+}
+
+impl AnhVe {
+    /// Phần cắt mỗi bên (ngang, dọc), theo tỷ lệ của ảnh gốc.
+    pub fn cat(&self) -> (f64, f64) {
+        let (anh, khung) = (self.rong as f64 / self.cao as f64, self.o.w / self.o.h);
+        if anh > khung { ((1.0 - khung / anh) / 2.0, 0.0) } else { (0.0, (1.0 - anh / khung) / 2.0) }
+    }
+}
+
+/// Khung lớn nhất nằm giữa `o` mà ảnh hiện đủ, không cắt.
+pub fn vua_khung(o: Khung, rong: u32, cao: u32) -> Khung {
+    let t = (o.w / rong as f64).min(o.h / cao as f64);
+    let (w, h) = (rong as f64 * t, cao as f64 * t);
+    k(o.x + (o.w - w) / 2.0, o.y + (o.h - h) / 2.0, w, h)
 }
 
 /// Một slide đã xếp hình: `nen` và `bo_cuc` nằm ở bố cục (layout), `hinh` nằm trên slide.

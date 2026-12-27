@@ -56,11 +56,15 @@ Mẫu tham khảo của 15–26, theo thứ tự: SlideEgg Hotel Management, Ene
 7. Slide "Nhiều biểu đồ" và bộ gợi ý "Trang tổng hợp". Khung nhỏ: bảng hiện 3 đến 4 cột đầu; không đủ chỗ ghi chú giải thì bỏ đường trung bình.
 8. Kiểu 21 vẽ dạng Tròn thành đồng hồ và bảng tỷ trọng: là phần của nhóm trong tổng, không phải % hoàn thành.
 9. Tên 26 kiểu.
-10. Ảnh bìa tự chọn và ảnh trước / sau của phiếu sửa chữa làm ở phần 2.
+10. Ảnh JPEG, PNG; bìa một ảnh, slide ảnh tối đa bốn ảnh, slide khác một ảnh bên phải ("Nhiều biểu đồ" không chèn ảnh).
 11. Mỗi báo cáo tối đa 10 nguồn ngoài, 10 phần ghép, 10 phần so sánh; một phần ghép tối đa 5 nguồn; mỗi file 10 MB.
 12. "App gợi ý" kết hợp: Năng Lượng hoặc nguồn ngoài với Lịch tiệc theo ngày; nguồn ngoài có cột mã trùng tên với bộ khác.
 13. So sánh hai số khác đơn vị (hoặc chưa ghi đơn vị) không chọn sẵn Chênh lệch và Bảng đối chiếu; tự tick được.
 14. Tỷ lệ A chia B chỉ tính những ngày có đủ cả hai số.
+15. Kế hoạch kỳ tiếp lấy việc từ: Bảo trì (việc của kỳ tiếp gộp theo nhóm thiết bị; việc trễ hạn của kỳ này), phiếu sửa chữa của kỳ này chưa đóng, Lịch tiệc kỳ tiếp, Hồ sơ hết hạn trước hoặc trong kỳ tiếp, Vật tư hết và sắp hết. Mỗi slide tối đa 8 việc; tự gõ thêm được.
+16. Gợi ý "Tóm tắt" có một slide kế hoạch, "Đầy đủ" tối đa ba slide, lấy đều từ các nhóm việc.
+17. Đổi kỳ: việc của các thẻ lấy lại theo kỳ mới (của mọi việc trong thẻ đó), việc tự gõ giữ nguyên, slide ghi "Cần xem lại".
+18. "+ Slide mẫu": số trong hình là số mẫu; bấm thêm thì lấy số thật của nguồn đã chọn.
 
 ## Code
-`src/bao_cao/` (khối `khoi_bao_cao`), migration 0079, 0080: `kieu.rs` cách dựng báo cáo · `tinh.rs`, `diem.rs` phép tính, nhận xét · `goi_y.rs` bộ gợi ý · `ve/` xếp hình (ảnh xem trước và file dùng chung) · `pptx/` ghi file · `server/nguon.rs` lấy số từ các thẻ · `ket_hop.rs`, `ghep.rs`, `server/ngoai.rs` nguồn ngoài, ghép, so sánh chéo · `giao_dien/` màn hình. Thêm kiểu: bảng `KIEU` ở `ve/kieu_slide.rs`, ô số ở `ve/o_so.rs`, tăng `SO_KIEU`. Thêm nguồn: hàm `bao_cao` của thẻ, gọi ở `server/nguon.rs`.
+`src/bao_cao/` (khối `khoi_bao_cao`), migration 0079, 0080, 0081: `kieu.rs` cách dựng báo cáo · `tinh.rs`, `diem.rs` phép tính, nhận xét · `goi_y.rs` bộ gợi ý · `ve/` xếp hình (ảnh xem trước và file dùng chung) · `pptx/` ghi file · `server/nguon.rs` lấy số từ các thẻ · `ket_hop.rs`, `ghep.rs`, `server/ngoai.rs` nguồn ngoài, ghép, so sánh chéo · `server/anh.rs` ảnh · `server/ke_hoach.rs` việc kỳ tiếp · `giao_dien/` màn hình. Thêm kiểu: bảng `KIEU` ở `ve/kieu_slide.rs`, ô số ở `ve/o_so.rs`, tăng `SO_KIEU`. Thêm nguồn: hàm `bao_cao` của thẻ, gọi ở `server/nguon.rs`.

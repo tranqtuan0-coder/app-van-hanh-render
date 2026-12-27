@@ -215,6 +215,11 @@ async fn main() {
         .route("/events/xuat", get(maintenance_dashboard::event_visual::http::export_handler))
         .route("/ho-so/xuat", get(maintenance_dashboard::ho_so::http::export_handler))
         .route("/bao-cao/xuat", get(maintenance_dashboard::bao_cao::http::tai))
+        .route(
+            "/bao-cao/anh",
+            axum::routing::post(maintenance_dashboard::bao_cao::http::gui_len).layer(axum::extract::DefaultBodyLimit::max(3 * 1024 * 1024)),
+        )
+        .route("/bao-cao/anh/{id}", get(maintenance_dashboard::bao_cao::http::xem))
         .route("/vat-tu/xuat", get(maintenance_dashboard::vat_tu::http::export_handler))
         .route(
             "/vat-tu/anh",

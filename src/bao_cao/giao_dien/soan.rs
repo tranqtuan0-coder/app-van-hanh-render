@@ -50,8 +50,8 @@ fn KhungSoan(d: MoDau) -> impl IntoView {
     let (id, ban) = d.bao_cao.as_ref().map(|b| (b.id.clone(), b.ban)).unwrap_or_default();
     let sua_cu = !id.is_empty();
     // Các nguồn của kỳ đang chọn
-    let ky = Memo::new(move |_| soan.noi.with(|n| (n.ky, n.so_voi, n.ket_hop.clone())));
-    let nguon = Action::new(|k: &(KyBaoCao, SoVoi, KetHop)| baocao_nguon(k.0, k.1, k.2.clone()));
+    let ky = Memo::new(move |_| soan.noi.with(|n| (n.ky, n.ket_hop.clone())));
+    let nguon = Action::new(|k: &(KyBaoCao, KetHop)| baocao_nguon(k.0, k.1.clone()));
     Effect::new(move |_| {
         nguon.dispatch(ky.get());
     });

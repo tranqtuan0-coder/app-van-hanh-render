@@ -24,6 +24,7 @@ mod ve;
 /// Đường dẫn thuần HTTP (ngoài Leptos), chỉ có trên server.
 #[cfg(feature = "ssr")]
 pub mod http {
+    pub use super::server::anh::{gui_len, xem};
     pub use super::server::tai::tai;
 }
 

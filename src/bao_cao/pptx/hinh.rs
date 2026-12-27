@@ -125,7 +125,7 @@ impl Ve {
                 )
             }
             Hinh::Bang(b) => self.bang(b),
-            Hinh::BieuDo(_) => String::new(),
+            Hinh::BieuDo(_) | Hinh::Anh(_) => String::new(),
         }
     }
 
@@ -150,6 +150,19 @@ impl Ve {
             _ => format!("<a:p>{}</a:p>", chay(d, false)),
         };
         format!("{dau}<p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/>{nd}</p:txBody></p:sp>")
+    }
+
+    pub fn anh(&mut self, a: &AnhVe, rid: &str) -> String {
+        let id = self.ma();
+        let (x, y) = a.cat();
+        let pt = |v: f64| (v * 100000.0).round() as i64;
+        format!(
+            r#"<p:pic><p:nvPicPr><p:cNvPr id="{id}" name="Ảnh {id}" descr="{}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="{rid}"/><a:srcRect l="{l}" t="{t}" r="{l}" b="{t}"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>{}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>"#,
+            thoat(&a.mo_ta),
+            vi_tri(&a.o, "a"),
+            l = pt(x),
+            t = pt(y)
+        )
     }
 
     pub fn khung_bieu_do(&mut self, b: &BieuDo, rid: &str) -> String {
