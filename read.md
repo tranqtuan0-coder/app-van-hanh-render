@@ -1210,11 +1210,11 @@ Ghi mọi lỗi từ lúc build đến lúc deploy tính năng. Quy tắc ghi: `
 - **Cách sửa:** hỏi lại bằng `spawn_local`, chỉ đổi giao diện khi dữ liệu đổi; chỉ còn file lỗi thì 30 giây hỏi một lần. Danh sách dùng `Transition`, bộ lọc nằm ngoài danh sách.
 - **Nhớ:** không dùng `Resource` để hỏi lại định kỳ, không đọc `Resource` tải lại được trong `Effect` nằm trong một `Suspense` lớn.
 
-### L051. Tải file lên Drive cá nhân bị từ chối nhưng app báo "Chưa đủ quyền với Drive" — Đã sửa câu báo; cách tải lên chờ người dùng chọn
+### L051. Tải file lên Drive cá nhân bị từ chối nhưng app báo "Chưa đủ quyền với Drive" — Đã sửa, chờ người dùng xác nhận
 
 - **Ngày ghi:** 25/12/2026. Thư mục đã chia sẻ quyền Người chỉnh sửa cho tài khoản máy mà vẫn lỗi.
 - **Nguyên nhân:** [Suy luận, chờ log của máy người dùng] tài khoản máy không có dung lượng Drive riêng, Google trả 403 `storageQuotaExceeded`. App gộp mọi lỗi 403 thành "chưa đủ quyền".
-- **Cách sửa:** tách lỗi `HetDungLuong` với câu báo riêng (Hồ sơ, Sửa chữa). Tải lên được hay không: xem mục chờ ở `docs/tien-do.md`.
+- **Cách sửa:** tách lỗi `HetDungLuong` với câu báo riêng (Hồ sơ, Sửa chữa). Người dùng chốt 27/12/2026: "tính vào tài khoản người gửi". Mỗi người bấm Kết nối Google Drive ở Tài khoản của tôi, file người đó gửi tải lên bằng tài khoản Google của họ (`src/server/gui_drive.rs`). Chỉ mới thử với Google giả.
 
 ### L052. `bong_bong_so` mất khoảng 2 giây — Đã sửa, chờ người dùng xác nhận
 
@@ -1303,3 +1303,10 @@ Ghi mọi lỗi từ lúc build đến lúc deploy tính năng. Quy tắc ghi: `
 - **Cách sửa (`src/event_visual/server/mail.rs`):** mail chỉ được ghi nhớ khi mọi phiếu của nó đã lưu (`luu_cac_mail`). File hỏng thì báo tên, bỏ qua, đọc tiếp (`doc_pdf`). Không đổi cách lọc mail, cách đọc phiếu.
 - **Phiếu đã bị sót trước đây:** bấm quét lại từ ngày cũ, nếu mail còn trong hộp thư.
 
+### L061. Cả app đứng 20 đến 40 giây, `pool timed out while waiting for an open connection`: Đã sửa, chờ người dùng xác nhận
+
+- **Ngày ghi:** 27/12/2026, log máy local của người dùng (os error 10054, `/tien-do` 40030 ms).
+- **Nguyên nhân (đã dựng lại được):** đường tới database chết mà không báo. Lệnh kiểm tra kết nối cũ không giới hạn giờ nên từng kết nối treo tới khi hệ điều hành bỏ cuộc, chiếm hết pool. Các pool của database phụ cũng vậy. Vì sao đường truyền của người dùng bị đứt: [Chưa xác minh].
+- **Làm nặng thêm:** gửi file chạy chung vòng với đồng bộ Sheet và chung pool với các trang; `/tien-do` hỏi mỗi giây, lần nào cũng tra phiên.
+- **Cách sửa:** `db::tuy_chon` dùng cho mọi pool: ping tối đa 3 giây; thấy một kết nối chết thì kiểm lại mọi kết nối cùng thời. Câu tra phiên, tra quyền quá 5 giây thì hỏi lại bằng kết nối khác (`db::hoi_lai`). Việc nền có pool riêng (`db::pool_nen`); gửi file, ảnh lên Google là vòng riêng (`scheduler::vong_gui_file`). `/tien-do` chỉ tra phiên một lần cho mỗi việc.
+- **Đo (mạng giả trễ 60 ms, làm chết 10 kết nối, mở 8 trang cùng lúc):** trước 40 giây, 2 trang lỗi 503; sau 6,5 giây, không trang nào lỗi. Đường truyền hẹp mà file lớn thì các trang vẫn có thể chậm vì chung một đường mạng [Suy luận].

@@ -22,6 +22,7 @@ use sqlx::{FromRow, PgPool};
 
 use super::google::{GErr, Google};
 use super::{repo, store};
+use crate::server::gui_drive;
 use crate::sua_chua::logic;
 use crate::sua_chua::sheet_map::{self, Field, ImportRow, SheetRow};
 
@@ -209,28 +210,55 @@ struct Pending {
     month: String,
     label: String,
     data: Vec<u8>,
+    uploaded_by: Option<Uuid>,
 }
 
+/// Ảnh của ai thì tải bằng tài khoản Google của người đó. Một người chưa gửi được không làm kẹt ảnh của người khác.
 async fn upload_pending(pool: &PgPool, g: &Google, root: &str, rep: &mut Report) -> Result<(), GErr> {
     let data = repo::data(pool);
+    let da_noi = gui_drive::da_ket_noi(pool).await.map_err(|_| GErr::Other(super::google::Api::Drive, 500))?;
+    // Người đã kết nối trước, rồi lần lượt mỗi người một ảnh
     let rows: Vec<Pending> = sqlx::query_as(
-        "SELECT p.id, p.file_name, p.mime, to_char(r.reported_at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM') AS month, COALESCE(e.code, r.code) AS label, p.pending_data AS data \
+        "SELECT p.id, p.file_name, p.mime, to_char(r.reported_at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM') AS month, COALESCE(e.code, r.code) AS label, p.pending_data AS data, p.uploaded_by \
          FROM facility_repair_photos p JOIN facility_repairs r ON r.id = p.repair_id LEFT JOIN equipment_lookup e ON e.id = r.equipment_id \
-         WHERE p.drive_file_id IS NULL AND p.pending_data IS NOT NULL ORDER BY p.created_at, p.id LIMIT $1",
+         WHERE p.drive_file_id IS NULL AND p.pending_data IS NOT NULL ORDER BY (p.uploaded_by = ANY($2)) IS TRUE DESC, row_number() OVER (PARTITION BY p.uploaded_by ORDER BY p.created_at, p.id), p.created_at, p.id LIMIT $1",
     )
     .bind(MAX_PHOTOS_PER_RUN + 1)
+    .bind(&da_noi)
     .fetch_all(&data)
     .await
     .map_err(|_| GErr::Other(super::google::Api::Drive, 500))?;
-    if rows.len() as i64 > MAX_PHOTOS_PER_RUN {
-        rep.more = true;
-    }
+    let con_nua = rows.len() as i64 > MAX_PHOTOS_PER_RUN;
+    let mut loi: Option<GErr> = None;
+    // Tài khoản máy đã bị từ chối một lần thì cả lượt không thử lại
+    let mut may_het = false;
     for p in rows.into_iter().take(MAX_PHOTOS_PER_RUN as usize) {
-        let id = upload_photo(g, root, &p.month, &p.label, &p.file_name, &p.mime, &p.data).await?;
-        repo::photo_uploaded(pool, p.id, &id).await.map_err(|_| GErr::Other(super::google::Api::Drive, 500))?;
-        rep.photos += 1;
+        let gui = match gui_drive::token_cho(pool, p.uploaded_by).await {
+            Ok(n) => n,
+            Err(m) => {
+                loi.get_or_insert(GErr::NguoiGui(m));
+                continue;
+            }
+        };
+        let bang_may = gui.is_none();
+        if bang_may && may_het {
+            continue;
+        }
+        match upload_photo(&g.cua(gui), root, &p.month, &p.label, &p.file_name, &p.mime, &p.data).await {
+            Ok(id) => {
+                repo::photo_uploaded(pool, p.id, &id).await.map_err(|_| GErr::Other(super::google::Api::Drive, 500))?;
+                rep.photos += 1;
+            }
+            Err(e @ (GErr::HetDungLuong | GErr::NguoiGui(_))) => {
+                may_het |= bang_may;
+                loi.get_or_insert(e);
+            }
+            Err(e) => return Err(e),
+        }
     }
-    Ok(())
+    // Không gửi được ảnh nào thì không chạy tiếp ngay, chờ lượt sau
+    rep.more |= con_nua && rep.photos > 0;
+    loi.map_or(Ok(()), Err)
 }
 
 // ------------------------------------------------------------------ Sheet

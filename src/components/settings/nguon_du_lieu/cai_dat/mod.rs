@@ -1,9 +1,11 @@
-//! Tab "Kết nối" of Cài đặt › Cài đặt dữ liệu (`?o=cai-dat`, admin gốc only: see `admin_goc.rs`): lettered sections A–E, all closed on open.
-//! A (Google keys) and B (key per app) are TASK-216, C (databases) is in `database/`, D (data groups) in `nhom_du_lieu/`, E (servers: Mail) is TASK-218.
-//! `?muc=a..e` opens that section on load.
+//! Tab "Kết nối" of Cài đặt › Cài đặt dữ liệu (`?o=cai-dat`, admin gốc only: see `admin_goc.rs`): lettered sections A–F, all closed on open.
+//! A (Google keys) and B (key per app) are TASK-216, C (databases) is in `database/`, D (data groups) in `nhom_du_lieu/`, E (servers: Mail) is TASK-218,
+//! F (Google Drive of each sender) in `drive_nguoi_gui.rs`.
+//! `?muc=a..f` opens that section on load.
 
 mod chung;
 mod database;
+mod drive_nguoi_gui;
 mod khoa_google;
 mod may_chu;
 mod muc;
@@ -57,6 +59,7 @@ pub(super) fn CaiDatPanel() -> impl IntoView {
     let group_rename = RwSignal::new(None::<DataGroupItem>);
     let move_dialog = RwSignal::new(None::<MoveDialog>);
     let open_e = RwSignal::new(muc == Some('e'));
+    let open_f = RwSignal::new(muc == Some('f'));
     let key_dialog = RwSignal::new(None::<KeyDialog>);
     let delete_dialog = RwSignal::new(None::<DeleteTarget>);
     let rename_dialog = RwSignal::new(None::<GoogleKeyItem>);
@@ -118,6 +121,9 @@ pub(super) fn CaiDatPanel() -> impl IntoView {
             </MucCaiDat>
             <MucCaiDat letter="E" title="Cài đặt server" open=open_e>
                 <MayChu />
+            </MucCaiDat>
+            <MucCaiDat letter="F" title="Google Drive của người gửi" open=open_f>
+                <drive_nguoi_gui::DriveNguoiGui />
             </MucCaiDat>
             <div class="flex items-start gap-2 rounded-[10px] bg-ui-accent-bg-soft px-3 py-2.5 text-[0.8125rem] text-ui-accent" data-testid="khoi-khoa-an">
                 <span>

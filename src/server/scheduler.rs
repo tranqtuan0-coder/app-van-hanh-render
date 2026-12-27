@@ -4,22 +4,28 @@
 //! chạy lần lượt các nguồn đến hạn, rồi ngủ đến lần đến hạn sớm nhất (15 giây đến 10 phút). Khi Admin đổi chu kỳ thì `wake()`
 //! đánh thức vòng lặp. Không nguồn nào có lịch thì chỉ kiểm tra 10 phút một lần.
 //!
+//! Gửi file, ảnh lên Google là một tác vụ RIÊNG (`vong_gui_file`, người dùng yêu cầu 27/12/2026): vòng lặp riêng, khóa riêng, nên file
+//! lớn hay Google chậm không giữ chân việc đồng bộ. Cả hai vòng dùng `db::pool_nen`, không đụng kết nối của các trang.
+//!
 //! Giới hạn cần biết: chỉ chạy khi tiến trình máy chủ đang chạy. Nơi chạy tự ngủ khi không có truy cập (như gói miễn phí của
 //! Render) thì lịch tạm dừng, và các nguồn quá hạn được chạy bù ngay khi máy chủ thức dậy.
 
 use std::time::Duration;
 
+use sqlx::pool::PoolConnection;
 use sqlx::types::Uuid;
-use sqlx::PgPool;
+use sqlx::{PgPool, Postgres};
 
 use super::sync_schedule::{self, clamp_wait};
 
 /// Khóa tư vấn Postgres dành cho bộ lập lịch (giá trị tùy ý, cố định).
 const LOCK_KEY: i64 = 7_310_221;
+const LOCK_FILE: i64 = 7_310_222;
 /// Mỗi nguồn được chạy tối đa bấy nhiêu giây (đọc sheet + ghi database).
 const RUN_TIMEOUT: Duration = Duration::from_secs(180);
 
 pub fn spawn(pool: PgPool) {
+    tokio::spawn(vong_gui_file(pool.clone()));
     tokio::spawn(async move {
         // Đợi vài giây cho máy chủ lên hẳn rồi mới chạy lượt đầu
         tokio::time::sleep(Duration::from_secs(20)).await;
@@ -33,41 +39,64 @@ pub fn spawn(pool: PgPool) {
     });
 }
 
-/// Một lượt: trả về thời gian chờ trước lượt sau.
-pub async fn tick(pool: &PgPool) -> Duration {
+/// Tác vụ riêng: đưa hồ sơ, hướng dẫn, ảnh và dòng của phiếu sửa chữa lên Google.
+async fn vong_gui_file(pool: PgPool) {
+    tokio::time::sleep(Duration::from_secs(20)).await;
+    loop {
+        let wait = tick_file(&pool).await;
+        tokio::select! {
+            _ = tokio::time::sleep(wait) => {}
+            _ = sync_schedule::WAKE_FILE.notified() => {}
+        }
+    }
+}
+
+async fn tick_file(pool: &PgPool) -> Duration {
+    let Some(mut conn) = giu_khoa(pool, LOCK_FILE).await else { return Duration::from_secs(60) };
+    tokio::join!(crate::sua_chua::sync::tick(pool), crate::ho_so::sync::tick(pool));
+    let (a, b) = tokio::join!(crate::sua_chua::sync::secs_until_next(pool), crate::ho_so::sync::secs_until_next(pool));
+    nha_khoa(&mut conn, LOCK_FILE).await;
+    clamp_wait([a, b].into_iter().flatten().reduce(f64::min))
+}
+
+/// `None`: chưa lấy được kết nối, hoặc bản khác đang chạy lượt này.
+async fn giu_khoa(pool: &PgPool, khoa: i64) -> Option<PoolConnection<Postgres>> {
     let mut conn = match pool.acquire().await {
         Ok(c) => c,
         Err(e) => {
             tracing::warn!("lập lịch: chưa lấy được kết nối database: {e}");
-            return Duration::from_secs(60);
+            return None;
         }
     };
-    let got: bool = sqlx::query_scalar("SELECT pg_try_advisory_lock($1)").bind(LOCK_KEY).fetch_one(&mut *conn).await.unwrap_or(false);
-    if !got {
-        return Duration::from_secs(60);
-    }
+    let duoc: bool = sqlx::query_scalar("SELECT pg_try_advisory_lock($1)").bind(khoa).fetch_one(&mut *conn).await.unwrap_or(false);
+    duoc.then_some(conn)
+}
+
+async fn nha_khoa(conn: &mut PoolConnection<Postgres>, khoa: i64) {
+    let _ = sqlx::query("SELECT pg_advisory_unlock($1)").bind(khoa).execute(&mut **conn).await;
+}
+
+/// Một lượt: trả về thời gian chờ trước lượt sau.
+pub async fn tick(pool: &PgPool) -> Duration {
+    let Some(mut conn) = giu_khoa(pool, LOCK_KEY).await else { return Duration::from_secs(60) };
 
     run_due_sources(pool).await;
-    crate::sua_chua::sync::tick(pool).await;
-    crate::ho_so::sync::tick(pool).await;
     crate::the_moi::sync::tick(pool).await;
     crate::server::ma_qr::form_ghi::tick(pool).await;
     crate::event_visual::sync::tu_quet_mail(pool).await;
     crate::server::nhat_ky::tick(pool).await;
     let wait = next_wait(pool).await;
 
-    let _ = sqlx::query("SELECT pg_advisory_unlock($1)").bind(LOCK_KEY).execute(&mut *conn).await;
+    nha_khoa(&mut conn, LOCK_KEY).await;
     wait
 }
 
 async fn next_wait(pool: &PgPool) -> Duration {
     let a = sync_schedule::secs_until_next(pool).await.ok().flatten();
-    let b = crate::sua_chua::sync::secs_until_next(pool).await;
-    let c = crate::ho_so::sync::secs_until_next(pool).await;
     let d = crate::server::ma_qr::form_ghi::secs_until_next(pool).await;
     let e = crate::event_visual::sync::cho_quet_mail(pool).await;
     let f = crate::the_moi::sync::secs_until_next(pool).await;
-    clamp_wait([a, b, c, d, e, f].into_iter().flatten().reduce(f64::min))
+    clamp_wait([a, d, e, f].into_iter().flatten().reduce(f64::min))
 }
 
 async fn run_due_sources(pool: &PgPool) {

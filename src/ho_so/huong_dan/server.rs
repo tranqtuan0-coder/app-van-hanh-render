@@ -356,7 +356,7 @@ pub async fn add_handler(Query(q): Query<AddQuery>, headers: HeaderMap, body: By
     }
     // Trả lời ngay, KHÔNG chờ Google (L038)
     let viec = ViecCho::HuongDan { yeu_cau: req, nhom: group, thiet_bi: device };
-    match hang_cho::them(&main_pool(), user.id, &user.username, &viec, &body).await {
+    match hang_cho::them(crate::server::db::pool_nen(), user.id, &user.username, &viec, &body).await {
         Ok(_) => outcome(StatusCode::OK, true, DA_LUU.into()),
         Err(e) => {
             tracing::error!("ho_so/huong_dan: ghi hàng chờ: {e}");

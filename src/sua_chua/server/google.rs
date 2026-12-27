@@ -7,6 +7,8 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
+use crate::server::gui_drive::NguoiGui;
+
 pub const SCOPES: &str = "https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive";
 pub const FOLDER_MIME: &str = "application/vnd.google-apps.folder";
 
@@ -28,8 +30,10 @@ pub enum GErr {
     NoKey,
     Network,
     RateLimited,
-    /// Tài khoản đang dùng không còn (hoặc không có) dung lượng Drive
+    /// Tài khoản máy của app không có dung lượng Drive riêng
     HetDungLuong,
+    /// Gửi bằng tài khoản Google của người gửi mà không được: câu báo đã có sẵn cách sửa
+    NguoiGui(String),
     Other(Api, u16),
 }
 
@@ -50,7 +54,8 @@ impl GErr {
             GErr::NoKey => "Chưa có khóa Service Account dùng được. Admin vào Cài đặt › Cài đặt dữ liệu › Kết nối để thêm hoặc thay khóa.".to_string(),
             GErr::Network => "Không kết nối được Google. Sẽ tự thử lại.".to_string(),
             GErr::RateLimited => "Google đang giới hạn tần suất gọi. Sẽ tự thử lại.".to_string(),
-            GErr::HetDungLuong => "Google từ chối vì hết dung lượng Drive: tài khoản máy của app không có dung lượng riêng, nên không tải file vào Drive cá nhân được dù đã được chia sẻ. Ảnh vẫn được giữ trong app.".to_string(),
+            GErr::HetDungLuong => "Người gửi chưa kết nối Google Drive. Người gửi vào Cài đặt › Tài khoản của tôi bấm Kết nối Google Drive, app tự gửi tiếp. Ảnh vẫn được giữ trong app.".to_string(),
+            GErr::NguoiGui(m) => m.clone(),
             GErr::Other(_, s) => format!("Google trả lỗi {s}. Sẽ tự thử lại."),
         }
     }
@@ -85,11 +90,14 @@ fn cut(s: &str, n: usize) -> String {
 /// Cached token with the (key id, key version) it was issued for; a different key drops it.
 static TOKEN: Mutex<Option<(String, Instant, Option<(sqlx::types::Uuid, i32)>)>> = Mutex::new(None);
 
+#[derive(Clone)]
 pub struct Google {
     client: reqwest::Client,
     token: String,
     sheets: String,
     drive: String,
+    /// Tài khoản của người gửi: chỉ dùng để tải file lên (`upload`)
+    nguoi_gui: Option<NguoiGui>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -148,13 +156,19 @@ impl Google {
             token,
             sheets: base_from_env("GOOGLE_SHEETS_API_BASE", "https://sheets.googleapis.com"),
             drive: base_from_env("GOOGLE_DRIVE_API_BASE", "https://www.googleapis.com"),
+            nguoi_gui: None,
         })
     }
 
     /// Dùng cho test: máy Google giả thay Google.
     #[cfg(test)]
     pub fn with_bases(sheets: &str, drive: &str) -> Google {
-        Google { client: reqwest::Client::new(), token: "test-token".into(), sheets: sheets.into(), drive: drive.into() }
+        Google { client: reqwest::Client::new(), token: "test-token".into(), sheets: sheets.into(), drive: drive.into(), nguoi_gui: None }
+    }
+
+    /// Cùng kết nối này, nhưng file tải lên tính vào tài khoản của `n` (`None` = tài khoản máy).
+    pub fn cua(&self, n: Option<NguoiGui>) -> Google {
+        Google { nguoi_gui: n, ..self.clone() }
     }
 
     async fn send(&self, api: Api, rb: reqwest::RequestBuilder) -> Result<reqwest::Response, GErr> {
@@ -310,7 +324,10 @@ impl Google {
             .query(&[("uploadType", "multipart"), ("supportsAllDrives", "true"), ("fields", "id,name")])
             .header("Content-Type", format!("multipart/related; boundary={boundary}"))
             .body(body);
-        let v = self.json(Api::Drive, rb).await?;
+        let v = match &self.nguoi_gui {
+            Some(n) => n.gui(rb).await.map_err(GErr::NguoiGui)?,
+            None => self.json(Api::Drive, rb).await?,
+        };
         v["id"].as_str().map(String::from).ok_or(GErr::Other(Api::Drive, 200))
     }
 

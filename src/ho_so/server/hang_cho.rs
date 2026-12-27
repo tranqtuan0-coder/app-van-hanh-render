@@ -183,6 +183,8 @@ async fn lam(pool: &PgPool, g: &Google, viec: &ViecCho, tep: &[u8], da_tai: &mut
         tracing::error!("ho_so: đọc cài đặt: {e}");
         "Lỗi hệ thống khi đọc cài đặt.".to_string()
     })?;
+    // Tải file bằng tài khoản Google của người lưu; file đã lên Drive rồi thì không cần
+    let g = &g.cua(if da_tai.is_some() { None } else { crate::server::gui_drive::token_cho(pool, nguoi).await? });
     match viec {
         ViecCho::HoSo(req) => {
             // Nhóm dữ liệu "ho_so" (nhật ký) đang chuyển sang database khác: để lượt sau

@@ -2,6 +2,7 @@
 
 pub mod doi_mat_khau;
 pub mod khung;
+mod noi_drive;
 mod theo_mua;
 mod thu_tu_the;
 
@@ -79,6 +80,7 @@ pub fn TaiKhoanCuaToi(user: CurrentUser) -> impl IntoView {
             </div>
         </div>
         <div class="flex flex-col gap-3">
+            <noi_drive::NoiDrive />
             <theo_mua::TheoMua off=me.season_off />
             <thu_tu_the::ThuTuThe user=me />
         </div>

@@ -30,11 +30,16 @@ fn mo_khi_chua_dang_nhap(path: &str) -> bool {
 
 /// Yêu cầu này có tính là "đang dùng app" không: không tính file tĩnh và việc trang tự hỏi số thông báo khi để mở.
 fn la_dang_dung(path: &str) -> bool {
-    path.starts_with("/api/") && !path.starts_with("/api/bong_bong_so") || !is_public(path)
+    path.starts_with("/api/") && !path.starts_with("/api/bong_bong_so") || !is_public(path) && path != "/tien-do"
 }
 
 /// Như `chan`, thêm: phiên đang dùng thì tính lại 7 ngày và gửi lại cookie.
 pub async fn require_login(request: Request, next: Next) -> Response {
+    if request.uri().path() == "/tien-do" {
+        if let Some(r) = crate::server::tien_do::tra_nhanh(request.uri().query().unwrap_or("")) {
+            return r;
+        }
+    }
     let dung = la_dang_dung(request.uri().path()).then(|| http::session_token(request.headers())).flatten();
     let host = request.headers().get(header::HOST).and_then(|h| h.to_str().ok()).map(String::from);
     let moi = match &dung {
@@ -114,7 +119,7 @@ mod tests {
         for p in ["/", "/nang-luong/dien", "/api/bao_tri123", "/export/equipment"] {
             assert!(la_dang_dung(p), "{p}");
         }
-        for p in ["/pkg/app.wasm", "/logo", "/healthz", "/login", "/api/bong_bong_so123"] {
+        for p in ["/pkg/app.wasm", "/logo", "/healthz", "/login", "/api/bong_bong_so123", "/tien-do"] {
             assert!(!la_dang_dung(p), "{p}");
         }
     }

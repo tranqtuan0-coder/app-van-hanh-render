@@ -24,8 +24,14 @@ pub struct Buoc {
     pub tong: usize,
 }
 
-/// `None`: yêu cầu đang chạy, chưa có bước nào để hiện
-static KHO: LazyLock<Mutex<HashMap<String, Option<Buoc>>>> = LazyLock::new(Default::default);
+/// `buoc` = `None`: yêu cầu đang chạy, chưa có bước nào để hiện. `duoc`: đã kiểm người hỏi là Admin.
+#[derive(Default)]
+struct Viec {
+    buoc: Option<Buoc>,
+    duoc: bool,
+}
+
+static KHO: LazyLock<Mutex<HashMap<String, Viec>>> = LazyLock::new(Default::default);
 
 tokio::task_local! {
     static MA: String;
@@ -34,7 +40,7 @@ tokio::task_local! {
 fn dat(ma: &str, chu: &str, xong: usize, tong: usize) {
     // Chỉ ghi vào yêu cầu còn mở: việc chạy tiếp sau khi trình duyệt đã ngắt thì không để lại gì
     if let Some(b) = KHO.lock().ok().as_mut().and_then(|k| k.get_mut(ma)) {
-        *b = Some(Buoc { chu: chu.to_string(), xong, tong });
+        b.buoc = Some(Buoc { chu: chu.to_string(), xong, tong });
     }
 }
 
@@ -71,7 +77,7 @@ impl Don {
         if k.len() >= TOI_DA || k.contains_key(m) {
             return None;
         }
-        k.insert(m.to_string(), None);
+        k.insert(m.to_string(), Viec::default());
         Some(Don(m.to_string()))
     }
 }
@@ -129,12 +135,34 @@ pub struct Hoi {
 
 /// `GET /tien-do?ma=`: bước đang làm, `null` = chưa có gì để hiện. Chỉ Admin xem (người dùng, 26/12/2026: "Hiện thanh chỉ admin
 /// thôi"); vai trò khác nhận 403 và trình duyệt không hiện thanh.
+///
+/// Trình duyệt hỏi mỗi giây, đúng lúc máy chủ đang bận, nên chỉ kiểm phiên (tra database) một lần cho mỗi việc: mã là chuỗi ngẫu
+/// nhiên 128 bit chỉ trang gửi yêu cầu biết. Xem `tra_nhanh`.
 pub async fn xem(nguoi: Option<Extension<RequestUser>>, Query(h): Query<Hoi>) -> Response {
     if !nguoi.is_some_and(|Extension(RequestUser(u))| u.role.is_admin()) {
         return StatusCode::FORBIDDEN.into_response();
     }
-    let b = KHO.lock().ok().and_then(|k| k.get(&h.ma).cloned().flatten());
+    let b = KHO.lock().ok().and_then(|mut k| {
+        k.get_mut(&h.ma).and_then(|v| {
+            v.duoc = true;
+            v.buoc.clone()
+        })
+    });
+    tra(b)
+}
+
+fn tra(b: Option<Buoc>) -> Response {
     ([(header::CACHE_CONTROL, "no-store")], Json(b)).into_response()
+}
+
+/// Trả lời ngay trước lớp kiểm đăng nhập: chưa có bước nào để hiện, hoặc việc này đã kiểm người hỏi. `None` = phải kiểm.
+pub fn tra_nhanh(query: &str) -> Option<Response> {
+    let ma = query.strip_prefix("ma=")?;
+    let k = KHO.lock().ok()?;
+    match k.get(ma) {
+        Some(Viec { buoc: Some(_), duoc: false }) => None,
+        v => Some(tra(v.and_then(|v| v.buoc.clone()))),
+    }
 }
 
 #[cfg(test)]
@@ -142,7 +170,19 @@ mod tests {
     use super::*;
 
     fn lay(m: &str) -> Option<Buoc> {
-        KHO.lock().unwrap().get(m).cloned().flatten()
+        KHO.lock().unwrap().get(m).and_then(|v| v.buoc.clone())
+    }
+
+    #[test]
+    fn chi_kiem_phien_mot_lan() {
+        let m = "c".repeat(32);
+        let q = format!("ma={m}");
+        let _don = Don::mo(&m).unwrap();
+        assert!(tra_nhanh(&q).is_some(), "chưa có bước: trả rỗng, khỏi tra phiên");
+        dat(&m, "Đang ghi", 1, 2);
+        assert!(tra_nhanh(&q).is_none(), "có bước: phải kiểm là Admin");
+        KHO.lock().unwrap().get_mut(&m).unwrap().duoc = true;
+        assert!(tra_nhanh(&q).is_some(), "đã kiểm: khỏi tra lại");
     }
 
     #[tokio::test]

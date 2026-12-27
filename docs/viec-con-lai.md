@@ -13,12 +13,12 @@
 
 ## A. Làm được ngay
 
-Không còn việc nào (3 việc xong 26/12/2026, xem `tien-do.md` mục 5).
+1. **Thẻ tự tạo và Vật tư có tab ở Cài đặt dữ liệu như Bảo trì, Năng Lượng** (người dùng 27/12/2026: "thêm thẻ nhưng lại không cho thêm database... thẻ vật tư cũng không có chỗ chọn nguồn... yêu cầu của tôi là các tính năng phải giống các thẻ đang làm. tức là có thể tự sinh ra các tab cài đặt"). Mỗi thẻ: nhiều nguồn Google Sheet, chu kỳ tự đồng bộ, Kiểm tra kết nối, Kiểm tra dữ liệu, một dòng ở mục D để chọn database riêng.
 
 ## B. Cần người dùng chốt hoặc gửi thông tin
 
 1. **Chỉ số điện tòa nhà:** tên các cột thật trên Sheet. Trang đang ghi "Chờ bổ sung" (`nang-luong.md`, G5).
-2. **Ảnh, hồ sơ lưu lên Google Drive** (L051). Đề xuất A: nút "Kết nối Google Drive", Admin đăng nhập một lần, file tính vào dung lượng tài khoản đó. B: Shared drive, cần Google Workspace. Kèm theo: màn ảnh nào còn chưa ưng.
+2. **Màn ảnh nào còn chưa ưng** (Google Drive: đã làm, xem `quan-tri.md` mục F).
 3. **3 cột Sheet MAINTENANCE REQUIRED** (BP TECH XÁC NHẬN, PHẢN HỒI TỪ BP KỸ THUẬT, KẾT QUẢ). Đề xuất: chỉ ghi khi có người thao tác thật trong app.
 4. **Duyệt ghi Sheet hai lần:** việc đã duyệt trong app có bỏ bước duyệt lần hai ở Chờ duyệt ghi Sheet không. Hiện vẫn duyệt từng dòng (`tool-ho-tro.md`).
 5. **Nhiều file cùng loại đang bật** (ví dụ hai file Danh sách thiết bị): dòng mới ghi vào file nào. Hiện app để chờ và báo "chưa rõ ghi vào file nào".
@@ -32,7 +32,7 @@ Không còn việc nào (3 việc xong 26/12/2026, xem `tien-do.md` mục 5).
 
 1. **Render:** bản `e57f2a2` đã đẩy 26/12/2026; đã build hay chưa [Chưa xác minh]. Lần trước hết phút build (L045).
 2. **Google Sheet thật:** khóa Google phải là Người chỉnh sửa ở Danh sách thiết bị, Lịch sử bảo trì, Lịch sử sửa chữa, 4 file Năng Lượng, các file Dữ liệu chung Hai chiều. Thử ghi, sửa, duyệt trong một ngày.
-3. **Link thư mục Drive thật; ảnh AppSheet thật; Chèn ảnh vào file trên Drive thật** (`tool-chep-anh.md`).
+3. **Kết nối Google Drive với tài khoản Google thật; link thư mục Drive thật; ảnh AppSheet thật; Chèn ảnh vào file trên Drive thật** (`tool-chep-anh.md`).
 4. **Điện thoại thật:** quét tem QR, chụp ảnh, xuất file trên iPhone.
 5. **Hộp thư BEO thật:** tự quét mail, từ khóa BEO theo nhóm.
 6. **Lỗi đã sửa, chờ người dùng xác nhận:** trạng thái từng lỗi ở `read.md`, Nhật ký lỗi. Còn tìm nguyên nhân: L023 (Google 403, kiểm chia sẻ Sheet), L024 (ExclusiveLock, xem `DATABASE_URL` có `-pooler` không). Chờ thử trên máy cá nhân: L006, L046.

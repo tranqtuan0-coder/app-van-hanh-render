@@ -12,7 +12,6 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use std::time::Duration;
 
-use sqlx::postgres::PgPoolOptions;
 use sqlx::types::Uuid;
 use sqlx::PgPool;
 use tokio::sync::{OwnedRwLockReadGuard, OwnedRwLockWriteGuard, RwLock as Gate};
@@ -134,13 +133,7 @@ pub(super) fn extra_pool(id: Uuid, raw_url: &str, timeout_secs: i32) -> Result<P
     }
     let (opts, _) = url::parse(raw_url)?;
     let wait = Duration::from_secs(u64::try_from(timeout_secs.max(5)).unwrap_or(15).max(20));
-    let pool = PgPoolOptions::new()
-        .max_connections(5)
-        .min_connections(0)
-        .idle_timeout(Duration::from_secs(240))
-        .max_lifetime(Duration::from_secs(1800))
-        .acquire_timeout(wait)
-        .connect_lazy_with(opts);
+    let pool = crate::server::db::tuy_chon(5).acquire_timeout(wait).connect_lazy_with(opts);
     pools().write().unwrap_or_else(|e| e.into_inner()).insert(id, pool.clone());
     Ok(pool)
 }

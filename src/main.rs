@@ -116,7 +116,7 @@ async fn main() {
     log!("Cấu hình bảo mật: {:?}", security::config());
     // Đồng bộ định kỳ các nguồn Google Sheet theo chu kỳ Admin đặt trong Cài đặt (không nguồn nào có lịch thì gần như không làm gì)
     maintenance_dashboard::server::ghi_sheet::noi_nang_luong(maintenance_dashboard::nang_luong::sync::ghi_sheet);
-    maintenance_dashboard::server::scheduler::spawn(pool.clone());
+    maintenance_dashboard::server::scheduler::spawn(db::pool_nen().clone());
 
     let conf = get_configuration(None).unwrap();
     // Render (và các nơi chạy container khác) cho biết cổng qua biến PORT; phải lắng nghe trên mọi địa chỉ mạng.
@@ -155,6 +155,9 @@ async fn main() {
         .route("/healthz", get(healthz))
         // Tải dữ liệu ra CSV/Excel (nằm trong vùng yêu cầu đăng nhập vì ở trước lớp middleware bên dưới)
         // Nhật ký hoạt động (Cài đặt, chỉ Admin)
+        // Đăng nhập Google để file gửi lên Drive tính vào tài khoản của người gửi
+        .route("/google-drive/ket-noi", get(maintenance_dashboard::server::gui_drive::ket_noi))
+        .route(maintenance_dashboard::server::gui_drive::TRA_VE, get(maintenance_dashboard::server::gui_drive::xong))
         .route("/nhat-ky/tai", get(maintenance_dashboard::server::nhat_ky::tai))
         .route("/export/equipment", get(export::equipment))
         .route("/export/annual", get(export::annual))

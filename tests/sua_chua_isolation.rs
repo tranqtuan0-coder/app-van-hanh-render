@@ -12,7 +12,7 @@ const DOORS: [&str; 5] = ["api", "pages", "ui", "http", "sync"];
 
 /// Phần còn lại của ứng dụng mà gói Sửa chữa được phép dùng (đường dẫn `crate::<nhóm>::<module>`).
 /// Muốn bám thêm vào module khác phải thêm dòng ở đây, để việc đó là có chủ ý.
-const ALLOWED_OUTWARD: [&str; 28] = [
+const ALLOWED_OUTWARD: [&str; 29] = [
     // Tên thẻ, tên mục do Admin đặt ở Cài đặt giao diện
     "components::nav",
     "apps::FEATURES", // chỉ trong test: mỗi kết quả phải có một quyền trong danh mục
@@ -25,6 +25,7 @@ const ALLOWED_OUTWARD: [&str; 28] = [
     "server::databases", // Phần 2: database của nhóm Phiếu yêu cầu, bản sao tra cứu thiết bị, tên người (read.md 9k)
     "server::sheets", // khóa Service Account và token Google
     "server::google_keys", // khóa Google của ứng dụng này (đổi khóa thì bỏ token nhớ tạm)
+    "server::gui_drive", // tài khoản Google của người gửi ảnh, file
     "server::sync_schedule", // đánh thức bộ lập lịch khi có việc mới
     "server::nguoi_ho_tro", // bộ phận kỹ thuật, bộ phận hỗ trợ (Bảo trì cũng dùng)
     "server::sync_schedule", // kiểm tra chu kỳ đồng bộ, người ghi nhật ký tự động

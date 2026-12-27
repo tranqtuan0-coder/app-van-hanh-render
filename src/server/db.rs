@@ -1,11 +1,21 @@
-use std::sync::OnceLock;
-use std::time::Duration;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
-use sqlx::postgres::{PgPool, PgPoolOptions};
+use sqlx::postgres::{PgConnection, PgPool, PgPoolOptions};
+use sqlx::Connection;
 
 static POOL: OnceLock<PgPool> = OnceLock::new();
 /// Migration versions the database has but this build does not (set once at startup).
 static UNKNOWN_MIGRATIONS: OnceLock<Vec<i64>> = OnceLock::new();
+
+/// Kết nối riêng của việc chạy nền: bộ lập lịch, tác vụ gửi file. Tách hẳn để việc nền không chiếm kết nối của các trang.
+static NEN: OnceLock<PgPool> = OnceLock::new();
+/// 10: Trang chủ chạy nhiều câu cùng lúc (6 thẻ, mỗi thẻ 1-4 câu); 5 kết nối thì các câu phải xếp hàng (L043)
+const TRANG: u32 = 10;
+/// Hai vòng nền, mỗi vòng giữ một kết nối cho khóa chống chạy trùng, còn lại để làm việc và cất file vừa gửi.
+const VIEC_NEN: u32 = 5;
+const PING_TOI_DA: Duration = Duration::from_secs(3);
+const HOI_LAI: Duration = Duration::from_secs(5);
 
 /// Kết nối rỗi từ ngần này giây trở lên thì ping kiểm tra trước khi giao (xem `connect`).
 const PING_IF_IDLE_SECS: u64 = 15;
@@ -16,14 +26,20 @@ pub async fn connect() -> Result<PgPool, sqlx::Error> {
     let url = std::env::var("DATABASE_URL")
         .map_err(|_| sqlx::Error::Configuration("Thiếu biến môi trường DATABASE_URL".into()))?;
 
-    let idle_secs = IDLE_TIMEOUT_SECS;
-    tracing::info!("Pool database: idle_timeout={idle_secs}s, min_connections=0, max_lifetime=1800s");
+    tracing::info!("Pool database: idle_timeout={IDLE_TIMEOUT_SECS}s, min_connections=0, max_lifetime=1800s");
 
+    let pool = tuy_chon(TRANG).connect(&url).await?;
+    // Mở khi cần, không làm chậm lúc khởi động
+    let _ = NEN.set(tuy_chon(VIEC_NEN).connect_lazy(&url)?);
+    Ok(pool)
+}
+
+/// Cách giữ kết nối dùng chung cho database chính và mọi database phụ.
+pub fn tuy_chon(toi_da: u32) -> PgPoolOptions {
     PgPoolOptions::new()
-        // 10: Trang chủ chạy nhiều câu cùng lúc (6 thẻ, mỗi thẻ 1-4 câu); 5 kết nối thì các câu phải xếp hàng (L043)
-        .max_connections(10)
+        .max_connections(toi_da)
         // Neon (gói miễn phí) tắt compute sau ~5 phút rỗi và cắt kết nối: pool tự đóng kết nối rỗi trước thời hạn đó
-        .idle_timeout(Duration::from_secs(idle_secs))
+        .idle_timeout(Duration::from_secs(IDLE_TIMEOUT_SECS))
         // Không giữ sẵn kết nối nào để Neon được ngủ; yêu cầu đầu sau khi rỗi sẽ phải mở lại kết nối
         .min_connections(0)
         // Trước đây MỌI lần lấy kết nối đều ping trước (thêm một vòng đi-về tới Neon cho mỗi truy vấn, nên mỗi trang
@@ -32,9 +48,18 @@ pub async fn connect() -> Result<PgPool, sqlx::Error> {
         .test_before_acquire(false)
         .before_acquire(|conn, meta| {
             Box::pin(async move {
-                if meta.idle_for >= Duration::from_secs(PING_IF_IDLE_SECS) {
-                    use sqlx::Connection;
-                    return Ok(conn.ping().await.is_ok());
+                if meta.idle_for >= Duration::from_secs(PING_IF_IDLE_SECS) || vua_dut(meta.idle_for) {
+                    con_song(conn).await?;
+                }
+                Ok(true)
+            })
+        })
+        // sqlx tự ping lúc trả kết nối nhưng không giới hạn giờ: kết nối chết giữ chỗ trong pool tới khi hệ điều hành bỏ cuộc.
+        // Chỉ kiểm thêm trong lúc mạng vừa có chuyện, bình thường không tốn thêm vòng đi về nào
+        .after_release(|conn, _| {
+            Box::pin(async move {
+                if vua_dut(Duration::ZERO) {
+                    con_song(conn).await?;
                 }
                 Ok(true)
             })
@@ -42,8 +67,39 @@ pub async fn connect() -> Result<PgPool, sqlx::Error> {
         .max_lifetime(Duration::from_secs(1800))
         // Neon tự tạm nghỉ khi lâu không dùng; lần kết nối đầu có thể mất vài giây để "đánh thức"
         .acquire_timeout(Duration::from_secs(20))
-        .connect(&url)
-        .await
+}
+
+/// Lần gần nhất thấy một kết nối chết. Đường truyền đứt thường làm chết mọi kết nối cùng lúc, nên các kết nối dùng lần cuối
+/// trước lúc đó đều phải kiểm lại, và trong một phút sau đó kiểm cả lúc trả về.
+static LUC_DUT: Mutex<Option<Instant>> = Mutex::new(None);
+
+fn ghi_dut() {
+    if let Ok(mut l) = LUC_DUT.lock() {
+        *l = Some(Instant::now());
+    }
+}
+
+fn vua_dut(roi: Duration) -> bool {
+    LUC_DUT.lock().ok().and_then(|l| *l).is_some_and(|l| l.elapsed() < roi.max(Duration::from_secs(60)))
+}
+
+/// Ping có giới hạn giờ. `Err` = sqlx bỏ hẳn kết nối này và mở cái mới.
+async fn con_song(conn: &mut PgConnection) -> Result<(), sqlx::Error> {
+    let r = tokio::time::timeout(PING_TOI_DA, conn.ping()).await.unwrap_or(Err(sqlx::Error::PoolTimedOut));
+    if r.is_err() {
+        ghi_dut();
+    }
+    r
+}
+
+/// Câu hỏi ngắn mà trang nào cũng chạy (phiên, quyền): quá `HOI_LAI` giây hoặc lỗi thì hỏi lại một lần bằng kết nối khác, thay vì treo cả
+/// trang theo một kết nối chết. Chỉ dùng cho câu đọc.
+pub async fn hoi_lai<T, F: std::future::Future<Output = Result<T, sqlx::Error>>>(hoi: impl Fn() -> F) -> Result<T, sqlx::Error> {
+    if let Ok(Ok(v)) = tokio::time::timeout(HOI_LAI, hoi()).await {
+        return Ok(v);
+    }
+    ghi_dut();
+    hoi().await
 }
 
 /// Seconds before the pool closes an idle connection (< the ~300 s Neon suspend threshold).
@@ -83,4 +139,9 @@ pub fn init_pool(pool: PgPool) {
 pub fn pool() -> &'static PgPool {
     POOL.get()
         .expect("Database chưa được khởi tạo (thiếu init_pool)")
+}
+
+/// Kết nối của việc chạy nền (và lúc cất nội dung file vừa gửi). Trong test chưa gọi `connect` thì dùng chung.
+pub fn pool_nen() -> &'static PgPool {
+    NEN.get().unwrap_or_else(|| pool())
 }

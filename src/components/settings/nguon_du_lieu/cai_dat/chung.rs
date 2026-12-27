@@ -9,7 +9,7 @@ pub(super) fn muc_from_search(search: &str) -> Option<char> {
     let value = search.trim_start_matches('?').split('&').find_map(|kv| kv.strip_prefix("muc="))?;
     let mut chars = value.chars();
     let c = chars.next()?.to_ascii_lowercase();
-    (chars.next().is_none() && ('a'..='e').contains(&c)).then_some(c)
+    (chars.next().is_none() && ('a'..='f').contains(&c)).then_some(c)
 }
 
 pub(super) type Loaded<T> = Resource<Result<T, ServerFnError>>;
@@ -153,6 +153,7 @@ mod tests {
         assert_eq!(muc_from_search("?o=cai-dat"), None);
         assert_eq!(muc_from_search("?muc="), None);
         assert_eq!(muc_from_search("?muc=x"), None);
+        assert_eq!(muc_from_search("?muc=f"), Some('f'));
         assert_eq!(muc_from_search("?muc=ab"), None);
         assert_eq!(muc_from_search("?xmuc=e"), None);
     }

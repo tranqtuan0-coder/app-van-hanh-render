@@ -105,12 +105,12 @@ pub async fn snapshot(pool: &PgPool) -> Result<Snapshot, sqlx::Error> {
     // Một câu cho cả bốn phần: database ở xa, mỗi câu là một vòng đi về và hàm này chạy trên đường của mọi trang
     type AppRows = Vec<(String, bool, Vec<String>)>;
     type FeatureRows = Vec<(String, bool, Vec<String>, Option<Vec<String>>)>;
-    let (Json(app_rows), Json(features), Json(overrides)): (Json<AppRows>, Json<FeatureRows>, Json<Vec<(String, String, String)>>) = sqlx::query_as(
+    let (Json(app_rows), Json(features), Json(overrides)): (Json<AppRows>, Json<FeatureRows>, Json<Vec<(String, String, String)>>) = crate::server::db::hoi_lai(|| sqlx::query_as(
         "SELECT (SELECT coalesce(json_agg(json_build_array(app_key, enabled, allowed_roles)), '[]') FROM app_settings), \
                 (SELECT coalesce(json_agg(json_build_array(feature_key, enabled, allowed_roles, allowed_departments)), '[]') FROM feature_settings), \
                 (SELECT coalesce(json_agg(json_build_array(feature_key, user_id, mode)), '[]') FROM feature_user_overrides)",
     )
-    .fetch_one(pool)
+    .fetch_one(pool))
     .await?;
     let id = |s: &String| Uuid::parse_str(s).map_err(|e| sqlx::Error::Decode(e.into()));
     let mut feature_rows = Vec::with_capacity(features.len());

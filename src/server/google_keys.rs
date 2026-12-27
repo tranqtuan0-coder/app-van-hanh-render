@@ -515,7 +515,7 @@ async fn try_token(k: &ParsedKey) -> Result<(), String> {
 }
 
 #[allow(clippy::too_many_arguments)]
-async fn audit(
+pub(super) async fn audit(
     tx: &mut Transaction<'_, Postgres>,
     actor: Option<Uuid>,
     entity_type: &str,

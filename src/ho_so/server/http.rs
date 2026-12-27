@@ -148,7 +148,7 @@ pub async fn add_handler(Query(q): Query<AddQuery>, headers: HeaderMap, body: By
         return outcome(StatusCode::UNPROCESSABLE_ENTITY, false, m, None);
     }
     // Trả lời ngay, KHÔNG chờ Google (L038)
-    match hang_cho::them(&pool(), user.id, &user.username, &ViecCho::HoSo(req), &body).await {
+    match hang_cho::them(crate::server::db::pool_nen(), user.id, &user.username, &ViecCho::HoSo(req), &body).await {
         Ok(_) => outcome(StatusCode::OK, true, DA_LUU.into(), None),
         Err(e) => {
             tracing::error!("ho_so: ghi hàng chờ: {e}");

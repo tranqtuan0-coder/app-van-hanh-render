@@ -730,6 +730,43 @@ fn col_of(f: &fake::Fake, title: &str) -> usize {
     f.rows[0].iter().position(|h| h == title).unwrap_or_else(|| panic!("không có cột {title}: {:?}", f.rows[0]))
 }
 
+/// Ảnh tính vào Google của người gửi (người dùng chốt 27/12/2026); người chưa kết nối không làm kẹt ảnh của người khác.
+#[tokio::test]
+async fn anh_len_drive_bang_tai_khoan_nguoi_gui() {
+    let Some(w) = world().await else { return };
+    let p = &w.pool;
+    let (base, fk) = fake::start("Phiếu SC").await;
+    let g = Google::with_bases(&base, &base);
+    {
+        let mut f = fk.lock().unwrap();
+        f.may_het = true;
+        f.add_folder("ROOTFOLDER01", "Ảnh sửa chữa", None);
+    }
+    store::save(p, w.boss.id, "", "", "ROOTFOLDER01", None).await.unwrap();
+    // bar gửi trước, chưa kết nối; bep gửi sau, đã kết nối
+    for a in [&w.bar, &w.bep] {
+        let (_, phieu) = repo::report(p, a, &input(w.cat_building, None, "Cửa", "cửa thoát hiểm", "WEEKLY")).await.unwrap();
+        let t = repo::photo_target(p, a, &phieu, "REQUEST").await.unwrap();
+        repo::photo_insert(p, a, &t, "REQUEST", "a.jpg", "image/jpeg", &[0xFF, 0xD8, 0xFF, 1]).await.unwrap();
+    }
+    std::env::set_var("GOOGLE_OAUTH_BASE", &base);
+    sqlx::query("INSERT INTO google_drive_app (client_id, client_secret) VALUES ('c', 's')").execute(p).await.unwrap();
+    let noi = "INSERT INTO google_drive_nguoi (user_id, email, refresh_token) VALUES ($1, 'a@vi-du.vn', $2)";
+    sqlx::query(noi).bind(w.bep.id).bind("bep").execute(p).await.unwrap();
+
+    let e = sync::run_with(p, &g).await.err().expect("ảnh của người chưa kết nối phải báo").message();
+    assert!(e.contains("Người gửi chưa kết nối Google Drive"), "{e}");
+    assert_eq!(fk.lock().unwrap().ai_gui, vec!["Bearer cua-bep"]);
+    let con: Vec<Option<Uuid>> = sqlx::query_scalar("SELECT uploaded_by FROM facility_repair_photos WHERE drive_file_id IS NULL").fetch_all(p).await.unwrap();
+    assert_eq!(con, vec![Some(w.bar.id)], "ảnh vẫn giữ trong app");
+
+    // Kết nối xong thì ảnh cũ lên bằng tài khoản của chính người đó
+    sqlx::query(noi).bind(w.bar.id).bind("bar").execute(p).await.unwrap();
+    assert_eq!(sync::run_with(p, &g).await.unwrap_or_else(|e| panic!("{}", e.message())).photos, 1);
+    assert_eq!(fk.lock().unwrap().ai_gui.last().unwrap(), "Bearer cua-bar");
+    std::env::remove_var("GOOGLE_OAUTH_BASE");
+}
+
 #[tokio::test]
 async fn sheet_sync_end_to_end() {
     let Some(w) = world().await else { return };

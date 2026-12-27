@@ -46,6 +46,8 @@ const USER: &[&str] = &[
     "period_years",
     "can_xu_ly",
     "bong_bong_so",    // chỉ đọc và ghi mốc xem của chính người gọi
+    "gui_drive_cua_toi", // chỉ kết nối Google Drive của chính người gọi
+    "gui_drive_ngat",
     "mua_tat_rieng",   // ghi duy nhất cột tắt giao diện theo mùa của chính người gọi
     // Tool hỗ trợ: quyền `tool.dlc` do lớp `guard` kiểm theo tên hàm
     // Chuyển đổi dữ liệu: chỉ sửa bản nháp của chính người gọi; ghi ra bảng thì `tool_cd_chay` kiểm thêm `tool.cd_ghi`
@@ -248,6 +250,8 @@ const ROOT: &[&str] = &[
     "delete_google_key",
     "check_google_key",
     "set_app_google_key",
+    "gui_drive_cai_dat",
+    "gui_drive_luu_ma",
     "list_databases",
     "preview_database",
     "add_database",

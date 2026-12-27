@@ -25,6 +25,10 @@ pub struct FFile {
 
 #[derive(Default)]
 pub struct Fake {
+    /// true: tài khoản máy hết dung lượng như Drive cá nhân thật, chỉ nhận file gửi bằng tài khoản người gửi
+    pub may_het: bool,
+    /// Tiêu đề Authorization của từng lần tải file
+    pub ai_gui: Vec<String>,
     pub tab: String,
     pub rows: Vec<Vec<String>>,
     pub files: Vec<FFile>,
@@ -235,6 +239,14 @@ fn find(hay: &[u8], needle: &[u8], from: usize) -> Option<usize> {
 }
 
 async fn drive_upload(State(s): State<Shared>, headers: HeaderMap, body: Bytes) -> Response {
+    {
+        let mut f = s.lock().unwrap();
+        let ai = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+        if f.may_het && ai == "Bearer test-token" {
+            return (StatusCode::FORBIDDEN, "storageQuotaExceeded").into_response();
+        }
+        f.ai_gui.push(ai);
+    }
     if s.lock().unwrap().fail_drive {
         return (StatusCode::FORBIDDEN, "PERMISSION_DENIED").into_response();
     }
@@ -260,6 +272,10 @@ async fn drive_upload(State(s): State<Shared>, headers: HeaderMap, body: Bytes) 
 pub async fn start_on(port: u16, tab: &str) -> (String, Shared) {
     let shared: Shared = Arc::new(Mutex::new(Fake { tab: tab.to_string(), ..Default::default() }));
     let app = Router::new()
+        .route(
+            "/token",
+            post(|axum::Form(f): axum::Form<HashMap<String, String>>| async move { Json(json!({ "access_token": format!("cua-{}", f["refresh_token"]) })) }),
+        )
         .route("/v4/spreadsheets/{id}", get(sheet_meta).post(sheet_op))
         .route("/v4/spreadsheets/{id}/values:batchUpdate", post(values_batch))
         .route("/v4/spreadsheets/{id}/values/{*range}", get(values_get).post(values_post))

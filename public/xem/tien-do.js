@@ -64,7 +64,7 @@
       v.hoi = true;
       goc.call(window, '/tien-do?ma=' + v.ma, { cache: 'no-store' }).then(function (r) {
         if (!r.ok || r.redirected) { v.duoc = false; return null; }
-        return r.json().then(function (b) { v.duoc = true; return b; });
+        return r.json().then(function (b) { if (b) v.duoc = true; return b; });
       }).then(function (b) {
         v.hoi = false;
         // Giữa hai bước máy chủ chưa kịp ghi: giữ bước trước

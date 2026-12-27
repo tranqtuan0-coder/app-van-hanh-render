@@ -96,7 +96,7 @@ pub async fn upload_handler(Query(q): Query<UploadQuery>, headers: HeaderMap, bo
         .await
         .unwrap_or(1);
     let file_name = format!("{}_{}_{}.{}", target.code, match q.stage.as_str() { "REQUEST" => "bao", "UPDATE" => "cap-nhat", _ => "ket-qua" }, seq, ext);
-    match repo::photo_insert(&p, &actor, &target, &q.stage, &file_name, mime, &body).await {
+    match repo::photo_insert(crate::server::db::pool_nen(), &actor, &target, &q.stage, &file_name, mime, &body).await {
         Ok(_) => {}
         Err(e) => {
             tracing::error!("sua_chua: lưu ảnh: {e}");

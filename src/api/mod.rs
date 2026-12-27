@@ -10,6 +10,7 @@ pub mod equipment;
 pub mod export;
 pub mod ghi_sheet;
 pub mod google_keys;
+pub mod gui_drive;
 pub mod history;
 pub mod import;
 pub mod maintenance_overview;

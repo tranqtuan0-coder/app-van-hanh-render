@@ -25,6 +25,10 @@ pub struct FFile {
 
 #[derive(Default)]
 pub struct Fake {
+    /// true: tài khoản máy hết dung lượng như Drive cá nhân thật, chỉ nhận file gửi bằng tài khoản người gửi
+    pub may_het: bool,
+    /// Tiêu đề Authorization của từng lần tải file
+    pub ai_gui: Vec<String>,
     pub sheet: Value,
     pub batches: Vec<Value>,
     pub files: Vec<FFile>,
@@ -129,6 +133,14 @@ fn find(hay: &[u8], needle: &[u8], from: usize) -> Option<usize> {
 }
 
 async fn drive_upload(State(s): State<Shared>, headers: HeaderMap, body: Bytes) -> Response {
+    {
+        let mut f = s.lock().unwrap();
+        let ai = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+        if f.may_het && ai == "Bearer test-token" {
+            return (StatusCode::FORBIDDEN, "storageQuotaExceeded").into_response();
+        }
+        f.ai_gui.push(ai);
+    }
     let ct = headers.get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     let Some(boundary) = ct.split("boundary=").nth(1) else { return StatusCode::BAD_REQUEST.into_response() };
     let b = body.to_vec();

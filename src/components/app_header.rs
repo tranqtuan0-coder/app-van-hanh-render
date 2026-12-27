@@ -175,7 +175,7 @@ fn SideNav(logout_action: Action<(), Result<(), ServerFnError>>) -> impl IntoVie
                 <Logo class="size-8 shrink-0" />
                 <span class="whitespace-nowrap text-[0.8125rem] font-bold tracking-[0.1em] text-ui-accent">{ten_app()}</span>
             </div>
-            <nav aria-label="Menu chính" class="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">
+            <nav aria-label="Menu chính" class="flex min-h-0 flex-1 flex-col gap-0.5 overflow-x-hidden overflow-y-auto [scrollbar-width:thin] [scrollbar-color:var(--color-ui-line-strong)_transparent]">
                 <Transition fallback=|| ()>
                     {move || {
                         let p = path.get();
@@ -228,7 +228,7 @@ fn SideNav(logout_action: Action<(), Result<(), ServerFnError>>) -> impl IntoVie
                                         href=section_href(i, s.href, apps, features, admin)
                                         attr:class=format!("flex min-h-10 items-center gap-2 rounded-lg px-3 text-[0.8125rem] tracking-[0.04em] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ui-accent-2 {cls}")
                                     >
-                                        {s.ten()}
+                                        <span class="min-w-0">{s.ten()}</span>
                                         {s.app.map(|a| view! { <BongBong app=a class="ml-auto" /> })}
                                         {off.then(|| view! { <span class="ml-auto shrink-0 whitespace-nowrap rounded-full bg-ui-warn-bg px-1.5 py-px text-[0.625rem] font-semibold normal-case tracking-normal text-ui-warn-ink">"Đang tắt"</span> })}
                                     </A>
