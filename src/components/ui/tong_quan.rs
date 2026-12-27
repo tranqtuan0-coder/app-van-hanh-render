@@ -76,9 +76,9 @@ where
     let user = expect_context::<UserContext>();
     view! {
         <div class=format!("tong-quan-rong mau-{app} flex flex-col gap-3 px-1 pt-2 text-ui-ink md:gap-5 md:px-0 md:pt-3.5")>
+            <crate::components::mua::Canh kind="canh-tong-quan" />
             <header class="flex flex-col gap-2.5 md:flex-row md:flex-wrap md:items-center md:justify-between md:gap-3">
                 <h1 class="m-0 text-2xl font-bold md:text-[1.75rem]">{crate::apps::find(app).map_or("Tổng quan", |a| crate::giao_dien::ten_muc(a.href, "Tổng quan"))}</h1>
-                <crate::components::mua::LoiChuc />
                 <PeriodSelect app=app />
             </header>
             <Transition fallback=|| view! { <Skeleton /> }>

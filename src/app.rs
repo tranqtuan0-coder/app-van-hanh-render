@@ -45,6 +45,8 @@ pub fn shell(options: LeptosOptions) -> impl IntoView {
                 <script src="/xem/tien-do.js"></script>
                 <script src="/xem/keo-bang.js" defer></script>
                 <script src="/xem/tai-file.js" defer=""></script>
+                // Ảnh nền theo mùa có chiều sâu, pháo hoa, hoa nở
+                <script src="/xem/mua/canh3d.js" defer=""></script>
                 <AutoReload options=options.clone() />
                 <HashedStylesheet options=options.clone() id="leptos"/>
                 <HydrationScripts options/>

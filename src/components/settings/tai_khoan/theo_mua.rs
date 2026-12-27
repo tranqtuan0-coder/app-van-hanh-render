@@ -32,7 +32,7 @@ pub fn TheoMua(off: bool) -> impl IntoView {
         <section class="flex items-center justify-between gap-3 rounded-[14px] border border-ui-line bg-ui-surface px-4 py-4 md:px-[1.125rem]">
             <div>
                 <h2 class="m-0 text-[1.0625rem] font-bold">"Giao diện theo mùa"</h2>
-                <p class="mb-0 mt-1 text-[0.8125rem] text-ui-muted">"Hình rơi và câu chúc dịp lễ. Chỉ đổi cho tài khoản của bạn."</p>
+                <p class="mb-0 mt-1 text-[0.8125rem] text-ui-muted">"Ảnh nền, tông màu và hiệu ứng theo mùa. Chỉ đổi cho tài khoản của bạn."</p>
             </div>
             <CongTac on=on busy=busy on_click=flip label="Giao diện theo mùa" />
         </section>

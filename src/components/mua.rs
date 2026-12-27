@@ -1,11 +1,12 @@
-//! Giao diện theo mùa: hình rơi (`HinhRoi`, đặt một lần ở gốc app) và câu chúc (`LoiChuc`, nằm trong trang nên không che gì).
-//! Hiện ở trang đăng nhập, Trang chủ, trang Tổng quan của từng ứng dụng, lúc chuyển trang và lúc chờ dữ liệu lâu.
-//! Không chặn thao tác (`pointer-events: none`). Chuyển động nằm hết trong `style/tailwind.css` (`.mua`).
+//! Giao diện theo mùa: ảnh nền chụp thật có chiều sâu + câu chúc (`Canh`, đầu Trang chủ, mọi trang Tổng quan, trang đăng nhập),
+//! tông nền cả app theo ảnh, và hình rơi 3D (`HinhRoi`, đặt một lần ở gốc app; hiện lúc vào trang, chuyển trang, chờ dữ liệu lâu).
+//! Không chặn thao tác (`pointer-events: none`). Chuyển động của ảnh: `public/xem/mua/canh3d.js`; của hình rơi: `style/tailwind.css` (`.mua`).
 
 use leptos::prelude::*;
 use leptos_router::hooks::use_location;
 
 use crate::api::mua::SeasonNow;
+use crate::api::mua_canh::{find, Scene};
 use crate::state::UserContext;
 
 #[derive(Clone, Copy)]
@@ -17,25 +18,19 @@ pub struct SeasonContext {
 
 const COUNT: usize = 18;
 
-#[derive(Clone, Copy)]
-enum Shape {
-    Star(&'static str),
-    Dot(&'static str),
-    Paper(&'static str),
-    /// Hoa năm cánh: màu cánh, màu nhụy
-    Flower(&'static str, &'static str),
-    Lantern,
-}
-
-/// Các hình của một kiểu (`api::mua::SHAPES`), dùng xoay vòng.
-fn shapes(key: &str) -> &'static [Shape] {
-    use Shape::*;
+/// Hình của một kiểu (`api::mua::SHAPES`), dùng xoay vòng; file ở `public/xem/mua/roi`.
+fn sprites(key: &str) -> &'static [&'static str] {
     match key {
-        "tuyet" => &[Star("#dc3a34"), Dot("#b5d3ee"), Star("#fbcf1d"), Dot("#b5d3ee")],
-        "phao_giay" => &[Paper("#dc3a34"), Paper("#fbcf1d"), Paper("#2f8fd6"), Paper("#2f9e5b"), Star("#fbcf1d")],
-        "hoa" => &[Flower("#fbcf1d", "#d9822b"), Flower("#f19bb5", "#c93b63"), Flower("#fbcf1d", "#d9822b")],
-        "long_den" => &[Lantern, Star("#fbcf1d"), Star("#ef7d22")],
-        _ => &[Star("#fbcf1d"), Star("#dc3a34")],
+        "hoa" => &["mai", "dao", "mai"],
+        "sen" => &["senhong", "sen"],
+        "li_xi" => &["lixi", "xu", "mai"],
+        "phao_giay" | "phao_hoa" => &["giay", "sao", "xu"],
+        "long_den" => &["den", "sao"],
+        "tuyet" => &["tuyet"],
+        "tim" => &["tim", "dao"],
+        "bong_bay" => &["bong"],
+        "bi_ngo" => &["bingo"],
+        _ => &["sao"],
     }
 }
 
@@ -49,7 +44,12 @@ fn visible(ctx: SeasonContext, user: UserContext) -> Option<SeasonNow> {
     now?.ok().flatten()
 }
 
-/// "dang-nhap": rơi liên tục; "trang": rơi vài lượt rồi thôi để không rối mắt khi đọc số; "cho": chỉ hiện khi đang chờ.
+/// Màu menu và nền trang theo tông ảnh; phần còn lại ở `style/tailwind.css` (`--mua-ben`).
+fn tone(s: &Scene) -> String {
+    format!(":root{{--color-ui-bg:{};--mua-ben:{}}}", s.page, s.side)
+}
+
+/// "dang-nhap": rơi liên tục; "trang": rơi hai lượt rồi thôi để không rối mắt khi đọc số; "cho": chỉ hiện khi đang chờ.
 fn mode(path: &str) -> &'static str {
     match path {
         "/login" => "mua dang-nhap",
@@ -67,78 +67,87 @@ pub fn HinhRoi(#[prop(into)] is_routing: Signal<bool>) -> impl IntoView {
     view! {
         <Transition fallback=|| ()>
             {move || visible(ctx, user).map(|now| {
-                let list = shapes(&now.shape);
+                let list = sprites(&now.shape);
+                // Ngày thường chỉ có ảnh và tông nền, không rơi khắp trang
+                let holiday = !now.label.is_empty();
                 view! {
-                    <div class=move || path.with(|p| mode(p)) class:dang-cho=move || is_routing.get() aria-hidden="true">
-                        // Đổi trang thì rơi lại từ đầu
-                        {move || { path.track(); fall(list) }}
-                        <span class="mua-chuc mua-chuc-noi">{now.text}</span>
-                    </div>
+                    {find(&now.scene).map(|s| view! { <style id="mua-tong" inner_html=tone(s)></style> })}
+                    {holiday.then(|| view! {
+                        <div class=move || path.with(|p| mode(p)) class:dang-cho=move || is_routing.get() aria-hidden="true">
+                            // Đổi trang thì rơi lại từ đầu
+                            {move || { path.track(); fall(list) }}
+                            <span class="mua-chuc mua-chuc-noi">{now.text}</span>
+                        </div>
+                    })}
                 }
             })}
         </Transition>
         {move || ctx.preview.get().map(|now| view! {
             <div class="mua dang-nhap xem-thu" aria-hidden="true">
-                {fall(shapes(&now.shape))}
-                <span class="mua-chuc mua-chuc-noi">{now.text}</span>
+                {scene_view(now.clone(), "canh-xem-thu")}
+                {fall(sprites(&now.shape))}
             </div>
         })}
     }
 }
 
-/// Câu chúc nằm trong trang.
+/// Ảnh nền có chiều sâu và câu chúc, đặt ở đầu trang. `kind`: "canh-trang-chu", "canh-tong-quan", "canh-dang-nhap".
 #[component]
-pub fn LoiChuc() -> impl IntoView {
+pub fn Canh(kind: &'static str) -> impl IntoView {
     let ctx = expect_context::<SeasonContext>();
     let user = expect_context::<UserContext>();
     view! {
         <Transition fallback=|| ()>
-            {move || visible(ctx, user).map(|now| view! { <p class="mua-chuc" data-testid="loi-chuc">{now.text}</p> })}
+            {move || visible(ctx, user).map(|now| scene_view(now, kind))}
         </Transition>
     }
 }
 
+/// `object-position` dọc (%) để chỗ chính của ảnh nằm giữa khung. `part` = khung cao bằng bao nhiêu phần ảnh (ảnh 3:2 phủ hết bề ngang).
+fn position(focus: u8, part: f64) -> u8 {
+    ((f64::from(focus) / 100.0 - part / 2.0) / (1.0 - part) * 100.0).clamp(0.0, 100.0).round() as u8
+}
+
+fn scene_view(now: SeasonNow, kind: &'static str) -> Option<impl IntoView> {
+    let s = find(&now.scene)?;
+    // Trang chủ: khung ảnh dài xuống sau hàng thẻ đầu nên chỗ nhìn thấy là phần trên
+    let y = if kind == "canh-tong-quan" { position(s.focus, 0.36) } else { position(s.focus + 9, 0.72) };
+    let base = format!("/xem/mua/anh/{}", s.key);
+    Some(view! {
+        <section class=format!("canh {kind}") class:chu-dam=s.dark_text data-testid="canh-mua" data-canh=s.key>
+            <div class="canh-anh" aria-hidden="true">
+                <picture>
+                    <source media="(max-width: 767px)" srcset=format!("{base}-nho.webp") />
+                    <img src=format!("{base}.webp") alt="" style=format!("object-position:50% {y}%") />
+                </picture>
+                <canvas class="canh-3d" data-canh=s.key data-y=y data-nuoc=s.water data-dem=u8::from(s.night) data-suong=u8::from(s.mist)></canvas>
+                <canvas class="canh-3d" data-canh=s.key data-y=y data-hat=now.shape></canvas>
+            </div>
+            <div class="canh-chu">
+                {(!now.label.is_empty()).then(|| view! { <span class="canh-nhan">{now.label}</span> })}
+                <p class="m-0" data-testid="loi-chuc">{now.text}</p>
+            </div>
+            {(!s.place.is_empty()).then(|| view! { <span class="canh-nhan canh-noi">{s.place}</span> })}
+        </section>
+    })
+}
+
 /// Vị trí, cỡ, tốc độ tính từ số thứ tự (không ngẫu nhiên) để máy chủ và trình duyệt ra cùng một HTML.
-fn fall(list: &'static [Shape]) -> impl IntoView {
+fn fall(list: &'static [&'static str]) -> impl IntoView {
     (0..COUNT)
         .map(|i| {
             let left = (i * 37 + 5) % 100;
             let secs = 9 + (i * 5) % 7;
             let delay = (i * 7) % 13;
-            let size = 10 + (i * 3) % 9;
+            // Ba lớp gần, vừa, xa
+            let size = [2.0, 3.0, 4.5][i % 3];
             view! {
-                <i style=format!("left:{left}%;width:{size}px;height:{size}px;animation-duration:{secs}s;animation-delay:-{delay}s")>
-                    {draw(list[i % list.len()])}
+                <i style=format!("left:{left}%;width:{size}rem;animation-duration:{secs}s;animation-delay:-{delay}s")>
+                    <img src=format!("/xem/mua/roi/{}.webp", list[i % list.len()]) alt="" />
                 </i>
             }
         })
         .collect_view()
-}
-
-fn draw(shape: Shape) -> AnyView {
-    match shape {
-        Shape::Star(c) => view! { <svg viewBox="0 0 24 24"><path fill=c d="M12 1l3.2 7.3 7.8.7-5.9 5.2 1.8 7.8L12 17.900l-6.9 4.1 1.8-7.800L1 9l7.8-.7z"/></svg> }.into_any(),
-        Shape::Dot(c) => view! { <svg viewBox="0 0 24 24"><circle fill=c cx="12" cy="12" r="9"/></svg> }.into_any(),
-        Shape::Paper(c) => view! { <svg viewBox="0 0 24 24"><rect fill=c x="7" y="3" width="10" height="18" rx="2"/></svg> }.into_any(),
-        Shape::Flower(c, core) => view! {
-            <svg viewBox="0 0 24 24">
-                <g fill=c>
-                    <circle cx="12" cy="5.5" r="4.8"/><circle cx="18.2" cy="10" r="4.8"/><circle cx="15.8" cy="17.3" r="4.8"/>
-                    <circle cx="8.2" cy="17.3" r="4.8"/><circle cx="5.8" cy="10" r="4.8"/>
-                </g>
-                <circle fill=core cx="12" cy="12" r="3"/>
-            </svg>
-        }
-        .into_any(),
-        Shape::Lantern => view! {
-            <svg viewBox="0 0 24 24">
-                <path fill="#fbcf1d" d="M8 3h8v3H8zM8 17h8v2H8zM11 19h2v5h-2z"/>
-                <ellipse fill="#dc3a34" cx="12" cy="11.5" rx="9" ry="6.5"/>
-                <path fill="#fbcf1d" d="M11.4 5h1.200v13h-1.200z"/>
-            </svg>
-        }
-        .into_any(),
-    }
 }
 
 #[cfg(test)]
@@ -154,6 +163,21 @@ mod tests {
         for p in ["/equipment", "/events", "/settings", "/sua-chua"] {
             assert_eq!(mode(p), "mua cho", "{p}");
         }
+    }
+
+    #[test]
+    fn hinh_roi_co_file() {
+        let dir = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../public/xem/mua/roi"));
+        for (key, _) in crate::api::mua::SHAPES {
+            for f in sprites(key) {
+                assert!(dir.join(format!("{f}.webp")).is_file(), "{f}");
+            }
+        }
+    }
+
+    #[test]
+    fn cho_dat_anh() {
+        assert_eq!((position(50, 0.5), position(0, 0.5), position(100, 0.5)), (50, 0, 100));
     }
 
     #[test]

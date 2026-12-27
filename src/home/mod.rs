@@ -15,7 +15,7 @@ use leptos::prelude::*;
 
 use crate::browser::hard_navigate;
 use crate::components::app_header::AppShell;
-use crate::components::mua::LoiChuc;
+use crate::components::mua::Canh;
 use crate::components::nav::card_order;
 use crate::components::ui::errors_visible;
 use crate::state::{FeaturesContext, UserContext};
@@ -54,7 +54,7 @@ pub fn HomePage() -> impl IntoView {
         <AppShell>
             // Spacing per Main.dc.html (desktop 28/32/40) and Mobile.dc.html (16)
             <main class="flex flex-1 flex-col gap-6 p-4 md:px-8 md:pb-10 md:pt-7">
-                <LoiChuc />
+                <Canh kind="canh-trang-chu" />
                 // The list of cards depends on a Resource (`features`), so it is built inside Suspense. The cards only receive
                 // ready-made Resource handles: no Resource may be created after the `.await` below.
                 <Suspense fallback=|| view! { <div class="min-h-[10.25rem]" aria-busy="true"></div> }>

@@ -485,13 +485,189 @@ html:not([data-hydrated]) body::before {
   box-shadow: 0 1px 0 var(--color-ui-accent-dark);
 }
 
-/* Giao diện theo mùa (src/components/mua.rs): hình rơi, câu chúc. Không chặn thao tác, chỉ dùng transform nên nhẹ máy. */
+/* Giao diện theo mùa (src/components/mua.rs): ảnh nền có chiều sâu, câu chúc, hình rơi. Không chặn thao tác. */
+@font-face {
+  font-family: "Playfair Mua";
+  font-style: italic;
+  font-weight: 600;
+  font-display: swap;
+  src: url("/xem/mua/playfair-display-vietnamese-600-italic.woff2") format("woff2");
+  unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB;
+}
+@font-face {
+  font-family: "Playfair Mua";
+  font-style: italic;
+  font-weight: 600;
+  font-display: swap;
+  src: url("/xem/mua/playfair-display-latin-600-italic.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+2000-206F;
+}
+/* Tông nền theo ảnh: `#mua-tong` đặt --color-ui-bg (nền trang) và --mua-ben (menu); menu nền đậm, chữ sáng */
+html:has(#mua-tong) body {
+  background-color: var(--color-ui-bg);
+}
+html:has(#mua-tong) :is(aside[aria-label="Menu"], .mobile-top-bar, .bottom-nav) {
+  --color-ui-surface: var(--mua-ben);
+  --color-ui-ink: #ffffff;
+  --color-ui-ink-2: #eef1f2;
+  --color-ui-ink-3: #dfe4e6;
+  --color-ui-muted: #cfd6d9;
+  --color-ui-accent: #ffffff;
+  --color-ui-accent-2: #ffffff;
+  --color-ui-accent-bg: rgb(255 255 255 / 0.18);
+  --color-ui-accent-bg-soft: rgb(255 255 255 / 0.12);
+  --color-ui-chip: rgb(255 255 255 / 0.16);
+  --color-ui-chip-soft: rgb(255 255 255 / 0.1);
+  --color-ui-line: rgb(255 255 255 / 0.2);
+  --color-ui-line-soft: rgb(255 255 255 / 0.14);
+  --color-ui-line-strong: rgb(255 255 255 / 0.26);
+  --color-ui-ok: #4ade80;
+}
+.canh {
+  --cao: clamp(14rem, 29vw, 34rem);
+  position: relative;
+  flex: none;
+  height: var(--cao);
+  color: #ffffff;
+  text-shadow: 0 1px 3px rgb(0 0 0 / 0.65), 0 2px 18px rgb(0 0 0 / 0.55);
+  pointer-events: none;
+}
+.canh.chu-dam {
+  color: #10261c;
+  text-shadow: 0 0 1rem rgb(255 255 255 / 0.85);
+}
+.canh-anh {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.canh-anh img,
+.canh-anh canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.canh-anh img {
+  object-fit: cover;
+}
+.canh-anh canvas:not([data-hat]) {
+  opacity: 0;
+  transition: opacity 0.5s;
+}
+/* Trang chủ: ảnh kéo dài xuống sau hàng thẻ đầu rồi tan vào nền trang */
+.canh-trang-chu {
+  z-index: -1;
+  margin: -1rem -1rem -0.5rem;
+}
+main:has(> .canh-trang-chu) {
+  isolation: isolate;
+}
+.canh-trang-chu .canh-anh {
+  bottom: auto;
+  height: calc(var(--cao) * 1.4);
+  mask-image: linear-gradient(#000 74%, transparent);
+}
+.canh-tong-quan {
+  --cao: clamp(9.5rem, 19vw, 22rem);
+  margin: -1rem -1rem 0;
+}
+.canh-dang-nhap,
+.canh-xem-thu {
+  position: absolute;
+  inset: 0;
+  height: auto;
+}
+.canh-dang-nhap {
+  position: fixed;
+}
+.canh-chu {
+  position: absolute;
+  isolation: isolate;
+  top: 1rem;
+  left: 1.125rem;
+  max-width: 15rem;
+  font: italic 600 1.875rem/1.14 "Playfair Mua", Georgia, serif;
+  text-wrap: balance;
+}
+/* Quầng tối mềm chỉ sau câu chúc, để hoa và pháo hoa bay ngang vẫn đọc được */
+.canh:not(.chu-dam) > .canh-chu::before {
+  content: "";
+  position: absolute;
+  inset: -3.5rem -5rem;
+  z-index: -1;
+  background: radial-gradient(closest-side, rgb(0 0 0 / 0.5), rgb(0 0 0 / 0.3) 55%, transparent);
+}
+.canh-nhan {
+  display: inline-block;
+  padding: 0.25rem 0.75rem;
+  border-radius: 9999px;
+  background: rgb(0 0 0 / 0.58);
+  color: #ffffff;
+  font: 600 0.75rem/1.4 var(--font-sans);
+  text-shadow: none;
+}
+.canh-noi {
+  position: absolute;
+  right: 0.875rem;
+  bottom: 0.75rem;
+}
+:is(.canh-dang-nhap, .canh-xem-thu) > .canh-noi {
+  bottom: calc(1rem + env(safe-area-inset-bottom));
+}
+@media (max-width: 767px) {
+  /* Ô đăng nhập nằm sát đáy, không còn chỗ cho địa danh */
+  .canh-dang-nhap > .canh-noi {
+    display: none;
+  }
+}
+@media (min-width: 768px) {
+  .canh-trang-chu {
+    margin: -1.75rem -2rem -0.5rem;
+  }
+  .canh-tong-quan {
+    margin: -1.5rem -2rem 0;
+  }
+  .canh-chu {
+    top: 2rem;
+    left: 2.5rem;
+    max-width: 23rem;
+    font-size: 3.25rem;
+  }
+  .canh-tong-quan > .canh-chu {
+    top: 1.5rem;
+    max-width: 55rem;
+    font-size: 2.625rem;
+  }
+  .canh-nhan {
+    font-size: 0.8125rem;
+  }
+  .canh-noi {
+    right: 2rem;
+    bottom: 1.25rem;
+  }
+}
+/* Đăng nhập: ô đăng nhập nằm bên phải để thấy cảnh */
+.nen-dang-nhap:has(> .canh) .the-dang-nhap {
+  z-index: 1;
+}
+.nen-dang-nhap:has(> .canh) {
+  justify-content: flex-end;
+}
+@media (min-width: 1024px) {
+  .nen-dang-nhap:has(> .canh) {
+    align-items: flex-end;
+    justify-content: center;
+    padding-right: 7vw;
+  }
+}
 .mua {
   position: fixed;
   inset: 0;
   z-index: 10;
   overflow: hidden;
   pointer-events: none;
+  perspective: 45rem;
 }
 .mua.cho,
 .mua > .mua-chuc-noi {
@@ -504,8 +680,7 @@ body:has(.slow-spinner) .mua.cho {
   z-index: 60;
   animation: mua-hien 0.4s 0.4s both;
 }
-.mua.cho > .mua-chuc-noi,
-.mua.xem-thu > .mua-chuc-noi {
+.mua.cho > .mua-chuc-noi {
   display: block;
 }
 .mua.xem-thu {
@@ -513,32 +688,26 @@ body:has(.slow-spinner) .mua.cho {
 }
 .mua > i {
   position: absolute;
-  top: -2rem;
+  top: -5rem;
   animation: mua-roi linear infinite;
 }
 /* Trang có số liệu: rơi hai lượt rồi thôi */
 .mua.trang > i {
   animation-iteration-count: 2;
 }
-.mua svg {
+.mua > i > img {
   display: block;
   width: 100%;
-  height: 100%;
+  filter: drop-shadow(0 0.375rem 0.3125rem rgb(0 0 0 / 0.3));
 }
 .mua-chuc {
-  align-self: center;
   width: fit-content;
   max-width: calc(100vw - 2rem);
-  margin: 0 auto;
   padding: 0.5rem 1.25rem;
-  border: 1px solid #efb4b1;
   border-radius: 9999px;
-  background: #ffffff;
-  box-shadow: 0 8px 20px -4px rgb(198 40 40 / 0.28);
-  color: #c62828;
-  font-size: 1.0625rem;
-  font-weight: 700;
-  letter-spacing: 0.02em;
+  background: rgb(0 0 0 / 0.62);
+  color: #ffffff;
+  font: italic 600 1.375rem/1.3 "Playfair Mua", Georgia, serif;
   text-align: center;
 }
 .mua-chuc-noi {
@@ -547,10 +716,11 @@ body:has(.slow-spinner) .mua.cho {
   left: 50%;
   translate: -50% 0;
 }
+/* Xoay quanh ba trục, lúc gần lúc xa */
 @keyframes mua-roi {
-  from { transform: translate3d(0, 0, 0) rotate(0); }
-  50% { transform: translate3d(1.5rem, 52vh, 0) rotate(180deg); }
-  to { transform: translate3d(-0.5rem, calc(100vh + 4rem), 0) rotate(360deg); }
+  0% { transform: translate3d(0, 0, 0) rotate3d(1, 1, 0, 0deg) rotateZ(-15deg); }
+  50% { transform: translate3d(2.5rem, 58vh, 5rem) rotate3d(1, 1, 0, 180deg) rotateZ(25deg); }
+  100% { transform: translate3d(-1rem, calc(100vh + 11rem), -2rem) rotate3d(1, 1, 0, 360deg) rotateZ(-15deg); }
 }
 @keyframes mua-hien {
   from { opacity: 0; }

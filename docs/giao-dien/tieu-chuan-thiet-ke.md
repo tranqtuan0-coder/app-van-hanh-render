@@ -94,12 +94,17 @@ Khi thêm ứng dụng mới:
 
 > Người dùng yêu cầu (23/12/2026): "giao diện thay đổi theo mùa. Có thể bật tắt được", "Thêm ở trang tổng quan của mỗi thẻ luôn đi", "Có thêm ngày lễ được không" · `src/api/mua.rs`, `src/server/mua.rs`, `src/components/mua.rs`, `cai_dat_ung_dung/theo_mua.rs`, `tai_khoan/theo_mua.rs`, migration 0047
 
-- Hình rơi và câu chúc hiện ở: trang đăng nhập (rơi liên tục), Trang chủ và Tổng quan của từng ứng dụng (rơi hai lượt rồi thôi), lúc chuyển trang hoặc chờ dữ liệu lâu. Trang bảng, form thì không.
-- Hình không chặn thao tác (`pointer-events: none`); câu chúc nằm trong trang, không đè nội dung. Máy đặt "giảm chuyển động" chỉ có câu chúc.
+> 🔒 **CHỐT đổi sang ảnh chụp thật, chuyển động 3D (27/12/2026):** "lấy trực tiếp từ web site thiết kế, đừng tự vẽ", "ngày tết thay đổi mỗi ngày một giao diện", "tông nền trang web đổi theo tone nền giao diện", "độ nét chứ không phải đậm và rực rỡ", "ok. làm đi. luôn mở ở trang tổng quan", "phải có hiệu ứng 3d", "pháo hoa thì phải là pháo hoa có hiệu ứng nổ", "như đang búp nở thành hoa" · nhánh `chen-anh-nhieu-file`, migration 0075
+
+- **Ảnh nền** (`Canh`, `src/api/mua_canh.rs`): ảnh chụp thật, sắc nét, không phủ màu, không làm mờ. Hiện ở đầu Trang chủ, đầu mọi trang Tổng quan, trang đăng nhập (kín màn hình, ô đăng nhập nằm bên phải). Nguồn ảnh: `nguon-anh-mua.md`.
+- **Tết mỗi ngày một ảnh:** 23 tháng Chạp tới mùng 7. Ngày lễ khác mỗi lễ một ảnh. Ngày thường mỗi tháng một danh lam thắng cảnh.
+- **Tông nền:** nền trang và menu của cả app đổi theo tông ảnh (`#mua-tong`). Tắt giao diện theo mùa thì về màu cũ.
+- **Chuyển động 3D** (`public/xem/mua/canh3d.js`): chỗ gần, chỗ xa trong ảnh dịch khác nhau; nước gợn; đèn đêm lấp lánh; sương trôi; pháo hoa nổ, tàn rủ xuống; búp sen bung từng cánh; mai, đào nở rồi rơi; hình rơi xoay 3D. Máy đặt "giảm chuyển động" hoặc không có WebGL thì hiện ảnh tĩnh.
+- Trang bảng, form không có ảnh, chỉ đổi tông nền. Hình không chặn thao tác (`pointer-events: none`).
 - Trang Tổng quan của ứng dụng mới dùng `overview_page` và đường dẫn kết thúc bằng `/tong-quan` thì tự có, không phải làm thêm.
-- Admin: Cài đặt › Cài đặt ứng dụng › Giao diện theo mùa: công tắc cho cả app; từng ngày lễ đổi được ngày, hình rơi, câu chúc, Xem thử 8 giây; **+ Thêm ngày lễ** (tối đa 50, lặp hằng năm hoặc một lần), xóa được ngày tự thêm, mùa có sẵn chỉ tắt. Mọi thay đổi có trong Nhật ký.
+- Admin: Cài đặt › Cài đặt giao diện › Giao diện theo mùa: công tắc cho cả app; từng ngày lễ đổi được ngày, hiệu ứng, câu chúc, ảnh nền, Xem thử 8 giây; dòng **Ngày thường** tắt riêng được; **+ Thêm ngày lễ** (tối đa 50, lặp hằng năm hoặc một lần), xóa được ngày tự thêm, mùa có sẵn chỉ tắt. Mọi thay đổi có trong Nhật ký.
 - Mỗi người tự tắt ở Cài đặt › Tài khoản của tôi.
-- Tết và Trung thu theo âm lịch: Admin chọn ngày mỗi năm, chưa chọn thì chưa hiện. Trùng ngày thì ngày tự thêm được ưu tiên.
+- Tết, Giỗ Tổ, Vu Lan, Trung thu: app tự tính ngày âm lịch (`src/api/am_lich.rs`). Admin nhập ngày riêng thì dùng ngày đó, qua ngày rồi thì tự tính lại. Trùng ngày thì ngày tự thêm được ưu tiên.
 
 ## 8. Công tắc
 

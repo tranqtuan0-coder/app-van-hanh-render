@@ -3,7 +3,7 @@
 > Mục đích: người mới (hoặc AI mới) đọc trong vài phút là biết **đã làm gì, đang làm gì, làm gì tiếp**, không làm trùng.
 > **Quy tắc:** xong mỗi phần (merge vào `main`) hoặc người dùng trả lời một câu hỏi → **cập nhật file này và `docs/viec-con-lai.md` ngay**, ghi ngày và commit. Không xóa dòng cũ ở mục 5.
 
-**Cập nhật lần cuối:** 26/12/2026 (xem commit mới nhất của `main`).
+**Cập nhật lần cuối:** 27/12/2026 (xem commit mới nhất của `main`).
 
 > **Chế độ tự làm (anh yêu cầu 22/12/2026):** "Task có sẵn, em tự lên lịch làm. Xong phần nào tự làm tiếp cho đến khi hoàn thành; hết token thì khi có lại tự chạy. Chỉ hỏi anh khi cần anh chốt." → Làm lần lượt nhóm A của `docs/viec-con-lai.md`; việc cần chốt thì ghi câu hỏi (có đề xuất) vào nhóm B rồi chuyển việc khác. Có lịch kiểm tra tự động 2 giờ/lần trong phiên Claude Code đang làm.
 
@@ -51,6 +51,7 @@ Gom về `docs/viec-con-lai.md` nhóm B, C, D (người dùng 26/12/2026: "gom v
 
 | Ngày | Việc | Commit (dev `main`) |
 |---|---|---|
+| 27/12/2026 | **Giao diện theo mùa bằng ảnh chụp thật, chuyển động 3D** (migration 0075): 31 ảnh, Tết mỗi ngày một ảnh (23 tháng Chạp tới mùng 7), 13 dịp lễ khác, ngày thường mỗi tháng một danh lam; tông nền và menu cả app theo ảnh; pháo hoa nổ, búp sen nở; Tết, Giỗ Tổ, Vu Lan, Trung thu app tự tính ngày âm. Quy tắc: `giao-dien/tieu-chuan-thiet-ke.md` mục 7; nguồn ảnh: `giao-dien/nguon-anh-mua.md`. 985 test đạt, 0 hỏng, 5 bỏ qua; xem trên trình duyệt máy tính và iPhone giả lập. Chưa thử điện thoại thật | nhánh `chen-anh-nhieu-file` |
 | 26/12/2026 | **Nhóm A, C, D của `viec-con-lai.md`:** Chèn ảnh nhiều file, nhiều sheet một lượt; hàng chờ ghi Sheet lưu cùng lúc với dữ liệu (L053); file lớn ở Chèn ảnh xếp hàng, RAM lúc chạy từ 719 MB còn 324 MB; xuất CHECKS-CC-DC ghi nhật ký (migration 0074). Bấm thử bằng tài khoản Người theo dõi: thẻ tự tạo (thêm, sửa, xóa dòng của mình; dòng người khác và dòng quá hạn bị từ chối), Hồ sơ (thêm hạng mục, thêm hướng dẫn) với Google giả. Chưa thử Google thật. 979 test đạt, 0 hỏng, 5 bỏ qua. Bản `96de0ea` dựng trong giới hạn cứng 4 GB, cao nhất 3.476 MB (khoi_the), 52 phút | nhánh `chen-anh-nhieu-file` |
 | 26/12/2026 | **Chèn ảnh, hiện ảnh: một kiểu cho mọi nơi** (Sửa chữa, thiết bị, form QR, Vật tư, thẻ tự tạo), không đổi nơi lưu; sửa L047. Người dùng xem ảnh, đồng ý merge 26/12/2026. 957 test đạt, 0 hỏng, 5 bỏ qua; bấm thử máy tính và iPhone giả lập. Chưa thử điện thoại thật. Bản `a16d91c` dựng trong giới hạn cứng 4 GB, cao nhất 3.387 MB (khoi_the), 44 phút. Nơi lưu ảnh: còn ở mục 4 | nhánh `anh-mot-kieu` (merge commit này) |
 | 26/12/2026 | **Chặn đồng bộ Banquet khi mất hơn một nửa số tiệc.** Người dùng đồng ý làm 26/12/2026. Điểm tự chọn: chỉ áp dụng khi đang có từ 10 tiệc; đếm theo từng ngày nên sửa giờ, sảnh, số khách không tính là mất, dời sang ngày khác có tính; tự đồng bộ thì dừng, không ghi gì, chờ Admin xem trước và tick. 955 test đạt, 0 hỏng, 5 bỏ qua; bấm thử trình duyệt với Google giả: 15 còn 10 không hỏi, 15 còn 6 khóa nút tới khi tick. Chưa thử Sheet thật | nhánh `banquet-chan-xoa` (merge commit này) |

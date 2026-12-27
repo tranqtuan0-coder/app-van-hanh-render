@@ -1,3 +1,4 @@
+pub mod am_lich;
 pub mod annual;
 pub mod apps;
 pub mod auth;
@@ -16,6 +17,7 @@ pub mod maintenance_summary;
 pub mod monthly;
 pub mod giao_dien;
 pub mod mua;
+pub mod mua_canh;
 pub mod nhieu_bang;
 pub mod nhat_ky;
 pub mod period;

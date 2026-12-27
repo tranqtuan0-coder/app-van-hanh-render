@@ -51,26 +51,26 @@ pub async fn settings() -> Result<SeasonSettings, ServerFnError> {
     read(db::pool()).await.map_err(db_error)
 }
 
-type Row = (String, String, bool, String, bool, String, String, String);
+type Row = (String, String, bool, String, bool, String, String, String, String);
 
 async fn read(pool: &PgPool) -> Result<SeasonSettings, sqlx::Error> {
-    let rows: Vec<Row> = sqlx::query_as("SELECT khoa, ten, hang_nam, hinh, bat, tu, den, cau FROM mua_trang_tri ORDER BY tu, khoa").fetch_all(pool).await?;
+    let rows: Vec<Row> = sqlx::query_as("SELECT khoa, ten, hang_nam, hinh, bat, tu, den, cau, canh FROM mua_trang_tri ORDER BY tu, khoa").fetch_all(pool).await?;
     let mut s = SeasonSettings::default();
-    for (key, name, yearly, shape, on, from, to, text) in rows {
+    for (key, name, yearly, shape, on, from, to, text, scene) in rows {
         if key == MASTER {
             s.on = on;
         } else if let Some(item) = s.list.iter_mut().find(|i| i.key == key) {
             // Tên và kiểu lặp của mùa có sẵn lấy theo code
-            *item = SeasonSetting { shape, on, from, to, text, ..item.clone() };
+            *item = SeasonSetting { shape, on, from, to, text, scene, ..item.clone() };
         } else if key.starts_with(OWN) {
-            s.list.push(SeasonSetting { key, name, yearly, shape, on, from, to, text });
+            s.list.push(SeasonSetting { key, name, yearly, shape, on, from, to, text, scene });
         }
     }
     Ok(s)
 }
 
 pub async fn save_master(user: &AuthUser, on: bool) -> Result<(), ServerFnError> {
-    let row = SeasonSetting { key: MASTER.into(), name: String::new(), yearly: true, shape: String::new(), on, from: String::new(), to: String::new(), text: String::new() };
+    let row = SeasonSetting { key: MASTER.into(), name: String::new(), yearly: true, shape: String::new(), on, from: String::new(), to: String::new(), text: String::new(), scene: String::new() };
     let summary = if on { "Bật giao diện theo mùa" } else { "Tắt giao diện theo mùa" };
     write(db::pool(), user.id, &row, summary).await.map_err(db_error)?;
     forget();
@@ -122,9 +122,9 @@ async fn write(pool: &PgPool, actor: Uuid, row: &SeasonSetting, summary: &str) -
     let before = read(pool).await?;
     let mut tx = pool.begin().await?;
     sqlx::query(
-        "INSERT INTO mua_trang_tri (khoa, bat, tu, den, cau, nguoi_sua, ten, hang_nam, hinh) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) \
+        "INSERT INTO mua_trang_tri (khoa, bat, tu, den, cau, nguoi_sua, ten, hang_nam, hinh, canh) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) \
          ON CONFLICT (khoa) DO UPDATE SET bat = EXCLUDED.bat, tu = EXCLUDED.tu, den = EXCLUDED.den, cau = EXCLUDED.cau, \
-             ten = EXCLUDED.ten, hang_nam = EXCLUDED.hang_nam, hinh = EXCLUDED.hinh, nguoi_sua = EXCLUDED.nguoi_sua, sua_luc = now()",
+             ten = EXCLUDED.ten, hang_nam = EXCLUDED.hang_nam, hinh = EXCLUDED.hinh, canh = EXCLUDED.canh, nguoi_sua = EXCLUDED.nguoi_sua, sua_luc = now()",
     )
     .bind(&row.key)
     .bind(row.on)
@@ -135,6 +135,7 @@ async fn write(pool: &PgPool, actor: Uuid, row: &SeasonSetting, summary: &str) -
     .bind(&row.name)
     .bind(row.yearly)
     .bind(&row.shape)
+    .bind(&row.scene)
     .execute(&mut *tx)
     .await?;
     let old = if row.key == MASTER { json!({ "on": before.on }) } else { json!(before.list.iter().find(|i| i.key == row.key)) };
@@ -171,7 +172,7 @@ mod tests {
         db::run_migrations(&pool).await.unwrap();
         let user: Uuid = sqlx::query_scalar("INSERT INTO users (username, full_name, password_hash, role) VALUES ('thu', 'Thử', 'x', 'ADMIN') RETURNING id").fetch_one(&pool).await.unwrap();
         assert_eq!(read(&pool).await.unwrap(), SeasonSettings::default());
-        let own = SeasonSetting { key: "rieng_x".into(), name: "8/3".into(), yearly: true, shape: "hoa".into(), on: true, from: "03-08".into(), to: "03-08".into(), text: "Chúc mừng 8/3".into() };
+        let own = SeasonSetting { key: "rieng_x".into(), name: "8/3".into(), yearly: true, shape: "hoa".into(), on: true, from: "03-08".into(), to: "03-08".into(), text: "Chúc mừng 8/3".into(), scene: "phu_nu".into() };
         write(&pool, user, &own, "Thêm").await.unwrap();
         let mut noel = SeasonSettings::default().list[0].clone();
         noel.text = "Noel vui".into();
