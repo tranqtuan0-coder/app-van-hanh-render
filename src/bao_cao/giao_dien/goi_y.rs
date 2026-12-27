@@ -6,6 +6,7 @@ use super::chung::*;
 use super::trang_thai::{AnhSlide, Soan};
 use crate::bao_cao::api::{baocao_goi_y, baocao_xoa_mau, MauLuu};
 use crate::bao_cao::diem::{diem, DIEM_TU_CHON};
+use crate::bao_cao::ket_hop::KetHop;
 use crate::bao_cao::kieu::*;
 use crate::components::ui::err_text;
 
@@ -27,8 +28,8 @@ fn cach_khac(mut slide: Vec<Slide>, lan: usize) -> Vec<Slide> {
 
 #[component]
 pub fn BuocGoiY(soan: Soan) -> impl IntoView {
-    let tai = Action::new(|k: &(KyBaoCao, SoVoi, Vec<String>)| baocao_goi_y(k.0, k.1, k.2.clone()));
-    tai.dispatch(soan.noi.with_untracked(|n| (n.ky, n.so_voi, n.nguon.clone())));
+    let tai = Action::new(|k: &(KyBaoCao, SoVoi, Vec<String>, KetHop)| baocao_goi_y(k.0, k.1, k.2.clone(), k.3.clone()));
+    tai.dispatch(soan.noi.with_untracked(|n| (n.ky, n.so_voi, n.nguon.clone(), n.ket_hop.clone())));
     // (bộ đang chọn, lượt "Gợi ý khác")
     let bo = RwSignal::new(None::<(usize, usize)>);
     let dat = move |i: usize, lan: usize| {

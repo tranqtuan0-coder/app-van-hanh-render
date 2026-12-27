@@ -185,7 +185,7 @@ fn bieu_do(s: &mut String, b: &BieuDo) {
 
 fn viet_so(b: &BieuDo) -> impl Fn(f64) -> String {
     let v = || b.chuoi.iter().flat_map(|c| &c.2).flatten();
-    let le = (v().copied().fold(0.0, f64::max) < 100.0 && v().any(|v| v.fract().abs() > 1e-9)) as usize;
+    let le = (v().map(|v| v.abs()).fold(0.0, f64::max) < 100.0 && v().any(|v| v.fract().abs() > 1e-9)) as usize;
     move |x| viet(x, le)
 }
 
@@ -230,9 +230,13 @@ fn ngang(s: &mut String, b: &BieuDo, o: Khung) {
     let co = b.co;
     let viet = viet_so(b);
     let max = b.chuoi.iter().flat_map(|c| &c.2).flatten().copied().fold(0.0, f64::max).max(1e-9);
+    let min = b.chuoi.iter().flat_map(|c| &c.2).flatten().copied().fold(0.0, f64::min);
     let nhan = b.nhan.iter().map(|n| rong_chu(n, co, false)).fold(0.0, f64::max).min(o.w * 0.4) + 0.1;
     let x0 = o.x + nhan;
-    let rong = o.w - nhan - if b.so { 0.8 } else { 0.1 };
+    let so_rong = if b.so { 0.8 } else { 0.1 };
+    let rong = o.w - nhan - so_rong - if min < 0.0 { so_rong } else { 0.0 };
+    // Có số âm: mốc 0 lùi vào trong
+    let goc = x0 + if min < 0.0 { so_rong + -min / (max - min) * rong } else { 0.0 };
     let (cao, n) = (o.h / b.nhan.len().max(1) as f64, b.chuoi.len().max(1) as f64);
     let day = cao / (n + 0.55);
     for (i, t) in b.nhan.iter().enumerate() {
@@ -240,14 +244,16 @@ fn ngang(s: &mut String, b: &BieuDo, o: Khung) {
         dong(s, (x0 - 0.1) * I, (y + cao / 2.0) * I, co, false, &b.mau_mo, "end", &cat_vua(t, co, false, nhan - 0.1, 1));
         for (j, (ten, m, so)) in b.chuoi.iter().enumerate() {
             let Some(v) = so.get(i).copied().flatten() else { continue };
-            let (yy, w) = (y + day * (0.275 + j as f64), (v.max(0.0) / max * rong).max(0.0));
-            let _ = write!(s, r##"<rect x="{:.1}" y="{:.1}" width="{:.1}" height="{:.1}" fill="#{m}"{}><title>{} · {}: {}</title></rect>"##, x0 * I, yy * I, w * I, day * I, vien_cot(b), thoat(t), thoat(ten), viet(v));
+            let (yy, w) = (y + day * (0.275 + j as f64), v.abs() / (max - min) * rong);
+            let trai = if v < 0.0 { goc - w } else { goc };
+            let _ = write!(s, r##"<rect x="{:.1}" y="{:.1}" width="{:.1}" height="{:.1}" fill="#{m}"{}><title>{} · {}: {}</title></rect>"##, trai * I, yy * I, w * I, day * I, vien_cot(b), thoat(t), thoat(ten), viet(v));
             if b.so {
-                dong(s, (x0 + w + 0.06) * I, (yy + day / 2.0) * I, co, false, &b.mau_chu, "start", &viet(v));
+                let (x, neo) = if v < 0.0 { (trai - 0.06, "end") } else { (goc + w + 0.06, "start") };
+                dong(s, x * I, (yy + day / 2.0) * I, co, false, &b.mau_chu, neo, &viet(v));
             }
         }
     }
-    let _ = write!(s, r##"<line x1="{0:.1}" y1="{1:.1}" x2="{0:.1}" y2="{2:.1}" stroke="#{3}"/>"##, x0 * I, o.y * I, (o.y + o.h) * I, b.mau_luoi);
+    let _ = write!(s, r##"<line x1="{0:.1}" y1="{1:.1}" x2="{0:.1}" y2="{2:.1}" stroke="#{3}"/>"##, goc * I, o.y * I, (o.y + o.h) * I, b.mau_luoi);
 }
 
 fn doc(s: &mut String, b: &BieuDo, o: Khung) {
@@ -257,9 +263,12 @@ fn doc(s: &mut String, b: &BieuDo, o: Khung) {
     let chong = b.kieu == KieuBieuDo::CotChong;
     let tai = |i: usize| b.chuoi.iter().filter_map(move |c| c.2.get(i).copied().flatten());
     let lon = (0..n).map(|i| if chong { tai(i).sum() } else { tai(i).fold(0.0, f64::max) }).chain(b.duong.as_ref().map(|d| d.2)).fold(0.0, f64::max);
-    let bc = buoc(lon);
-    let max = (lon / bc).ceil().max(1.0) * bc;
-    let trai = if b.so { 0.05 } else { (0..=((max / bc).round() as usize)).map(|i| rong_chu(&viet(i as f64 * bc), co, false)).fold(0.0, f64::max) + 0.12 };
+    let nho = (0..n).flat_map(tai).chain(b.duong.as_ref().map(|d| d.2)).fold(0.0, f64::min);
+    let bc = buoc(lon - nho);
+    let min = (nho / bc).floor() * bc;
+    let max = if lon <= 0.0 && min < 0.0 { 0.0 } else { (lon / bc).ceil().max(1.0) * bc };
+    let vach: Vec<f64> = (0..=(((max - min) / bc).round() as usize)).map(|i| min + i as f64 * bc).collect();
+    let trai = if b.so { 0.05 } else { vach.iter().map(|v| rong_chu(&viet(*v), co, false)).fold(0.0, f64::max) + 0.12 };
     let (x0, rong) = (o.x + trai, o.w - trai - 0.05);
     let o_rong = rong / n as f64;
     // Nhãn dài thì xuống hai dòng; nhiều nhãn thì ghi cách quãng như PowerPoint
@@ -267,10 +276,11 @@ fn doc(s: &mut String, b: &BieuDo, o: Khung) {
     let nhan: Vec<Vec<String>> = b.nhan.iter().map(|t| if cach > 1 { vec![t.clone()] } else { ngat_dong(&cat_vua(t, co, false, o_rong - 0.05, 2), co, false, o_rong - 0.05) }).collect();
     let duoi = 0.12 + nhan.iter().map(Vec::len).max().unwrap_or(1).min(2) as f64 * co * 1.2 / 72.0;
     let (y0, cao) = (o.y + o.h - duoi, o.h - duoi - if b.so { 0.28 } else { 0.1 });
-    let y = |v: f64| (y0 - v.max(0.0) / max * cao) * I;
+    // Cột âm ghi số bên dưới cột
+    let am = if min < 0.0 && b.so { 0.22 } else { 0.0 };
+    let y = |v: f64| (y0 - am - (v - min) / (max - min) * (cao - am)) * I;
     if !b.so {
-        for i in 0..=((max / bc).round() as usize) {
-            let v = i as f64 * bc;
+        for v in vach {
             let _ = write!(s, r##"<line x1="{:.1}" y1="{2:.1}" x2="{:.1}" y2="{2:.1}" stroke="#{3}"/>"##, x0 * I, (x0 + rong) * I, y(v), b.mau_luoi);
             dong(s, (x0 - 0.08) * I, y(v), co, false, &b.mau_mo, "end", &viet(v));
         }
@@ -293,7 +303,7 @@ fn doc(s: &mut String, b: &BieuDo, o: Khung) {
                     let p: Vec<String> = doan.iter().map(|(i, v)| format!("{:.1},{:.1}", giua(*i), y(*v))).collect();
                     let _ = if vung {
                         let (a, c) = (giua(doan[0].0), giua(doan[doan.len() - 1].0));
-                        write!(s, r##"<polygon points="{a:.1},{1:.1} {0} {c:.1},{1:.1}" fill="#{m}"/>"##, p.join(" "), y0 * I)
+                        write!(s, r##"<polygon points="{a:.1},{1:.1} {0} {c:.1},{1:.1}" fill="#{m}"/>"##, p.join(" "), y(0.0))
                     } else {
                         write!(s, r##"<polyline points="{}" fill="none" stroke="#{m}" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>"##, p.join(" "))
                     };
@@ -314,10 +324,10 @@ fn doc(s: &mut String, b: &BieuDo, o: Khung) {
                 for (j, (ten, m, so)) in b.chuoi.iter().enumerate() {
                     let Some(v) = so.get(i).copied().flatten() else { continue };
                     let x = x0 + i as f64 * o_rong + dau + if chong { 0.0 } else { j as f64 * w };
-                    let (tren, day) = (y(nen + v), y(nen));
-                    let _ = write!(s, r##"<rect x="{:.1}" y="{tren:.1}" width="{:.1}" height="{:.1}" fill="#{m}"{}><title>{} · {}: {}</title></rect>"##, x * I, w * I, (day - tren).max(0.0), vien_cot(b), thoat(&b.nhan[i]), thoat(ten), viet(v));
+                    let (tren, day) = (y(nen + v).min(y(nen)), y(nen + v).max(y(nen)));
+                    let _ = write!(s, r##"<rect x="{:.1}" y="{tren:.1}" width="{:.1}" height="{:.1}" fill="#{m}"{}><title>{} · {}: {}</title></rect>"##, x * I, w * I, day - tren, vien_cot(b), thoat(&b.nhan[i]), thoat(ten), viet(v));
                     if b.so {
-                        dong(s, (x + w / 2.0) * I, tren - 11.0, co, false, &b.mau_chu, "middle", &viet(v));
+                        dong(s, (x + w / 2.0) * I, if v < 0.0 { day + 11.0 } else { tren - 11.0 }, co, false, &b.mau_chu, "middle", &viet(v));
                     }
                     if chong {
                         nen += v;
@@ -329,7 +339,7 @@ fn doc(s: &mut String, b: &BieuDo, o: Khung) {
     if let Some((ten, m, v)) = &b.duong {
         let _ = write!(s, r##"<line x1="{:.1}" y1="{2:.1}" x2="{:.1}" y2="{2:.1}" stroke="#{m}" stroke-width="2.1"><title>{3}: {4}</title></line>"##, x0 * I, (x0 + rong) * I, y(*v), thoat(ten), viet(*v));
     }
-    let _ = write!(s, r##"<line x1="{:.1}" y1="{2:.1}" x2="{:.1}" y2="{2:.1}" stroke="#{3}"/>"##, x0 * I, (x0 + rong) * I, y0 * I, b.mau_luoi);
+    let _ = write!(s, r##"<line x1="{:.1}" y1="{2:.1}" x2="{:.1}" y2="{2:.1}" stroke="#{3}"/>"##, x0 * I, (x0 + rong) * I, y(0.0), b.mau_luoi);
 }
 
 fn cac_doan(so: &[Option<f64>]) -> Vec<Vec<(usize, f64)>> {
@@ -352,6 +362,19 @@ mod tests {
     fn buoc_tron_so_va_dut_quang() {
         assert_eq!([buoc(3310.0), buoc(12.0), buoc(0.9), buoc(5.0)], [1000.0, 5.0, 0.2, 1.0]);
         assert_eq!(cac_doan(&[Some(1.0), None, Some(2.0), Some(3.0)]).len(), 2);
+    }
+
+    #[test]
+    fn so_am_nam_duoi_moc_khong() {
+        let bd = |kieu| BieuDo { o: k(0.0, 0.0, 10.0, 5.0), kieu, nhan: vec!["1".into(), "2".into()], chu_giai: false, so: false, duong: None, co: 10.0, nua: false, chuoi: vec![("A".into(), "111111".into(), vec![Some(50.0), Some(-50.0)])], mau_phan: vec![], mau_chu: "000000".into(), mau_mo: "000000".into(), mau_luoi: "CCCCCC".into(), mau_nen: "FFFFFF".into(), vien: None, mo_ta: String::new() };
+        let cot = |kieu, ten: &str| {
+            let s = svg(&Trang { nen: "FFFFFF".into(), bo_cuc: vec![], hinh: vec![Hinh::BieuDo(bd(kieu))], bia: false });
+            s.split("<rect").filter(|r| r.contains("111111")).map(|r| r.split(&format!(" {ten}=\"")).nth(1).and_then(|x| x.split('"').next()).unwrap().parse::<f64>().unwrap()).collect::<Vec<_>>()
+        };
+        let (y, h) = (cot(KieuBieuDo::Cot, "y"), cot(KieuBieuDo::Cot, "height"));
+        assert!((y[0] + h[0] - y[1]).abs() < 0.2 && (h[0] - h[1]).abs() < 0.2, "{y:?} {h:?}");
+        let (x, w) = (cot(KieuBieuDo::Ngang, " x".trim()), cot(KieuBieuDo::Ngang, "width"));
+        assert!(w[0] > 0.0 && (w[0] - w[1]).abs() < 0.2 && x[1] < x[0], "{x:?} {w:?}");
     }
 
     #[test]

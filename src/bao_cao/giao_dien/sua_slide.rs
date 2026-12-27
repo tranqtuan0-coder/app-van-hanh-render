@@ -9,7 +9,7 @@ use crate::bao_cao::kieu::*;
 const O_NHO: &str = "h-9 w-full rounded-lg border border-ui-line-strong bg-ui-surface px-2.5 text-sm text-ui-ink";
 const CHIP: &str = "h-8 whitespace-nowrap rounded-full border px-2.5 text-xs";
 
-fn chip(co: bool) -> String {
+pub(super) fn chip(co: bool) -> String {
     format!("{CHIP} {}", if co { "border-ui-accent-2 bg-ui-accent-bg font-semibold text-ui-accent" } else { "border-ui-line-strong bg-ui-surface text-ui-ink" })
 }
 
@@ -21,20 +21,26 @@ fn ds_bo(soan: Soan) -> Vec<(String, String)> {
     v.into_iter().map(|b| (b.khoa, format!("{} · {}", b.ten_the, b.ten))).collect()
 }
 
-fn ds_so(b: &Option<BoSo>) -> Vec<(String, String)> {
+pub(super) fn ds_so(b: &Option<BoSo>) -> Vec<(String, String)> {
     let cot = b.iter().flat_map(|b| &b.cot).filter(|c| c.1 == LoaiCot::So).map(|c| (c.0.clone(), c.0.clone()));
     std::iter::once((String::new(), "Đếm số dòng".to_string())).chain(cot).collect()
+}
+
+fn ds_chia(b: &Option<BoSo>) -> Vec<(String, String)> {
+    let mut v = ds_so(b);
+    v[0].1 = "Chọn cột".into();
+    v
 }
 
 fn ds_tinh() -> Vec<(String, String)> {
     TINH.iter().enumerate().skip(1).map(|(i, t)| (i.to_string(), t.1.to_string())).collect()
 }
 
-fn tinh_so(t: Tinh) -> String {
+pub(super) fn tinh_so(t: Tinh) -> String {
     TINH.iter().position(|x| x.0 == t).unwrap_or(0).to_string()
 }
 
-fn tinh_tu(v: &str) -> Tinh {
+pub(super) fn tinh_tu(v: &str) -> Tinh {
     v.parse::<usize>().ok().and_then(|i| TINH.get(i)).map_or(Tinh::Dem, |t| t.0)
 }
 
@@ -96,6 +102,7 @@ fn SoLieu(soan: Soan, id: u32, h: Hien) -> impl IntoView {
         })
     });
     let dem = Memo::new(move |_| soan.lay(id, |s| s.so.is_empty()));
+    let ty_le = Memo::new(move |_| soan.lay(id, |s| s.tinh == Tinh::TyLe));
     let theo_ngay = move || soan.lay(id, |s| !matches!(s.gop, Gop::Cot(_)));
     let co_so_voi = move || soan.noi.with(|n| n.so_voi != SoVoi::Khong);
     view! {
@@ -111,6 +118,7 @@ fn SoLieu(soan: Soan, id: u32, h: Hien) -> impl IntoView {
                     s.so = v;
                 })) />
                 {move || (!dem.get()).then(|| view! { <OChonTen nhan="Cách tính" gia=Signal::derive(move || soan.lay(id, |s| tinh_so(s.tinh))) ds=Signal::derive(ds_tinh) on=Callback::new(move |v: String| soan.sua(id, |s| s.tinh = tinh_tu(&v))) /> })}
+                {move || (!dem.get() && ty_le.get()).then(|| view! { <OChonTen nhan="Chia cho" gia=Signal::derive(move || soan.lay(id, |s| s.chia.clone())) ds=Signal::derive(move || bo.with(ds_chia)) on=Callback::new(move |v: String| soan.sua(id, |s| s.chia = v)) /> })}
                 <label class="block"><span class=NHAN>"Đơn vị"</span><input class=O_NHO maxlength="20" prop:value=move || soan.lay(id, |s| s.don_vi.clone()) on:input=move |e| soan.sua(id, |s| s.don_vi = event_target_value(&e)) /></label>
             </div>
             {move || (h != Hien::Tron && co_so_voi()).then(|| view! { <Tick chu="So với kỳ so sánh" gia=Signal::derive(move || soan.lay(id, |s| s.so_sanh)) on=Callback::new(move |v| soan.sua(id, |s| s.so_sanh = v)) /> })}
@@ -122,7 +130,7 @@ fn SoLieu(soan: Soan, id: u32, h: Hien) -> impl IntoView {
 }
 
 #[component]
-fn Tick(chu: &'static str, gia: Signal<bool>, on: Callback<bool>) -> impl IntoView {
+pub(super) fn Tick(chu: &'static str, gia: Signal<bool>, on: Callback<bool>) -> impl IntoView {
     view! { <label class="flex cursor-pointer items-center gap-2 text-sm"><input type="checkbox" class="size-4" prop:checked=gia on:change=move |e| on.run(event_target_checked(&e)) />{chu}</label> }
 }
 
@@ -155,7 +163,7 @@ fn CotBang(soan: Soan, id: u32, bo: Memo<Option<BoSo>>) -> impl IntoView {
 
 /// Chỉ lấy các dòng có một cột mang giá trị đã chọn.
 #[component]
-fn Loc(bo: Memo<Option<BoSo>>, loc: Signal<Option<LocDong>>, on: Callback<Option<LocDong>>) -> impl IntoView {
+pub(super) fn Loc(bo: Memo<Option<BoSo>>, loc: Signal<Option<LocDong>>, on: Callback<Option<LocDong>>) -> impl IntoView {
     let ds = Signal::derive(move || std::iter::once((String::new(), "Mọi dòng".to_string())).chain(bo.with(|b| b.iter().flat_map(|b| b.gia_tri.keys()).map(|c| (c.clone(), c.clone())).collect::<Vec<_>>())).collect::<Vec<_>>());
     view! {
         <OChonTen nhan="Chỉ lấy" gia=Signal::derive(move || loc.get().map(|l| l.cot).unwrap_or_default()) ds on=Callback::new(move |v: String| on.run((!v.is_empty()).then(|| LocDong { gia_tri: bo.with_untracked(|b| b.as_ref().and_then(|b| b.gia_tri.get(&v)).cloned().unwrap_or_default()), cot: v }))) />
@@ -293,6 +301,7 @@ fn MotO(soan: Soan, id: u32, i: usize) -> impl IntoView {
                 })) />
                 <label class="block"><span class=NHAN>"Đơn vị"</span><input class=O_NHO maxlength="20" prop:value=move || lay(|o| o.don_vi.clone()) on:input=move |e| { let v = event_target_value(&e); sua(&|o| o.don_vi = v.clone()) } /></label>
                 {move || (!lay(|o| o.so.clone()).is_empty()).then(|| view! { <OChonTen nhan="Cách tính" gia=Signal::derive(move || lay(|o| tinh_so(o.tinh))) ds=Signal::derive(ds_tinh) on=Callback::new(move |v: String| sua(&|o| o.tinh = tinh_tu(&v))) /> })}
+                {move || (!lay(|o| if o.tinh == Tinh::TyLe { o.so.clone() } else { String::new() }).is_empty()).then(|| view! { <OChonTen nhan="Chia cho" gia=Signal::derive(move || lay(|o| o.chia.clone())) ds=Signal::derive(move || bo.with(ds_chia)) on=Callback::new(move |v: String| sua(&|o| o.chia = v.clone())) /> })}
             </div>
             <Loc bo loc=Signal::derive(move || soan.lay(id, |s| s.o.get(i).and_then(|o| o.loc.clone()))) on=Callback::new(move |l: Option<LocDong>| sua(&|o| o.loc = l.clone())) />
         </div>

@@ -8,11 +8,12 @@ use leptos::task::spawn_local;
 
 use crate::bao_cao::api::{baocao_tinh, BangMauLuu, MauLuu, MoDau};
 use crate::bao_cao::diem::dat_diem;
+use crate::bao_cao::ket_hop::KetHop;
 use crate::bao_cao::kieu::*;
 use crate::components::ui::err_text;
 
 /// Phần quyết định số của một slide: giống nhau thì không phải tính lại.
-type Khoa = (KyBaoCao, SoVoi, Slide);
+type Khoa = (KyBaoCao, SoVoi, Slide, KetHop);
 
 #[derive(Clone, Copy)]
 pub struct Soan {
@@ -33,7 +34,7 @@ impl Soan {
     pub fn moi(d: &MoDau) -> Self {
         let ky = KyBaoCao { loai: LoaiKy::Thang(d.hom_nay.month), nam: d.hom_nay.year };
         let noi = d.bao_cao.as_ref().map_or_else(
-            || NoiDung { ten: format!("Báo cáo vận hành {}", ky.ten()), ky, so_voi: SoVoi::KyTruoc, nguon: vec![], kieu: 1, mau: None, kieu_loai: Default::default(), slide: vec![] },
+            || NoiDung { ten: format!("Báo cáo vận hành {}", ky.ten()), ky, so_voi: SoVoi::KyTruoc, nguon: vec![], ket_hop: Default::default(), kieu: 1, mau: None, kieu_loai: Default::default(), slide: vec![] },
             |b| b.noi.clone(),
         );
         let so: HashMap<u32, (Khoa, KetQua)> = d.bao_cao.iter().flat_map(|b| b.noi.slide.iter().zip(&b.kq)).map(|(s, k)| (s.id, (khoa(&noi, s), k.clone()))).collect();
@@ -139,7 +140,7 @@ impl Soan {
 }
 
 fn khoa(n: &NoiDung, s: &Slide) -> Khoa {
-    (n.ky, n.so_voi, s.phan_so())
+    (n.ky, n.so_voi, s.phan_so(), n.phan_ket_hop(s))
 }
 
 /// Ảnh của một slide đang soạn, tự vẽ lại khi nội dung hoặc số đổi.

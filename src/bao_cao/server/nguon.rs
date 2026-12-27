@@ -7,9 +7,11 @@ use std::time::{Duration, Instant};
 use futures_util::future::join_all;
 use leptos::prelude::ServerFnError;
 
-use super::hong;
+use super::{hong, ngoai};
 use crate::api::auth::feature_allowed;
+use crate::bao_cao::ghep::{self, chon_cot_ngay, khac_ten, khoang_ngay, loc_ky};
 use crate::bao_cao::goi_y::{self, GoiYBo};
+use crate::bao_cao::ket_hop::{la_ket_hop, KetHop};
 use crate::bao_cao::kieu::*;
 use crate::bao_cao::tinh::{nhan_cot, tinh_het, tinh_slide, Bang};
 use crate::components::ui::day::Day;
@@ -109,8 +111,8 @@ async fn mot_thang(u: &AuthUser, bo: &Khai, k: Period) -> Result<Option<Table>, 
 }
 
 /// Giữ bảng vừa đọc trong hai phút: chỉnh slide gọi tính lại liên tục, số không cần đọc lại. Quyền xem kiểm trước mỗi lần lấy.
-const GIU: Duration = Duration::from_secs(120);
-const GIU_TOI_DA: usize = 32;
+pub const GIU: Duration = Duration::from_secs(120);
+const GIU_TOI_DA: usize = 48;
 type Nho = HashMap<(String, String), (Instant, Arc<Bang>)>;
 static NHO: LazyLock<Mutex<Nho>> = LazyLock::new(Default::default);
 
@@ -139,13 +141,7 @@ async fn doc(u: &AuthUser, bo: &Khai, ky: KyBaoCao, moi: bool) -> Result<Option<
             dong.extend(t.rows);
         }
     }
-    // Hai cột trùng tên thì cột sau thêm số, để chọn đúng cột
-    for i in 1..ten.len() {
-        let trung = ten[..i].iter().filter(|t| **t == ten[i]).count();
-        if trung > 0 {
-            ten[i] = format!("{} ({})", ten[i], trung + 1);
-        }
-    }
+    khac_ten(&mut ten);
     let b = Arc::new(nhan_cot(ten, dong, &so));
     let mut nho = NHO.lock().unwrap_or_else(|e| e.into_inner());
     nho.retain(|_, (luc, _)| luc.elapsed() < GIU);
@@ -165,7 +161,7 @@ fn cung_luc(ky: KyBaoCao) -> usize {
 }
 
 /// Các thẻ có số chọn được trong kỳ, kèm số dòng của kỳ và kỳ so sánh.
-pub async fn cac_bo(u: &AuthUser, ky: KyBaoCao, so_voi: SoVoi) -> Result<Vec<BoSo>, ServerFnError> {
+pub async fn cac_bo(u: &AuthUser, ky: KyBaoCao, so_voi: SoVoi, kh: &KetHop) -> Result<Vec<BoSo>, ServerFnError> {
     let cu = ky.so_voi(so_voi);
     let khai = moi_bo();
     let mut ra = Vec::new();
@@ -174,7 +170,41 @@ pub async fn cac_bo(u: &AuthUser, ky: KyBaoCao, so_voi: SoVoi) -> Result<Vec<BoS
             ra.extend(b?.map(|b| b.0));
         }
     }
+    let rieng = khoa_ket_hop(kh);
+    if !rieng.is_empty() {
+        // Bảng của các thẻ vừa đọc ở trên nên không phải đọc lại
+        let d = doc_het(u, kh, &rieng, ky, cu, false).await?;
+        ra.extend(rieng.iter().map(|k| bo_ket_hop(kh, k, &d)));
+    }
     Ok(ra)
+}
+
+/// Mọi nguồn ngoài, phần ghép, phần so sánh, theo thứ tự tính được.
+fn khoa_ket_hop(kh: &KetHop) -> Vec<String> {
+    kh.ngoai.iter().map(|x| x.khoa()).chain(kh.ghep.iter().map(|x| x.khoa())).chain(kh.cheo.iter().map(|x| x.khoa())).collect()
+}
+
+fn bo_ket_hop(kh: &KetHop, khoa: &str, d: &DocHet) -> BoSo {
+    let the = khoa.split('.').next().unwrap_or_default();
+    let trong = Arc::<Bang>::default();
+    let b = d.nay.get(khoa).unwrap_or(&trong);
+    BoSo {
+        khoa: khoa.into(),
+        the: the.into(),
+        ten_the: match the {
+            "ngoai" => "Nguồn ngoài",
+            "ghep" => "Ghép nguồn",
+            _ => "So sánh",
+        }
+        .into(),
+        ten: kh.ten(khoa).unwrap_or_default().into(),
+        cot: b.cot.clone(),
+        gia_tri: gia_tri(b),
+        so_dong: b.dong.len(),
+        so_dong_truoc: d.cu.get(khoa).map_or(0, |b| b.dong.len()),
+        bao: d.bao.get(khoa).cloned().unwrap_or_default(),
+        loi: d.loi.get(khoa).cloned().unwrap_or_default(),
+    }
 }
 
 async fn mot_bo(u: &AuthUser, k: &Khai, ky: KyBaoCao, cu: Option<KyBaoCao>) -> Result<Option<(BoSo, Arc<Bang>)>, ServerFnError> {
@@ -187,6 +217,7 @@ async fn mot_bo(u: &AuthUser, k: &Khai, ky: KyBaoCao, cu: Option<KyBaoCao>) -> R
         gia_tri: Default::default(),
         so_dong: 0,
         so_dong_truoc: 0,
+        bao: String::new(),
         loi: String::new(),
     };
     let bang = match doc(u, k, ky, false).await {
@@ -227,41 +258,139 @@ fn cau(e: &ServerFnError) -> String {
     }
 }
 
-type HaiKy = (HashMap<String, Arc<Bang>>, HashMap<String, Arc<Bang>>);
+/// Bảng của các bộ số đang cần, ở kỳ này và kỳ so sánh.
+#[derive(Default)]
+struct DocHet {
+    nay: HashMap<String, Arc<Bang>>,
+    cu: HashMap<String, Arc<Bang>>,
+    /// Mức đủ số liệu ở kỳ này
+    bao: HashMap<String, String>,
+    /// Vì sao không đọc, không ghép được
+    loi: HashMap<String, String>,
+    /// Lỗi đọc số của một thẻ (thẻ của app, không phải nguồn ngoài)
+    loi_the: Option<ServerFnError>,
+}
 
-async fn hai_ky(u: &AuthUser, n: &NoiDung, moi: bool) -> Result<HaiKy, ServerFnError> {
-    let mut can: Vec<&str> = n.slide.iter().flat_map(|s| s.cac_bo()).filter(|b| !b.is_empty()).collect();
-    can.sort_unstable();
-    can.dedup();
-    let khai: Vec<Khai> = moi_bo().into_iter().filter(|k| can.contains(&k.khoa.as_str())).collect();
-    let (mut a, mut b) = (HashMap::new(), HashMap::new());
-    for nhom in khai.chunks(cung_luc(n.ky)) {
+async fn doc_het(u: &AuthUser, kh: &KetHop, can: &[String], ky: KyBaoCao, cu: Option<KyBaoCao>, moi: bool) -> Result<DocHet, ServerFnError> {
+    let mut het: Vec<String> = can.iter().flat_map(|k| kh.can(k)).collect();
+    het.sort_unstable();
+    het.dedup();
+    let mut d = DocHet::default();
+    let khai: Vec<Khai> = moi_bo().into_iter().filter(|k| het.contains(&k.khoa)).collect();
+    for nhom in khai.chunks(cung_luc(ky)) {
         let doc_hai = nhom.iter().map(|k| async move {
-            let cu = n.ky.so_voi(n.so_voi).filter(|_| k.theo_ky);
-            let nay = doc(u, k, n.ky, moi).await?;
-            let truoc = match cu {
+            let nay = doc(u, k, ky, moi).await?;
+            let truoc = match cu.filter(|_| k.theo_ky) {
                 Some(cu) => doc(u, k, cu, moi).await?,
                 None => None,
             };
-            Ok::<_, ServerFnError>((&k.khoa, nay, truoc))
+            Ok::<_, ServerFnError>((nay, truoc))
         });
-        for r in join_all(doc_hai).await {
-            let (khoa, nay, cu) = r?;
-            a.extend(nay.map(|t| (khoa.clone(), t)));
-            b.extend(cu.map(|t| (khoa.clone(), t)));
+        for (k, r) in nhom.iter().zip(join_all(doc_hai).await) {
+            match r {
+                Ok((nay, truoc)) => {
+                    d.nay.extend(nay.map(|t| (k.khoa.clone(), t)));
+                    d.cu.extend(truoc.map(|t| (k.khoa.clone(), t)));
+                }
+                Err(e) => {
+                    d.loi.insert(k.khoa.clone(), cau(&e));
+                    d.loi_the = Some(e);
+                }
+            }
         }
     }
-    Ok((a, b))
+    let can_ngoai: Vec<_> = kh.ngoai.iter().filter(|n| het.contains(&n.khoa())).collect();
+    let p = crate::server::db::pool();
+    for (n, r) in can_ngoai.iter().zip(join_all(can_ngoai.iter().map(|n| ngoai::doc(p, n, moi))).await) {
+        match r {
+            Ok(b) => {
+                let mut b = (*b).clone();
+                chon_cot_ngay(&mut b, &n.cot_ngay);
+                let nay = loc_ky(&b, ky);
+                let mut bao = khoang_ngay(&b);
+                if nay.dong.is_empty() && n.la_tep() && !b.dong.is_empty() {
+                    bao = format!("File không có số của {}. {bao}. Chọn file mới.", ky.ten());
+                }
+                d.bao.insert(n.khoa(), bao);
+                d.nay.insert(n.khoa(), Arc::new(nay));
+                if let Some(cu) = cu.filter(|_| b.cot_ngay().is_some()) {
+                    d.cu.insert(n.khoa(), Arc::new(loc_ky(&b, cu)));
+                }
+            }
+            Err(e) => {
+                d.loi.insert(n.khoa(), e);
+            }
+        }
+    }
+    let ten_bo: HashMap<String, String> = moi_bo().into_iter().map(|k| (k.khoa, k.ten)).collect();
+    let ten = |k: &str| kh.ten(k).map(String::from).or_else(|| ten_bo.get(k).cloned()).unwrap_or_else(|| "Nguồn đã bỏ".into());
+    // Phần so sánh dùng được phần ghép nên ghép trước
+    for g in kh.ghep.iter().filter(|g| het.contains(&g.khoa())) {
+        dat(&mut d, &g.khoa(), |bang| ghep::ghep(g, bang, &ten));
+    }
+    for c in kh.cheo.iter().filter(|c| het.contains(&c.khoa())) {
+        dat(&mut d, &c.khoa(), |bang| ghep::so_sanh(c, bang, &ten));
+    }
+    Ok(d)
 }
 
-/// Tính mọi slide. `moi` = đọc lại số từ thẻ, không dùng bản vừa giữ.
+/// Tính bảng của một phần ghép, so sánh cho kỳ này và kỳ so sánh.
+fn dat(d: &mut DocHet, khoa: &str, f: impl Fn(&dyn Fn(&str) -> Option<Arc<Bang>>) -> Result<(Bang, String), String>) {
+    match f(&|k| d.nay.get(k).cloned()) {
+        Ok((b, bao)) => {
+            // Danh sách hiện tại không có kỳ trước: kỳ so sánh vẫn dùng danh sách đó
+            let cu = f(&|k| d.cu.get(k).or(d.nay.get(k)).cloned()).ok().filter(|_| !d.cu.is_empty());
+            d.nay.insert(khoa.into(), Arc::new(b));
+            d.bao.insert(khoa.into(), bao);
+            d.cu.extend(cu.map(|c| (khoa.to_string(), Arc::new(c.0))));
+        }
+        Err(e) => {
+            d.loi.insert(khoa.into(), e);
+        }
+    }
+}
+
+fn het_slide(n: &NoiDung) -> Vec<String> {
+    let mut can: Vec<String> = n.slide.iter().flat_map(|s| s.cac_bo()).filter(|b| !b.is_empty()).map(String::from).collect();
+    can.sort_unstable();
+    can.dedup();
+    can
+}
+
+/// Slide trống vì nguồn ngoài: ghi rõ nguồn nào, vì sao.
+fn ghi_ly_do(s: &Slide, k: &mut KetQua, kh: &KetHop, d: &DocHet) {
+    s.con.iter().zip(k.con.iter_mut()).for_each(|(s, k)| ghi_ly_do(s, k, kh, d));
+    if k.trong.is_empty() || !la_ket_hop(&s.bo) {
+        return;
+    }
+    let can = kh.can(&s.bo);
+    if let Some((b, e)) = can.iter().rev().find_map(|b| Some((b, d.loi.get(b)?))) {
+        k.trong = format!("{}: {e}", kh.ten(b).or(kh.ten(&s.bo)).unwrap_or("Nguồn"));
+    } else if let Some(n) = kh.ngoai.iter().find(|n| n.la_tep() && can.contains(&n.khoa()) && d.nay.get(&n.khoa()).is_some_and(|b| b.dong.is_empty())) {
+        k.trong = format!("{}: {}", n.ten, d.bao.get(&n.khoa()).map_or("", |b| b));
+    } else if kh.ten(&s.bo).is_none() {
+        k.trong = "Nguồn của slide này đã bỏ khỏi báo cáo".into();
+    }
+}
+
+/// Tính mọi slide. `moi` = đọc lại số từ thẻ, từ file, không dùng bản vừa giữ; khi đó nguồn nào lỗi thì dừng để không mất số cũ.
 pub async fn tinh(u: &AuthUser, n: &NoiDung, moi: bool) -> Result<Vec<KetQua>, ServerFnError> {
-    let (a, b) = hai_ky(u, n, moi).await?;
-    Ok(tinh_het(n, &|k| a.get(k).map(|t| &**t), &|k| b.get(k).map(|t| &**t)))
+    let kh = &n.ket_hop;
+    let can = het_slide(n);
+    let mut d = doc_het(u, kh, &can, n.ky, n.ky.so_voi(n.so_voi), moi).await?;
+    if let Some(e) = d.loi_the.take() {
+        return Err(e);
+    }
+    if let Some((k, e)) = d.loi.iter().find(|(k, _)| moi && kh.ten(k).is_some()) {
+        return Err(ServerFnError::new(format!("“{}”: {e}", kh.ten(k).unwrap_or_default())));
+    }
+    let mut kq = tinh_het(n, &|k| d.nay.get(k).map(|t| &**t), &|k| d.cu.get(k).map(|t| &**t));
+    n.slide.iter().zip(kq.iter_mut()).for_each(|(s, k)| ghi_ly_do(s, k, kh, &d));
+    Ok(kq)
 }
 
 /// Các bộ báo cáo gợi ý từ các nguồn đã chọn.
-pub async fn goi_y(u: &AuthUser, ky: KyBaoCao, so_voi: SoVoi, nguon: &[String]) -> Result<Vec<(String, Vec<Slide>)>, ServerFnError> {
+pub async fn goi_y(u: &AuthUser, ky: KyBaoCao, so_voi: SoVoi, nguon: &[String], kh: &KetHop) -> Result<Vec<(String, Vec<Slide>)>, ServerFnError> {
     let cu = ky.so_voi(so_voi);
     let mut cac: Vec<GoiYBo> = Vec::new();
     let mut bang: HashMap<String, Arc<Bang>> = HashMap::new();
@@ -275,6 +404,18 @@ pub async fn goi_y(u: &AuthUser, ky: KyBaoCao, so_voi: SoVoi, nguon: &[String]) 
         let tong = FILES.iter().find(|f| f.feature == k.khoa).map(|f| (f.so[f.tong].ten, f.don_vi));
         cac.push(goi_y::cho_bo(&b, &t, ky, tong));
         bang.insert(k.khoa.clone(), t);
+    }
+    let rieng: Vec<String> = khoa_ket_hop(kh).into_iter().filter(|k| nguon.contains(k)).collect();
+    if !rieng.is_empty() {
+        let d = doc_het(u, kh, &rieng, ky, cu, false).await?;
+        for k in &rieng {
+            let (b, t) = (bo_ket_hop(kh, k, &d), d.nay.get(k).cloned().unwrap_or_default());
+            cac.push(match kh.cheo.iter().find(|c| c.khoa() == *k) {
+                Some(c) if b.so_dong > 0 => goi_y::cho_so_sanh(c, ky),
+                _ => goi_y::cho_bo(&b, &t, ky, None),
+            });
+            bang.insert(k.clone(), t);
+        }
     }
     let can_chu_y = |s: &Slide| match s.hien {
         Hien::Bang => s.loc.is_some(),

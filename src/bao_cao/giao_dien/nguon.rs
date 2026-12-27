@@ -3,7 +3,9 @@
 use leptos::prelude::*;
 
 use super::chung::*;
+use super::ket_hop::KetHopNguon;
 use super::trang_thai::Soan;
+use crate::bao_cao::ket_hop::la_ket_hop;
 use crate::bao_cao::kieu::*;
 use crate::components::format::fmt_int;
 use crate::components::ui::day::Day;
@@ -20,7 +22,7 @@ pub fn BuocNguon(soan: Soan, hom_nay: Day, dang: Memo<bool>, loi: Signal<Option<
     // Mỗi thẻ một khung, bên trong là các bộ số của thẻ
     let the = Memo::new(move |_| {
         let mut v: Vec<(String, String, Vec<BoSo>)> = Vec::new();
-        for b in soan.bo.get() {
+        for b in soan.bo.get().into_iter().filter(|b| !la_ket_hop(&b.khoa)) {
             match v.iter_mut().find(|t| t.0 == b.the) {
                 Some(t) => t.2.push(b),
                 None => v.push((b.the.clone(), b.ten_the.clone(), vec![b])),
@@ -55,11 +57,12 @@ pub fn BuocNguon(soan: Soan, hom_nay: Day, dang: Memo<bool>, loi: Signal<Option<
                 }).collect_view()}
             </div>
         </section>
+        <KetHopNguon soan />
     }
 }
 
 #[component]
-fn MotBo(soan: Soan, b: BoSo) -> impl IntoView {
+pub(super) fn MotBo(soan: Soan, b: BoSo) -> impl IntoView {
     let (k, k2) = (b.khoa.clone(), b.khoa.clone());
     let doc_duoc = b.loi.is_empty();
     let dem = if !doc_duoc { b.loi.clone() } else if b.so_dong == 0 { "Không có số trong kỳ".into() } else { format!("{} dòng", fmt_int(b.so_dong as i64)) };

@@ -112,3 +112,25 @@ pub async fn luu_bang_mau(p: &PgPool, ai: Uuid, ten: &str, m: &BangMau) -> Resul
 pub async fn xoa_bang_mau(p: &PgPool, id: Uuid) -> Result<(), sqlx::Error> {
     sqlx::query("DELETE FROM bao_cao_bang_mau WHERE id = $1").bind(id).execute(p).await.map(|_| ())
 }
+
+type Luoi = Vec<Vec<String>>;
+
+/// Giữ một tab của file cùng báo cáo. Tab cũ không báo cáo, mẫu nào dùng nữa thì dọn (chừa một ngày cho báo cáo đang soạn).
+pub async fn giu_tep(p: &PgPool, ai: Uuid, ten: &str, tab: &str, luoi: &Luoi) -> Result<Uuid, sqlx::Error> {
+    let mut tx = p.begin().await?;
+    sqlx::query(
+        "DELETE FROM bao_cao_tep t WHERE luc < now() - interval '1 day'
+         AND NOT EXISTS (SELECT 1 FROM bao_cao b WHERE b.noi_dung->'ket_hop'->'ngoai' @> jsonb_build_array(jsonb_build_object('link', 'tep:' || t.id)))
+         AND NOT EXISTS (SELECT 1 FROM bao_cao_mau m WHERE m.noi_dung->'ket_hop'->'ngoai' @> jsonb_build_array(jsonb_build_object('link', 'tep:' || t.id)))",
+    )
+    .execute(&mut *tx)
+    .await?;
+    let id = sqlx::query_scalar("INSERT INTO bao_cao_tep (ten, tab, luoi, tao_boi) VALUES ($1, $2, $3, $4) RETURNING id").bind(ten).bind(tab).bind(Json(luoi)).bind(ai).fetch_one(&mut *tx).await?;
+    tx.commit().await?;
+    Ok(id)
+}
+
+pub async fn tep(p: &PgPool, id: Uuid) -> Result<Option<Luoi>, sqlx::Error> {
+    let r: Option<Json<Luoi>> = sqlx::query_scalar("SELECT luoi FROM bao_cao_tep WHERE id = $1").bind(id).fetch_optional(p).await?;
+    Ok(r.map(|l| l.0))
+}

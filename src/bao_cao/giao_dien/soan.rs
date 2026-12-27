@@ -11,6 +11,8 @@ use super::nguon::BuocNguon;
 use super::noi_dung::BuocNoiDung;
 use super::trang_thai::Soan;
 use crate::bao_cao::api::{baocao_luu, baocao_luu_mau, baocao_mo_dau, baocao_nguon, MoDau};
+use crate::bao_cao::ket_hop::KetHop;
+use crate::bao_cao::kieu::{KyBaoCao, SoVoi};
 use crate::components::toast::Toasts;
 use crate::components::ui::{err_text, errors_visible, Dialog, DialogActions, LoadError};
 use crate::state::UserContext;
@@ -48,8 +50,8 @@ fn KhungSoan(d: MoDau) -> impl IntoView {
     let (id, ban) = d.bao_cao.as_ref().map(|b| (b.id.clone(), b.ban)).unwrap_or_default();
     let sua_cu = !id.is_empty();
     // Các nguồn của kỳ đang chọn
-    let ky = Memo::new(move |_| soan.noi.with(|n| (n.ky, n.so_voi)));
-    let nguon = Action::new(|k: &(_, _)| baocao_nguon(k.0, k.1));
+    let ky = Memo::new(move |_| soan.noi.with(|n| (n.ky, n.so_voi, n.ket_hop.clone())));
+    let nguon = Action::new(|k: &(KyBaoCao, SoVoi, KetHop)| baocao_nguon(k.0, k.1, k.2.clone()));
     Effect::new(move |_| {
         nguon.dispatch(ky.get());
     });

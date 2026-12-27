@@ -519,6 +519,8 @@ pub const FEATURE_FNS: &[(&str, &str)] = &[
     ("baocao_mo_dau", "baocao.sua"),
     ("baocao_nguon", "baocao.sua"),
     ("baocao_goi_y", "baocao.sua"),
+    ("baocao_xem_tab", "baocao.sua"),
+    ("baocao_them_ngoai", "baocao.sua"),
     ("baocao_tinh", "baocao.sua"),
     ("baocao_luu", "baocao.sua"),
     ("baocao_cap_nhat", "baocao.sua"),

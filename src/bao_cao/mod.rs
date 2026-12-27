@@ -8,6 +8,9 @@ mod diem;
 mod giao_dien;
 #[cfg(feature = "ssr")]
 mod goi_y;
+#[cfg(feature = "ssr")]
+mod ghep;
+pub mod ket_hop;
 pub mod kieu;
 #[cfg(feature = "ssr")]
 mod pptx;

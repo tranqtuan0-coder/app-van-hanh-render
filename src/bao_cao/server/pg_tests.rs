@@ -29,6 +29,7 @@ fn noi() -> NoiDung {
         ky: KyBaoCao::tu_ma("t12", 2026).unwrap(),
         so_voi: SoVoi::KyTruoc,
         nguon: vec!["nangluong.dien".into(), "suachua.phieu".into()],
+        ket_hop: Default::default(),
         kieu: 1,
         mau: None,
         kieu_loai: Default::default(),
@@ -101,4 +102,34 @@ async fn luu_sua_xoa() {
 
     // Nhật ký tải nhận định dạng PowerPoint
     crate::server::export::audit::record(&p, ai, "baocao", "pptx", 4, &Default::default()).await.unwrap();
+}
+
+#[tokio::test]
+async fn nguon_ngoai_giu_cung_bao_cao() {
+    use super::ngoai;
+    use crate::api::nhieu_bang::{TabChon, TabXem};
+    use crate::bao_cao::ket_hop::*;
+    let Some((p, ai)) = dung().await else { return };
+    let luoi: Vec<Vec<String>> = [["Ngày", "Khách"], ["01/12/2026", "1.234"], ["05/11/2026", "7"]].map(|r| r.map(String::from).to_vec()).to_vec();
+    let id = kho::giu_tep(&p, ai, "khach.xlsx", "T12", &luoi).await.unwrap();
+    let n = NguonNgoai { id: 1, ten: "Khách".into(), link: format!("{DAU_TEP}{id}"), tab: "T12".into(), ..Default::default() };
+    let b = ngoai::doc(&p, &n, true).await.unwrap();
+    assert_eq!((b.dong.len(), b.cot[0].1), (2, LoaiCot::Ngay));
+    // Báo cáo đang dùng thì file còn, không ai dùng thì dọn sau một ngày
+    let bc = NoiDung { ket_hop: KetHop { ngoai: vec![n.clone()], ..Default::default() }, ..noi() };
+    let so: So = bc.slide.iter().map(|s| s.id).zip(so_cua(&bc)).collect();
+    let bao_cao = kho::them(&p, ai, &bc, &so).await.unwrap();
+    let cu = || async { sqlx::query("UPDATE bao_cao_tep SET luc = now() - interval '2 days'").execute(&p).await.unwrap() };
+    cu().await;
+    let moi = kho::giu_tep(&p, ai, "b.csv", "CSV", &luoi).await.unwrap();
+    assert!(kho::tep(&p, id).await.unwrap().is_some());
+    kho::xoa(&p, ai, &[bao_cao]).await.unwrap();
+    cu().await;
+    kho::giu_tep(&p, ai, "c.csv", "CSV", &luoi).await.unwrap();
+    assert!(kho::tep(&p, id).await.unwrap().is_none() && kho::tep(&p, moi).await.unwrap().is_none());
+    assert!(ngoai::doc(&p, &n, true).await.unwrap_err().contains("Chọn lại file"));
+    // Mã file tạm của người khác hoặc đã hết hạn thì không lấy được
+    let u = crate::server::auth::users::AuthUser { id: ai, username: "thu".into(), full_name: String::new(), role: crate::server::auth::users::Role::Editor, must_change_password: false, department_id: None, xem_thu: false };
+    let t = TabChon { link: format!("tam:{moi}"), tep: "x".into(), tab: TabXem { ten: "CSV".into(), ..Default::default() } };
+    assert!(ngoai::them(&p, &u, &t).await.is_err());
 }

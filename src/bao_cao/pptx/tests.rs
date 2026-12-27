@@ -77,7 +77,7 @@ fn mau_so() -> (NoiDung, Vec<KetQua>) {
             (kq[i].o, kq[i].con) = (kq[1].o.clone(), mau);
         }
     }
-    (NoiDung { ten: "Báo cáo vận hành".into(), ky, so_voi: SoVoi::KyTruoc, nguon: vec![], kieu: 1, mau: None, kieu_loai: Default::default(), slide }, kq)
+    (NoiDung { ten: "Báo cáo vận hành".into(), ky, so_voi: SoVoi::KyTruoc, nguon: vec![], ket_hop: Default::default(), kieu: 1, mau: None, kieu_loai: Default::default(), slide }, kq)
 }
 
 fn trang(n: &NoiDung, kq: &[KetQua]) -> Vec<Trang> {

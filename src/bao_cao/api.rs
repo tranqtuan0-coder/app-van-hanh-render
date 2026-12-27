@@ -3,10 +3,12 @@
 use leptos::prelude::*;
 use serde::{Deserialize, Serialize};
 
+use super::ket_hop::{KetHop, NguonNgoai};
 use super::kieu::*;
+use crate::api::nhieu_bang::{TabChon, TepXem};
 
 #[cfg(feature = "ssr")]
-use super::server::{hong, kho, nguon, viec};
+use super::server::{hong, kho, ngoai, nguon, viec};
 #[cfg(feature = "ssr")]
 use crate::api::auth::{feature_allowed, require_editor, require_user};
 
@@ -123,16 +125,33 @@ fn ky_dung(ky: KyBaoCao) -> Result<KyBaoCao, ServerFnError> {
     if ky.hop_le() { Ok(ky) } else { Err(ServerFnError::new("Kỳ báo cáo không hợp lệ.")) }
 }
 
-/// Các nguồn trong app chọn được, kèm số dòng của kỳ.
+/// Các nguồn trong app chọn được và nguồn ngoài, phần ghép, phần so sánh của báo cáo đang soạn, kèm số dòng của kỳ.
 #[server(prefix = "/api/baocao", input = server_fn::codec::Json)]
-pub async fn baocao_nguon(ky: KyBaoCao, so_voi: SoVoi) -> Result<Vec<BoSo>, ServerFnError> {
-    nguon::cac_bo(&require_editor().await?, ky_dung(ky)?, so_voi).await
+pub async fn baocao_nguon(ky: KyBaoCao, so_voi: SoVoi, ket_hop: KetHop) -> Result<Vec<BoSo>, ServerFnError> {
+    let u = require_editor().await?;
+    ket_hop.kiem().map_err(ServerFnError::new)?;
+    nguon::cac_bo(&u, ky_dung(ky)?, so_voi, &ket_hop).await
+}
+
+/// Các tab của Google Sheet vừa dán link, file Excel, CSV vừa chọn.
+#[server(prefix = "/api/baocao", input = server_fn::codec::Json)]
+pub async fn baocao_xem_tab(links: String) -> Result<Vec<TepXem>, ServerFnError> {
+    let u = require_editor().await?;
+    Ok(ngoai::cac_tab(p(), &u, &links).await)
+}
+
+/// Đưa một tab vào báo cáo đang soạn.
+#[server(prefix = "/api/baocao", input = server_fn::codec::Json)]
+pub async fn baocao_them_ngoai(tab: TabChon) -> Result<NguonNgoai, ServerFnError> {
+    let u = require_editor().await?;
+    ngoai::them(p(), &u, &tab).await.map_err(ServerFnError::new)
 }
 
 #[server(prefix = "/api/baocao", input = server_fn::codec::Json)]
-pub async fn baocao_goi_y(ky: KyBaoCao, so_voi: SoVoi, nguon: Vec<String>) -> Result<Vec<BoGoiY>, ServerFnError> {
+pub async fn baocao_goi_y(ky: KyBaoCao, so_voi: SoVoi, nguon: Vec<String>, ket_hop: KetHop) -> Result<Vec<BoGoiY>, ServerFnError> {
     let u = require_editor().await?;
-    Ok(self::nguon::goi_y(&u, ky_dung(ky)?, so_voi, &nguon).await?.into_iter().map(|(ten, slide)| BoGoiY { ten, slide }).collect())
+    ket_hop.kiem().map_err(ServerFnError::new)?;
+    Ok(self::nguon::goi_y(&u, ky_dung(ky)?, so_voi, &nguon, &ket_hop).await?.into_iter().map(|(ten, slide)| BoGoiY { ten, slide }).collect())
 }
 
 /// Số của các slide gửi lên (đang soạn, chưa lưu).

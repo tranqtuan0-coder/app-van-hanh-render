@@ -11,7 +11,7 @@
 
 | Ngày | Yêu cầu (nguyên văn) | Các bước |
 |---|---|---|
-| 27/12 | "tôi muốn có 1 báo cáo bằng powerpoint. báo cáo tháng, quý, năm. các hạng mục tôi chọn trong app, hoặc có thể thêm nguồn bên ngoài, có thể tự chọn nội dung hiển thị. có phân tích nếu là dữ liệu bảng. có thể thêm slide… tải về được" (`giao-dien/bao-cao.md`) | ✓ Thiết kế, duyệt · ✓ Phần 1: thẻ, nguồn trong app, gợi ý, kiểu, màu, đổi kỳ, tải · ○ Phần 2: nguồn ngoài, ghép nguồn, so sánh chéo, ảnh bìa, ảnh trước / sau · ○ Phần 3: tinh chỉnh từng slide |
+| 27/12 | "tôi muốn có 1 báo cáo bằng powerpoint. báo cáo tháng, quý, năm. các hạng mục tôi chọn trong app, hoặc có thể thêm nguồn bên ngoài, có thể tự chọn nội dung hiển thị. có phân tích nếu là dữ liệu bảng. có thể thêm slide… tải về được" (`giao-dien/bao-cao.md`) | ✓ Thiết kế, duyệt · ✓ Phần 1: thẻ, nguồn trong app, gợi ý, kiểu, màu, đổi kỳ, tải · ✓ Phần 2a: nguồn ngoài, ghép nguồn, so sánh chéo · ▶ Phần 2b: ảnh bìa, ảnh trước / sau · ○ Phần 3: tinh chỉnh từng slide |
 | 27/12 | "có lưu các bản tạo sẵn, sau này cần làm chỉ cần thay đổi kỳ lọc là ra kết quả mới không" | ✓ Đổi kỳ ra báo cáo mới, bản cũ giữ nguyên · ✓ Kiểm trên app thử |
 | 27/12 | "tìm thêm mẫu đi" · "Ok. Thêm 12 mẫu" | ✓ Tìm mẫu · ✓ Viết kiểu 15 đến 26 · ✓ Slide Nhiều biểu đồ · ✓ Test đầy đủ, đo RAM, merge |
 | 27/12 | "App đang lag, việc tải dữ liệu trên máy local đang chậm" | ✓ Đo từng trang, tìm nguyên nhân · ✓ Sửa · ✓ Đo lại (L062) · ○ Người dùng xác nhận trên máy |

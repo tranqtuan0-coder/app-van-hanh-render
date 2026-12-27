@@ -28,7 +28,9 @@ pub fn ve(b: &mut But, s: &Slide, kq: &KetQua) {
     // Kiểu 13 ghi các ô số ở cột trái
     let dung = if b.ki.so == 13 { 0.0 } else { o_so::hang(b, &kq.o[..kq.o.len().min(O_HANG)], o) };
     let (y0, cao) = (o.y + dung, o.h - dung);
-    let h = hang(s.con.len().min(kq.con.len()), o.w < 10.0, cao);
+    // Hai biểu đồ cùng nguồn theo ngày: xếp trên dưới để ngày thẳng hàng
+    let cung_ngay = matches!(&s.con[..], [a, b] if a.bo == b.bo && a.gop == b.gop && !matches!(a.gop, Gop::Cot(_)) && a.so != b.so);
+    let h = if cung_ngay && kq.con.len() == 2 { vec![1, 1] } else { hang(s.con.len().min(kq.con.len()), o.w < 10.0, cao) };
     let mot = (cao - HO * h.len().saturating_sub(1) as f64) / h.len().max(1) as f64;
     // Trong khung, nền là nền khung nên màu chữ, màu nhạt tính lại theo nền đó
     let nen = b.ki.the_nen.clone();

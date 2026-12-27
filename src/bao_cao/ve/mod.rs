@@ -112,7 +112,7 @@ fn bang_trai(b: &mut But, s: &Slide, kq: &KetQua, nx: &[String]) {
     if let Some(c) = kq.chuoi.last() {
         let g: Vec<f64> = c.so.iter().flatten().copied().collect();
         if !g.is_empty() {
-            if s.tinh != Tinh::TrungBinh {
+            if s.tinh.cong_duoc() {
                 o.push((dv("Cả kỳ"), viet(g.iter().sum())));
             }
             if let Some(t) = kq.trung_binh {
@@ -232,7 +232,7 @@ fn tron_ty_le(b: &mut But, s: &Slide, kq: &KetQua) {
     let mut bd = ve_bieu_do(b, k(o.x, o.y, wd, o.h), KieuBieuDo::Tron, false, kq);
     (bd.mau_phan, bd.chu_giai) = (mau.clone(), false);
     b.hinh.push(Hinh::BieuDo(bd));
-    let giua = if s.tinh == Tinh::TrungBinh && !s.so.is_empty() { None } else { Some(super::so::viet_gon(tong)) };
+    let giua = if !s.tinh.cong_duoc() && !s.so.is_empty() { None } else { Some(super::so::viet_gon(tong)) };
     if let Some(t) = giua {
         let (ink, mo) = (ki.ink.clone(), ki.mo.clone());
         let co = co_vua(&t, 34.0, true, 1.75);

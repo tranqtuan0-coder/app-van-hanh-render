@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use super::ket_hop::KetHop;
 use crate::components::ui::day::{days_in_month, Day};
 use crate::components::ui::period::{Ky, Period, YEAR_MAX, YEAR_MIN};
 
@@ -194,9 +195,18 @@ pub enum Tinh {
     Dem,
     Tong,
     TrungBinh,
+    /// Tổng cột số chia tổng cột `Slide::chia`, chỉ tính dòng có cả hai số
+    TyLe,
 }
 
-pub const TINH: [(Tinh, &str); 3] = [(Tinh::Dem, "Đếm số dòng"), (Tinh::Tong, "Cộng"), (Tinh::TrungBinh, "Trung bình")];
+impl Tinh {
+    /// Cộng các phần lại ra được số của cả kỳ.
+    pub fn cong_duoc(self) -> bool {
+        matches!(self, Tinh::Dem | Tinh::Tong)
+    }
+}
+
+pub const TINH: [(Tinh, &str); 4] = [(Tinh::Dem, "Đếm số dòng"), (Tinh::Tong, "Cộng"), (Tinh::TrungBinh, "Trung bình"), (Tinh::TyLe, "Chia cho cột khác")];
 
 /// Chỉ lấy các dòng có cột `cot` bằng một trong `gia_tri`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -213,6 +223,8 @@ pub struct OChon {
     pub bo: String,
     pub so: String,
     pub tinh: Tinh,
+    /// Cột chia, khi cách tính là "Chia cho cột khác"
+    pub chia: String,
     pub loc: Option<LocDong>,
     pub don_vi: String,
 }
@@ -258,6 +270,7 @@ pub struct Slide {
     /// Cột số; rỗng = đếm dòng
     pub so: String,
     pub tinh: Tinh,
+    pub chia: String,
     pub don_vi: String,
     pub loc: Option<LocDong>,
     /// Bảng: cột hiện, cột xếp, xếp giảm dần
@@ -289,6 +302,7 @@ impl Default for Slide {
             gop: Gop::Ngay,
             so: String::new(),
             tinh: Tinh::Dem,
+            chia: String::new(),
             don_vi: String::new(),
             loc: None,
             cot: Vec::new(),
@@ -314,7 +328,7 @@ impl Slide {
 
     /// Cùng nguồn, cùng cách gộp và cách tính, chỉ khác cách vẽ.
     pub fn cung_bieu_do(&self, k: &Slide) -> bool {
-        (&self.bo, &self.gop, &self.so, self.tinh, &self.loc) == (&k.bo, &k.gop, &k.so, k.tinh, &k.loc)
+        (&self.bo, &self.gop, &self.so, self.tinh, &self.chia, &self.loc) == (&k.bo, &k.gop, &k.so, k.tinh, &k.chia, &k.loc)
     }
 
     /// Slide chỉ còn phần quyết định số liệu.
@@ -336,7 +350,7 @@ impl Slide {
     /// Đổi cách hiển thị; sang Ô số thì lấy số đang có làm ô đầu, và ngược lại.
     pub fn doi_hien(&mut self, h: Hien) {
         if h == Hien::OSo && self.o.is_empty() {
-            self.o = vec![OChon { ten: self.tieu_de.chars().take(60).collect(), bo: self.bo.clone(), so: self.so.clone(), tinh: self.tinh, loc: self.loc.clone(), don_vi: self.don_vi.clone() }];
+            self.o = vec![OChon { ten: self.tieu_de.chars().take(60).collect(), bo: self.bo.clone(), so: self.so.clone(), tinh: self.tinh, chia: self.chia.clone(), loc: self.loc.clone(), don_vi: self.don_vi.clone() }];
         }
         // Nhiều biểu đồ: biểu đồ đang có thành biểu đồ đầu tiên
         if h == Hien::Nhieu && self.con.is_empty() && !self.bo.is_empty() {
@@ -351,7 +365,7 @@ impl Slide {
             *self = Slide { id: self.id, tieu_de: self.tieu_de.clone(), o: self.o.clone(), con: self.con.clone(), kieu: self.kieu, mau: self.mau.clone(), ..c };
         }
         if let Some(o) = self.o.first().filter(|_| self.bo.is_empty() && !matches!(h, Hien::OSo | Hien::Nhieu)).cloned() {
-            (self.bo, self.so, self.tinh, self.loc, self.don_vi) = (o.bo, o.so, o.tinh, o.loc, o.don_vi);
+            (self.bo, self.so, self.tinh, self.chia, self.loc, self.don_vi) = (o.bo, o.so, o.tinh, o.chia, o.loc, o.don_vi);
         }
         self.hien = h;
     }
@@ -368,6 +382,7 @@ impl Slide {
         let dong_ho = |t: &str| t.to_lowercase().starts_with("chỉ số");
         self.so = b.cot.iter().find(|c| c.1 == LoaiCot::So && !dong_ho(&c.0)).map(|c| c.0.clone()).or_else(|| dau(LoaiCot::So)).unwrap_or_default();
         self.tinh = if self.so.is_empty() { Tinh::Dem } else { Tinh::Tong };
+        self.chia.clear();
         self.cot = b.cot.iter().take(6).map(|c| c.0.clone()).collect();
         (self.don_vi, self.loc, self.xep, self.giam) = (String::new(), None, String::new(), false);
         if self.tieu_de.trim().is_empty() || self.bo.is_empty() {
@@ -408,6 +423,9 @@ pub struct NoiDung {
     pub so_voi: SoVoi,
     /// Khóa các bộ số đã chọn ở bước Nguồn
     pub nguon: Vec<String>,
+    /// Nguồn bên ngoài, phần ghép, phần so sánh
+    #[serde(default)]
+    pub ket_hop: KetHop,
     pub kieu: u8,
     pub mau: Option<BangMau>,
     /// Kiểu riêng cho từng loại slide
@@ -436,6 +454,55 @@ impl NoiDung {
     pub fn tim_mut(&mut self, id: u32) -> Option<&mut Slide> {
         self.slide.iter_mut().find_map(|s| if s.id == id { Some(s) } else { s.con.iter_mut().find(|c| c.id == id) })
     }
+    /// Bỏ một nguồn ngoài, phần ghép hoặc phần so sánh khỏi báo cáo.
+    pub fn bo_nguon(&mut self, khoa: &str) {
+        self.nguon.retain(|k| k != khoa);
+        let k = &mut self.ket_hop;
+        k.ngoai.retain(|x| x.khoa() != khoa);
+        k.ghep.retain(|x| x.khoa() != khoa);
+        k.cheo.retain(|x| x.khoa() != khoa);
+    }
+
+    /// Cột của một bộ số đổi tên: slide đang dùng tên cũ chuyển sang tên mới.
+    pub fn doi_ten_cot(&mut self, bo: &str, doi: &[(String, String)]) {
+        let sua = |t: &mut String| {
+            if let Some(d) = doi.iter().find(|d| d.0 == *t) {
+                *t = d.1.clone();
+            }
+        };
+        let mot = |s: &mut Slide| {
+            if s.bo == bo {
+                [&mut s.so, &mut s.chia, &mut s.xep].into_iter().chain(&mut s.cot).for_each(sua);
+                if let Gop::Cot(c) = &mut s.gop {
+                    sua(c);
+                }
+                if let Some(l) = &mut s.loc {
+                    sua(&mut l.cot);
+                }
+            }
+            for o in s.o.iter_mut().filter(|o| o.bo == bo) {
+                [&mut o.so, &mut o.chia].into_iter().for_each(sua);
+                if let Some(l) = &mut o.loc {
+                    sua(&mut l.cot);
+                }
+            }
+        };
+        self.slide.iter_mut().for_each(|s| {
+            mot(s);
+            s.con.iter_mut().for_each(mot);
+        });
+    }
+
+    /// Phần nguồn ngoài, ghép, so sánh mà slide này dùng: đổi phần này thì slide phải tính lại.
+    pub fn phan_ket_hop(&self, s: &Slide) -> KetHop {
+        self.ket_hop.phan_cua(s.cac_bo())
+    }
+
+    /// Slide dùng bộ số này, trực tiếp hoặc qua phần ghép, phần so sánh.
+    pub fn so_slide_dung(&self, khoa: &str) -> usize {
+        self.slide.iter().filter(|s| s.cac_bo().iter().any(|b| self.ket_hop.can(b).iter().any(|x| x == khoa))).count()
+    }
+
     /// Biểu đồ con vừa thêm (số 0) thì cấp số riêng.
     pub fn danh_so_con(&mut self) {
         let mut moi = self.id_moi();
@@ -487,6 +554,7 @@ impl NoiDung {
         if self.nguon.len() > 60 || self.nguon.iter().any(|n| n.len() > 60) {
             return Err("Chọn quá nhiều nguồn.".into());
         }
+        self.ket_hop.kiem()?;
         if self.slide.is_empty() || self.slide.len() > SLIDE_TOI_DA {
             return Err(format!("Báo cáo có từ 1 đến {SLIDE_TOI_DA} slide."));
         }
@@ -526,7 +594,7 @@ pub enum LoaiCot {
 }
 
 /// Một bộ số chọn được ở bước Nguồn.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Default, Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct BoSo {
     /// "nangluong.dien", "tt3.bang"
     pub khoa: String,
@@ -540,6 +608,8 @@ pub struct BoSo {
     pub so_dong: usize,
     /// Số dòng của kỳ so sánh
     pub so_dong_truoc: usize,
+    /// Mức đủ số liệu: khoảng ngày của nguồn ngoài, số dòng khớp và không khớp của phần ghép, so sánh
+    pub bao: String,
     /// Không đọc được: lý do
     pub loi: String,
 }
@@ -623,6 +693,7 @@ mod tests {
             ky: ky("t11", 2026),
             so_voi: SoVoi::KyTruoc,
             nguon: vec!["nangluong.dien".into()],
+            ket_hop: Default::default(),
             kieu: 2,
             mau: None,
             kieu_loai: Default::default(),

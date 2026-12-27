@@ -25,6 +25,9 @@ Mỗi phần: test, dựng dưới 4 GB RAM, merge `main`, báo kèm ảnh.
 ## Ghép nguồn, so sánh chéo (phần 2)
 - **Ghép:** theo cột chung (tên cột được khác nhau) hoặc nối tiếp các dòng. Dòng không khớp: Vẫn giữ / Bỏ ra. Trùng mã: Cộng lại. Luôn báo số dòng khớp, không khớp.
 - **So sánh chéo:** hai biểu đồ cùng trục ngày (không dùng hai trục y), trung bình theo nhóm, chênh lệch từng ngày, tỷ lệ A chia B, bảng đối chiếu lệch. Hiện mức đủ số liệu.
+- **Nguồn ngoài:** dán link Google Sheet, file Excel hoặc thư mục Drive (đọc bằng tài khoản app đang dùng cho dữ liệu chung), hoặc chọn file Excel, CSV trên máy; chọn tab. Cột ngày tự nhận, đổi được, hoặc không lọc theo ngày. File tải lên giữ trong database (`bao_cao_tep`); link chỉ đọc.
+- Kỳ mới mà file không có số: slide ghi file có số từ ngày nào đến ngày nào và nhắc chọn file mới (nút "Thay file").
+- Người theo dõi xem báo cáo không nhận link nguồn, tên file và cách ghép. Phần ghép lấy số từ thẻ nào thì cần quyền xem thẻ đó.
 
 ## Gợi ý theo loại dữ liệu (theo quy tắc)
 Theo ngày → cột + nhận xét. Hai kỳ → bảng + biểu đồ. Theo nhóm → tròn + tỷ lệ. Danh sách có hạn → bảng, trễ nhất lên đầu. Ảnh sửa chữa → trước / sau.
@@ -54,6 +57,10 @@ Mẫu tham khảo của 15–26, theo thứ tự: SlideEgg Hotel Management, Ene
 8. Kiểu 21 vẽ dạng Tròn thành đồng hồ và bảng tỷ trọng: là phần của nhóm trong tổng, không phải % hoàn thành.
 9. Tên 26 kiểu.
 10. Ảnh bìa tự chọn và ảnh trước / sau của phiếu sửa chữa làm ở phần 2.
+11. Mỗi báo cáo tối đa 10 nguồn ngoài, 10 phần ghép, 10 phần so sánh; một phần ghép tối đa 5 nguồn; mỗi file 10 MB.
+12. "App gợi ý" kết hợp: Năng Lượng hoặc nguồn ngoài với Lịch tiệc theo ngày; nguồn ngoài có cột mã trùng tên với bộ khác.
+13. So sánh hai số khác đơn vị (hoặc chưa ghi đơn vị) không chọn sẵn Chênh lệch và Bảng đối chiếu; tự tick được.
+14. Tỷ lệ A chia B chỉ tính những ngày có đủ cả hai số.
 
 ## Code
-`src/bao_cao/` (khối `khoi_bao_cao`), migration 0079: `kieu.rs` cách dựng báo cáo · `tinh.rs`, `diem.rs` phép tính, nhận xét · `goi_y.rs` bộ gợi ý · `ve/` xếp hình (ảnh xem trước và file dùng chung) · `pptx/` ghi file · `server/nguon.rs` lấy số từ các thẻ · `giao_dien/` màn hình. Thêm kiểu: bảng `KIEU` ở `ve/kieu_slide.rs`, ô số ở `ve/o_so.rs`, tăng `SO_KIEU`. Thêm nguồn: hàm `bao_cao` của thẻ, gọi ở `server/nguon.rs`.
+`src/bao_cao/` (khối `khoi_bao_cao`), migration 0079, 0080: `kieu.rs` cách dựng báo cáo · `tinh.rs`, `diem.rs` phép tính, nhận xét · `goi_y.rs` bộ gợi ý · `ve/` xếp hình (ảnh xem trước và file dùng chung) · `pptx/` ghi file · `server/nguon.rs` lấy số từ các thẻ · `ket_hop.rs`, `ghep.rs`, `server/ngoai.rs` nguồn ngoài, ghép, so sánh chéo · `giao_dien/` màn hình. Thêm kiểu: bảng `KIEU` ở `ve/kieu_slide.rs`, ô số ở `ve/o_so.rs`, tăng `SO_KIEU`. Thêm nguồn: hàm `bao_cao` của thẻ, gọi ở `server/nguon.rs`.

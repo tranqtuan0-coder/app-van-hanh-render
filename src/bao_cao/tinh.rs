@@ -67,7 +67,7 @@ impl Bang {
     pub fn cot_ngay(&self) -> Option<usize> {
         self.cot.iter().position(|c| c.1 == LoaiCot::Ngay)
     }
-    fn loc<'a>(&'a self, l: &Option<LocDong>) -> Vec<&'a Vec<String>> {
+    pub(super) fn loc<'a>(&'a self, l: &Option<LocDong>) -> Vec<&'a Vec<String>> {
         let Some((i, l)) = l.as_ref().and_then(|l| Some((self.vi_tri(&l.cot)?, l))) else { return self.dong.iter().collect() };
         self.dong.iter().filter(|d| d.get(i).is_some_and(|v| l.gia_tri.iter().any(|g| g == v.trim()))).collect()
     }
@@ -83,14 +83,17 @@ fn phan_tram(moi: f64, cu: f64) -> Option<String> {
 #[derive(Default, Clone, Copy)]
 struct Don {
     tong: f64,
+    chia: f64,
     so_dong: usize,
     co_so: usize,
 }
 
 impl Don {
-    fn them(&mut self, v: Option<f64>) {
+    /// `v` = (số, số chia); chia cho cột khác thì chỉ tính dòng có cả hai.
+    fn them(&mut self, v: Option<(f64, f64)>) {
         self.so_dong += 1;
-        if let Some(v) = v {
+        if let Some((v, c)) = v {
+            self.chia += c;
             self.tong += v;
             self.co_so += 1;
         }
@@ -100,25 +103,34 @@ impl Don {
             Tinh::Dem => (self.so_dong > 0).then_some(self.so_dong as f64),
             Tinh::Tong => (self.co_so > 0).then_some(self.tong),
             Tinh::TrungBinh => (self.co_so > 0).then(|| self.tong / self.co_so as f64),
+            Tinh::TyLe => (self.chia.abs() > f64::EPSILON).then(|| self.tong / self.chia),
         }
     }
 }
 
+/// Đọc (số, số chia) của một dòng.
+fn doc_dong<'a>(b: &'a Bang, so: &str, chia: &str, tinh: Tinh) -> impl Fn(&[String]) -> Option<(f64, f64)> + 'a {
+    let (i, j) = (b.vi_tri(so), b.vi_tri(chia));
+    move |r| {
+        let v = doc_so(r.get(i?)?)?;
+        if tinh == Tinh::TyLe { Some((v, doc_so(r.get(j?)?)?)) } else { Some((v, 0.0)) }
+    }
+}
+
 /// Một con số của cả kỳ. Đếm mà không có dòng nào là 0; cộng, trung bình mà không có số là `None`.
-fn ca_ky(b: &Bang, so: &str, tinh: Tinh, loc: &Option<LocDong>) -> Option<f64> {
-    let i = b.vi_tri(so);
+fn ca_ky(b: &Bang, so: &str, chia: &str, tinh: Tinh, loc: &Option<LocDong>) -> Option<f64> {
+    let gt = doc_dong(b, so, chia, tinh);
     let mut d = Don::default();
     for r in b.loc(loc) {
-        d.them(i.and_then(|i| doc_so(r.get(i)?)));
+        d.them(gt(r));
     }
     if tinh == Tinh::Dem { Some(d.so_dong as f64) } else { d.ra(tinh) }
 }
 
 /// Giá trị theo từng nhãn của một kỳ.
 fn gop_ky(b: &Bang, s: &Slide, ky: KyBaoCao) -> Vec<(String, Option<f64>)> {
-    let so = b.vi_tri(&s.so);
-    let gt = |r: &[String]| so.and_then(|i| doc_so(r.get(i)?));
     let tinh = if s.so.is_empty() { Tinh::Dem } else { s.tinh };
+    let gt = doc_dong(b, &s.so, &s.chia, tinh);
     let dong = b.loc(&s.loc);
     match &s.gop {
         Gop::Cot(c) => {
@@ -204,9 +216,9 @@ pub fn tinh_slide<'a>(s: &Slide, bang: &dyn Fn(&str) -> Option<&'a Bang>, bang_c
 
 fn mot_o<'a>(o: &OChon, bang: &dyn Fn(&str) -> Option<&'a Bang>, bang_cu: &dyn Fn(&str) -> Option<&'a Bang>, ky_cu: Option<KyBaoCao>) -> OKetQua {
     let tinh = if o.so.is_empty() { Tinh::Dem } else { o.tinh };
-    let moi = bang(&o.bo).and_then(|b| ca_ky(b, &o.so, tinh, &o.loc));
+    let moi = bang(&o.bo).and_then(|b| ca_ky(b, &o.so, &o.chia, tinh, &o.loc));
     // Kỳ so sánh không có dòng nào thì coi như chưa có số liệu, không ghi tăng giảm
-    let cu = bang_cu(&o.bo).filter(|b| !b.dong.is_empty()).and_then(|b| ca_ky(b, &o.so, tinh, &o.loc));
+    let cu = bang_cu(&o.bo).filter(|b| !b.dong.is_empty()).and_then(|b| ca_ky(b, &o.so, &o.chia, tinh, &o.loc));
     let phu = match (moi, cu, ky_cu) {
         (Some(m), Some(c), Some(k)) => phan_tram(m, c).map(|p| format!("{p} so với {}", k.ten())).unwrap_or_default(),
         _ => String::new(),
@@ -264,6 +276,9 @@ fn bieu_do(s: &Slide, b: &Bang, cu: Option<&Bang>, ky: KyBaoCao, ky_cu: Option<K
         _ => None,
     };
     let tinh = if s.so.is_empty() { Tinh::Dem } else { s.tinh };
+    if tinh == Tinh::TyLe && b.vi_tri(&s.chia).is_none() {
+        return KetQua { trong: "Chọn cột để chia".into(), ..Default::default() };
+    }
     if moi.iter().all(|m| m.1.is_none()) {
         return KetQua { trong: "Kỳ này chưa có số liệu".into(), ..Default::default() };
     }
@@ -276,12 +291,12 @@ fn bieu_do(s: &Slide, b: &Bang, cu: Option<&Bang>, ky: KyBaoCao, ky_cu: Option<K
         // Gộp "Khác" tính lại từ các dòng gốc: trung bình của các trung bình là số sai
         let gom = |b: &Bang| {
             let Gop::Cot(c) = &s.gop else { return None };
-            let (i, so) = (b.vi_tri(c)?, b.vi_tri(&s.so));
+            let (i, gt) = (b.vi_tri(c)?, doc_dong(b, &s.so, &s.chia, tinh));
             let mut d = Don::default();
             for r in b.loc(&s.loc) {
                 let k = r.get(i).map(|v| v.trim()).filter(|v| !v.is_empty()).unwrap_or("Chưa ghi");
                 if khac.iter().any(|x| x == k) {
-                    d.them(so.and_then(|j| doc_so(r.get(j)?)));
+                    d.them(gt(r));
                 }
             }
             d.ra(tinh)
@@ -301,7 +316,7 @@ fn bieu_do(s: &Slide, b: &Bang, cu: Option<&Bang>, ky: KyBaoCao, ky_cu: Option<K
     }
     let gt: Vec<f64> = moi.iter().filter_map(|m| m.1).collect();
     let (tong, tb) = (gt.iter().sum::<f64>(), gt.iter().sum::<f64>() / gt.len() as f64);
-    let (ca, ca_cu) = (ca_ky(b, &s.so, tinh, &s.loc), truoc.is_some().then(|| cu.and_then(|c| ca_ky(c, &s.so, tinh, &s.loc))).flatten());
+    let (ca, ca_cu) = (ca_ky(b, &s.so, &s.chia, tinh, &s.loc), truoc.is_some().then(|| cu.and_then(|c| ca_ky(c, &s.so, &s.chia, tinh, &s.loc))).flatten());
     // Thứ tự nhãn của kỳ trước ứng với kỳ này: ngày thứ mấy, tháng thứ mấy; kỳ trước dài hơn thì phần dư bỏ khỏi biểu đồ
     let truoc_so: Option<Vec<Option<f64>>> = truoc.map(|t| {
         let mut v: Vec<Option<f64>> = t.into_iter().map(|x| x.1).collect();
@@ -316,25 +331,33 @@ fn bieu_do(s: &Slide, b: &Bang, cu: Option<&Bang>, ky: KyBaoCao, ky_cu: Option<K
         Tinh::Dem => format!("Tổng {} {}", viet(tong, 0), if dv.is_empty() { "dòng" } else { dv }),
         Tinh::Tong => format!("Tổng {}", ten_ky(ca)),
         Tinh::TrungBinh => format!("Trung bình cả kỳ {}", ten_ky(ca)),
+        Tinh::TyLe => format!("Cả kỳ {}", ten_ky(ca)),
     };
     let so_sanh = ca.zip(ca_cu).zip(ky_cu).and_then(|((m, c), k)| phan_tram(m, c).map(|p| format!(", {p} so với {}", k.ten()))).unwrap_or_default();
     nx.push(format!("{dau_cau}{so_sanh}"));
     let max = moi.iter().take(so_rieng).filter_map(|m| m.1.map(|v| (m.0.clone(), v))).fold(None::<(String, f64)>, |a, x| if a.as_ref().map_or(true, |a| x.1 > a.1) { Some(x) } else { a });
+    // Số âm (chênh lệch): tỷ phần, "gấp mấy lần" không có nghĩa, thêm mức thấp nhất
+    let am = gt.iter().any(|v| *v < 0.0);
+    let min = moi.iter().take(so_rieng).filter_map(|m| m.1.map(|v| (m.0.clone(), v))).fold(None::<(String, f64)>, |a, x| if a.as_ref().map_or(true, |a| x.1 < a.1) { Some(x) } else { a }).filter(|_| am);
     let mut trung_binh = None;
     if theo_cot {
         if let Some((ten, v)) = max {
-            let phan = if tinh != Tinh::TrungBinh && tong > 0.0 { format!(", chiếm {}%", viet(v / tong * 100.0, 0)) } else { String::new() };
+            let phan = if tinh.cong_duoc() && tong > 0.0 && !am { format!(", chiếm {}%", viet(v / tong * 100.0, 0)) } else { String::new() };
             nx.push(format!("Nhiều nhất: {ten} ({}{phan})", kem_don_vi(v, dv)));
         }
     } else {
         let (moi_ten, dem_ten) = if s.gop == Gop::Ngay { ("ngày", "ngày") } else { ("tháng", "tháng") };
+        let ten_moc = |ten: String| if s.gop == Gop::Ngay { format!("ngày {ten}") } else { ten.to_lowercase() };
         if gt.len() > 1 {
             trung_binh = Some(tb);
             nx.push(format!("Trung bình {} mỗi {moi_ten} (tính trên {} {dem_ten} có số liệu)", kem_don_vi(tb, dv), gt.len()));
             if let Some((ten, v)) = max {
-                let ten = if s.gop == Gop::Ngay { format!("ngày {ten}") } else { ten.to_lowercase() };
-                let gap = if tb > 0.0 { format!(", gấp {} lần trung bình", viet(v / tb, 1)) } else { String::new() };
+                let ten = ten_moc(ten);
+                let gap = if tb > 0.0 && !am { format!(", gấp {} lần trung bình", viet(v / tb, 1)) } else { String::new() };
                 nx.push(format!("Cao nhất {ten}: {}{gap}", kem_don_vi(v, dv)));
+            }
+            if let Some((ten, v)) = min {
+                nx.push(format!("Thấp nhất {}: {}", ten_moc(ten), kem_don_vi(v, dv)));
             }
             if s.ba_muc {
                 let cao = gt.iter().filter(|v| **v >= tb * 1.5).count();
@@ -360,7 +383,7 @@ fn bieu_do(s: &Slide, b: &Bang, cu: Option<&Bang>, ky: KyBaoCao, ky_cu: Option<K
             r
         };
         kq.dong = kq.nhan.iter().enumerate().map(|(i, t)| hang(t.clone(), moi_so[i], truoc_so.as_ref().and_then(|t| t[i]))).collect();
-        kq.dong.push(hang(if tinh == Tinh::TrungBinh { "Cả kỳ" } else { "Tổng" }.into(), ca, ca_cu));
+        kq.dong.push(hang(if tinh.cong_duoc() { "Tổng" } else { "Cả kỳ" }.into(), ca, ca_cu));
         kq.tong_dong = kq.dong.len();
     }
     if let (Some(so), Some(k)) = (truoc_so, ky_cu) {

@@ -1,5 +1,6 @@
 //! Gợi ý slide theo quy tắc: số theo ngày → cột + nhận xét; hai kỳ → bảng + biểu đồ; theo nhóm → tròn; danh sách có hạn → bảng.
 
+use super::ket_hop::{Ben, Cheo};
 use super::kieu::*;
 use super::tinh::Bang;
 
@@ -7,6 +8,8 @@ use super::tinh::Bang;
 pub struct GoiYBo {
     pub slide: Vec<Slide>,
     pub o: Vec<OChon>,
+    /// Người dùng đã chọn đúng các slide này: bộ gợi ý nào cũng lấy đủ
+    pub du: bool,
 }
 
 struct Tao<'a> {
@@ -25,7 +28,7 @@ impl Tao<'_> {
         self.ra.slide.push(s);
     }
     fn o(&mut self, ten: impl Into<String>, so: &str, tinh: Tinh, don_vi: &str, loc: Option<LocDong>) {
-        self.ra.o.push(OChon { ten: ten.into(), bo: self.b.khoa.clone(), so: so.into(), tinh, loc, don_vi: don_vi.into() });
+        self.ra.o.push(OChon { ten: ten.into(), bo: self.b.khoa.clone(), so: so.into(), tinh, loc, don_vi: don_vi.into(), ..Default::default() });
     }
     /// Số cộng được theo ngày: cột + nhận xét, rồi so hai kỳ.
     fn theo_ngay(&mut self, ten: &str, so: &str, don_vi: &str) {
@@ -52,7 +55,7 @@ fn loc(cot: &str, gt: &[&str]) -> Option<LocDong> {
 
 /// `don_vi`: đơn vị của cột tổng (Năng Lượng); `tong`: tên cột tổng.
 pub fn cho_bo(b: &BoSo, bang: &Bang, ky: KyBaoCao, tong: Option<(&str, &str)>) -> GoiYBo {
-    let mut t = Tao { b, thang: ky.la_thang(), ra: GoiYBo { slide: vec![], o: vec![] } };
+    let mut t = Tao { b, thang: ky.la_thang(), ra: GoiYBo { slide: vec![], o: vec![], du: false } };
     if b.so_dong == 0 {
         return t.ra;
     }
@@ -123,6 +126,13 @@ pub fn cho_bo(b: &BoSo, bang: &Bang, ky: KyBaoCao, tong: Option<(&str, &str)>) -
     t.ra
 }
 
+/// So sánh chéo: các cách so sánh đã chọn, mỗi bên một ô số.
+pub fn cho_so_sanh(c: &Cheo, ky: KyBaoCao) -> GoiYBo {
+    let [_, a, b, _] = c.ten_cot();
+    let o = |ten: String, x: &Ben| OChon { so: ten.clone(), ten, bo: c.khoa(), tinh: if x.tinh == Tinh::TrungBinh { Tinh::TrungBinh } else { Tinh::Tong }, don_vi: x.don_vi.clone(), ..Default::default() };
+    GoiYBo { slide: c.slide(ky), o: vec![o(a, &c.a), o(b, &c.b)], du: true }
+}
+
 /// Thẻ tự tạo, bảng bất kỳ: nhìn loại cột.
 fn chung(t: &mut Tao, bang: &Bang) {
     let ten = t.b.ten.clone();
@@ -163,7 +173,7 @@ pub fn bao_cao(ky: KyBaoCao, bo: &[GoiYBo], moi_bo: usize) -> Vec<Slide> {
     if !o.is_empty() {
         ra.push(Slide { hien: Hien::OSo, tieu_de: "Tổng quan".into(), o, ..Default::default() });
     }
-    ra.extend(bo.iter().flat_map(|b| b.slide.iter().take(moi_bo).cloned()));
+    ra.extend(bo.iter().flat_map(|b| b.slide.iter().take(if b.du { SLIDE_TOI_DA } else { moi_bo }).cloned()));
     ra.truncate(SLIDE_TOI_DA);
     danh_so(&mut ra);
     ra

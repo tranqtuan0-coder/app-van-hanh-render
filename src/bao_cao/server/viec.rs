@@ -27,9 +27,17 @@ fn thieu_quyen(n: &NoiDung, duoc: &[String]) -> bool {
     n.slide.iter().any(|s| s.cac_bo().iter().any(|b| !b.is_empty() && !duoc.iter().any(|d| d == b)))
 }
 
+/// Các bộ số được xem, tính cả nguồn ngoài, phần ghép, phần so sánh của báo cáo này.
+fn duoc_cua(n: &NoiDung, duoc: &[String]) -> Vec<String> {
+    let mut v = duoc.to_vec();
+    n.ket_hop.them_duoc(&mut v, n.slide.iter().flat_map(|s| s.cac_bo()));
+    v
+}
+
 /// Che slide có số từ thẻ người này không được xem: bỏ số, nhận xét (nhận xét cũng có số) và giá trị lọc.
 /// Nhận xét tự tính của slide Ô số lấy từ các slide khác nên tính lại từ phần còn thấy được.
 pub fn che(n: &mut NoiDung, kq: &mut [KetQua], duoc: &[String]) {
+    let duoc = &duoc_cua(n, duoc);
     if !thieu_quyen(n, duoc) {
         return;
     }
@@ -71,15 +79,19 @@ fn thanh_so(n: &NoiDung, kq: Vec<KetQua>) -> So {
 pub async fn mo(u: &AuthUser, id: &str) -> Result<Option<BaoCao>, ServerFnError> {
     let id = ma(id)?;
     let Some(mut l) = kho::mot(p(), id).await.map_err(hong)? else { return Ok(None) };
-    let duoc = nguon::khoa_duoc_xem(u).await?;
+    let duoc = duoc_cua(&l.noi, &nguon::khoa_duoc_xem(u).await?);
     let du_quyen = !thieu_quyen(&l.noi, &duoc);
     let mut kq = theo_slide(&l.noi, &mut l.so);
     che(&mut l.noi, &mut kq, &duoc);
+    if !u.role.can_edit() {
+        // Người chỉ xem không cần link, cách ghép của nguồn
+        l.noi.ket_hop = Default::default();
+    }
     Ok(Some(BaoCao { id: id.to_string(), ban: l.ban, noi: l.noi, kq, so_luc: kho::gio(l.so_luc), du_quyen }))
 }
 
 async fn can_quyen(u: &AuthUser, n: &NoiDung) -> Result<(), ServerFnError> {
-    if thieu_quyen(n, &nguon::khoa_duoc_xem(u).await?) {
+    if thieu_quyen(n, &duoc_cua(n, &nguon::khoa_duoc_xem(u).await?)) {
         return Err(ServerFnError::new("Báo cáo có số liệu từ thẻ bạn chưa có quyền xem nên không sửa được."));
     }
     Ok(())
@@ -101,7 +113,7 @@ pub async fn luu(u: &AuthUser, id: Option<(&str, i32)>, mut n: NoiDung) -> Resul
     }
     can_quyen(u, &cu.noi).await?;
     let cung_ky = (cu.noi.ky, cu.noi.so_voi) == (n.ky, n.so_voi);
-    let giu = |s: &Slide| cung_ky && cu.so.contains_key(&s.id) && cu.noi.slide.iter().any(|c| c.id == s.id && c.cung_so(s));
+    let giu = |s: &Slide| cung_ky && cu.so.contains_key(&s.id) && cu.noi.slide.iter().any(|c| c.id == s.id && c.cung_so(s)) && cu.noi.phan_ket_hop(s) == n.phan_ket_hop(s);
     let doi: Vec<bool> = n.slide.iter().map(|s| !giu(s)).collect();
     let tinh_lai = n.slide.iter().zip(&doi).any(|(s, d)| *d && s.hien != Hien::Bia);
     let mut kq = if tinh_lai {
