@@ -86,7 +86,7 @@ Quy tắc chung cho mọi ứng dụng, chuyển hết sang [`tieu-chuan-thiet-k
 | Bảo trì | Tháng hiện tại (C1) | Đã hoàn thành · Sắp đến hạn · Trễ hạn | Thanh tiến độ "đã hoàn thành / kế hoạch" |
 | MAINTENANCE REQUIRED | Đang mở | Chờ xử lý · Đang sửa · Đang chờ duyệt | "Đã đóng trong tháng: N phiếu" |
 | Năng Lượng | Tháng này | Điện · W Cafe · Nước | So với tháng trước; so với cùng kỳ năm trước (xem `nang-luong.md`) |
-| Lịch tiệc | Tính từ hôm nay | Hôm nay · 7 ngày tới · Tháng này | "N tiệc cần kiểm tra sân khấu": tiệc từ hôm nay tới hết 7 ngày tới có phiếu BEO ghi sân khấu lệch hoặc kích thước trong BEO khác layout; tiệc chưa có BEO không tính (T7). Từ 23/12/2026 cả 3 số đếm phiếu BEO |
+| Lịch tiệc | Hiện tại | Hôm nay · 7 ngày tới (cả hôm nay, có thể sang tháng sau) · Tháng này (trọn tháng, từ 27/12/2026; trước đó chỉ đếm từ hôm nay tới cuối tháng nên nhỏ hơn 7 ngày tới) | "N tiệc cần kiểm tra sân khấu": tiệc từ hôm nay tới hết 7 ngày tới có phiếu BEO ghi sân khấu lệch hoặc kích thước trong BEO khác layout; tiệc chưa có BEO không tính (T7). Từ 23/12/2026 cả 3 số đếm phiếu BEO |
 | Hồ sơ | Hiện tại | Hết hạn · Sắp hết hạn · Còn hiệu lực | Không có (người dùng bỏ 23/12/2026). Số ngày "sắp hết hạn" vẫn đặt ở Quản trị → Nguồn dữ liệu → ô Hồ sơ |
 
 - Bên dưới các thẻ: ô **"Cần xử lý hôm nay"**.

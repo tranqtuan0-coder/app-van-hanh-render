@@ -17,6 +17,7 @@
 | 27/12 | "App đang lag, việc tải dữ liệu trên máy local đang chậm" | ✓ Đo từng trang, tìm nguyên nhân · ✓ Sửa · ✓ Đo lại (L062) · ○ Người dùng xác nhận trên máy |
 | 27/12 | "Tại sao lại để lỗi này xảy ra" (về việc app chậm) | ✓ Ghi nguyên nhân ở L062 · ✓ Thêm bước đo tốc độ bắt buộc trước khi merge (`quy-trinh-repo.md` mục 5.1) |
 | 27/12 | "Tất cả các ý kiến, mục tôi yêu cầu đều phải được ghi nhận từng bước để chuẩn bị kỹ" | ✓ Sổ này · ✓ Quy tắc trong `CLAUDE.md` |
+| 27/12 | "kiểm tra lại tính toán của thẻ tổng quan. hôm nay 5, 7 ngày tới 7, sao đếm ra 5" | ✓ Tìm nguyên nhân: ô "Tháng" của thẻ Lịch tiệc ở Trang chủ chỉ đếm từ hôm nay tới cuối tháng · ✓ Sửa thành trọn tháng, khớp trang Tổng quan Lịch tiệc · ✓ Test, kiểm trên app thử |
 
 | Nhóm | Số việc |
 |---|---|

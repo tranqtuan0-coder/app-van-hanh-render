@@ -1,4 +1,4 @@
-//! Numbers of the home card "Lịch tiệc": parties today / in the next 7 days / rest of the month, and how many
+//! Numbers of the home card "Lịch tiệc": parties today / in the next 7 days / in the whole current month, and how many
 //! parties of the next 7 days need a stage check. A "party" is one BEO of the weekly calendar (the user, 23/12/2026: the
 //! weekly calendar is the standard), the same source as the Tổng quan page.
 //! Pure helpers (`windows`, `needs_check`) are unit tested; `summary` loads the data.
@@ -11,10 +11,11 @@ use crate::event_visual::api::EventsSummary;
 use chrono::{Datelike, Duration, NaiveDate};
 use leptos::prelude::ServerFnError;
 
-/// Counts in one query: today, today..today+6, today..end of month (rows are filtered per column).
+/// Counts in one query: today, today..today+6, first..last day of the month (same number as the Tổng quan page).
 const COUNT_SQL: &str = "SELECT count(*) FILTER (WHERE event_date = $1::date), \
-       count(*) FILTER (WHERE event_date <= $2::date), count(*) FILTER (WHERE event_date <= $3::date) \
-       FROM events WHERE event_date BETWEEN $1::date AND GREATEST($2::date, $3::date)";
+       count(*) FILTER (WHERE event_date BETWEEN $1::date AND $2::date), \
+       count(*) FILTER (WHERE event_date BETWEEN date_trunc('month', $1::date)::date AND $3::date) \
+       FROM events WHERE event_date BETWEEN date_trunc('month', $1::date)::date AND GREATEST($2::date, $3::date)";
 
 /// (last day of the 7-day window = today + 6, last day of the month of `today`).
 pub fn windows(today: NaiveDate) -> (NaiveDate, NaiveDate) {
@@ -24,6 +25,12 @@ pub fn windows(today: NaiveDate) -> (NaiveDate, NaiveDate) {
     (week_end, month_end)
 }
 
+/// (today, 7 days from today, whole month).
+async fn count(db: &sqlx::PgPool, today: NaiveDate) -> Result<(i64, i64, i64), sqlx::Error> {
+    let (week_end, month_end) = windows(today);
+    sqlx::query_as(COUNT_SQL).bind(today).bind(week_end).bind(month_end).fetch_one(db).await
+}
+
 /// Sân khấu lệch hoặc số đo trên BEO khác layout.
 pub fn needs_check(info: &StageInfo) -> bool {
     info.skew.is_some() || !info.diffs.is_empty()
@@ -31,24 +38,17 @@ pub fn needs_check(info: &StageInfo) -> bool {
 
 pub async fn summary() -> Result<EventsSummary, ServerFnError> {
     let today = today_vn();
-    let (week_end, month_end) = windows(today);
+    let (week_end, _) = windows(today);
     // Independent reads: run together so the card waits for the slowest one only.
-    let counts = async {
-        sqlx::query_as::<_, (i64, i64, i64)>(COUNT_SQL)
-            .bind(today)
-            .bind(week_end)
-            .bind(month_end)
-            .fetch_one(&pool())
-            .await
-            .map_err(internal)
-    };
+    let db = pool();
+    let counts = async { count(&db, today).await.map_err(internal) };
     let (counts, beos) = tokio::try_join!(counts, load_beos(today, week_end))?;
     let ids: Vec<i64> = beos.iter().map(|r| r.0).collect();
     let infos = stage_info::load(&ids).await?;
     Ok(EventsSummary {
         today: counts.0,
         next_7_days: counts.1,
-        rest_of_month: counts.2,
+        this_month: counts.2,
         month: today.month(),
         stage_check: infos.values().filter(|i| needs_check(i)).count() as i64,
     })
@@ -70,6 +70,20 @@ mod tests {
         assert_eq!(windows(d(2026, 12, 31)), (d(2027, 1, 6), d(2026, 12, 31)));
         assert_eq!(windows(d(2026, 2, 10)), (d(2026, 2, 16), d(2026, 2, 28)));
         assert_eq!(windows(d(2028, 2, 10)).1, d(2028, 2, 29));
+    }
+
+    /// Người dùng báo 27/12/2026: hôm nay 5, 7 ngày tới 7 mà tháng 12 cũng chỉ 5, vì tháng đếm từ hôm nay.
+    #[tokio::test]
+    async fn thang_dem_ca_ngay_da_qua() {
+        let Some(db) = crate::event_visual::server::events::db_scratch("t_dem_tiec").await else {
+            eprintln!("bỏ qua: không có TEST_DATABASE_URL");
+            return;
+        };
+        for (i, (ngay, so)) in [(d(2026, 11, 30), 4), (d(2026, 12, 1), 3), (d(2026, 12, 20), 6), (d(2026, 12, 27), 5), (d(2027, 1, 2), 2), (d(2027, 1, 3), 8)].into_iter().enumerate() {
+            sqlx::query("INSERT INTO events (event_key, event_date, slot) SELECT 'k' || $1 || '-' || n, $2, 18 FROM generate_series(1, $3) n").bind(i as i32).bind(ngay).bind(so).execute(&db).await.unwrap();
+        }
+        assert_eq!(count(&db, d(2026, 12, 27)).await.unwrap(), (5, 7, 14));
+        assert_eq!(count(&db, d(2026, 12, 1)).await.unwrap(), (3, 3, 14));
     }
 
     #[test]

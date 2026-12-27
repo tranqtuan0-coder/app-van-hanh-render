@@ -1,4 +1,4 @@
-//! Home card "Lịch tiệc": parties today / next 7 days / this month, plus the stage-check note.
+//! Home card "Lịch tiệc": parties today / next 7 days / this whole month, plus the stage-check note.
 //! Own file, own Resource: a slow or failing card never blocks the others.
 
 use leptos::prelude::*;
@@ -9,7 +9,7 @@ use crate::event_visual::api::{events_summary, EventsSummary};
 use crate::state::{FeaturesContext, UserContext};
 
 /// Scope text (top right), also shown while loading and on error.
-const SCOPE: &str = "Tính từ hôm nay";
+const SCOPE: &str = "Hiện tại";
 
 pub type Data = Resource<Result<Option<EventsSummary>, ServerFnError>>;
 
@@ -50,7 +50,7 @@ pub fn EventsCard(data: Data) -> impl IntoView {
                                 <CardStats stats=vec![
                                     CardStat { label: "Hôm nay".into(), value: s.today, warn: false },
                                     CardStat { label: "7 ngày tới".into(), value: s.next_7_days, warn: false },
-                                    CardStat { label: format!("Tháng {}", s.month), value: s.rest_of_month, warn: false },
+                                    CardStat { label: format!("Tháng {}", s.month), value: s.this_month, warn: false },
                                 ] />
                                 // Nothing to check: no note at all (spec I4)
                                 {(stage_check > 0).then(|| {

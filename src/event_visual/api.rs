@@ -566,8 +566,8 @@ pub struct EventsSummary {
     pub today: i64,
     /// today .. today + 6 (7 days, today included)
     pub next_7_days: i64,
-    /// today .. end of the current month
-    pub rest_of_month: i64,
+    /// first .. last day of the current month, past days included
+    pub this_month: i64,
     /// current month number (label "Tháng 12")
     pub month: u32,
     /// parties in the 7-day window whose matched BEO has a skewed stage or sizes that differ from the layout

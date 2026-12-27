@@ -192,7 +192,7 @@ fn PreviewBody() -> impl IntoView {
                         ] />
                         <CardNote>"Ghi chú một dòng"</CardNote>
                     </CardFrame>
-                    <CardFrame title="Lịch tiệc" scope="Tính từ hôm nay">
+                    <CardFrame title="Lịch tiệc" scope="Hiện tại">
                         <CardStats stats=vec![
                             CardStat { label: "Hôm nay".into(), value: 2, warn: false },
                             CardStat { label: "7 ngày tới".into(), value: 14, warn: false },
