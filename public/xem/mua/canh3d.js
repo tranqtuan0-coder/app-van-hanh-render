@@ -1,25 +1,36 @@
 // Ảnh nền theo mùa có chiều sâu (src/components/mua.rs). Ảnh chụp thật + bản đồ độ sâu (`<cảnh>-sau.webp`, trắng = gần):
-// chỗ gần dịch nhiều hơn chỗ xa khi rê chuột hoặc tự đưa nhẹ; mặt nước gợn, đèn đêm lấp lánh, sương trôi, pháo hoa nổ.
+// chỗ gần dịch nhiều hơn chỗ xa khi rê chuột hoặc tự đưa nhẹ; mây trôi, cây và cờ lay, mặt nước gợn, đèn đêm lấp lánh, sương trôi, pháo hoa nổ.
 // Chỉ vẽ vào <canvas class="canh-3d"> có sẵn trong trang, không thêm bớt thẻ. Máy không có WebGL hoặc bật "giảm chuyển động"
 // thì ảnh tĩnh ở dưới vẫn hiện.
 (function () {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const VS = 'attribute vec2 a;varying vec2 u;void main(){u=a*.5+.5;u.y=1.-u.y;gl_Position=vec4(a,0.,1.);}';
-  const FS = `precision highp float;varying vec2 u;uniform sampler2D A,D,E;uniform float Q;uniform vec4 K;uniform vec2 M;uniform float T,W,N,S;uniform vec4 P[3];uniform vec2 L[3];uniform vec4 B[4];uniform float R;
+  const FS = `precision highp float;varying vec2 u;uniform sampler2D A,D,E,O;uniform float Q;uniform vec4 K;uniform vec2 M;uniform float T,N,S;uniform vec4 Y;uniform vec4 P[3];uniform vec2 L[3];uniform vec4 B[4];uniform float R;
 float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
 float g(vec2 p){return n(p)*.5+n(p*2.1)*.3+n(p*4.3)*.2;}
 void main(){vec2 b=K.xy+u*K.zw,q0=b;for(int i=0;i<4;i++)if(B[i].z>0.){vec2 v=(b-B[i].xy)*vec2(1.,R);float o=1.-smoothstep(.25,1.,length(v)/B[i].z);q0+=(b-B[i].xy)*vec2(1.5,.55)*B[i].w*o;}
 vec2 p=q0;for(int i=0;i<5;i++)p=q0+M*(texture2D(D,p).r-.45);
-if(W>0.&&p.y>W){float k=min((p.y-W)*6.,1.);p.x+=sin(p.y*R*150.+T*1.7+sin(p.x*22.+T*.6)*1.6)*.0011*k;p.y+=sin(p.y*R*95.-T*1.3+p.x*14.)*.0009*k;}
-vec3 c=texture2D(A,p).rgb,c0=c;if(Q>0.)c0=texture2D(E,p).rgb;if(Q>1.)c=c0;float l=dot(c,vec3(.3,.59,.11));
+vec3 m=texture2D(O,p).rgb;float gi=.35+n(p*vec2(3.,2.)-vec2(T*.5,0.)),w1=sin(T*1.7-p.x*Y.y+p.y*Y.y*.6),w2=sin(T*2.6-p.y*Y.y*1.7+p.x*9.);
+p+=m.g*Y.x*gi*vec2(w1+w2*.5,(w2-w1*.4)*.55/R);
+if(Y.w<.5&&m.b>0.){float y=p.y*R;p+=m.b*vec2(sin(y*140.+T*2.+sin(p.x*22.+T*.7)*1.6)*.0019,sin(y*80.-T*1.6+p.x*14.)*.0016);}
+vec2 fo=vec2(.07,.006)*m.r;float f1=fract(T/13.),f2=fract(f1+.5);vec2 p1=p-fo*(f1-.5),p2=p-fo*(f2-.5);float fm=abs(f1*2.-1.);
+vec3 c=texture2D(A,p).rgb,c0=c;if(Q>0.)c0=mix(texture2D(E,p1).rgb,texture2D(E,p2).rgb,fm);else if(m.r>0.)c=mix(texture2D(A,p1).rgb,texture2D(A,p2).rgb,fm);if(Q>1.)c=c0;
+c*=1.+m.g*Y.z*w1;float l=dot(c,vec3(.3,.59,.11));
 if(N>0.)c*=1.+smoothstep(.45,.85,l)*smoothstep(.04,.3,c.r-c.b)*.32*sin(T*2.2+n(p*vec2(95.,60.))*12.);
+if(Y.w<.5)c*=1.+m.b*smoothstep(.25,.8,l)*.22*(n(vec2(p.x*60.+T*.8,p.y*R*220.-T*1.5))-.5)*2.;
+else if(Y.w<1.5)c=mix(c,vec3(1.,.78,.28),clamp(m.b*1.3,0.,1.)*(.62+.38*n(vec2(T*5.,p.x*3.))));
+else c=mix(c,vec3(1.),m.b*smoothstep(.36,.72,g(vec2(p.x*7.+sin(p.y*9.+T*.5)*.3,p.y*6.+T*.45)))*.6);
 if(S>0.){float m=g(vec2(p.x*3.2-T*.05,p.y*5.+T*.012));float y=smoothstep(.95,.35,abs(p.y-.5)*2.);c=mix(c,vec3(.9,.93,.94),smoothstep(.42,.82,m)*.42*y);}
 for(int i=0;i<3;i++)if(P[i].z>0.){vec2 v=(p-P[i].xy)*vec2(1.,R);float d=length(v)/P[i].z;float q=L[i].x,o=smoothstep(1.18,.98,d);float e=1.15*(1.-pow(1.-min(q/.42,1.),3.));
 float s=smoothstep(e,e-.16,d)*(1.-smoothstep(.5,.95,q-d*.12))*(1.+.7*smoothstep(.2,0.,abs(d-e))*step(q,.5));c=mix(c,c0+max(c-c0,0.)*s*1.12,o);}
 gl_FragColor=vec4(c,1.);}`;
   const SHAPES = { hoa: ['mai', 'dao', 'mai'], sen: ['senhong', 'sen'], li_xi: ['lixi', 'xu', 'mai'], phao_giay: ['giay', 'sao', 'xu'], long_den: ['den', 'sao'], sao: ['sao'], tuyet: ['tuyet'], tim: ['tim', 'dao'], bong_bay: ['bong'], bi_ngo: ['bingo'] };
   const UP = { long_den: 1, bong_bay: 1, tim: 1 };
+  // Vùng tự chuyển động trong ảnh: `<cảnh>-dong.webp` (đỏ = trời, mây trôi; lục = cây, cờ, lồng đèn đung đưa; lam = mặt nước).
+  // [độ đung đưa, độ dày của sóng, sáng tối theo sóng, vùng lam là: 0 nước, 1 lửa trong bí ngô, 2 khói bếp]; không ghi = SWAY0
+  const SWAY0 = [0.0022, 14, 0.03, 0];
+  const SWAY = { le_lon: [0.0045, 20, 0.16, 0], nha_giao: [0.0038, 22, 0.1, 0], mot_cot: [0.003, 18, 0.05, 0], trung_thu: [0.006, 5, 0, 0], chap_26: [0.004, 4, 0, 0], thieu_nhi: [0.007, 5, 0, 0], giang_sinh: [0.0035, 7, 0, 0], phu_nu: [0.0045, 9, 0.02, 0], giao_thua: [0.005, 40, 0.15, 0], halloween: [0, 1, 0, 1], mung_3: [0, 1, 0, 2] };
   // Pháo hoa chụp sẵn trong ảnh `giao_thua`: tâm, bán kính (theo bề ngang ảnh) và nhịp nổ của từng chùm
   const BURSTS = { giao_thua: [[0.343, 0.156, 0.165, 0], [0.272, 0.41, 0.115, 2.6], [0.104, 0.752, 0.036, 4.1]] };
   // Hoa trong ảnh tự nở: tâm, bán kính (theo bề ngang ảnh), nhịp
@@ -52,7 +63,7 @@ gl_FragColor=vec4(c,1.);}`;
     const src = img && (img.currentSrc || img.src);
     if (!src) { live.delete(cv); return; }
     const nen = d.canh === 'vu_lan' ? 2 : d.canh === 'giao_thua' ? 1 : 0, f = (x) => load(BASE + 'anh/' + d.canh + '-' + x + '.webp');
-    Promise.all([load(src), f('sau')].concat(nen ? [f('nen')] : [])).then(([a, s, e]) => {
+    Promise.all([load(src), f('sau'), f('dong')].concat(nen ? [f('nen')] : [])).then(([a, s, o, e]) => {
       if (it.dead) return;
       const gl = cv.getContext('webgl', { alpha: true, antialias: false, powerPreference: 'low-power' });
       if (!gl) return;
@@ -66,14 +77,14 @@ gl_FragColor=vec4(c,1.);}`;
       gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
       const at = gl.getAttribLocation(pr, 'a'); gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, 2, gl.FLOAT, false, 0, 0);
-      [a, s].concat(e || []).forEach((im, i) => {
+      [a, s, o].concat(e || []).forEach((im, i) => {
         gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, im);
         for (const [k, v] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
       });
-      const U = {}; ['A', 'D', 'E', 'Q', 'K', 'M', 'T', 'W', 'N', 'S', 'P', 'L', 'B', 'R'].forEach((k) => (U[k] = gl.getUniformLocation(pr, k)));
-      gl.uniform1i(U.A, 0); gl.uniform1i(U.D, 1); gl.uniform1i(U.E, 2); gl.uniform1f(U.Q, nen);
-      gl.uniform1f(U.W, +d.nuoc / 100); gl.uniform1f(U.N, +d.dem); gl.uniform1f(U.S, +d.suong); gl.uniform1f(U.R, a.height / a.width);
+      const U = {}; ['A', 'D', 'E', 'Q', 'K', 'M', 'T', 'O', 'Y', 'N', 'S', 'P', 'L', 'B', 'R'].forEach((k) => (U[k] = gl.getUniformLocation(pr, k)));
+      gl.uniform1i(U.A, 0); gl.uniform1i(U.D, 1); gl.uniform1i(U.O, 2); gl.uniform1i(U.E, e ? 3 : 2); gl.uniform1f(U.Q, nen);
+      gl.uniform4fv(U.Y, SWAY[d.canh] || SWAY0); gl.uniform1f(U.N, +d.dem); gl.uniform1f(U.S, +d.suong); gl.uniform1f(U.R, a.height / a.width);
       it.B = BURSTS[d.canh] || [];
       gl.uniform4fv(U.P, new Float32Array([0, 1, 2].flatMap((i) => (it.B[i] ? it.B[i].slice(0, 3).concat(0) : [0, 0, 0, 0]))));
       it.H = BLOOMS[d.canh] || [];

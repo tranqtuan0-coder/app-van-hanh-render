@@ -99,7 +99,7 @@ Khi thêm ứng dụng mới:
 - **Ảnh nền** (`Canh`, `src/api/mua_canh.rs`): ảnh chụp thật, sắc nét, không phủ màu, không làm mờ. Hiện ở đầu Trang chủ, đầu mọi trang Tổng quan, trang đăng nhập (kín màn hình, ô đăng nhập nằm bên phải). Nguồn ảnh: `nguon-anh-mua.md`.
 - **Tết mỗi ngày một ảnh:** 23 tháng Chạp tới mùng 7. Ngày lễ khác mỗi lễ một ảnh. Ngày thường mỗi tháng một danh lam thắng cảnh.
 - **Tông nền:** nền trang và menu của cả app đổi theo tông ảnh (`#mua-tong`). Tắt giao diện theo mùa thì về màu cũ.
-- **Chuyển động 3D** (`public/xem/mua/canh3d.js`): chỗ gần, chỗ xa trong ảnh dịch khác nhau; nước gợn; đèn đêm lấp lánh; sương trôi; pháo hoa nổ, tàn rủ xuống; búp sen bung từng cánh; mai, đào nở rồi rơi; hình rơi xoay 3D. Máy đặt "giảm chuyển động" hoặc không có WebGL thì hiện ảnh tĩnh.
+- **Chuyển động 3D** (`public/xem/mua/canh3d.js`): cảnh trong ảnh tự động ("cảnh động mới được nhé"): mây trôi, cây và cờ lay, đèn lồng đung đưa, nước gợn, thuyền bập bềnh; chỗ gần, chỗ xa dịch khác nhau; đèn đêm lấp lánh; sương trôi; pháo hoa nổ, tàn rủ xuống; búp sen bung từng cánh; mai, đào nở rồi rơi; hình rơi xoay 3D. Máy đặt "giảm chuyển động" hoặc không có WebGL thì hiện ảnh tĩnh.
 - Trang bảng, form không có ảnh, chỉ đổi tông nền. Hình không chặn thao tác (`pointer-events: none`).
 - Trang Tổng quan của ứng dụng mới dùng `overview_page` và đường dẫn kết thúc bằng `/tong-quan` thì tự có, không phải làm thêm.
 - Admin: Cài đặt › Cài đặt giao diện › Giao diện theo mùa: công tắc cho cả app; từng ngày lễ đổi được ngày, hiệu ứng, câu chúc, ảnh nền, Xem thử 8 giây; dòng **Ngày thường** tắt riêng được; **+ Thêm ngày lễ** (tối đa 50, lặp hằng năm hoặc một lần), xóa được ngày tự thêm, mùa có sẵn chỉ tắt. Mọi thay đổi có trong Nhật ký.

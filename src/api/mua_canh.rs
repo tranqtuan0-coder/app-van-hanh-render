@@ -9,8 +9,6 @@ pub struct Scene {
     pub page: &'static str,
     /// Chỗ chính của ảnh nằm ở bao nhiêu % chiều cao
     pub focus: u8,
-    /// Mặt nước bắt đầu ở bao nhiêu % chiều cao (0 = không có nước): gợn sóng
-    pub water: u8,
     /// Đèn đêm lấp lánh
     pub night: bool,
     /// Sương trôi
@@ -36,37 +34,37 @@ impl Scene {
 }
 
 pub const SCENES: &[Scene] = &[
-    Scene { key: "ong_tao", place: "Chùa Trấn Quốc, Hà Nội", side: "#192e29", page: "#edf5f3", focus: 36, water: 60, night: false, mist: false, dark_text: false },
-    Scene { key: "chap_24", place: "Phố cổ Hội An", side: "#2e2019", page: "#f5f0ed", focus: 45, water: 0, night: false, mist: false, dark_text: false },
-    Scene { key: "chap_25", place: "Ruộng bậc thang", side: "#192e20", page: "#edf5f0", focus: 55, water: 0, night: false, mist: false, dark_text: false },
-    Scene { key: "chap_26", place: "Chợ nổi Cần Thơ", side: "#282e19", page: "#f3f5ed", focus: 45, water: 0, night: false, mist: false, dark_text: false },
-    Scene { key: "chap_27", place: "Đại nội Huế", side: "#192a2e", page: "#edf4f5", focus: 50, water: 0, night: false, mist: false, dark_text: false },
-    Scene { key: "chap_28", place: "TP.HCM", side: "#2e191a", page: "#f5eded", focus: 55, water: 0, night: false, mist: false, dark_text: false },
-    Scene { key: "giao_thua", place: "Pháo hoa bên sông Sài Gòn", side: "#272321", page: "#f2f1f0", focus: 26, water: 84, night: true, mist: false, dark_text: false },
-    Scene { key: "mung_1", place: "Ngọ Môn, Huế", side: "#19212e", page: "#edf0f5", focus: 29, water: 0, night: false, mist: false, dark_text: false },
-    Scene { key: "mung_2", place: "Tháp Rùa, Hồ Gươm", side: "#2e1f19", page: "#f5efed", focus: 36, water: 66, night: false, mist: false, dark_text: false },
-    Scene { key: "mung_3", place: "Bánh chưng ngày Tết", side: "#2e1c19", page: "#f5eeed", focus: 36, water: 0, night: false, mist: false, dark_text: false },
-    Scene { key: "mung_4", place: "Cầu Rồng, Đà Nẵng", side: "#19242e", page: "#edf1f5", focus: 53, water: 0, night: true, mist: false, dark_text: false },
-    Scene { key: "mung_5", place: "Ruộng bậc thang", side: "#192e22", page: "#edf5f0", focus: 36, water: 0, night: false, mist: false, dark_text: false },
-    Scene { key: "mung_6", place: "Vịnh Hạ Long", side: "#19242e", page: "#edf1f5", focus: 48, water: 50, night: false, mist: false, dark_text: false },
-    Scene { key: "mung_7", place: "Tam Cốc, Ninh Bình", side: "#192e24", page: "#edf5f1", focus: 34, water: 76, night: false, mist: false, dark_text: false },
-    Scene { key: "nam_moi", place: "Landmark 81, TP.HCM", side: "#19222e", page: "#edf0f5", focus: 28, water: 82, night: true, mist: false, dark_text: false },
-    Scene { key: "tinh_nhan", place: "", side: "#2e1919", page: "#f5eded", focus: 31, water: 0, night: false, mist: false, dark_text: false },
-    Scene { key: "phu_nu", place: "", side: "#2e191d", page: "#f5edee", focus: 51, water: 0, night: false, mist: false, dark_text: false },
-    Scene { key: "gio_to", place: "Ninh Bình", side: "#192e25", page: "#edf5f2", focus: 46, water: 62, night: false, mist: false, dark_text: false },
-    Scene { key: "le_lon", place: "", side: "#2e1919", page: "#f5eded", focus: 36, water: 0, night: false, mist: false, dark_text: false },
-    Scene { key: "thieu_nhi", place: "", side: "#19252e", page: "#edf2f5", focus: 64, water: 0, night: false, mist: false, dark_text: true },
-    Scene { key: "vu_lan", place: "Sen Hội An", side: "#2e1922", page: "#f5edf0", focus: 41, water: 0, night: false, mist: false, dark_text: false },
-    Scene { key: "trung_thu", place: "Đèn lồng Hội An", side: "#2e2019", page: "#f5f0ed", focus: 41, water: 0, night: true, mist: false, dark_text: false },
-    Scene { key: "halloween", place: "", side: "#2e2119", page: "#f5f0ed", focus: 38, water: 0, night: false, mist: false, dark_text: false },
-    Scene { key: "nha_giao", place: "Văn Miếu, Hà Nội", side: "#19272e", page: "#edf2f5", focus: 36, water: 0, night: false, mist: false, dark_text: false },
-    Scene { key: "giang_sinh", place: "Nhà thờ Đức Bà, TP.HCM", side: "#19292e", page: "#edf3f5", focus: 30, water: 0, night: false, mist: false, dark_text: false },
-    Scene { key: "da_lat", place: "Đà Lạt", side: "#192a2e", page: "#edf4f5", focus: 31, water: 47, night: false, mist: true, dark_text: false },
-    Scene { key: "cau_vang", place: "Cầu Vàng, Đà Nẵng", side: "#19292e", page: "#edf3f5", focus: 51, water: 0, night: false, mist: false, dark_text: false },
-    Scene { key: "hoi_an_dem", place: "Phố cổ Hội An", side: "#19202e", page: "#edf0f5", focus: 46, water: 68, night: true, mist: false, dark_text: false },
-    Scene { key: "dam_sen", place: "Đầm sen Hội An", side: "#192e2b", page: "#edf5f4", focus: 38, water: 0, night: false, mist: false, dark_text: false },
-    Scene { key: "mot_cot", place: "Chùa Một Cột, Hà Nội", side: "#192e24", page: "#edf5f1", focus: 38, water: 0, night: false, mist: false, dark_text: false },
-    Scene { key: "rung_thong", place: "Rừng thông", side: "#192e25", page: "#edf5f2", focus: 31, water: 0, night: false, mist: true, dark_text: true },
+    Scene { key: "ong_tao", place: "Chùa Trấn Quốc, Hà Nội", side: "#192e29", page: "#edf5f3", focus: 36, night: false, mist: false, dark_text: false },
+    Scene { key: "chap_24", place: "Phố cổ Hội An", side: "#2e2019", page: "#f5f0ed", focus: 45, night: false, mist: false, dark_text: false },
+    Scene { key: "chap_25", place: "Ruộng bậc thang", side: "#192e20", page: "#edf5f0", focus: 55, night: false, mist: false, dark_text: false },
+    Scene { key: "chap_26", place: "Chợ nổi Cần Thơ", side: "#282e19", page: "#f3f5ed", focus: 45, night: false, mist: false, dark_text: false },
+    Scene { key: "chap_27", place: "Đại nội Huế", side: "#192a2e", page: "#edf4f5", focus: 50, night: false, mist: false, dark_text: false },
+    Scene { key: "chap_28", place: "TP.HCM", side: "#2e191a", page: "#f5eded", focus: 55, night: false, mist: false, dark_text: false },
+    Scene { key: "giao_thua", place: "Pháo hoa bên sông Sài Gòn", side: "#272321", page: "#f2f1f0", focus: 26, night: true, mist: false, dark_text: false },
+    Scene { key: "mung_1", place: "Ngọ Môn, Huế", side: "#19212e", page: "#edf0f5", focus: 29, night: false, mist: false, dark_text: false },
+    Scene { key: "mung_2", place: "Tháp Rùa, Hồ Gươm", side: "#2e1f19", page: "#f5efed", focus: 36, night: false, mist: false, dark_text: false },
+    Scene { key: "mung_3", place: "Bánh chưng ngày Tết", side: "#2e1c19", page: "#f5eeed", focus: 36, night: false, mist: false, dark_text: false },
+    Scene { key: "mung_4", place: "Cầu Rồng, Đà Nẵng", side: "#19242e", page: "#edf1f5", focus: 53, night: true, mist: false, dark_text: false },
+    Scene { key: "mung_5", place: "Ruộng bậc thang", side: "#192e22", page: "#edf5f0", focus: 36, night: false, mist: false, dark_text: false },
+    Scene { key: "mung_6", place: "Vịnh Hạ Long", side: "#19242e", page: "#edf1f5", focus: 48, night: false, mist: false, dark_text: false },
+    Scene { key: "mung_7", place: "Tam Cốc, Ninh Bình", side: "#192e24", page: "#edf5f1", focus: 34, night: false, mist: false, dark_text: false },
+    Scene { key: "nam_moi", place: "Landmark 81, TP.HCM", side: "#19222e", page: "#edf0f5", focus: 28, night: true, mist: false, dark_text: false },
+    Scene { key: "tinh_nhan", place: "", side: "#2e1919", page: "#f5eded", focus: 31, night: false, mist: false, dark_text: false },
+    Scene { key: "phu_nu", place: "", side: "#2e191d", page: "#f5edee", focus: 51, night: false, mist: false, dark_text: false },
+    Scene { key: "gio_to", place: "Ninh Bình", side: "#192e25", page: "#edf5f2", focus: 46, night: false, mist: false, dark_text: false },
+    Scene { key: "le_lon", place: "", side: "#2e1919", page: "#f5eded", focus: 36, night: false, mist: false, dark_text: false },
+    Scene { key: "thieu_nhi", place: "", side: "#19252e", page: "#edf2f5", focus: 64, night: false, mist: false, dark_text: true },
+    Scene { key: "vu_lan", place: "Sen Hội An", side: "#2e1922", page: "#f5edf0", focus: 41, night: false, mist: false, dark_text: false },
+    Scene { key: "trung_thu", place: "Đèn lồng Hội An", side: "#2e2019", page: "#f5f0ed", focus: 41, night: true, mist: false, dark_text: false },
+    Scene { key: "halloween", place: "", side: "#2e2119", page: "#f5f0ed", focus: 38, night: false, mist: false, dark_text: false },
+    Scene { key: "nha_giao", place: "Văn Miếu, Hà Nội", side: "#19272e", page: "#edf2f5", focus: 36, night: false, mist: false, dark_text: false },
+    Scene { key: "giang_sinh", place: "Nhà thờ Đức Bà, TP.HCM", side: "#19292e", page: "#edf3f5", focus: 30, night: false, mist: false, dark_text: false },
+    Scene { key: "da_lat", place: "Đà Lạt", side: "#192a2e", page: "#edf4f5", focus: 31, night: false, mist: true, dark_text: false },
+    Scene { key: "cau_vang", place: "Cầu Vàng, Đà Nẵng", side: "#19292e", page: "#edf3f5", focus: 51, night: false, mist: false, dark_text: false },
+    Scene { key: "hoi_an_dem", place: "Phố cổ Hội An", side: "#19202e", page: "#edf0f5", focus: 46, night: true, mist: false, dark_text: false },
+    Scene { key: "dam_sen", place: "Đầm sen Hội An", side: "#192e2b", page: "#edf5f4", focus: 38, night: false, mist: false, dark_text: false },
+    Scene { key: "mot_cot", place: "Chùa Một Cột, Hà Nội", side: "#192e24", page: "#edf5f1", focus: 38, night: false, mist: false, dark_text: false },
+    Scene { key: "rung_thong", place: "Rừng thông", side: "#192e25", page: "#edf5f2", focus: 31, night: false, mist: true, dark_text: true },
 ];
 
 /// Ngày thường: mỗi tháng một cảnh Việt Nam.
@@ -116,7 +114,7 @@ mod tests {
     fn canh_nao_cung_co_du_anh() {
         let dir = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../public/xem/mua/anh"));
         for s in SCENES {
-            for tail in ["", "-nho", "-sau"] {
+            for tail in ["", "-nho", "-sau", "-dong"] {
                 assert!(dir.join(format!("{}{tail}.webp", s.key)).is_file(), "{}{tail}", s.key);
             }
         }

@@ -120,7 +120,7 @@ fn scene_view(now: SeasonNow, kind: &'static str) -> Option<impl IntoView> {
                     <source media="(max-width: 767px)" srcset=format!("{base}-nho.webp") />
                     <img src=format!("{base}.webp") alt="" style=format!("object-position:50% {y}%") />
                 </picture>
-                <canvas class="canh-3d" data-canh=s.key data-y=y data-nuoc=s.water data-dem=u8::from(s.night) data-suong=u8::from(s.mist)></canvas>
+                <canvas class="canh-3d" data-canh=s.key data-y=y data-dem=u8::from(s.night) data-suong=u8::from(s.mist)></canvas>
                 <canvas class="canh-3d" data-canh=s.key data-y=y data-hat=now.shape></canvas>
             </div>
             <div class="canh-chu">

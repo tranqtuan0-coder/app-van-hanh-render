@@ -2,7 +2,7 @@
 
 Ảnh nền ở `public/xem/mua/anh/` là ảnh chụp thật tải từ Pexels ngày 27/12/2026, thu nhỏ còn bề ngang 2400 px (`<cảnh>.webp`) và 1200 px (`<cảnh>-nho.webp`, điện thoại), đã bỏ thông tin kèm theo ảnh. Giấy phép Pexels theo kết quả tìm kiếm: dùng miễn phí, không bắt buộc ghi tên [Chưa xác minh trên trang giấy phép: https://www.pexels.com/license/].
 
-`<cảnh>-sau.webp` = bản đồ độ sâu (trắng là gần), tính bằng MiDaS v2.1 (github.com/isl-org/MiDaS, giấy phép MIT). `vu_lan-canh.webp`, `vu_lan-nen.webp` = cánh sen tách từ chính ảnh đó và nền đã xóa hoa; `giao_thua-nen.webp` = trời không pháo hoa. Hình rơi ở `public/xem/mua/roi/` do AI dựng 3D, riêng `sen`, `senhong` là cánh tách từ ảnh sen. Chữ câu chúc: Playfair Display (`LICENSE-playfair`).
+`<cảnh>-sau.webp` = bản đồ độ sâu (trắng là gần), tính bằng MiDaS v2.1 (github.com/isl-org/MiDaS, giấy phép MIT). `<cảnh>-dong.webp` = vùng tự chuyển động (đỏ: trời, lục: cây, cờ, lam: nước), tính từ màu ảnh và độ sâu. `vu_lan-canh.webp`, `vu_lan-nen.webp` = cánh sen tách từ chính ảnh đó và nền đã xóa hoa; `giao_thua-nen.webp` = trời không pháo hoa. Hình rơi ở `public/xem/mua/roi/` do AI dựng 3D, riêng `sen`, `senhong` là cánh tách từ ảnh sen. Chữ câu chúc: Playfair Display (`LICENSE-playfair`).
 
 | Cảnh | Nội dung | Trang ảnh |
 |---|---|---|
