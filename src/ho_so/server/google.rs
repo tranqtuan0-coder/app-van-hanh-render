@@ -54,7 +54,7 @@ impl GErr {
             GErr::Network => "Không kết nối được Google. Thử lại sau.".to_string(),
             GErr::NotGoogleSheet => "File này là Excel (.xlsx) lưu trên Drive, không phải Google Sheet gốc.".to_string(),
             GErr::RateLimited => "Google đang giới hạn tần suất gọi. Đợi một lát rồi thử lại.".to_string(),
-            GErr::HetDungLuong => "Người gửi chưa kết nối Google Drive. Người gửi vào Cài đặt › Tài khoản của tôi bấm Kết nối Google Drive, app tự gửi tiếp. File vẫn được giữ trong app.".to_string(),
+            GErr::HetDungLuong => "Chưa có tài khoản Google để gửi file. Admin gốc (nếu dùng tài khoản chung) hoặc người gửi (nếu dùng tài khoản riêng) vào Cài đặt › Tài khoản của tôi bấm Kết nối Google Drive, app tự gửi tiếp. File vẫn được giữ trong app.".to_string(),
             GErr::NguoiGui(m) => m.clone(),
             GErr::Other(_, s) => format!("Google trả lỗi {s}. Thử lại sau."),
         }

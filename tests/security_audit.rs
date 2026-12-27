@@ -255,6 +255,7 @@ const ROOT: &[&str] = &[
     "set_app_google_key",
     "gui_drive_cai_dat",
     "gui_drive_luu_ma",
+    "gui_drive_chon",
     "list_databases",
     "preview_database",
     "add_database",

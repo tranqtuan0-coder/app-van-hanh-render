@@ -750,12 +750,12 @@ async fn anh_len_drive_bang_tai_khoan_nguoi_gui() {
         repo::photo_insert(p, a, &t, "REQUEST", "a.jpg", "image/jpeg", &[0xFF, 0xD8, 0xFF, 1]).await.unwrap();
     }
     std::env::set_var("GOOGLE_OAUTH_BASE", &base);
-    sqlx::query("INSERT INTO google_drive_app (client_id, client_secret) VALUES ('c', 's')").execute(p).await.unwrap();
+    sqlx::query("INSERT INTO google_drive_app (client_id, client_secret, cach) VALUES ('c', 's', 'RIENG')").execute(p).await.unwrap();
     let noi = "INSERT INTO google_drive_nguoi (user_id, email, refresh_token) VALUES ($1, 'a@vi-du.vn', $2)";
     sqlx::query(noi).bind(w.bep.id).bind("bep").execute(p).await.unwrap();
 
     let e = sync::run_with(p, &g).await.err().expect("ảnh của người chưa kết nối phải báo").message();
-    assert!(e.contains("Người gửi chưa kết nối Google Drive"), "{e}");
+    assert!(e.contains("Chưa có tài khoản Google"), "{e}");
     assert_eq!(fk.lock().unwrap().ai_gui, vec!["Bearer cua-bep"]);
     let con: Vec<Option<Uuid>> = sqlx::query_scalar("SELECT uploaded_by FROM facility_repair_photos WHERE drive_file_id IS NULL").fetch_all(p).await.unwrap();
     assert_eq!(con, vec![Some(w.bar.id)], "ảnh vẫn giữ trong app");

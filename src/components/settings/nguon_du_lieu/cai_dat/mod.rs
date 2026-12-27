@@ -122,7 +122,7 @@ pub(super) fn CaiDatPanel() -> impl IntoView {
             <MucCaiDat letter="E" title="Cài đặt server" open=open_e>
                 <MayChu />
             </MucCaiDat>
-            <MucCaiDat letter="F" title="Google Drive của người gửi" open=open_f>
+            <MucCaiDat letter="F" title="Google Drive nhận ảnh, hồ sơ" open=open_f>
                 <drive_nguoi_gui::DriveNguoiGui />
             </MucCaiDat>
             <div class="flex items-start gap-2 rounded-[10px] bg-ui-accent-bg-soft px-3 py-2.5 text-[0.8125rem] text-ui-accent" data-testid="khoi-khoa-an">

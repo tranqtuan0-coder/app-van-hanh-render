@@ -1,6 +1,7 @@
-//! Kết nối Google Drive của từng người: file ai gửi thì tính vào dung lượng Google của người đó (người dùng chốt 27/12/2026).
+//! Kết nối Google Drive. Hai cách chạy song song, admin gốc chọn chung và chọn riêng từng người (người dùng chốt 27/12/2026):
+//! CHUNG = mọi file gửi bằng tài khoản Google của admin gốc (`google_drive_app.nguoi_id`); RIENG = tài khoản Google của người gửi.
 //! - Admin gốc dán mã kết nối (OAuth client, loại Web application) một lần ở Cài đặt dữ liệu › Kết nối, mục F.
-//! - Mỗi người bấm Kết nối ở Tài khoản của tôi: `GET /google-drive/ket-noi` → Google → `GET /google-drive/xong`.
+//! - Admin gốc, và người theo cách RIENG, bấm Kết nối ở Tài khoản của tôi: `GET /google-drive/ket-noi` → Google → `GET /google-drive/xong`.
 //! - Lúc tải file lên Drive: `token_cho(người gửi)` rồi `NguoiGui::gui`. Tìm, tạo thư mục, đọc file vẫn dùng khóa Service Account.
 //! client_secret, refresh_token, token không bao giờ trả ra trình duyệt, không ghi log.
 
@@ -23,7 +24,7 @@ use sqlx::PgPool;
 use super::auth::session::{new_token, RequestUser};
 use super::google_keys::audit;
 use super::{db, dia_chi::dia_chi};
-use crate::api::gui_drive::{DriveCuaToi, DriveNguoi};
+use crate::api::gui_drive::{DriveCuaToi, DriveNguoi, CHUNG, RIENG};
 
 const DRIVE: &str = "https://www.googleapis.com/auth/drive";
 pub const TRA_VE: &str = "/google-drive/xong";
@@ -104,7 +105,9 @@ pub async fn luu_ma(pool: &PgPool, ai: Uuid, raw: &str, goc: &str) -> Result<u64
     let cu: Option<String> = sqlx::query_scalar("SELECT client_id FROM google_drive_app FOR UPDATE").fetch_optional(&mut *tx).await.map_err(loi_db)?;
     sqlx::query(
         "INSERT INTO google_drive_app (client_id, client_secret, nguoi_id) VALUES ($1, $2, $3) \
-         ON CONFLICT (mot) DO UPDATE SET client_id = EXCLUDED.client_id, client_secret = EXCLUDED.client_secret, nguoi_id = EXCLUDED.nguoi_id, luc = now()",
+         ON CONFLICT (mot) DO UPDATE SET client_id = EXCLUDED.client_id, client_secret = EXCLUDED.client_secret, luc = now(), \
+         nguoi_id = CASE WHEN google_drive_app.client_id = EXCLUDED.client_id THEN coalesce(google_drive_app.nguoi_id, EXCLUDED.nguoi_id) ELSE EXCLUDED.nguoi_id END",
+
     )
     .bind(&id)
     .bind(&bi_mat)
@@ -117,29 +120,39 @@ pub async fn luu_ma(pool: &PgPool, ai: Uuid, raw: &str, goc: &str) -> Result<u64
         bo = sqlx::query("DELETE FROM google_drive_nguoi").execute(&mut *tx).await.map_err(loi_db)?.rows_affected();
     }
     let viec = if cu.is_some() { "UPDATE" } else { "CREATE" };
-    audit(&mut tx, Some(ai), "google_key", None, viec, "Lưu mã kết nối Google Drive của người gửi".into(), None, None).await.map_err(loi_db)?;
+    audit(&mut tx, Some(ai), "google_key", None, viec, "Lưu mã kết nối Google Drive".into(), None, None).await.map_err(loi_db)?;
     tx.commit().await.map_err(loi_db)?;
     nho().clear();
     Ok(bo)
 }
 
-/// Những người đã kết nối, để admin gốc xem.
-pub async fn cac_nguoi(pool: &PgPool) -> Result<(bool, Vec<DriveNguoi>), sqlx::Error> {
-    let r: Vec<(String, String, String, String)> = sqlx::query_as(
-        "SELECT u.full_name, d.email, to_char(d.luc AT TIME ZONE 'Asia/Ho_Chi_Minh', 'DD/MM/YYYY HH24:MI'), d.loi \
-         FROM google_drive_nguoi d JOIN users u ON u.id = d.user_id ORDER BY u.full_name, u.id",
+/// Cho admin gốc xem: (đã cài mã, cách chung, email tài khoản chung, lỗi của nó, mọi người đang dùng app).
+pub async fn cai_dat(pool: &PgPool) -> Result<(bool, String, String, String, Vec<DriveNguoi>), sqlx::Error> {
+    let app: Option<(String, Option<String>, Option<String>)> =
+        sqlx::query_as("SELECT a.cach, d.email, d.loi FROM google_drive_app a LEFT JOIN google_drive_nguoi d ON d.user_id = a.nguoi_id").fetch_optional(pool).await?;
+    let r: Vec<(Uuid, String, Option<String>, Option<String>, Option<String>)> = sqlx::query_as(
+        "SELECT u.id, u.full_name, c.cach, d.email, d.loi FROM users u LEFT JOIN google_drive_cach c ON c.user_id = u.id \
+         LEFT JOIN google_drive_nguoi d ON d.user_id = u.id WHERE u.is_active AND u.deleted_at IS NULL ORDER BY u.full_name, u.id",
     )
     .fetch_all(pool)
     .await?;
-    Ok((ma_app(pool).await?.is_some(), r.into_iter().map(|(ten, email, luc, loi)| DriveNguoi { ten, email, luc, loi }).collect()))
+    let co_ma = app.is_some();
+    let (cach, email, loi) = app.unwrap_or_else(|| (CHUNG.into(), None, None));
+    let nguoi = r.into_iter().map(|(id, ten, cach, email, loi)| DriveNguoi { id: id.to_string(), ten, cach: cach.unwrap_or_default(), email: email.unwrap_or_default(), loi: loi.unwrap_or_default() }).collect();
+    Ok((co_ma, cach, email.unwrap_or_default(), loi.unwrap_or_default(), nguoi))
 }
 
 // ---------------------------------------------------------------- từng người
 
-pub async fn cua_toi(pool: &PgPool, user: Uuid) -> Result<DriveCuaToi, sqlx::Error> {
-    let r: Option<(String, String)> = sqlx::query_as("SELECT email, loi FROM google_drive_nguoi WHERE user_id = $1").bind(user).fetch_optional(pool).await?;
-    let (email, loi) = r.unwrap_or_default();
-    Ok(DriveCuaToi { co_ma: ma_app(pool).await?.is_some(), email, loi })
+pub async fn cua_toi(pool: &PgPool, user: Uuid, goc: bool) -> Result<DriveCuaToi, sqlx::Error> {
+    let (co_ma, rieng, email, loi): (bool, bool, Option<String>, Option<String>) = sqlx::query_as(
+        "SELECT a.mot IS NOT NULL, coalesce(c.cach, a.cach, 'CHUNG') = 'RIENG', d.email, d.loi FROM (SELECT $1::uuid AS id) u \
+         LEFT JOIN google_drive_app a ON true LEFT JOIN google_drive_cach c ON c.user_id = u.id LEFT JOIN google_drive_nguoi d ON d.user_id = u.id",
+    )
+    .bind(user)
+    .fetch_one(pool)
+    .await?;
+    Ok(DriveCuaToi { co_ma, goc, rieng, email: email.unwrap_or_default(), loi: loi.unwrap_or_default() })
 }
 
 /// Ngắt kết nối: thu lại quyền ở Google rồi xóa. File đã gửi vẫn ở Drive.
@@ -166,7 +179,7 @@ fn nho() -> std::sync::MutexGuard<'static, HashMap<Uuid, (NguoiGui, Instant)>> {
     NHO.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// Tài khoản Google của người gửi, dùng để tải file lên.
+/// Tài khoản Google dùng để tải file lên.
 #[derive(Clone)]
 pub struct NguoiGui {
     user: Uuid,
@@ -175,7 +188,7 @@ pub struct NguoiGui {
 }
 
 impl NguoiGui {
-    /// Gửi yêu cầu tải file bằng tài khoản của người gửi. Lỗi = câu báo có cách sửa.
+    /// Gửi yêu cầu tải file bằng tài khoản này. Lỗi = câu báo có cách sửa.
     pub async fn gui(&self, rb: reqwest::RequestBuilder) -> Result<Value, String> {
         let r = rb.bearer_auth(&self.token).send().await.map_err(|e| {
             tracing::warn!("gui_drive: tải file: {}", e.without_url());
@@ -199,19 +212,28 @@ fn cau_loi(status: u16, than: &str, email: &str) -> String {
     if co("SERVICE_DISABLED") || co("accessNotConfigured") || co("has not been used in project") {
         "Dự án Google Cloud của mã kết nối chưa bật Google Drive API.".into()
     } else if co("torageQuota") {
-        format!("Google Drive của người gửi ({email}) đã hết dung lượng. Dọn bớt rồi app tự gửi lại.")
+        format!("Google Drive của {email} đã hết dung lượng. Dọn bớt rồi app tự gửi lại.")
     } else if status == 429 || than.to_lowercase().contains("ratelimitexceeded") {
         "Google đang giới hạn tần suất gọi. Sẽ tự thử lại.".into()
     } else if status == 403 || status == 404 {
-        format!("Tài khoản Google của người gửi ({email}) chưa có quyền với thư mục trên Drive. Mở thư mục → Chia sẻ → thêm {email} với quyền Người chỉnh sửa.")
+        format!("Tài khoản Google {email} chưa có quyền với thư mục trên Drive. Mở thư mục → Chia sẻ → thêm {email} với quyền Người chỉnh sửa.")
     } else {
         format!("Google trả lỗi {status} khi gửi bằng {email}. Sẽ tự thử lại.")
     }
 }
 
-/// Người gửi đã kết nối thì trả tài khoản của họ; chưa kết nối trả `None`. `Err` = có kết nối nhưng đang không dùng được.
-pub async fn token_cho(pool: &PgPool, user: Option<Uuid>) -> Result<Option<NguoiGui>, String> {
-    let Some(user) = user else { return Ok(None) };
+/// Tài khoản để gửi file của `nguoi` theo cách admin gốc chọn; tài khoản đó chưa kết nối trả `None`. `Err` = có kết nối nhưng đang không dùng được.
+pub async fn token_cho(pool: &PgPool, nguoi: Option<Uuid>) -> Result<Option<NguoiGui>, String> {
+    // Chưa cài mã, hoặc không còn tài khoản nhận: không có ai để gửi
+    let user: Option<Option<Uuid>> = sqlx::query_scalar(
+        "SELECT CASE WHEN coalesce(c.cach, a.cach) = 'CHUNG' THEN a.nguoi_id ELSE $1 END \
+         FROM google_drive_app a LEFT JOIN google_drive_cach c ON c.user_id = $1",
+    )
+    .bind(nguoi)
+    .fetch_optional(pool)
+    .await
+    .map_err(loi_db)?;
+    let Some(user) = user.flatten() else { return Ok(None) };
     if let Some((n, _)) = nho().get(&user).filter(|(_, luc)| luc.elapsed() < GIU_TOKEN) {
         return Ok(Some(n.clone()));
     }
@@ -228,7 +250,7 @@ pub async fn token_cho(pool: &PgPool, user: Option<Uuid>) -> Result<Option<Nguoi
             Ok(Some(n))
         }
         Err(XinLoi::HetQuyen) => {
-            let m = format!("Kết nối Google Drive của người gửi ({email}) đã hết hiệu lực. Người gửi vào Cài đặt › Tài khoản của tôi bấm Kết nối lại.");
+            let m = format!("Kết nối Google Drive của {email} đã hết hiệu lực. Chủ tài khoản vào Cài đặt › Tài khoản của tôi bấm Kết nối lại.");
             // Chỉ đánh dấu đúng kết nối vừa thử: trong lúc chờ có thể họ đã kết nối lại
             sqlx::query("UPDATE google_drive_nguoi SET loi = $3 WHERE user_id = $1 AND refresh_token = $2").bind(user).bind(&rt).bind(&m).execute(pool).await.map_err(loi_db)?;
             Err(m)
@@ -237,9 +259,54 @@ pub async fn token_cho(pool: &PgPool, user: Option<Uuid>) -> Result<Option<Nguoi
     }
 }
 
-/// Ai trong app đã kết nối (và còn dùng được).
-pub async fn da_ket_noi(pool: &PgPool) -> Result<Vec<Uuid>, sqlx::Error> {
-    sqlx::query_scalar("SELECT user_id FROM google_drive_nguoi WHERE loi = ''").fetch_all(pool).await
+/// Ai đang có tài khoản gửi file dùng được (theo cách đã chọn).
+pub async fn gui_duoc(pool: &PgPool) -> Result<Vec<Uuid>, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT u.id FROM users u CROSS JOIN google_drive_app a LEFT JOIN google_drive_cach c ON c.user_id = u.id \
+         JOIN google_drive_nguoi d ON d.user_id = CASE WHEN coalesce(c.cach, a.cach) = 'CHUNG' THEN a.nguoi_id ELSE u.id END WHERE d.loi = ''",
+    )
+    .fetch_all(pool)
+    .await
+}
+
+/// File đang kẹt trong hàng chờ của những người giờ gửi được: gửi lại ngay.
+async fn gui_lai(pool: &PgPool) -> Result<(), sqlx::Error> {
+    let ai = gui_duoc(pool).await?;
+    sqlx::query("UPDATE ho_so_cho_ghi SET so_lan = 0, lan_sau = now(), loi = '' WHERE trang_thai = 'CHO' AND loi <> '' AND nguoi = ANY($1)").bind(&ai).execute(pool).await?;
+    super::sync_schedule::wake();
+    Ok(())
+}
+
+/// Chọn cách gửi: `nguoi` = `None` đặt cách chung; có người thì đặt riêng cho người đó (`cach` rỗng = theo cách chung).
+pub async fn chon(pool: &PgPool, ai: Uuid, nguoi: Option<Uuid>, cach: &str) -> Result<(), String> {
+    let ten = match cach {
+        CHUNG => "tài khoản chung",
+        RIENG => "tài khoản riêng",
+        "" if nguoi.is_some() => "theo cách chung",
+        _ => return Err("Yêu cầu không hợp lệ.".into()),
+    };
+    let mut tx = pool.begin().await.map_err(loi_db)?;
+    let cua = match nguoi {
+        None => {
+            if sqlx::query("UPDATE google_drive_app SET cach = $1").bind(cach).execute(&mut *tx).await.map_err(loi_db)?.rows_affected() == 0 {
+                return Err(CHUA_CAI.into());
+            }
+            "mọi người".to_string()
+        }
+        Some(u) => {
+            let ten: Option<String> = sqlx::query_scalar("SELECT full_name FROM users WHERE id = $1 AND deleted_at IS NULL").bind(u).fetch_optional(&mut *tx).await.map_err(loi_db)?;
+            let ten = ten.ok_or("Không tìm thấy người này. Tải lại trang.")?;
+            if cach.is_empty() {
+                sqlx::query("DELETE FROM google_drive_cach WHERE user_id = $1").bind(u).execute(&mut *tx).await.map_err(loi_db)?;
+            } else {
+                sqlx::query("INSERT INTO google_drive_cach (user_id, cach) VALUES ($1, $2) ON CONFLICT (user_id) DO UPDATE SET cach = EXCLUDED.cach").bind(u).bind(cach).execute(&mut *tx).await.map_err(loi_db)?;
+            }
+            ten
+        }
+    };
+    audit(&mut tx, Some(ai), "google_key", None, "UPDATE", format!("Cách gửi file lên Google Drive của {cua}: {ten}"), None, None).await.map_err(loi_db)?;
+    tx.commit().await.map_err(loi_db)?;
+    gui_lai(pool).await.map_err(loi_db)
 }
 
 enum XinLoi {
@@ -346,7 +413,7 @@ pub async fn xong(Extension(RequestUser(u)): Extension<RequestUser>, h: HeaderMa
     if q.code.is_empty() {
         return ve("huy");
     }
-    ve(match doi_ma(db::pool(), u.id, &q.code, &bi_mat, &format!("{goc}{TRA_VE}")).await {
+    ve(match doi_ma(db::pool(), u.id, crate::api::auth::is_root_admin(&u), &q.code, &bi_mat, &format!("{goc}{TRA_VE}")).await {
         Ok(()) => "xong",
         Err(k) => k,
     })
@@ -358,7 +425,8 @@ fn email_trong(id_token: &str) -> Option<String> {
     serde_json::from_slice::<Value>(&than).ok()?["email"].as_str().map(String::from).filter(|s| !s.is_empty())
 }
 
-async fn doi_ma(pool: &PgPool, user: Uuid, code: &str, bi_mat: &str, tra_ve: &str) -> Result<(), &'static str> {
+/// `goc`: người kết nối là admin gốc, tài khoản này thành tài khoản chung.
+async fn doi_ma(pool: &PgPool, user: Uuid, goc: bool, code: &str, bi_mat: &str, tra_ve: &str) -> Result<(), &'static str> {
     let db = |e| {
         loi_db(e);
         "loi"
@@ -381,13 +449,13 @@ async fn doi_ma(pool: &PgPool, user: Uuid, code: &str, bi_mat: &str, tra_ve: &st
     .execute(&mut *tx)
     .await
     .map_err(db)?;
-    // File của người này đang kẹt trong hàng chờ: gửi lại ngay
-    sqlx::query("UPDATE ho_so_cho_ghi SET so_lan = 0, lan_sau = now(), loi = '' WHERE trang_thai = 'CHO' AND nguoi = $1").bind(user).execute(&mut *tx).await.map_err(db)?;
+    if goc {
+        sqlx::query("UPDATE google_drive_app SET nguoi_id = $1").bind(user).execute(&mut *tx).await.map_err(db)?;
+    }
     audit(&mut tx, Some(user), "google_key", None, "UPDATE", format!("Kết nối Google Drive {email}"), None, None).await.map_err(db)?;
     tx.commit().await.map_err(db)?;
     nho().remove(&user);
-    super::sync_schedule::wake();
-    Ok(())
+    gui_lai(pool).await.map_err(db)
 }
 
 #[cfg(test)]
@@ -468,32 +536,60 @@ mod tests {
 
         let goc = "https://app.vn";
         let ma = |id: &str| json!({ "web": { "client_id": format!("{id}.apps.googleusercontent.com"), "client_secret": "s", "redirect_uris": [format!("{goc}{TRA_VE}")] } }).to_string();
-        assert_eq!(doi_ma(&pool, u, "c", "bi-mat-luot", "x").await, Err("chua-cai"));
+        assert_eq!(doi_ma(&pool, u, false, "c", "bi-mat-luot", "x").await, Err("chua-cai"));
         assert_eq!(luu_ma(&pool, u, &ma("1"), goc).await, Ok(0));
+        chon(&pool, u, None, RIENG).await.unwrap();
         assert!(token_cho(&pool, Some(u)).await.unwrap().is_none(), "chưa kết nối");
-        assert_eq!(doi_ma(&pool, u, "thieu", "bi-mat-luot", "x").await, Err("thieu-quyen"));
-        assert_eq!(cua_toi(&pool, u).await.unwrap().email, "");
+        assert_eq!(doi_ma(&pool, u, false, "thieu", "bi-mat-luot", "x").await, Err("thieu-quyen"));
+        assert_eq!(cua_toi(&pool, u, false).await.unwrap().email, "");
 
         // File đã dừng thử trong hàng chờ được gửi lại ngay khi kết nối
         sqlx::query("INSERT INTO ho_so_cho_ghi (phan, yeu_cau, ten, ten_file, tep, nguoi, ten_dang_nhap, lan_sau, so_lan, loi) VALUES ('HO_SO', '{}', 'a', 'a', 'x', $1, 'gui', NULL, 9, 'cũ')").bind(u).execute(&pool).await.unwrap();
-        assert_eq!(doi_ma(&pool, u, "c", "bi-mat-luot", "x").await, Ok(()));
+        assert_eq!(doi_ma(&pool, u, false, "c", "bi-mat-luot", "x").await, Ok(()));
         assert!(sqlx::query_scalar::<_, bool>("SELECT lan_sau IS NOT NULL AND so_lan = 0 FROM ho_so_cho_ghi").fetch_one(&pool).await.unwrap());
         let n = token_cho(&pool, Some(u)).await.unwrap().unwrap();
         assert_eq!((n.email.as_str(), n.token.as_str()), ("gui@vi-du.vn", "tk"));
-        assert_eq!(da_ket_noi(&pool).await.unwrap(), vec![u]);
+        assert_eq!(gui_duoc(&pool).await.unwrap(), vec![u]);
 
         // Google thu quyền: báo kết nối lại, không dùng nhầm tài khoản khác
-        assert_eq!(doi_ma(&pool, u, "hong", "bi-mat-luot", "x").await, Ok(()));
+        assert_eq!(doi_ma(&pool, u, false, "hong", "bi-mat-luot", "x").await, Ok(()));
         assert!(token_cho(&pool, Some(u)).await.err().unwrap().contains("Kết nối lại"));
-        assert!(cua_toi(&pool, u).await.unwrap().loi.contains("hết hiệu lực"));
-        assert!(da_ket_noi(&pool).await.unwrap().is_empty());
+        assert!(cua_toi(&pool, u, false).await.unwrap().loi.contains("hết hiệu lực"));
+        assert!(gui_duoc(&pool).await.unwrap().is_empty());
 
         // Ngắt, rồi đổi mã kết nối
         ngat(&pool, u).await.unwrap();
         assert!(token_cho(&pool, Some(u)).await.unwrap().is_none());
-        assert_eq!(doi_ma(&pool, u, "c", "bi-mat-luot", "x").await, Ok(()));
+        assert_eq!(doi_ma(&pool, u, false, "c", "bi-mat-luot", "x").await, Ok(()));
         assert_eq!(luu_ma(&pool, u, &ma("1"), goc).await, Ok(0), "cùng mã: giữ kết nối");
         assert_eq!(luu_ma(&pool, u, &ma("2"), goc).await, Ok(1), "mã khác: phải kết nối lại");
+
+        // Tài khoản chung: chỉ của admin gốc; ai theo cách chung thì gửi bằng nó, ai được chọn riêng thì không
+        let g: Uuid = sqlx::query_scalar("INSERT INTO users (username, full_name, password_hash, role) VALUES ('goc', 'Admin gốc', 'x', 'ADMIN') RETURNING id").fetch_one(&pool).await.unwrap();
+        chon(&pool, g, None, CHUNG).await.unwrap();
+        assert!(token_cho(&pool, Some(u)).await.unwrap().is_none(), "chưa có tài khoản chung");
+        assert!(gui_duoc(&pool).await.unwrap().is_empty());
+        assert_eq!(doi_ma(&pool, g, true, "c", "bi-mat-luot", "x").await, Ok(()));
+        for ai in [Some(u), Some(g), None] {
+            assert_eq!(token_cho(&pool, ai).await.unwrap().unwrap().user, g);
+        }
+        assert_eq!(gui_duoc(&pool).await.unwrap().len(), 2);
+        assert_eq!(luu_ma(&pool, u, &ma("2"), goc).await, Ok(0));
+        assert_eq!(token_cho(&pool, Some(u)).await.unwrap().unwrap().user, g, "dán lại cùng mã: giữ tài khoản chung");
+        sqlx::query("UPDATE ho_so_cho_ghi SET lan_sau = NULL, so_lan = 9, loi = 'cũ'").execute(&pool).await.unwrap();
+        chon(&pool, g, Some(u), RIENG).await.unwrap();
+        assert!(token_cho(&pool, Some(u)).await.unwrap().is_none(), "chọn riêng mà chưa kết nối: không mượn tài khoản chung");
+        assert_eq!(gui_duoc(&pool).await.unwrap(), vec![g]);
+        assert!(sqlx::query_scalar::<_, bool>("SELECT lan_sau IS NULL FROM ho_so_cho_ghi").fetch_one(&pool).await.unwrap());
+        assert_eq!(doi_ma(&pool, u, false, "c", "bi-mat-luot", "x").await, Ok(()));
+        assert_eq!(token_cho(&pool, Some(u)).await.unwrap().unwrap().user, u);
+        assert_eq!(token_cho(&pool, Some(g)).await.unwrap().unwrap().user, g, "người thường kết nối không đổi tài khoản chung");
+        ngat(&pool, u).await.unwrap();
+        sqlx::query("UPDATE ho_so_cho_ghi SET lan_sau = NULL, so_lan = 9, loi = 'cũ'").execute(&pool).await.unwrap();
+        chon(&pool, g, Some(u), "").await.unwrap();
+        assert_eq!(token_cho(&pool, Some(u)).await.unwrap().unwrap().user, g);
+        assert!(sqlx::query_scalar::<_, bool>("SELECT lan_sau IS NOT NULL FROM ho_so_cho_ghi").fetch_one(&pool).await.unwrap(), "đổi cách xong file kẹt được gửi lại");
+        assert!(chon(&pool, g, None, "").await.is_err() && chon(&pool, g, None, "x").await.is_err());
         // Nhật ký không có bí mật
         let log: Vec<String> = sqlx::query_scalar("SELECT summary || coalesce(before_data::text, '') || coalesce(after_data::text, '') FROM maintenance_history").fetch_all(&pool).await.unwrap();
         assert!(log.len() >= 5 && log.iter().all(|s| !s.contains("rt") && !s.contains("client_secret")), "{log:?}");

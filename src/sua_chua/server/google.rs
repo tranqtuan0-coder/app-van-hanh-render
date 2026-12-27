@@ -54,7 +54,7 @@ impl GErr {
             GErr::NoKey => "Chưa có khóa Service Account dùng được. Admin vào Cài đặt › Cài đặt dữ liệu › Kết nối để thêm hoặc thay khóa.".to_string(),
             GErr::Network => "Không kết nối được Google. Sẽ tự thử lại.".to_string(),
             GErr::RateLimited => "Google đang giới hạn tần suất gọi. Sẽ tự thử lại.".to_string(),
-            GErr::HetDungLuong => "Người gửi chưa kết nối Google Drive. Người gửi vào Cài đặt › Tài khoản của tôi bấm Kết nối Google Drive, app tự gửi tiếp. Ảnh vẫn được giữ trong app.".to_string(),
+            GErr::HetDungLuong => "Chưa có tài khoản Google để gửi file. Admin gốc (nếu dùng tài khoản chung) hoặc người gửi (nếu dùng tài khoản riêng) vào Cài đặt › Tài khoản của tôi bấm Kết nối Google Drive, app tự gửi tiếp. Ảnh vẫn được giữ trong app.".to_string(),
             GErr::NguoiGui(m) => m.clone(),
             GErr::Other(_, s) => format!("Google trả lỗi {s}. Sẽ tự thử lại."),
         }

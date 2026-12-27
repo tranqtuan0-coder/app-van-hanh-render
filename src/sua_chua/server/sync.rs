@@ -213,11 +213,11 @@ struct Pending {
     uploaded_by: Option<Uuid>,
 }
 
-/// Ảnh của ai thì tải bằng tài khoản Google của người đó. Một người chưa gửi được không làm kẹt ảnh của người khác.
+/// Tải ảnh bằng tài khoản Google theo cách admin gốc chọn cho người gửi (`gui_drive::token_cho`). Một người chưa gửi được không làm kẹt ảnh của người khác.
 async fn upload_pending(pool: &PgPool, g: &Google, root: &str, rep: &mut Report) -> Result<(), GErr> {
     let data = repo::data(pool);
-    let da_noi = gui_drive::da_ket_noi(pool).await.map_err(|_| GErr::Other(super::google::Api::Drive, 500))?;
-    // Người đã kết nối trước, rồi lần lượt mỗi người một ảnh
+    let da_noi = gui_drive::gui_duoc(pool).await.map_err(|_| GErr::Other(super::google::Api::Drive, 500))?;
+    // Người gửi được trước, rồi lần lượt mỗi người một ảnh
     let rows: Vec<Pending> = sqlx::query_as(
         "SELECT p.id, p.file_name, p.mime, to_char(r.reported_at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM') AS month, COALESCE(e.code, r.code) AS label, p.pending_data AS data, p.uploaded_by \
          FROM facility_repair_photos p JOIN facility_repairs r ON r.id = p.repair_id LEFT JOIN equipment_lookup e ON e.id = r.equipment_id \
