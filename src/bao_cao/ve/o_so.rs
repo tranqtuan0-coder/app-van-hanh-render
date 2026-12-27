@@ -7,12 +7,26 @@ use crate::bao_cao::kieu::{KetQua, OKetQua};
 
 const HO: f64 = 0.25;
 
-pub fn ve(b: &mut But, kq: &KetQua, nx: &[String]) {
-    let (o, n) = (b.ki.o, kq.o.len());
-    let cot = if o.w < 10.0 { 2 } else if n <= 4 { n.max(1) } else { n.div_ceil(2).min(4) };
+/// Số cột, số hàng, chiều cao một ô.
+fn xep(rong: f64, n: usize, co_nx: bool) -> (usize, usize, f64) {
+    let cot = if rong < 10.0 { 2 } else if n <= 4 { n.max(1) } else { n.div_ceil(2).min(4) };
     let hang = n.div_ceil(cot);
     // Có nhận xét thì hai hàng ô thấp lại, chừa đủ chỗ cho bốn câu
-    let ho = if hang > 2 { 1.3 } else if hang == 2 && !nx.is_empty() { 1.42 } else { 1.85 };
+    (cot, hang, if hang > 2 { 1.3 } else if hang == 2 && co_nx { 1.42 } else { 1.85 })
+}
+
+/// Cần thu nhỏ mấy lần thì mọi ô nằm trong khung (1 = vừa sẵn).
+pub fn ty_le(o: Khung, n: usize, co_nx: bool) -> f64 {
+    let vua = |f: &f64| {
+        let (_, hang, ho) = xep(o.w / f, n, co_nx);
+        hang as f64 * (ho + HO) - HO <= o.h / f + 0.01
+    };
+    (4..=20).rev().map(|i| i as f64 / 20.0).find(vua).unwrap_or(0.2)
+}
+
+pub fn ve(b: &mut But, kq: &KetQua, nx: &[String]) {
+    let o = b.ki.o;
+    let (cot, hang, ho) = xep(o.w, kq.o.len(), !nx.is_empty());
     let wo = ((o.w - HO * (cot - 1) as f64) / cot as f64).min(4.2);
     cac_o(b, &kq.o, o, cot, wo, ho);
     let y = o.y + hang as f64 * (ho + HO) + 0.1;
@@ -35,7 +49,7 @@ pub fn hang(b: &mut But, ds: &[OKetQua], o: Khung) -> f64 {
 fn cac_o(b: &mut But, ds: &[OKetQua], o: Khung, cot: usize, wo: f64, ho: f64) {
     let ki = b.ki;
     let (m, the_nen) = (&ki.m, ki.the_nen.clone());
-    let (ink, mo) = (doc_ro(&ki.ink, &the_nen), doc_ro(&ki.mo, &the_nen));
+    let (ink, mo) = (chu_ro(&ki.ink, &the_nen), doc_ro(&ki.mo, &the_nen));
     let be = ho < 1.2;
     let (co_so, cao_so, co_ten, cao_ten) = if be { (24.0, 0.46, 12.0, 0.28) } else if ho < 1.6 { (28.0, 0.52, 14.0, 0.3) } else { (36.0, 0.7, 14.0, 0.32) };
     let le = if ho < 1.6 { 0.15 } else { 0.2 };
@@ -81,7 +95,7 @@ fn cac_o(b: &mut But, ds: &[OKetQua], o: Khung, cot: usize, wo: f64, ho: f64) {
                 b.hop(r);
                 let d = 1.05;
                 b.hinh.push(Hinh::Elip { o: k(x + 0.2, y + (ho - d) / 2.0, d, d), nen: Some("FFFFFF".into()), vien: Some((c, 6.0)) });
-                b.chu(k(x + 0.25, y + (ho - d) / 2.0, d - 0.1, d), q.so.clone(), 20.0, true, &doc_ro(&ki.ink, "FFFFFF"), Can::Giua);
+                b.chu(k(x + 0.25, y + (ho - d) / 2.0, d - 0.1, d), q.so.clone(), 20.0, true, &chu_ro(&ki.ink, "FFFFFF"), Can::Giua);
                 let (tx, tw) = (x + 1.4, wo - 1.5);
                 b.chu(k(tx, y + 0.3, tw, 0.6), cat_vua(&q.ten, 14.0, true, tw, 2), 14.0, true, &ink, Can::Trai);
                 if !q.phu.is_empty() {
@@ -132,7 +146,7 @@ fn cac_o(b: &mut But, ds: &[OKetQua], o: Khung, cot: usize, wo: f64, ho: f64) {
                     let vach = tron(&ink, &the_nen, 0.8);
                     b.hinh.push(net(k(x - HO / 2.0, y + 0.2, 0.0, ho - 0.4), &vach, 0.75));
                 }
-                dong(b, y + le, &doc_ro(&c, &nen), &doc_ro(&ki.ink, &nen), &doc_ro(&ki.mo, &nen), Can::Giua);
+                dong(b, y + le, &doc_ro(&c, &nen), &chu_ro(&ki.ink, &nen), &doc_ro(&ki.mo, &nen), Can::Giua);
             }
             KieuO::Cham => {
                 b.hop(r);

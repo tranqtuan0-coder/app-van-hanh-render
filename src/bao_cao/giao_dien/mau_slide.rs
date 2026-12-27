@@ -8,7 +8,7 @@ use crate::bao_cao::kieu::*;
 use crate::bao_cao::ve::kieu_slide::KIEU;
 use crate::components::ui::{Dialog, DialogSize};
 
-const LOAI: [(Hien, &str); 13] = [
+const LOAI: [(Hien, &str); 14] = [
     (Hien::Bia, "Bìa"),
     (Hien::OSo, "Ô số"),
     (Hien::CotNhanXet, "Cột + nhận xét"),
@@ -22,6 +22,7 @@ const LOAI: [(Hien, &str); 13] = [
     (Hien::Nhieu, "Nhiều biểu đồ"),
     (Hien::TruocSau, "Ảnh"),
     (Hien::KeHoach, "Kế hoạch kỳ tiếp"),
+    (Hien::Trong, "Trống, tự dựng"),
 ];
 
 /// Slide và số để vẽ hình mẫu.
@@ -52,6 +53,7 @@ fn mau(h: Hien) -> (Slide, KetQua) {
             (Slide { con: con.iter().enumerate().map(|(i, h)| Slide { id: i as u32 + 2, hien: *h, tieu_de: format!("Biểu đồ {}", i + 1), ..Default::default() }).collect(), ..s("Trang tổng hợp") }, KetQua { con: vec![theo_ngay(), theo_nhom(), theo_nhom(), theo_ngay()], ..Default::default() })
         }
         Hien::KeHoach => (Slide { viec: (1..=5).map(|i| ViecKH { viec: format!("Việc {i}"), luc: format!("{:02}/01", i * 4), ai: format!("Người {i}"), ..Default::default() }).collect(), ..s("Kế hoạch kỳ tiếp") }, KetQua::default()),
+        Hien::Trong => (s("Tiêu đề"), KetQua::default()),
         Hien::TruocSau => (s("Hình ảnh"), KetQua::default()),
         _ => (s("Theo ngày"), theo_ngay()),
     }

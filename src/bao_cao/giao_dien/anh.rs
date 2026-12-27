@@ -11,16 +11,12 @@ use crate::components::anh::nen;
 use crate::components::toast::Toasts;
 use crate::components::ui::{err_text, Dialog, DialogSize};
 
-/// Slide ảnh: tối đa bốn ảnh, mỗi ảnh một dòng chữ. Slide khác: một ảnh.
+/// Nút chọn một ảnh trên máy: nén, gửi lên rồi trả ảnh đã giữ.
 #[component]
-pub fn CacAnh(soan: Soan, id: u32) -> impl IntoView {
+pub fn NutAnh(chu: &'static str, on: Callback<AnhChen>, #[prop(default = "o-anh")] ma: &'static str) -> impl IntoView {
     let toasts = expect_context::<Toasts>();
     let dang = RwSignal::new(false);
-    let hien = soan.noi.with_untracked(|n| n.tim(id).map_or(Hien::Bia, |s| s.hien));
-    let (bia, toi_da) = (hien != Hien::TruocSau, hien.anh_toi_da());
-    let so = Memo::new(move |_| soan.lay(id, |s| s.anh.len()));
-    // `i` = thay ảnh ở vị trí này, hoặc thêm vào cuối
-    let chon = move |i: usize, e: leptos::ev::Event| {
+    let chon = move |e: leptos::ev::Event| {
         let tep = nen::tep_tu_o(&e);
         if tep.is_empty() || dang.get_untracked() {
             return;
@@ -35,19 +31,36 @@ pub fn CacAnh(soan: Soan, id: u32) -> impl IntoView {
             };
             dang.try_set(false);
             match kq {
-                Ok(a) => soan.sua(id, |s| match s.anh.get_mut(i) {
-                    Some(c) => *c = AnhChen { chu: std::mem::take(&mut c.chu), ..a },
-                    None => s.anh.push(AnhChen { chu: ["Trước", "Sau"].get(s.anh.len()).filter(|_| !bia).copied().unwrap_or_default().into(), ..a }),
-                }),
+                Ok(a) => {
+                    on.try_run(a);
+                }
                 Err(m) => toasts.push(false, m),
             }
         });
     };
-    let nut = move |i: usize, chu: &'static str| view! {
+    view! {
         <label class=format!("{NUT_NHO} inline-flex cursor-pointer items-center")>
             {move || if dang.get() { "Đang gửi ảnh…" } else { chu }}
-            <input type="file" accept="image/*" class="sr-only" data-testid="o-anh" disabled=dang on:change=move |e| chon(i, e) />
+            <input type="file" accept="image/*" class="sr-only" data-testid=ma disabled=dang on:change=chon />
         </label>
+    }
+}
+
+/// Slide ảnh: tối đa bốn ảnh, mỗi ảnh một dòng chữ. Slide khác: một ảnh.
+#[component]
+pub fn CacAnh(soan: Soan, id: u32) -> impl IntoView {
+    let hien = soan.noi.with_untracked(|n| n.tim(id).map_or(Hien::Bia, |s| s.hien));
+    let (bia, toi_da) = (hien != Hien::TruocSau, hien.anh_toi_da());
+    let so = Memo::new(move |_| soan.lay(id, |s| s.anh.len()));
+    // `i` = thay ảnh ở vị trí này, hoặc thêm vào cuối
+    let nut = move |i: usize, chu: &'static str| {
+        let on = Callback::new(move |a: AnhChen| {
+            soan.sua(id, |s| match s.anh.get_mut(i) {
+                Some(c) => *c = AnhChen { chu: std::mem::take(&mut c.chu), ..a },
+                None => s.anh.push(AnhChen { chu: ["Trước", "Sau"].get(s.anh.len()).filter(|_| !bia).copied().unwrap_or_default().into(), ..a }),
+            })
+        });
+        view! { <NutAnh chu on /> }
     };
     view! {
         <div data-testid="cac-anh">

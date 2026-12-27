@@ -12,6 +12,7 @@ mod goi_y;
 mod ghep;
 pub mod ket_hop;
 pub mod kieu;
+mod phan;
 #[cfg(feature = "ssr")]
 mod pptx;
 mod so;

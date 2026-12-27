@@ -10,6 +10,8 @@ pub use crate::components::ui::form_chung::*;
 use crate::components::ui::{err_text, Dialog, DialogActions, CHON};
 
 pub const KHOI: &str = "rounded-xl border border-ui-line bg-ui-surface p-3 md:p-4";
+/// Nút trên đầu trang, gọn để cả hàng vừa một dòng.
+pub const NUT_DAU: &str = "h-10 whitespace-nowrap rounded-lg border border-ui-line-strong bg-ui-surface px-2.5 text-[0.8125rem] text-ui-ink hover:bg-ui-chip-soft disabled:opacity-40";
 pub const TEN_KHOI: &str = "m-0 text-base font-bold";
 
 pub fn anh(n: &NoiDung, s: &Slide, k: &KetQua, so_trang: usize) -> String {

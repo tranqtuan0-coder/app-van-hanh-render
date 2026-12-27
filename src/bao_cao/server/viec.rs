@@ -43,41 +43,56 @@ pub fn che(n: &mut NoiDung, kq: &mut [KetQua], duoc: &[String]) {
     }
     let an = |b: &&str| !b.is_empty() && !duoc.iter().any(|d| d == b);
     for (s, k) in n.slide.iter_mut().zip(kq.iter_mut()) {
-        if s.hien == Hien::KeHoach {
-            s.viec.retain(|v| !an(&v.bo.as_str()));
-        } else if matches!(s.hien, Hien::OSo | Hien::Nhieu) {
-            if !s.cac_bo().iter().any(an) {
-                continue;
-            }
-            // Ô, biểu đồ nào không được xem thì bỏ. Câu sửa tay có thể nhắc số bị che nên cũng bỏ
-            if s.o.iter().any(|o| an(&o.bo.as_str())) {
-                let giu: Vec<bool> = s.o.iter().map(|o| !an(&o.bo.as_str())).collect();
-                let mut g = giu.iter();
-                k.o.retain(|_| *g.next().unwrap_or(&false));
-                let mut g = giu.iter();
-                s.o.retain(|_| *g.next().unwrap_or(&false));
-            }
-            for (c, q) in s.con.iter_mut().zip(k.con.iter_mut()).filter(|(c, _)| an(&c.bo.as_str())) {
+        let mut phan = std::mem::take(&mut k.phan);
+        if s.cac_bo().iter().any(an) {
+            // Chữ tự gõ, ghi chú có thể nhắc số bị che nên cũng bỏ
+            s.ghi_chu.clear();
+            s.phan.retain(|p| !p.la_chu());
+            for (c, q) in s.phan.iter_mut().filter_map(|p| p.so.as_deref_mut()).zip(phan.iter_mut()).filter(|(c, _)| an(&c.bo.as_str())) {
                 (c.loc, *q) = (None, KetQua { trong: KHONG_QUYEN.into(), ..Default::default() });
             }
-            s.nhan_xet = None;
-            if s.o.is_empty() && s.con.iter().all(|c| an(&c.bo.as_str())) {
-                *k = KetQua { trong: KHONG_QUYEN.into(), ..Default::default() };
-            }
-        } else if s.cac_bo().iter().any(an) {
-            (s.nhan_xet, s.loc) = (None, None);
-            if s.hien == Hien::TruocSau {
-                s.anh.clear();
-                s.tieu_de = s.hien.ten().into();
-            }
-            *k = KetQua { trong: KHONG_QUYEN.into(), ..Default::default() };
         }
+        che_chinh(s, k, &an);
+        k.phan = phan;
     }
     dat_diem(n, kq);
 }
 
+/// Che phần nội dung chính của một slide.
+fn che_chinh(s: &mut Slide, k: &mut KetQua, an: &dyn Fn(&&str) -> bool) {
+    if s.hien == Hien::KeHoach {
+        s.viec.retain(|v| !an(&v.bo.as_str()));
+    } else if matches!(s.hien, Hien::OSo | Hien::Nhieu) {
+        if !s.bo_chinh().iter().any(an) {
+            return;
+        }
+        // Ô, biểu đồ nào không được xem thì bỏ. Câu sửa tay có thể nhắc số bị che nên cũng bỏ
+        if s.o.iter().any(|o| an(&o.bo.as_str())) {
+            let giu: Vec<bool> = s.o.iter().map(|o| !an(&o.bo.as_str())).collect();
+            let mut g = giu.iter();
+            k.o.retain(|_| *g.next().unwrap_or(&false));
+            let mut g = giu.iter();
+            s.o.retain(|_| *g.next().unwrap_or(&false));
+        }
+        for (c, q) in s.con.iter_mut().zip(k.con.iter_mut()).filter(|(c, _)| an(&c.bo.as_str())) {
+            (c.loc, *q) = (None, KetQua { trong: KHONG_QUYEN.into(), ..Default::default() });
+        }
+        s.nhan_xet = None;
+        if s.o.is_empty() && s.con.iter().all(|c| an(&c.bo.as_str())) {
+            *k = KetQua { trong: KHONG_QUYEN.into(), ..Default::default() };
+        }
+    } else if s.bo_chinh().iter().any(an) {
+        (s.nhan_xet, s.loc) = (None, None);
+        if s.hien == Hien::TruocSau {
+            s.anh.clear();
+            s.tieu_de = s.hien.ten().into();
+        }
+        *k = KetQua { trong: KHONG_QUYEN.into(), ..Default::default() };
+    }
+}
+
 fn theo_slide(n: &NoiDung, so: &mut So) -> Vec<KetQua> {
-    n.slide.iter().map(|s| so.remove(&s.id).unwrap_or_else(|| if s.hien.khong_so() { KetQua::default() } else { KetQua { trong: "Chưa có số liệu, bấm Cập nhật số liệu".into(), ..Default::default() } })).collect()
+    n.slide.iter().map(|s| so.remove(&s.id).unwrap_or_else(|| if s.khong_so() { KetQua::default() } else { KetQua { trong: "Chưa có số liệu, bấm Cập nhật số liệu".into(), ..Default::default() } })).collect()
 }
 
 fn thanh_so(n: &NoiDung, kq: Vec<KetQua>) -> So {
@@ -87,20 +102,26 @@ fn thanh_so(n: &NoiDung, kq: Vec<KetQua>) -> So {
 /// Báo cáo như người này được thấy.
 pub async fn mo(u: &AuthUser, id: &str) -> Result<Option<BaoCao>, ServerFnError> {
     let id = ma(id)?;
-    let Some(mut l) = kho::mot(p(), id).await.map_err(hong)? else { return Ok(None) };
-    let duoc = duoc_cua(&l.noi, &nguon::khoa_duoc_xem(u).await?);
+    let (l, xem) = tokio::join!(kho::mot(p(), id), nguon::khoa_duoc_xem(u));
+    let Some(mut l) = l.map_err(hong)? else { return Ok(None) };
+    let duoc = duoc_cua(&l.noi, &xem?);
     let du_quyen = !thieu_quyen(&l.noi, &duoc);
     let mut kq = theo_slide(&l.noi, &mut l.so);
     che(&mut l.noi, &mut kq, &duoc);
     if !u.role.can_edit() {
         // Người chỉ xem không cần link, cách ghép của nguồn
         l.noi.ket_hop = Default::default();
+        // Slide đang ẩn chỉ người sửa được mới thấy
+        let hien: Vec<bool> = l.noi.slide.iter().map(|s| !s.an).collect();
+        let mut h = hien.iter();
+        kq.retain(|_| *h.next().unwrap_or(&true));
+        l.noi.slide.retain(|s| !s.an);
     }
     Ok(Some(BaoCao { id: id.to_string(), ban: l.ban, noi: l.noi, kq, so_luc: kho::gio(l.so_luc), du_quyen }))
 }
 
-async fn can_quyen(u: &AuthUser, n: &NoiDung) -> Result<(), ServerFnError> {
-    if thieu_quyen(n, &duoc_cua(n, &nguon::khoa_duoc_xem(u).await?)) {
+fn can_quyen(xem: &[String], n: &NoiDung) -> Result<(), ServerFnError> {
+    if thieu_quyen(n, &duoc_cua(n, xem)) {
         return Err(ServerFnError::new("Báo cáo có số liệu từ thẻ bạn chưa có quyền xem nên không sửa được."));
     }
     Ok(())
@@ -110,21 +131,24 @@ async fn can_quyen(u: &AuthUser, n: &NoiDung) -> Result<(), ServerFnError> {
 pub async fn luu(u: &AuthUser, id: Option<(&str, i32)>, mut n: NoiDung) -> Result<String, ServerFnError> {
     n.don_thua();
     n.kiem().map_err(ServerFnError::new)?;
-    can_quyen(u, &n).await?;
     let Some((id, ban)) = id else {
+        can_quyen(&nguon::khoa_duoc_xem(u).await?, &n)?;
         let so = thanh_so(&n, nguon::tinh(u, &n, false).await?);
         return kho::them(p(), u.id, &n, &so).await.map(|i| i.to_string()).map_err(hong);
     };
     let id = ma(id)?;
-    let Some(mut cu) = kho::mot(p(), id).await.map_err(hong)? else { return Err(ServerFnError::new(DA_XOA)) };
+    let (cu, xem) = tokio::join!(kho::mot(p(), id), nguon::khoa_duoc_xem(u));
+    let xem = xem?;
+    can_quyen(&xem, &n)?;
+    let Some(mut cu) = cu.map_err(hong)? else { return Err(ServerFnError::new(DA_XOA)) };
     if cu.ban != ban {
         return Err(ServerFnError::new(NGUOI_KHAC));
     }
-    can_quyen(u, &cu.noi).await?;
+    can_quyen(&xem, &cu.noi)?;
     let cung_ky = (cu.noi.ky, cu.noi.so_voi) == (n.ky, n.so_voi);
     let giu = |s: &Slide| cung_ky && cu.so.contains_key(&s.id) && cu.noi.slide.iter().any(|c| c.id == s.id && c.cung_so(s)) && cu.noi.phan_ket_hop(s) == n.phan_ket_hop(s);
     let doi: Vec<bool> = n.slide.iter().map(|s| !giu(s)).collect();
-    let tinh_lai = n.slide.iter().zip(&doi).any(|(s, d)| *d && !s.hien.khong_so());
+    let tinh_lai = n.slide.iter().zip(&doi).any(|(s, d)| *d && !s.khong_so());
     let mut kq = if tinh_lai {
         // Chỉ đọc các bộ số của slide có đổi
         let con = NoiDung { slide: n.slide.iter().zip(&doi).filter(|(_, d)| **d).map(|(s, _)| s.clone()).collect(), ..n.clone() };
@@ -134,22 +158,22 @@ pub async fn luu(u: &AuthUser, id: Option<(&str, i32)>, mut n: NoiDung) -> Resul
         theo_slide(&n, &mut cu.so)
     };
     dat_diem(&n, &mut kq);
-    if !kho::sua(p(), u.id, id, ban, &n, &thanh_so(&n, kq), tinh_lai).await.map_err(hong)? {
+    if kho::sua(p(), u.id, id, ban, &n, &thanh_so(&n, kq), tinh_lai).await.map_err(hong)?.is_none() {
         return Err(ServerFnError::new(NGUOI_KHAC));
     }
     Ok(id.to_string())
 }
 
-/// Đọc lại số từ các thẻ, cách dựng giữ nguyên.
-pub async fn cap_nhat(u: &AuthUser, id: &str) -> Result<(), ServerFnError> {
+/// Đọc lại số từ các thẻ, cách dựng giữ nguyên. Trả báo cáo với số mới.
+pub async fn cap_nhat(u: &AuthUser, id: &str) -> Result<BaoCao, ServerFnError> {
     let id = ma(id)?;
-    let Some(l) = kho::mot(p(), id).await.map_err(hong)? else { return Err(ServerFnError::new(DA_XOA)) };
-    can_quyen(u, &l.noi).await?;
-    let so = thanh_so(&l.noi, nguon::tinh(u, &l.noi, true).await?);
-    if !kho::sua(p(), u.id, id, l.ban, &l.noi, &so, true).await.map_err(hong)? {
-        return Err(ServerFnError::new(NGUOI_KHAC));
-    }
-    Ok(())
+    let (l, xem) = tokio::join!(kho::mot(p(), id), nguon::khoa_duoc_xem(u));
+    let Some(l) = l.map_err(hong)? else { return Err(ServerFnError::new(DA_XOA)) };
+    can_quyen(&xem?, &l.noi)?;
+    let mut so = thanh_so(&l.noi, nguon::tinh(u, &l.noi, true).await?);
+    let Some(luc) = kho::sua(p(), u.id, id, l.ban, &l.noi, &so, true).await.map_err(hong)? else { return Err(ServerFnError::new(NGUOI_KHAC)) };
+    let kq = theo_slide(&l.noi, &mut so);
+    Ok(BaoCao { id: id.to_string(), ban: l.ban + 1, noi: l.noi, kq, so_luc: kho::gio(luc), du_quyen: true })
 }
 
 /// Báo cáo mới từ báo cáo có sẵn, kỳ khác. Báo cáo cũ giữ nguyên.

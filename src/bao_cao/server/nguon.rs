@@ -371,7 +371,7 @@ fn dat(d: &mut DocHet, khoa: &str, f: impl Fn(&dyn Fn(&str) -> Option<Arc<Bang>>
 }
 
 fn het_slide(n: &NoiDung) -> Vec<String> {
-    let mut can: Vec<String> = n.slide.iter().filter(|s| !s.hien.khong_so()).flat_map(|s| s.cac_bo()).filter(|b| !b.is_empty()).map(String::from).collect();
+    let mut can: Vec<String> = n.slide.iter().flat_map(|s| if s.hien.khong_so() { s.phan_so_lieu().map(|c| c.bo.as_str()).collect() } else { s.cac_bo() }).filter(|b| !b.is_empty()).map(String::from).collect();
     can.sort_unstable();
     can.dedup();
     can
@@ -379,7 +379,7 @@ fn het_slide(n: &NoiDung) -> Vec<String> {
 
 /// Slide trống vì nguồn ngoài: ghi rõ nguồn nào, vì sao.
 fn ghi_ly_do(s: &Slide, k: &mut KetQua, kh: &KetHop, d: &DocHet) {
-    s.con.iter().zip(k.con.iter_mut()).for_each(|(s, k)| ghi_ly_do(s, k, kh, d));
+    s.con.iter().zip(k.con.iter_mut()).chain(s.phan_so_lieu().zip(k.phan.iter_mut())).for_each(|(s, k)| ghi_ly_do(s, k, kh, d));
     if k.trong.is_empty() || !la_ket_hop(&s.bo) {
         return;
     }

@@ -65,6 +65,14 @@ Mẫu tham khảo của 15–26, theo thứ tự: SlideEgg Hotel Management, Ene
 16. Gợi ý "Tóm tắt" có một slide kế hoạch, "Đầy đủ" tối đa ba slide, lấy đều từ các nhóm việc.
 17. Đổi kỳ: việc của các thẻ lấy lại theo kỳ mới (của mọi việc trong thẻ đó), việc tự gõ giữ nguyên, slide ghi "Cần xem lại".
 18. "+ Slide mẫu": số trong hình là số mẫu; bấm thêm thì lấy số thật của nguồn đã chọn.
+19. Mỗi slide thêm được tối đa 12 phần (chữ, ảnh, bảng, biểu đồ). Phần mới xếp bên phải, nội dung chính thu lại còn 64% bề ngang.
+20. Kéo để dời, kéo 4 góc đổi cỡ, phím mũi tên dời từng chút, Delete xóa. ↶ ↷ nhớ 60 bước gần nhất.
+21. Mở báo cáo đã lưu thì vào thẳng bước Tinh chỉnh. Lưu xong ở lại trang; rời trang khi chưa lưu thì hỏi.
+22. Slide đang ẩn: không trình chiếu, Người theo dõi không thấy; trong file tải về vẫn có, đặt ẩn. Điểm đáng chú ý không tính slide ẩn.
+23. Ghi chú người trình bày nằm trong trang ghi chú của file; ai tải được file thì đọc được.
+24. Slide có số của thẻ mà người xem không có quyền: chữ tự thêm và ghi chú của slide đó cũng bị che.
+25. Màu từng phần: nền, tiêu đề, chữ, khối, đầu bảng, 5 chuỗi số. Chọn bảng màu khác thì bỏ màu từng phần.
+26. Khung nội dung nhỏ, hoặc nhiều ô số: cả cụm thu nhỏ (kể cả chữ) để không tràn ra ngoài.
 
 ## Code
-`src/bao_cao/` (khối `khoi_bao_cao`), migration 0079, 0080, 0081: `kieu.rs` cách dựng báo cáo · `tinh.rs`, `diem.rs` phép tính, nhận xét · `goi_y.rs` bộ gợi ý · `ve/` xếp hình (ảnh xem trước và file dùng chung) · `pptx/` ghi file · `server/nguon.rs` lấy số từ các thẻ · `ket_hop.rs`, `ghep.rs`, `server/ngoai.rs` nguồn ngoài, ghép, so sánh chéo · `server/anh.rs` ảnh · `server/ke_hoach.rs` việc kỳ tiếp · `giao_dien/` màn hình. Thêm kiểu: bảng `KIEU` ở `ve/kieu_slide.rs`, ô số ở `ve/o_so.rs`, tăng `SO_KIEU`. Thêm nguồn: hàm `bao_cao` của thẻ, gọi ở `server/nguon.rs`.
+`src/bao_cao/` (khối `khoi_bao_cao`), migration 0079, 0080, 0081, 0082: `kieu.rs` cách dựng báo cáo · `phan.rs` phần tự thêm, màu từng phần · `giao_dien/{tinh_chinh,khung_ve,sua_phan,trinh_chieu}.rs` bước Tinh chỉnh, trình chiếu · `tinh.rs`, `diem.rs` phép tính, nhận xét · `goi_y.rs` bộ gợi ý · `ve/` xếp hình (ảnh xem trước và file dùng chung) · `pptx/` ghi file · `server/nguon.rs` lấy số từ các thẻ · `ket_hop.rs`, `ghep.rs`, `server/ngoai.rs` nguồn ngoài, ghép, so sánh chéo · `server/anh.rs` ảnh · `server/ke_hoach.rs` việc kỳ tiếp · `giao_dien/` màn hình. Thêm kiểu: bảng `KIEU` ở `ve/kieu_slide.rs`, ô số ở `ve/o_so.rs`, tăng `SO_KIEU`. Thêm nguồn: hàm `bao_cao` của thẻ, gọi ở `server/nguon.rs`.

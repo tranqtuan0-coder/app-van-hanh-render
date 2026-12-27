@@ -42,7 +42,7 @@ pub async fn tai(Query(q): Query<Hoi>, headers: HeaderMap) -> Response {
     if audit::record(pool, user.id, audit::DATASET_REPORT, "pptx", so_slide, &nhat_ky).await.is_err() {
         return export::text_error(StatusCode::INTERNAL_SERVER_ERROR, LOI);
     }
-    let ids: Vec<String> = b.noi.slide.iter().flat_map(|s| s.anh.iter().map(|a| a.id.clone())).collect();
+    let ids: Vec<String> = b.noi.slide.iter().flat_map(|s| s.moi_anh().map(|a| a.id.clone())).collect();
     let anh = match super::anh::nhieu(pool, &user, &ids).await {
         Ok(a) => a,
         Err(_) => return export::text_error(StatusCode::INTERNAL_SERVER_ERROR, LOI),

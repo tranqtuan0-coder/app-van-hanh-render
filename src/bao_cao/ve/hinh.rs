@@ -168,12 +168,42 @@ pub fn vua_khung(o: Khung, rong: u32, cao: u32) -> Khung {
 }
 
 /// Một slide đã xếp hình: `nen` và `bo_cuc` nằm ở bố cục (layout), `hinh` nằm trên slide.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Trang {
     pub nen: String,
     pub bo_cuc: Vec<Hinh>,
     pub hinh: Vec<Hinh>,
     pub bia: bool,
+    pub an: bool,
+    pub ghi_chu: String,
+}
+
+/// Thu nhỏ hình về phía góc (x, y), cả cỡ chữ.
+pub fn thu_nho(hinh: &mut [Hinh], x: f64, y: f64, f: f64) {
+    let r = |o: &mut Khung| *o = k(x + (o.x - x) * f, y + (o.y - y) * f, o.w * f, o.h * f);
+    for h in hinh {
+        match h {
+            Hinh::O { o, bo, .. } => {
+                r(o);
+                *bo *= f;
+            }
+            Hinh::Elip { o, .. } | Hinh::Net { o, .. } => r(o),
+            Hinh::Chu(c) => {
+                r(&mut c.o);
+                c.doan.iter_mut().for_each(|d| d.co *= f);
+            }
+            Hinh::Bang(b) => {
+                r(&mut b.o);
+                b.cot.iter_mut().for_each(|c| *c *= f);
+                (b.cao, b.co) = (b.cao * f, b.co * f);
+            }
+            Hinh::BieuDo(b) => {
+                r(&mut b.o);
+                b.co *= f;
+            }
+            Hinh::Anh(a) => r(&mut a.o),
+        }
+    }
 }
 
 // ---- màu
@@ -206,6 +236,11 @@ pub fn chu_tren(nen: &str) -> String {
 pub fn doc_ro(mau: &str, nen: &str) -> String {
     let dich = chu_tren(nen);
     (0..=10).map(|i| tron(mau, &dich, i as f64 / 10.0)).find(|m| tuong_phan(m, nen) >= 4.5).unwrap_or(dich)
+}
+
+/// Chữ chính trên nền: giữ màu nếu đọc rõ, không thì đậm hẳn hoặc trắng.
+pub fn chu_ro(mau: &str, nen: &str) -> String {
+    if tuong_phan(mau, nen) >= 4.5 { mau.into() } else { chu_tren(nen) }
 }
 
 // ---- đo chữ (Arial, ước lượng)

@@ -34,7 +34,7 @@ pub fn ve(b: &mut But, s: &Slide, kq: &KetQua) {
     let mot = (cao - HO * h.len().saturating_sub(1) as f64) / h.len().max(1) as f64;
     // Trong khung, nền là nền khung nên màu chữ, màu nhạt tính lại theo nền đó
     let nen = b.ki.the_nen.clone();
-    let trong = Kieu { bg: nen.clone(), ink: doc_ro(&b.ki.ink, &nen), mo: doc_ro(&b.ki.mo, &nen), ..b.ki.clone() };
+    let trong = Kieu { bg: nen.clone(), ink: chu_ro(&b.ki.ink, &nen), mo: doc_ro(&b.ki.mo, &nen), ..b.ki.clone() };
     let mut cac = s.con.iter().zip(&kq.con);
     for (i, n) in h.into_iter().enumerate() {
         let w = (o.w - HO * (n - 1) as f64) / n as f64;
@@ -49,7 +49,7 @@ pub fn ve(b: &mut But, s: &Slide, kq: &KetQua) {
     }
 }
 
-fn mot_bieu_do(b: &mut But, s: &Slide, kq: &KetQua, r: Khung) {
+pub fn mot_bieu_do(b: &mut But, s: &Slide, kq: &KetQua, r: Khung) {
     let (ink, mo) = (b.ki.ink.clone(), b.ki.mo.clone());
     let w = r.w - 0.3;
     let ten = if kq.don_vi.is_empty() || s.hien == Hien::Bang { tieu_de(s).to_string() } else { format!("{} ({})", tieu_de(s), kq.don_vi) };
@@ -167,7 +167,7 @@ pub fn dong_ho(b: &mut But, kq: &KetQua) {
         (bd.nua, bd.chu_giai) = (true, false);
         bd.mo_ta = format!("{}: {}%", kq.nhan[i], viet(p * 100.0, 0));
         b.hinh.push(Hinh::BieuDo(bd));
-        let mau = doc_ro(&ki.ink, &ki.the_nen);
+        let mau = chu_ro(&ki.ink, &ki.the_nen);
         b.chu(k(x + w / 2.0 - 0.6, o.y + 1.35, 1.2, 0.42), format!("{}%", viet(p * 100.0, 0)), 22.0, true, &mau, Can::Giua);
     }
     let y = o.y + 2.35;

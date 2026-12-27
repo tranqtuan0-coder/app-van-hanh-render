@@ -146,6 +146,44 @@ fn chu_doc_ro_va_khong_ra_ngoai() {
     }
 }
 
+/// Khung nội dung chính kéo nhỏ, 8 ô số: hình nào cũng nằm trong khung.
+#[test]
+fn khung_nho_khong_tran() {
+    use crate::bao_cao::ve::hinh::*;
+    let (mut n, mut kq) = mau_so();
+    let i = n.slide.iter().position(|s| s.hien == Hien::OSo).unwrap();
+    let o = kq[i].o.clone();
+    kq[i].o.extend(o);
+    for so in 1..=SO_KIEU {
+        n.kieu = so;
+        for c in [None, Some(cho(0.0, 0.0, 0.64, 1.0)), Some(cho(0.3, 0.3, 0.5, 0.5)), Some(cho(0.6, 0.1, 0.3, 0.25))] {
+            n.slide.iter_mut().for_each(|s| s.khung = c.filter(|_| s.hien != Hien::Bia));
+            for (s, k) in n.slide.iter().zip(&kq).filter(|(s, _)| s.hien != Hien::Bia) {
+                let v = c.map_or(Khung { x: 0.0, y: 0.0, w: RONG, h: CAO }, |c| ve::dat(ve::vung(&n, s), &c));
+                let mut trong = s.clone();
+                trong.hien = Hien::Trong;
+                let bo = ve::ve(&n, &trong, &KetQua { trong: String::new(), ..k.clone() }, 2).hinh.len();
+                let t = ve::ve(&n, s, k, 2);
+                assert!(t.hinh.len() > bo, "kiểu {so} {}: trống", s.hien.ten());
+                // Hình đầu là tiêu đề, hình cuối là số trang; cột trái của kiểu 13 nằm ngoài vùng nội dung
+                for h in &t.hinh[bo - 1..t.hinh.len() - 1] {
+                    let o = match h {
+                        Hinh::O { o, .. } | Hinh::Elip { o, .. } | Hinh::Net { o, .. } => *o,
+                        Hinh::Chu(c) => c.o,
+                        Hinh::Bang(b) => b.o,
+                        Hinh::BieuDo(b) => b.o,
+                        Hinh::Anh(a) => a.o,
+                    };
+                    if so == 13 && o.x + o.w <= ve::vung(&n, s).x {
+                        continue;
+                    }
+                    assert!(o.w >= 0.0 && o.h >= 0.0 && o.x >= v.x - 0.05 && o.y >= v.y - 0.05 && o.x + o.w <= v.x + v.w + 0.05 && o.y + o.h <= v.y + v.h + 0.05, "kiểu {so} {} khung {c:?} {v:?}: {h:?}", s.hien.ten());
+                }
+            }
+        }
+    }
+}
+
 /// Bìa có ảnh ở mọi kiểu: chữ không nằm trên ảnh; ảnh, bố cục ghi đúng vào file. Slide trước / sau hiện đủ ảnh.
 #[test]
 fn anh_bia_va_anh_truoc_sau() {
@@ -185,6 +223,70 @@ fn anh_bia_va_anh_truoc_sau() {
         assert_eq!((0..z.len()).filter(|i| z.by_index(*i).unwrap().name().unwrap().starts_with("ppt/media/")).count(), 3);
         if let Ok(d) = std::env::var("BAO_CAO_THU") {
             std::fs::write(format!("{d}/a{so:02}.pptx"), f).unwrap();
+        }
+    }
+}
+
+/// Phần tự thêm, slide ẩn, ghi chú, màu chỉnh riêng: vẽ đủ ở mọi kiểu, không ra ngoài, ghi đúng vào file.
+#[test]
+fn phan_tu_them_an_va_ghi_chu() {
+    use crate::bao_cao::ve::hinh::*;
+    let (mut n, mut kq) = mau_so();
+    let (bd, bang) = (n.slide[2].clone(), n.slide[5].clone());
+    let phan = |s: &Slide| PhanThem { so: Some(Box::new(Slide { id: 0, ..s.thanh_con() })), ..Default::default() };
+    let anh = AnhChen { id: "a".repeat(36), rong: 1600, cao: 900, chu: String::new() };
+    let chu = PhanThem { chu: "Tháng này có hai đợt nắng nóng\n- Tăng ca lạnh tầng 2\n- Đã chỉnh giờ chạy <máy> & quạt".into(), ..Default::default() };
+    // 0 bìa, 2 cột + nhận xét, 4 tròn, 5 bảng, 11 slide trống
+    n.slide.push(Slide { id: 900, hien: Hien::Trong, tieu_de: "Slide tự dựng".into(), ..Default::default() });
+    kq.push(KetQua::default());
+    for i in [0, 2, 4, 5, n.slide.len() - 1] {
+        let s = &mut n.slide[i];
+        s.them_phan(chu.clone());
+        s.them_phan(phan(&bd));
+        if i != 2 {
+            s.them_phan(phan(&bang));
+        }
+        s.them_phan(PhanThem { anh: Some(anh.clone()), ..Default::default() });
+        s.them_phan(PhanThem { nen: Some("FFD21F".into()), co: 24.0, dam: true, ..chu.clone() });
+        kq[i].phan = if i != 2 { vec![kq[2].clone(), kq[5].clone()] } else { vec![kq[2].clone()] };
+        kq[i].phan.iter_mut().for_each(|k| k.phan.clear());
+    }
+    n.slide[3].an = true;
+    n.slide[4].ghi_chu = "Nói chậm phần <này>\n\nNhắc lại số & hạn".into();
+    n.slide[2].mau_rieng = MauRieng { nen: Some("102030".into()), khoi: Some("FFFFFF".into()), dau_bang: Some("C62828".into()), chuoi: [Some("FF8800".into()), None, None, None, None], ..Default::default() };
+    n.danh_so();
+    n.kiem().unwrap();
+    let d = std::env::var("BAO_CAO_THU").ok().and_then(|d| std::fs::read(format!("{d}/anh.jpg")).ok()).unwrap_or_else(|| vec![0xFF, 0xD8, 0xFF]);
+    let cac: super::CacAnh = [(anh.id.clone(), (d, "jpeg"))].into();
+    for so in 1..=SO_KIEU {
+        n.kieu = so;
+        let t = trang(&n, &kq);
+        for t in &t {
+            for h in &t.hinh {
+                let o = match h {
+                    Hinh::Chu(c) => c.o,
+                    Hinh::Anh(a) => a.o,
+                    Hinh::BieuDo(b) => b.o,
+                    Hinh::O { o, .. } => *o,
+                    _ => continue,
+                };
+                assert!(o.x >= -0.01 && o.y >= -0.01 && o.x + o.w <= RONG + 0.01 && o.y + o.h <= CAO + 0.01, "kiểu {so}: {h:?}");
+            }
+        }
+        assert_eq!(t[2].nen, "102030");
+        assert!(t[2].hinh.iter().any(|h| matches!(h, Hinh::Chu(c) if c.vai == VaiTro::TieuDe && (matches!(so, 2 | 13 | 19 | 22) || tuong_phan(&c.doan[0].mau, "102030") >= 4.5))));
+        let f = ghi(&n.ten, &t, &cac, "2026-12-27T00:00:00Z").unwrap();
+        let mut z = zip::ZipArchive::new(std::io::Cursor::new(&f)).unwrap();
+        let mut doc = |ten: &str| {
+            let mut x = String::new();
+            std::io::Read::read_to_string(&mut z.by_name(ten).unwrap(), &mut x).unwrap();
+            x
+        };
+        assert!(doc("ppt/slides/slide4.xml").contains(r#" show="0""#) && !doc("ppt/slides/slide3.xml").contains(r#" show="0""#));
+        assert!(doc("ppt/notesSlides/notesSlide5.xml").contains("Nói chậm phần &lt;này&gt;"));
+        assert!(doc("ppt/slides/slide3.xml").contains("Đã chỉnh giờ chạy &lt;máy&gt; &amp; quạt"));
+        if let Ok(d) = std::env::var("BAO_CAO_THU") {
+            std::fs::write(format!("{d}/p{so:02}.pptx"), f).unwrap();
         }
     }
 }

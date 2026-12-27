@@ -1,7 +1,7 @@
 //! 26 kiểu slide (người dùng chốt 27/12/2026: 14 kiểu đầu, rồi thêm 12 kiểu). Tên theo bố cục vì màu đổi được. Chỉ theo phong cách các mẫu trên mạng, không chép file hay hình.
 
 use super::hinh::*;
-use crate::bao_cao::kieu::{BangMau, SO_KIEU};
+use crate::bao_cao::kieu::{BangMau, MauRieng, SO_KIEU};
 
 /// Cách vẽ ô số.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,7 +42,7 @@ struct Goc {
 }
 
 /// Kiểu đã áp bảng màu.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Kieu {
     pub so: u8,
     pub bg: String,
@@ -203,6 +203,40 @@ pub fn kieu(so: u8, mau: Option<&BangMau>) -> Kieu {
         net: g.net,
         toi,
         nen,
+    }
+}
+
+/// Áp màu chỉnh riêng. Chữ không chỉnh thì tự đổi sáng, tối theo nền mới.
+pub fn chinh_mau(ki: &mut Kieu, r: &MauRieng) {
+    let td_cu = chu_tren(&ki.m[0]);
+    for (m, r) in ki.m.iter_mut().zip(&r.chuoi) {
+        if let Some(r) = r {
+            m.clone_from(r);
+        }
+    }
+    if let Some(n) = &r.nen {
+        (ki.bg, ki.nen, ki.toi) = (n.clone(), None, do_sang(n) < 0.2);
+    }
+    if let Some(c) = &r.chu {
+        ki.ink.clone_from(c);
+    } else if r.nen.is_some() {
+        ki.ink = chu_ro(&ki.ink, &ki.bg);
+    }
+    if r.nen.is_some() {
+        ki.mo = doc_ro(&ki.mo, &ki.bg);
+    }
+    // Kiểu 2, 19, 22: tiêu đề nằm trên mảng màu chính
+    ki.td_mau = match &r.tieu_de {
+        Some(t) => t.clone(),
+        None if matches!(ki.so, 2 | 19 | 22) => if r.chuoi[0].is_some() { chu_tren(&ki.m[0]) } else { td_cu },
+        None if ki.so == 13 => ki.td_mau.clone(),
+        None => ki.ink.clone(),
+    };
+    if let Some(k) = &r.khoi {
+        ki.the_nen.clone_from(k);
+    }
+    if let Some(d) = &r.dau_bang {
+        ki.hb.clone_from(d);
     }
 }
 
@@ -450,7 +484,7 @@ pub fn bia(ki: &Kieu) -> Bia {
             for i in 0..4 {
                 a.push(hop(k(4.27 + i as f64 * 1.25, 6.35, 1.05, 0.22), &m[i]));
             }
-            (b.td, b.phu, b.can, b.mau_td, b.mau_phu) = (k(2.1, 2.0, 9.133, 1.8), k(2.1, 4.1, 9.133, 0.9), Can::Giua, doc_ro(&ki.ink, "FFFFFF"), doc_ro(&ki.mo, "FFFFFF"));
+            (b.td, b.phu, b.can, b.mau_td, b.mau_phu) = (k(2.1, 2.0, 9.133, 1.8), k(2.1, 4.1, 9.133, 0.9), Can::Giua, chu_ro(&ki.ink, "FFFFFF"), doc_ro(&ki.mo, "FFFFFF"));
         }
         21 => {
             a.push(hop(k(8.6, 0.0, RONG - 8.6, CAO), &m[0]));

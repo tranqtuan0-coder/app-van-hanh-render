@@ -47,8 +47,9 @@ async fn giu(p: &PgPool, ai: Uuid, d: &[u8], quyen: &str, nguon: &str) -> Result
     let Some((l, rong, cao)) = loai(d) else { return Ok(None) };
     sqlx::query(
         "DELETE FROM bao_cao_anh t WHERE luc < now() - interval '7 days'
-         AND NOT EXISTS (SELECT 1 FROM bao_cao b WHERE b.noi_dung->'slide' @> jsonb_build_array(jsonb_build_object('anh', jsonb_build_array(jsonb_build_object('id', t.id::text)))))
-         AND NOT EXISTS (SELECT 1 FROM bao_cao_mau m WHERE m.noi_dung->'slide' @> jsonb_build_array(jsonb_build_object('anh', jsonb_build_array(jsonb_build_object('id', t.id::text)))))",
+         AND NOT EXISTS (SELECT 1 FROM (SELECT noi_dung->'slide' AS s FROM bao_cao UNION ALL SELECT noi_dung->'slide' FROM bao_cao_mau) b
+             WHERE b.s @> jsonb_build_array(jsonb_build_object('anh', jsonb_build_array(jsonb_build_object('id', t.id::text))))
+                OR b.s @> jsonb_build_array(jsonb_build_object('phan', jsonb_build_array(jsonb_build_object('anh', jsonb_build_object('id', t.id::text))))))",
     )
     .execute(p)
     .await?;

@@ -27,6 +27,27 @@ fn nen(mau: &str) -> String {
     format!(r#"<p:bg><p:bgPr><a:solidFill><a:srgbClr val="{mau}"/></a:solidFill><a:effectLst/></p:bgPr></p:bg>"#)
 }
 
+/// Khuôn của trang ghi chú: hình slide ở trên, chữ ghi chú ở dưới.
+fn khuon_ghi_chu() -> String {
+    let o = |id: u32, ten: &str, ph: &str, khoa: &str, x: i64, y: i64, w: i64, h: i64, them: &str| {
+        format!(r#"<p:sp><p:nvSpPr><p:cNvPr id="{id}" name="{ten}"/><p:cNvSpPr><a:spLocks noGrp="1"{khoa}/></p:cNvSpPr><p:nvPr><p:ph {ph}/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x="{x}" y="{y}"/><a:ext cx="{w}" cy="{h}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>{them}</p:sp>"#)
+    };
+    let hinh = o(2, "Hình slide", r#"type="sldImg" idx="2""#, r#" noRot="1" noChangeAspect="1""#, 685800, 1143000, 5486400, 3086100, "");
+    let chu = o(3, "Ghi chú", r#"type="body" sz="quarter" idx="3""#, "", 685800, 4400550, 5486400, 3600450, r#"<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="vi-VN"/><a:t>Ghi chú</a:t></a:r></a:p></p:txBody>"#);
+    format!(
+        r#"{DAU}<p:notesMaster {NS}><p:cSld>{}{}</p:cSld><p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/><p:notesStyle><a:lvl1pPr marL="0" algn="l"><a:defRPr sz="1200"><a:solidFill><a:schemeClr val="tx1"/></a:solidFill><a:latin typeface="+mn-lt"/></a:defRPr></a:lvl1pPr></p:notesStyle></p:notesMaster>"#,
+        nen("FFFFFF"),
+        cay(&(hinh + &chu))
+    )
+}
+
+fn trang_ghi_chu(chu: &str) -> String {
+    let doan: String = chu.lines().map(|l| if l.trim().is_empty() { "<a:p/>".to_string() } else { format!(r#"<a:p><a:r><a:rPr lang="vi-VN" dirty="0"/><a:t>{}</a:t></a:r></a:p>"#, thoat(l)) }).collect();
+    let hinh = r#"<p:sp><p:nvSpPr><p:cNvPr id="2" name="Hình slide"/><p:cNvSpPr><a:spLocks noGrp="1" noRot="1" noChangeAspect="1"/></p:cNvSpPr><p:nvPr><p:ph type="sldImg"/></p:nvPr></p:nvSpPr><p:spPr/></p:sp>"#;
+    let chu = format!(r#"<p:sp><p:nvSpPr><p:cNvPr id="3" name="Ghi chú"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph type="body" idx="1"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/>{doan}</p:txBody></p:sp>"#);
+    format!(r#"{DAU}<p:notes {NS}><p:cSld>{}</p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:notes>"#, cay(&(hinh.to_string() + &chu)))
+}
+
 fn chu_de() -> String {
     let m = |t: &str, v: &str| format!(r#"<a:{t}><a:srgbClr val="{v}"/></a:{t}>"#);
     let mau: String = [("dk1", "16202A"), ("lt1", "FFFFFF"), ("dk2", "44546A"), ("lt2", "E7E6E6"), ("accent1", "0F5F63"), ("accent2", "E0A526"), ("accent3", "8CC0BE"), ("accent4", "D3E7E6"), ("accent5", "083A3D"), ("accent6", "7C62D0"), ("hlink", "1F4E8C"), ("folHlink", "54398A")].iter().map(|(t, v)| m(t, v)).collect();
@@ -116,7 +137,13 @@ pub fn ghi(ten: &str, trang: &[Trang], anh: &CacAnh, luc_iso: &str) -> Result<Ve
                 },
             };
         }
-        them(format!("ppt/slides/slide{}.xml", i + 1), format!(r#"{DAU}<p:sld {NS}><p:cSld>{}</p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>"#, cay(&x)));
+        if !t.ghi_chu.is_empty() {
+            r.push((format!("rId{}", r.len() + 1), "notesSlide", format!("../notesSlides/notesSlide{}.xml", i + 1)));
+            them(format!("ppt/notesSlides/notesSlide{}.xml", i + 1), trang_ghi_chu(&t.ghi_chu));
+            them(format!("ppt/notesSlides/_rels/notesSlide{}.xml.rels", i + 1), rels(&[("rId1".into(), "notesMaster", "../notesMasters/notesMaster1.xml".into()), ("rId2".into(), "slide", format!("../slides/slide{}.xml", i + 1))]));
+        }
+        let an = if t.an { r#" show="0""# } else { "" };
+        them(format!("ppt/slides/slide{}.xml", i + 1), format!(r#"{DAU}<p:sld {NS}{an}><p:cSld>{}</p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>"#, cay(&x)));
         them(format!("ppt/slides/_rels/slide{}.xml.rels", i + 1), rels(&r));
     }
 
@@ -161,14 +188,24 @@ pub fn ghi(ten: &str, trang: &[Trang], anh: &CacAnh, luc_iso: &str) -> Result<Ve
     them("ppt/theme/theme1.xml".into(), chu_de());
 
     let so = trang.len();
+    let co_ghi_chu = trang.iter().any(|t| !t.ghi_chu.is_empty());
+    let khai_ghi_chu = if co_ghi_chu { format!(r#"<p:notesMasterIdLst><p:notesMasterId r:id="rId{}"/></p:notesMasterIdLst>"#, so + 3) } else { String::new() };
+    if co_ghi_chu {
+        them("ppt/notesMasters/notesMaster1.xml".into(), khuon_ghi_chu());
+        them("ppt/notesMasters/_rels/notesMaster1.xml.rels".into(), rels(&[("rId1".into(), "theme", "../theme/theme2.xml".into())]));
+        them("ppt/theme/theme2.xml".into(), chu_de());
+    }
     let ids: String = (0..so).map(|i| format!(r#"<p:sldId id="{}" r:id="rId{}"/>"#, 256 + i, i + 2)).collect();
     them(
         "ppt/presentation.xml".into(),
-        format!(r#"{DAU}<p:presentation {NS} saveSubsetFonts="1"><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst><p:sldIdLst>{ids}</p:sldIdLst><p:sldSz cx="12192000" cy="6858000"/><p:notesSz cx="6858000" cy="9144000"/></p:presentation>"#),
+        format!(r#"{DAU}<p:presentation {NS} saveSubsetFonts="1"><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst>{khai_ghi_chu}<p:sldIdLst>{ids}</p:sldIdLst><p:sldSz cx="12192000" cy="6858000"/><p:notesSz cx="6858000" cy="9144000"/></p:presentation>"#),
     );
     let mut r = vec![("rId1".to_string(), "slideMaster", "slideMasters/slideMaster1.xml".to_string())];
     r.extend((1..=so).map(|i| (format!("rId{}", i + 1), "slide", format!("slides/slide{i}.xml"))));
     r.push((format!("rId{}", so + 2), "theme", "theme/theme1.xml".into()));
+    if co_ghi_chu {
+        r.push((format!("rId{}", so + 3), "notesMaster", "notesMasters/notesMaster1.xml".into()));
+    }
     them("ppt/_rels/presentation.xml.rels".into(), rels(&r));
 
     them(
@@ -198,6 +235,11 @@ pub fn ghi(ten: &str, trang: &[Trang], anh: &CacAnh, luc_iso: &str) -> Result<Ve
     (1..=n).for_each(|i| khai(format!("ppt/slideLayouts/slideLayout{i}.xml"), "officedocument.presentationml.slideLayout"));
     (1..=so).for_each(|i| khai(format!("ppt/slides/slide{i}.xml"), "officedocument.presentationml.slide"));
     (1..=so_bd).for_each(|i| khai(format!("ppt/charts/chart{i}.xml"), "officedocument.drawingml.chart"));
+    if co_ghi_chu {
+        khai("ppt/notesMasters/notesMaster1.xml".into(), "officedocument.presentationml.notesMaster");
+        khai("ppt/theme/theme2.xml".into(), "officedocument.theme");
+        trang.iter().enumerate().filter(|(_, t)| !t.ghi_chu.is_empty()).for_each(|(i, _)| khai(format!("ppt/notesSlides/notesSlide{}.xml", i + 1), "officedocument.presentationml.notesSlide"));
+    }
     let loai = format!(r#"{DAU}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">{loai}</Types>"#);
 
     for (i, b) in bang_do.iter().enumerate() {

@@ -188,9 +188,14 @@ pub fn tinh_het<'a>(n: &NoiDung, bang: &dyn Fn(&str) -> Option<&'a Bang>, bang_c
 
 /// Tính một slide. `cu` = cùng bộ số ở kỳ so sánh.
 pub fn tinh_slide<'a>(s: &Slide, bang: &dyn Fn(&str) -> Option<&'a Bang>, bang_cu: &dyn Fn(&str) -> Option<&'a Bang>, ky: KyBaoCao, ky_cu: Option<KyBaoCao>) -> KetQua {
+    let phan = s.phan_so_lieu().map(|c| tinh_slide(c, bang, bang_cu, ky, ky_cu)).collect();
+    KetQua { phan, ..tinh_chinh(s, bang, bang_cu, ky, ky_cu) }
+}
+
+fn tinh_chinh<'a>(s: &Slide, bang: &dyn Fn(&str) -> Option<&'a Bang>, bang_cu: &dyn Fn(&str) -> Option<&'a Bang>, ky: KyBaoCao, ky_cu: Option<KyBaoCao>) -> KetQua {
     let trong = |t: &str| KetQua { trong: t.into(), ..Default::default() };
     match s.hien {
-        Hien::Bia | Hien::TruocSau | Hien::KeHoach => KetQua::default(),
+        Hien::Bia | Hien::Trong | Hien::TruocSau | Hien::KeHoach => KetQua::default(),
         Hien::OSo => {
             if s.o.is_empty() {
                 return trong("Chưa chọn ô số nào");

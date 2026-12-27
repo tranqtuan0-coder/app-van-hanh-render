@@ -4,10 +4,12 @@ pub mod hinh;
 pub mod kieu_slide;
 mod nhieu;
 mod o_so;
+mod phan;
 pub mod svg;
 
 use super::kieu::*;
 use hinh::*;
+pub use phan::dat;
 use kieu_slide::{kieu, Kieu};
 
 /// Tên slide khi người dùng chưa đặt.
@@ -33,19 +35,53 @@ impl But<'_> {
     }
 }
 
-pub fn ve(n: &NoiDung, s: &Slide, kq: &KetQua, so_trang: usize) -> Trang {
+/// Kiểu, bảng màu và màu chỉnh riêng của một slide.
+pub fn kieu_cua(n: &NoiDung, s: &Slide) -> Kieu {
     let mut ki = kieu(n.kieu_cua(s), n.mau_cua(s));
-    if s.hien == Hien::Bia {
-        return ve_bia(&ki, s);
+    if s.mau_rieng != MauRieng::default() {
+        kieu_slide::chinh_mau(&mut ki, &s.mau_rieng);
     }
+    ki
+}
+
+/// Vùng nội dung của slide: chỗ của các phần tự thêm tính theo vùng này.
+pub fn vung(n: &NoiDung, s: &Slide) -> Khung {
+    if s.hien == Hien::Bia { k(0.6, 0.5, 12.13, 6.5) } else { kieu(n.kieu_cua(s), None).o }
+}
+
+pub fn ve(n: &NoiDung, s: &Slide, kq: &KetQua, so_trang: usize) -> Trang {
+    let ki = kieu_cua(n, s);
+    let mut t = if s.hien == Hien::Bia { ve_bia(&ki, s) } else { ve_noi_dung(n, s, kq, so_trang, ki.clone()) };
+    phan::ve(&mut t, &ki, s, kq, vung(n, s));
+    (t.an, t.ghi_chu) = (s.an, s.ghi_chu.trim().to_string());
+    t
+}
+
+fn ve_noi_dung(n: &NoiDung, s: &Slide, kq: &KetQua, so_trang: usize, mut ki: Kieu) -> Trang {
     // Slide có số mà chèn ảnh: ảnh ở bên phải, phần còn lại xếp trong chỗ hẹp hơn
     let o_goc = ki.o;
+    if let Some(c) = &s.khung {
+        ki.o = phan::dat(o_goc, c);
+    }
+    let o_nd = ki.o;
     let anh = s.anh.first().filter(|_| !matches!(s.hien, Hien::TruocSau | Hien::Nhieu)).map(|a| {
-        let w = if ki.o.w > 10.0 { 3.8 } else { 2.9 };
+        let w = if ki.o.w > 10.0 { 3.8 } else { 2.9_f64.min(ki.o.w * 0.4) };
         ki.o.w -= w + 0.25;
-        let o = vua_khung(k(o_goc.x + o_goc.w - w, o_goc.y, w, o_goc.h), a.rong, a.cao);
+        let o = vua_khung(k(o_nd.x + o_nd.w - w, o_nd.y, w, o_nd.h), a.rong, a.cao);
         Hinh::Anh(AnhVe { o, id: a.id.clone(), rong: a.rong, cao: a.cao, mo_ta: a.chu.clone() })
     });
+    // Khung kéo nhỏ, hoặc nhiều ô số quá: xếp ở cỡ đủ chỗ rồi thu nhỏ cả cụm
+    let o_that = ki.o;
+    let co_nx = s.nhan_xet.as_ref().unwrap_or(&kq.nhan_xet).iter().any(|x| !x.trim().is_empty()) && ki.so != 13;
+    let f = match s.hien {
+        Hien::OSo => o_so::ty_le(o_that, kq.o.len(), co_nx),
+        _ if s.khung.is_none() => 1.0,
+        Hien::Nhieu => (o_that.w / if s.con.len() > 4 { 10.0 } else { 8.0 }).min(o_that.h / 5.3).min(1.0),
+        // Kiểu 21: ba đồng hồ cạnh nhau cần bề ngang
+        Hien::Tron if ki.so == 21 => (o_that.w / 10.0).min(o_that.h / 5.0).min(1.0),
+        _ => (o_that.w / 5.5).min(o_that.h / 4.4).min(1.0),
+    };
+    (ki.o.w, ki.o.h) = (o_that.w / f, o_that.h / f);
     let ki = ki;
     let mut b = But { ki: &ki, hinh: Vec::new() };
     let (td, can, co) = ki.td;
@@ -59,15 +95,17 @@ pub fn ve(n: &NoiDung, s: &Slide, kq: &KetQua, so_trang: usize) -> Trang {
     }
     // Kiểu 13 đã ghi nhận xét của slide ô số ở cột trái
     let nx = if ki.so == 13 && matches!(s.hien, Hien::OSo | Hien::TruocSau) { Vec::new() } else { nx };
+    let dau = b.hinh.len();
     if !kq.trong.is_empty() {
         b.hop(ki.o);
-        b.chu(ki.o, kq.trong.clone(), 18.0, false, &doc_ro(&ki.ink, &ki.the_nen), Can::Giua);
+        b.chu(ki.o, kq.trong.clone(), 18.0, false, &chu_ro(&ki.ink, &ki.the_nen), Can::Giua);
     } else {
         match s.hien {
             Hien::OSo => o_so::ve(&mut b, kq, &nx),
             Hien::Nhieu => nhieu::ve(&mut b, s, kq),
             Hien::TruocSau => truoc_sau(&mut b, s, &nx),
             Hien::KeHoach => ke_hoach(&mut b, s),
+            Hien::Trong => {}
             Hien::Bang => bang(&mut b, kq, &nx, ki.o, if ki.o.w < 10.0 { 12.0 } else { 14.0 }),
             Hien::BangBieuDo => bang_bieu_do(&mut b, kq, &nx),
             Hien::Tron if ki.so == 21 => nhieu::dong_ho(&mut b, kq),
@@ -75,13 +113,16 @@ pub fn ve(n: &NoiDung, s: &Slide, kq: &KetQua, so_trang: usize) -> Trang {
             _ => cot_va_nhan_xet(&mut b, s, kq, &nx),
         }
     }
+    if f < 1.0 {
+        thu_nho(&mut b.hinh[dau..], o_that.x, o_that.y, f);
+    }
     b.hinh.extend(anh);
     let y = if ki.so == 6 { 6.72 } else { 6.98 };
     let mut bo_cuc = kieu_slide::nen_trong(&ki);
     let chan = |o: Khung, chu: String, can: Can, vai: VaiTro| Hinh::Chu(Chu { o, doan: vec![Doan { chu, co: 10.0, dam: false, mau: ki.mo.clone(), cham: false }], can, doc: Doc::Giua, vai });
-    bo_cuc.push(chan(k(ki.o.x, y, 7.5, 0.28), cat_vua(&format!("{}  ·  {}", n.ten.trim(), n.ky.ten()), 10.0, false, 7.4, 1), Can::Trai, VaiTro::Thuong));
+    bo_cuc.push(chan(k(o_goc.x, y, 7.5, 0.28), cat_vua(&format!("{}  ·  {}", n.ten.trim(), n.ky.ten()), 10.0, false, 7.4, 1), Can::Trai, VaiTro::Thuong));
     b.hinh.push(chan(k(o_goc.x + o_goc.w - 0.6, y, 0.6, 0.28), so_trang.to_string(), Can::Phai, VaiTro::SoTrang));
-    Trang { nen: ki.bg.clone(), bo_cuc, hinh: b.hinh, bia: false }
+    Trang { nen: ki.bg.clone(), bo_cuc, hinh: b.hinh, ..Default::default() }
 }
 
 fn ve_bia(ki: &Kieu, s: &Slide) -> Trang {
@@ -101,7 +142,7 @@ fn ve_bia(ki: &Kieu, s: &Slide) -> Trang {
         let tren = if ki.so == 10 { std::mem::take(&mut bo_cuc) } else { vec![] };
         hinh.splice(0..0, std::iter::once(a).chain(tren));
     }
-    Trang { nen: b.nen.clone(), bo_cuc, hinh, bia: true }
+    Trang { nen: b.nen.clone(), bo_cuc, hinh, bia: true, ..Default::default() }
 }
 
 /// Kiểu 13: ba con số chính ở cột trái.
@@ -157,7 +198,7 @@ fn nhan_xet(b: &mut But, o: Khung, nx: &[String]) {
         return;
     }
     b.hop(o);
-    let (ink, w) = (doc_ro(&b.ki.ink, &b.ki.the_nen), o.w - 0.6);
+    let (ink, w) = (chu_ro(&b.ki.ink, &b.ki.the_nen), o.w - 0.6);
     b.chu(k(o.x + 0.3, o.y + 0.15, w, 0.4), "Nhận xét", 16.0, true, &ink, Can::Trai);
     let h = o.h - 0.75;
     // Khung ngang rộng thì xếp hai cột
@@ -246,7 +287,7 @@ fn ke_hoach(b: &mut But, s: &Slide) {
     let cac: Vec<&ViecKH> = s.viec.iter().filter(|v| !v.viec.trim().is_empty()).collect();
     if cac.is_empty() {
         b.hop(o);
-        let ink = doc_ro(&b.ki.ink, &b.ki.the_nen);
+        let ink = chu_ro(&b.ki.ink, &b.ki.the_nen);
         return b.chu(o, "Chưa có việc nào", 18.0, false, &ink, Can::Giua);
     }
     let cot: [(&str, fn(&ViecKH) -> &String); 4] = [("Việc", |v| &v.viec), ("Thời gian", |v| &v.luc), ("Phụ trách", |v| &v.ai), ("Ghi chú", |v| &v.ghi)];
@@ -270,7 +311,7 @@ fn ke_hoach(b: &mut But, s: &Slide) {
 /// Các ảnh cạnh nhau, bốn ảnh thì hai hàng; ghi chú ở dưới.
 fn truoc_sau(b: &mut But, s: &Slide, nx: &[String]) {
     let o = b.ki.o;
-    let ink = doc_ro(&b.ki.ink, &b.ki.the_nen);
+    let ink = chu_ro(&b.ki.ink, &b.ki.the_nen);
     let h_nx = if nx.is_empty() { 0.0 } else { (0.35 + nx.iter().map(|x| ngat_dong(x, 14.0, false, o.w - 0.9).len() as f64 * 14.0 * 1.2 / 72.0 + 0.09).sum::<f64>()).min(1.9) };
     let h = o.h - if nx.is_empty() { 0.0 } else { h_nx + 0.2 };
     if s.anh.is_empty() {

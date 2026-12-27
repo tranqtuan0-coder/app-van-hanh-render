@@ -50,31 +50,37 @@ async fn nhat_ky(tx: &mut sqlx::PgConnection, ai: Uuid, viec: &str, cau: String)
     Ok(())
 }
 
+/// Thêm báo cáo và ghi nhật ký trong một câu lệnh (một lượt hỏi database).
 pub async fn them(p: &PgPool, ai: Uuid, n: &NoiDung, so: &So) -> Result<Uuid, sqlx::Error> {
-    let mut tx = p.begin().await?;
-    let id: Uuid = sqlx::query_scalar("INSERT INTO bao_cao (noi_dung, du_lieu, tao_boi) VALUES ($1, $2, $3) RETURNING id").bind(Json(n)).bind(Json(so)).bind(ai).fetch_one(&mut *tx).await?;
-    nhat_ky(&mut tx, ai, "CREATE", format!("Tạo báo cáo \"{}\"", n.ten.trim())).await?;
-    tx.commit().await?;
-    Ok(id)
+    sqlx::query_scalar(
+        "WITH b AS (INSERT INTO bao_cao (noi_dung, du_lieu, tao_boi) VALUES ($1, $2, $3) RETURNING id),
+              h AS (INSERT INTO maintenance_history (user_id, entity_type, action, summary) SELECT $3, 'bao_cao', 'CREATE', $4 FROM b)
+         SELECT id FROM b",
+    )
+    .bind(Json(n))
+    .bind(Json(so))
+    .bind(ai)
+    .bind(format!("Tạo báo cáo \"{}\"", n.ten.trim()))
+    .fetch_one(p)
+    .await
 }
 
-/// `false` = người khác vừa sửa hoặc xóa. `tinh_lai` = có số vừa tính lại.
-pub async fn sua(p: &PgPool, ai: Uuid, id: Uuid, ban: i32, n: &NoiDung, so: &So, tinh_lai: bool) -> Result<bool, sqlx::Error> {
-    let mut tx = p.begin().await?;
-    let r = sqlx::query("UPDATE bao_cao SET noi_dung = $3, du_lieu = $4, ban = ban + 1, sua_luc = now(), so_luc = CASE WHEN $5 THEN now() ELSE so_luc END WHERE id = $1 AND ban = $2")
-        .bind(id)
-        .bind(ban)
-        .bind(Json(n))
-        .bind(Json(so))
-        .bind(tinh_lai)
-        .execute(&mut *tx)
-        .await?;
-    if r.rows_affected() == 0 {
-        return Ok(false);
-    }
-    nhat_ky(&mut tx, ai, "UPDATE", format!("Sửa báo cáo \"{}\"", n.ten.trim())).await?;
-    tx.commit().await?;
-    Ok(true)
+/// `None` = người khác vừa sửa hoặc xóa; có thì trả lúc lấy số. `tinh_lai` = có số vừa tính lại.
+pub async fn sua(p: &PgPool, ai: Uuid, id: Uuid, ban: i32, n: &NoiDung, so: &So, tinh_lai: bool) -> Result<Option<DateTime<Utc>>, sqlx::Error> {
+    sqlx::query_scalar(
+        "WITH b AS (UPDATE bao_cao SET noi_dung = $3, du_lieu = $4, ban = ban + 1, sua_luc = now(), so_luc = CASE WHEN $5 THEN now() ELSE so_luc END WHERE id = $1 AND ban = $2 RETURNING so_luc),
+              h AS (INSERT INTO maintenance_history (user_id, entity_type, action, summary) SELECT $6, 'bao_cao', 'UPDATE', $7 FROM b)
+         SELECT so_luc FROM b",
+    )
+    .bind(id)
+    .bind(ban)
+    .bind(Json(n))
+    .bind(Json(so))
+    .bind(tinh_lai)
+    .bind(ai)
+    .bind(format!("Sửa báo cáo \"{}\"", n.ten.trim()))
+    .fetch_optional(p)
+    .await
 }
 
 pub async fn xoa(p: &PgPool, ai: Uuid, id: &[Uuid]) -> Result<usize, sqlx::Error> {

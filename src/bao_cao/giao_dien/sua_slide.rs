@@ -9,7 +9,7 @@ use super::trang_thai::{AnhSlide, Soan};
 use crate::bao_cao::ve::kieu_slide::KIEU;
 use crate::bao_cao::kieu::*;
 
-const O_NHO: &str = "h-9 w-full rounded-lg border border-ui-line-strong bg-ui-surface px-2.5 text-sm text-ui-ink";
+pub(super) const O_NHO: &str = "h-9 w-full rounded-lg border border-ui-line-strong bg-ui-surface px-2.5 text-sm text-ui-ink";
 const CHIP: &str = "h-8 whitespace-nowrap rounded-full border px-2.5 text-xs";
 
 pub(super) fn chip(co: bool) -> String {
@@ -55,6 +55,7 @@ pub fn SuaSlide(soan: Soan, id: u32) -> impl IntoView {
             <label class="block"><span class=NHAN>"Tiêu đề"</span><input class=O_NHO maxlength="120" prop:value=move || soan.lay(id, |s| s.tieu_de.clone()) on:input=move |e| soan.sua(id, |s| s.tieu_de = event_target_value(&e)) /></label>
             {move || match hien.get() {
                 Hien::Bia => view! { <label class="block"><span class=NHAN>"Dòng phụ"</span><input class=O_NHO maxlength="200" prop:value=move || soan.lay(id, |s| s.phu.clone()) on:input=move |e| soan.sua(id, |s| s.phu = event_target_value(&e)) /></label><CacAnh soan id /><MauBia soan id /> }.into_any(),
+                Hien::Trong => ().into_any(),
                 Hien::KeHoach => view! { <CacViec soan id /><CacAnh soan id /> }.into_any(),
                 Hien::TruocSau => view! { <CacAnh soan id /><NhanXet soan id /> }.into_any(),
                 Hien::OSo => view! { <CachHien soan id hien con=false /><CacO soan id /><NhanXet soan id /><CacAnh soan id /> }.into_any(),
@@ -88,7 +89,7 @@ fn MauBia(soan: Soan, id: u32) -> impl IntoView {
 }
 
 #[component]
-fn CachHien(soan: Soan, id: u32, hien: Memo<Hien>, /// Biểu đồ con: ít cách vẽ hơn
+pub fn CachHien(soan: Soan, id: u32, hien: Memo<Hien>, /// Biểu đồ con: ít cách vẽ hơn
     con: bool) -> impl IntoView {
     let hop = move || soan.lay(id, |s| Some(s.nen_hien()));
     view! {
@@ -107,7 +108,7 @@ fn CachHien(soan: Soan, id: u32, hien: Memo<Hien>, /// Biểu đồ con: ít cá
 }
 
 #[component]
-fn SoLieu(soan: Soan, id: u32, h: Hien) -> impl IntoView {
+pub fn SoLieu(soan: Soan, id: u32, h: Hien) -> impl IntoView {
     let bo = Memo::new(move |_| soan.bo_so(&soan.lay(id, |s| s.bo.clone())));
     let ds_gop = Signal::derive(move || {
         let mut v = Vec::new();
@@ -238,7 +239,7 @@ fn CacCon(soan: Soan, id: u32) -> impl IntoView {
             v.parse().ok().and_then(|i| soan.noi.with_untracked(|n| n.tim(i).cloned()))
         };
         if let Some(m) = moi {
-            soan.sua(id, |s| s.con.push(Slide { id: 0, hien: m.hien.thanh_con(), kieu: None, mau: None, nhan_xet: None, xem_lai: false, o: vec![], con: vec![], ..m }));
+            soan.sua(id, |s| s.con.push(m.thanh_con()));
         }
     });
     let nut = "size-8 text-sm disabled:opacity-40";

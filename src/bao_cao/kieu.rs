@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use super::ket_hop::KetHop;
+pub use super::phan::*;
 use crate::components::ui::day::{days_in_month, Day};
 use crate::components::ui::period::{Ky, Period, YEAR_MAX, YEAR_MIN};
 
@@ -153,6 +154,8 @@ pub enum Hien {
     TruocSau,
     /// Kế hoạch kỳ tiếp: danh sách việc đã chọn
     KeHoach,
+    /// Chỉ có tiêu đề, người dùng tự thêm chữ, ảnh, bảng, biểu đồ
+    Trong,
 }
 
 /// Các cách hiển thị cho chọn (bìa là slide riêng).
@@ -183,6 +186,7 @@ impl Hien {
             match self {
                 Hien::TruocSau => "Ảnh",
                 Hien::KeHoach => "Kế hoạch",
+                Hien::Trong => "Trống",
                 _ => "Bìa",
             },
             |h| h.1,
@@ -198,12 +202,12 @@ impl Hien {
     }
     /// Slide không có số để tính.
     pub fn khong_so(self) -> bool {
-        matches!(self, Hien::Bia | Hien::TruocSau | Hien::KeHoach)
+        matches!(self, Hien::Bia | Hien::TruocSau | Hien::KeHoach | Hien::Trong)
     }
     /// Số ảnh đặt được trên slide.
     pub fn anh_toi_da(self) -> usize {
         match self {
-            Hien::Nhieu => 0,
+            Hien::Nhieu | Hien::Trong => 0,
             Hien::TruocSau => 4,
             _ => 1,
         }
@@ -387,6 +391,15 @@ pub struct Slide {
     pub nhan_xet: Option<Vec<String>>,
     /// Đã đổi kỳ sau khi sửa tay: số trong câu có thể là của kỳ cũ
     pub xem_lai: bool,
+    /// Ẩn: không trình chiếu, Người theo dõi không thấy
+    pub an: bool,
+    /// Ghi chú người trình bày
+    pub ghi_chu: String,
+    /// Chữ, ảnh, bảng, biểu đồ tự thêm
+    pub phan: Vec<PhanThem>,
+    /// Chỗ của nội dung chính; `None` = cả vùng nội dung
+    pub khung: Option<Cho>,
+    pub mau_rieng: MauRieng,
 }
 
 impl Default for Slide {
@@ -416,6 +429,11 @@ impl Default for Slide {
             mau: None,
             nhan_xet: None,
             xem_lai: false,
+            an: false,
+            ghi_chu: String::new(),
+            phan: vec![],
+            khung: None,
+            mau_rieng: Default::default(),
         }
     }
 }
@@ -433,7 +451,13 @@ impl Slide {
 
     /// Slide chỉ còn phần quyết định số liệu.
     pub fn phan_so(&self) -> Slide {
-        Slide { id: 0, tieu_de: String::new(), phu: String::new(), kieu: None, mau: None, nhan_xet: None, xem_lai: false, anh: vec![], viec: vec![], con: self.con.iter().map(Slide::phan_so).collect(), ..self.clone() }
+        let phan = self.phan_so_lieu().map(|s| PhanThem { so: Some(Box::new(s.phan_so())), ..Default::default() }).collect();
+        Slide { id: 0, tieu_de: String::new(), phu: String::new(), kieu: None, mau: None, nhan_xet: None, xem_lai: false, anh: vec![], viec: vec![], con: self.con.iter().map(Slide::phan_so).collect(), an: false, ghi_chu: String::new(), phan, khung: None, mau_rieng: Default::default(), ..self.clone() }
+    }
+
+    /// Chỉ phần lấy số, để đưa vào slide khác làm biểu đồ con.
+    pub fn thanh_con(&self) -> Slide {
+        Slide { tieu_de: self.tieu_de.clone(), hien: self.hien.thanh_con(), o: vec![], con: vec![], phan: vec![], ..self.phan_so() }
     }
 
     /// Cách hiển thị hợp với cách gộp đang chọn.
@@ -454,15 +478,13 @@ impl Slide {
         }
         // Nhiều biểu đồ: biểu đồ đang có thành biểu đồ đầu tiên
         if h == Hien::Nhieu && self.con.is_empty() && !self.bo.is_empty() {
-            let mut c = Slide { id: 0, kieu: None, mau: None, nhan_xet: None, xem_lai: false, o: vec![], ..self.clone() };
-            c.hien = c.hien.thanh_con();
-            self.con = vec![c];
+            self.con = vec![self.thanh_con()];
         }
         if h == Hien::Nhieu && !matches!(self.hien, Hien::OSo | Hien::Nhieu) {
             self.o.clear();
         }
         if let Some(c) = self.con.first().filter(|_| self.bo.is_empty() && !matches!(h, Hien::OSo | Hien::Nhieu)).cloned() {
-            *self = Slide { id: self.id, tieu_de: self.tieu_de.clone(), o: self.o.clone(), con: self.con.clone(), kieu: self.kieu, mau: self.mau.clone(), ..c };
+            *self = Slide { bo: c.bo, gop: c.gop, so: c.so, tinh: c.tinh, chia: c.chia, don_vi: c.don_vi, loc: c.loc, cot: c.cot, xep: c.xep, giam: c.giam, so_sanh: c.so_sanh, ba_muc: c.ba_muc, ..self.clone() };
         }
         if let Some(o) = self.o.first().filter(|_| self.bo.is_empty() && !matches!(h, Hien::OSo | Hien::Nhieu)).cloned() {
             (self.bo, self.so, self.tinh, self.chia, self.loc, self.don_vi) = (o.bo, o.so, o.tinh, o.chia, o.loc, o.don_vi);
@@ -486,6 +508,8 @@ impl Slide {
         if let Some(t) = tong {
             self.so = t.0.into();
         }
+        // Sổ Năng Lượng theo ngày: tô xanh, vàng, đỏ theo mức trung bình
+        self.ba_muc = tong.is_some() && self.gop == Gop::Ngay;
         self.tinh = if self.so.is_empty() { Tinh::Dem } else { Tinh::Tong };
         self.chia.clear();
         self.cot = b.cot.iter().take(6).map(|c| c.0.clone()).collect();
@@ -509,10 +533,17 @@ impl Slide {
         }
     }
 
-    /// Mọi bộ số slide này dùng (để xét quyền xem).
+    /// Mọi bộ số slide này dùng (để xét quyền xem), tính cả bảng, biểu đồ tự thêm.
     pub fn cac_bo(&self) -> Vec<&str> {
+        let mut v = self.bo_chinh();
+        v.extend(self.phan_so_lieu().map(|s| s.bo.as_str()));
+        v
+    }
+
+    /// Các bộ số của nội dung chính.
+    pub fn bo_chinh(&self) -> Vec<&str> {
         match self.hien {
-            Hien::Bia => vec![],
+            Hien::Bia | Hien::Trong => vec![],
             Hien::KeHoach => self.viec.iter().map(|v| v.bo.as_str()).collect(),
             Hien::OSo => self.o.iter().map(|o| o.bo.as_str()).collect(),
             Hien::Nhieu => self.o.iter().map(|o| o.bo.as_str()).chain(self.con.iter().map(|c| c.bo.as_str())).collect(),
@@ -548,17 +579,21 @@ impl NoiDung {
         s.mau.as_ref().or(self.mau.as_ref())
     }
     pub fn id_moi(&self) -> u32 {
-        self.moi_slide().map(|s| s.id).max().unwrap_or(0) + 1
+        self.moi_so().max().unwrap_or(0) + 1
     }
-    /// Mọi slide và biểu đồ con.
+    /// Mọi slide, biểu đồ con, bảng và biểu đồ tự thêm.
     pub fn moi_slide(&self) -> impl Iterator<Item = &Slide> {
-        self.slide.iter().flat_map(|s| std::iter::once(s).chain(&s.con))
+        self.slide.iter().flat_map(|s| std::iter::once(s).chain(&s.con).chain(s.phan_so_lieu()))
+    }
+    /// Số riêng của mọi slide, biểu đồ con, phần tự thêm.
+    fn moi_so(&self) -> impl Iterator<Item = u32> + '_ {
+        self.slide.iter().flat_map(|s| std::iter::once(s.id).chain(s.con.iter().map(|c| c.id)).chain(s.phan.iter().map(|p| p.id)))
     }
     pub fn tim(&self, id: u32) -> Option<&Slide> {
         self.moi_slide().find(|s| s.id == id)
     }
     pub fn tim_mut(&mut self, id: u32) -> Option<&mut Slide> {
-        self.slide.iter_mut().find_map(|s| if s.id == id { Some(s) } else { s.con.iter_mut().find(|c| c.id == id) })
+        self.slide.iter_mut().find_map(|s| if s.id == id { Some(s) } else { s.con.iter_mut().chain(s.phan.iter_mut().filter_map(|p| p.so.as_deref_mut())).find(|c| c.id == id) })
     }
     /// Bỏ một nguồn ngoài, phần ghép hoặc phần so sánh khỏi báo cáo.
     pub fn bo_nguon(&mut self, khoa: &str) {
@@ -595,7 +630,7 @@ impl NoiDung {
         };
         self.slide.iter_mut().for_each(|s| {
             mot(s);
-            s.con.iter_mut().for_each(mot);
+            s.con.iter_mut().chain(s.phan.iter_mut().filter_map(|p| p.so.as_deref_mut())).for_each(mot);
         });
     }
 
@@ -609,12 +644,24 @@ impl NoiDung {
         self.slide.iter().filter(|s| s.cac_bo().iter().any(|b| self.ket_hop.can(b).iter().any(|x| x == khoa))).count()
     }
 
-    /// Biểu đồ con vừa thêm (số 0) thì cấp số riêng.
-    pub fn danh_so_con(&mut self) {
+    /// Slide, biểu đồ con, phần vừa thêm (số 0) thì cấp số riêng.
+    pub fn danh_so(&mut self) {
         let mut moi = self.id_moi();
-        for c in self.slide.iter_mut().flat_map(|s| &mut s.con).filter(|c| c.id == 0) {
-            c.id = moi;
-            moi += 1;
+        let mut cap = |id: &mut u32| {
+            if *id == 0 {
+                *id = moi;
+                moi += 1;
+            }
+        };
+        for s in &mut self.slide {
+            cap(&mut s.id);
+            s.con.iter_mut().for_each(|c| cap(&mut c.id));
+            for p in &mut s.phan {
+                cap(&mut p.id);
+                if let Some(s) = &mut p.so {
+                    s.id = p.id;
+                }
+            }
         }
     }
 
@@ -628,6 +675,8 @@ impl NoiDung {
         let ngan = (self.ky.la_thang(), ky.la_thang());
         let (kh_cu, kh_moi) = (ten_ke_hoach(self.ky), ten_ke_hoach(ky));
         for s in &mut self.slide {
+            s.doi_ky_phan(&cu, &moi);
+            s.phan.iter_mut().filter_map(|p| p.so.as_deref_mut()).for_each(|c| c.doi_ky(&cu, &moi, ngan));
             if s.hien == Hien::KeHoach {
                 // Tên có kỳ tiếp, không phải kỳ báo cáo
                 s.tieu_de = s.tieu_de.replace(&kh_cu, &kh_moi);
@@ -654,7 +703,7 @@ impl NoiDung {
             if s.hien != Hien::Nhieu {
                 s.con.clear();
             }
-            if matches!(s.hien, Hien::Bia | Hien::OSo | Hien::Nhieu) {
+            if matches!(s.hien, Hien::Bia | Hien::Trong | Hien::OSo | Hien::Nhieu) {
                 (s.bo, s.loc) = (String::new(), None);
             }
         }
@@ -676,10 +725,11 @@ impl NoiDung {
         if self.slide.is_empty() || self.slide.len() > SLIDE_TOI_DA {
             return Err(format!("Báo cáo có từ 1 đến {SLIDE_TOI_DA} slide."));
         }
-        let mut ids: Vec<u32> = self.moi_slide().map(|s| s.id).collect();
+        let mut ids: Vec<u32> = self.moi_so().collect();
+        let n = ids.len();
         ids.sort_unstable();
         ids.dedup();
-        if ids.len() != self.moi_slide().count() {
+        if ids.len() != n {
             return Err("Danh sách slide bị trùng, tải lại trang rồi thử lại.".into());
         }
         let kieu_dung = |k: u8| (1..=SO_KIEU).contains(&k);
@@ -693,7 +743,7 @@ impl NoiDung {
         let dai = |s: &str, n: usize| s.chars().count() > n;
         let qua = |s: &Slide| dai(&s.tieu_de, 120) || dai(&s.phu, 200) || s.o.len() > 8 || s.cot.len() > 8 || s.con.len() > CON_TOI_DA || s.nhan_xet.as_ref().is_some_and(|n| n.len() > 8 || n.iter().any(|c| dai(c, 300)));
         for (i, s) in self.slide.iter().enumerate() {
-            if qua(s) || s.con.iter().any(qua) {
+            if qua(s) || s.con.iter().chain(s.phan_so_lieu()).any(qua) {
                 return Err(format!("Slide {} có nội dung quá dài: tiêu đề tối đa 120 ký tự, 8 ô số, 8 cột, {CON_TOI_DA} biểu đồ, 8 câu nhận xét, mỗi câu 300 ký tự.", i + 1));
             }
             if s.viec.len() > VIEC_MOT_SLIDE || !s.viec.iter().all(ViecKH::hop_le) {
@@ -701,6 +751,12 @@ impl NoiDung {
             }
             if s.anh.len() > 4 || !s.anh.iter().all(AnhChen::hop_le) {
                 return Err(format!("Slide {} có ảnh không hợp lệ, chọn lại ảnh.", i + 1));
+            }
+            if s.phan.len() > PHAN_THEM_TOI_DA || dai(&s.ghi_chu, 3000) || !s.phan.iter().all(PhanThem::hop_le) {
+                return Err(format!("Slide {}: thêm tối đa {PHAN_THEM_TOI_DA} phần, mỗi ô chữ {CHU_TOI_DA} ký tự, cỡ chữ 10 đến 80, ghi chú 3000 ký tự.", i + 1));
+            }
+            if !s.mau_rieng.hop_le() || !s.khung.map_or(true, |k| k.hop_le()) {
+                return Err(format!("Slide {}: màu hoặc khung không hợp lệ.", i + 1));
             }
             if s.con.iter().any(|c| !c.con.is_empty() || !HIEN_CON.contains(&c.hien)) {
                 return Err(format!("Slide {} có biểu đồ không hợp lệ.", i + 1));
@@ -769,6 +825,8 @@ pub struct KetQua {
     pub o: Vec<OKetQua>,
     /// Số của từng biểu đồ con
     pub con: Vec<KetQua>,
+    /// Số của từng bảng, biểu đồ tự thêm
+    pub phan: Vec<KetQua>,
     pub nhan_xet: Vec<String>,
     /// Có chữ = chưa vẽ được, đây là lý do
     pub trong: String,
@@ -783,7 +841,7 @@ pub fn con_tu(slide: &[Slide], toi_da: usize) -> Vec<Slide> {
             continue;
         }
         let n = lan.entry(s.bo.clone()).or_insert(0usize);
-        v.push((*n, Slide { id: 0, hien: s.hien.thanh_con(), kieu: None, mau: None, nhan_xet: None, xem_lai: false, ..s.clone() }));
+        v.push((*n, s.thanh_con()));
         *n += 1;
     }
     v.sort_by_key(|c| c.0);
@@ -834,7 +892,7 @@ mod tests {
         // Sang nhiều biểu đồ rồi về lại: biểu đồ con đổi kỳ theo, số riêng không trùng
         n.slide[1].bo = "nangluong.dien".into();
         n.slide[1].doi_hien(Hien::Nhieu);
-        n.danh_so_con();
+        n.danh_so();
         assert_eq!((n.slide[1].con.len(), n.slide[1].con[0].id, n.slide[1].con[0].hien), (1, 3, Hien::Cot));
         assert!(n.kiem().is_ok() && n.tim(3).is_some());
         n.doi_ky(ky("q4", 2026), SoVoi::KyTruoc);

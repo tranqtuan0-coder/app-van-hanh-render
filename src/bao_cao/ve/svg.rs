@@ -378,7 +378,7 @@ mod tests {
     fn so_am_nam_duoi_moc_khong() {
         let bd = |kieu| BieuDo { o: k(0.0, 0.0, 10.0, 5.0), kieu, nhan: vec!["1".into(), "2".into()], chu_giai: false, so: false, duong: None, co: 10.0, nua: false, chuoi: vec![("A".into(), "111111".into(), vec![Some(50.0), Some(-50.0)])], mau_phan: vec![], mau_chu: "000000".into(), mau_mo: "000000".into(), mau_luoi: "CCCCCC".into(), mau_nen: "FFFFFF".into(), vien: None, mo_ta: String::new() };
         let cot = |kieu, ten: &str| {
-            let s = svg(&Trang { nen: "FFFFFF".into(), bo_cuc: vec![], hinh: vec![Hinh::BieuDo(bd(kieu))], bia: false });
+            let s = svg(&Trang { nen: "FFFFFF".into(), bo_cuc: vec![], hinh: vec![Hinh::BieuDo(bd(kieu))], ..Default::default() });
             s.split("<rect").filter(|r| r.contains("111111")).map(|r| r.split(&format!(" {ten}=\"")).nth(1).and_then(|x| x.split('"').next()).unwrap().parse::<f64>().unwrap()).collect::<Vec<_>>()
         };
         let (y, h) = (cot(KieuBieuDo::Cot, "y"), cot(KieuBieuDo::Cot, "height"));
@@ -390,7 +390,7 @@ mod tests {
     #[test]
     fn chu_nguoi_dung_nhap_khong_thanh_ma() {
         let c = Chu { o: k(1.0, 1.0, 9.0, 1.0), doan: vec![Doan { chu: "<img src=x onerror=1> \"A&B\"".into(), co: 14.0, dam: false, mau: "000000".into(), cham: false }], can: Can::Trai, doc: Doc::Giua, vai: VaiTro::Thuong };
-        let s = svg(&Trang { nen: "FFFFFF".into(), bo_cuc: vec![], hinh: vec![Hinh::Chu(c)], bia: false });
+        let s = svg(&Trang { nen: "FFFFFF".into(), bo_cuc: vec![], hinh: vec![Hinh::Chu(c)], ..Default::default() });
         assert!(!s.contains("<img") && s.contains("&lt;img") && s.contains("A&amp;B"));
     }
 }

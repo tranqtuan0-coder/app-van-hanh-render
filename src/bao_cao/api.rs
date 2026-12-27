@@ -110,14 +110,15 @@ pub async fn baocao_mo(id: String) -> Result<Option<BaoCao>, ServerFnError> {
 #[server(prefix = "/api/baocao")]
 pub async fn baocao_mo_dau(id: String) -> Result<MoDau, ServerFnError> {
     let u = require_editor().await?;
-    let bao_cao = if id.is_empty() { None } else { viec::mo(&u, &id).await? };
+    let (bao_cao, mau, bang_mau) = tokio::join!(async { if id.is_empty() { Ok(None) } else { viec::mo(&u, &id).await } }, kho::mau(p()), kho::bang_mau(p()));
+    let bao_cao = bao_cao?;
     if !id.is_empty() {
         let Some(b) = &bao_cao else { return Err(ServerFnError::new("Báo cáo này đã bị xóa.")) };
         if !b.du_quyen {
             return Err(ServerFnError::new("Báo cáo có số liệu từ thẻ bạn chưa có quyền xem nên không sửa được."));
         }
     }
-    Ok(MoDau { hom_nay: crate::server::auto_plan::today_vn().into(), mau: kho::mau(p()).await.map_err(hong)?, bang_mau: kho::bang_mau(p()).await.map_err(hong)?, bao_cao })
+    Ok(MoDau { hom_nay: crate::server::auto_plan::today_vn().into(), mau: mau.map_err(hong)?, bang_mau: bang_mau.map_err(hong)?, bao_cao })
 }
 
 #[cfg(feature = "ssr")]
@@ -170,7 +171,7 @@ pub async fn baocao_luu(id: String, ban: i32, noi: NoiDung) -> Result<String, Se
 }
 
 #[server(prefix = "/api/baocao")]
-pub async fn baocao_cap_nhat(id: String) -> Result<(), ServerFnError> {
+pub async fn baocao_cap_nhat(id: String) -> Result<BaoCao, ServerFnError> {
     viec::cap_nhat(&require_editor().await?, &id).await
 }
 

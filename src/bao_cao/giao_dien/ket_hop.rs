@@ -372,7 +372,7 @@ fn HopCheo(soan: Soan, c: Cheo, on_dong: Callback<()>) -> impl IntoView {
                     n.slide.push(s);
                     them += 1;
                 }
-                n.danh_so_con();
+                n.danh_so();
             }
         });
         if them > 0 {

@@ -65,8 +65,29 @@ fn khong_co_quyen_thi_khong_thay_so_o_dau_ca() {
     che(&mut n, &mut k, &["nangluong.dien".to_string()]);
     assert_eq!((k[0].o.len(), k[0].con[0].nhan_xet.len(), k[0].con[1].trong.as_str()), (1, 1, KHONG_QUYEN));
     assert!(!format!("{k:?}{:?}", n.slide[0].con[1].loc).contains("38"));
+    // Phần tự thêm: biểu đồ không được xem thì che; chữ, ghi chú của slide đó bỏ; slide khác giữ
+    let mut n = noi();
+    n.slide.truncate(3);
+    let phieu = Slide { loc: Some(LocDong { cot: "ĐỐI TƯỢNG".into(), gia_tri: vec!["38".into()] }), ..noi().slide[3].thanh_con() };
+    for i in [0, 2] {
+        n.slide[i].them_phan(PhanThem { chu: "Có 38 phiếu".into(), ..Default::default() });
+        n.slide[i].them_phan(PhanThem { so: Some(Box::new(phieu.clone())), ..Default::default() });
+        n.slide[i].ghi_chu = "Nhắc 38 phiếu".into();
+    }
+    n.danh_so();
+    let cu = so_cua(&noi());
+    let co_phan = |k: &KetQua| KetQua { phan: vec![cu[3].clone()], ..k.clone() };
+    let mut k = vec![co_phan(&cu[0]), KetQua::default(), co_phan(&cu[2])];
+    n.slide[1] = Slide { id: 90, hien: Hien::Trong, ghi_chu: "Giữ".into(), ..Default::default() };
+    che(&mut n, &mut k, &["nangluong.dien".to_string()]);
+    assert_eq!((k[0].phan[0].trong.as_str(), k[2].phan[0].trong.as_str(), k[2].trong.as_str(), k[2].nhan_xet.len(), n.slide[1].ghi_chu.as_str()), (KHONG_QUYEN, KHONG_QUYEN, "", 1, "Giữ"));
+    assert!(!format!("{k:?}{:?}", n.slide).contains("38"));
     // Đủ quyền thì không đụng gì
     let mut n = noi();
+    for s in &mut n.slide {
+        s.them_phan(PhanThem { chu: "Chữ".into(), ..Default::default() });
+        s.ghi_chu = "Ghi chú".into();
+    }
     let mut k = so_cua(&n);
     let cu = (n.clone(), k.clone());
     che(&mut n, &mut k, &["nangluong.dien".to_string(), "suachua.phieu".to_string()]);
@@ -84,8 +105,8 @@ async fn luu_sua_xoa() {
     let d = kho::ds(&p).await.unwrap();
     assert_eq!((d.len(), d[0].so_slide, d[0].bia.slide.len(), d[0].nguoi.as_str()), (1, 4, 1, "Người Thử"));
     // Hai người cùng sửa: người lưu sau bị từ chối
-    assert!(kho::sua(&p, ai, id, 1, &n, &so, false).await.unwrap());
-    assert!(!kho::sua(&p, ai, id, 1, &n, &so, false).await.unwrap());
+    assert!(kho::sua(&p, ai, id, 1, &n, &so, false).await.unwrap().is_some());
+    assert!(kho::sua(&p, ai, id, 1, &n, &so, false).await.unwrap().is_none());
     assert_eq!(kho::mot(&p, id).await.unwrap().unwrap().so_luc, m.so_luc, "không tính lại thì giữ giờ lấy số");
     assert_eq!(kho::xoa(&p, ai, &[id, Uuid::from_u128(9)]).await.unwrap(), 1);
     assert!(kho::mot(&p, id).await.unwrap().is_none());
