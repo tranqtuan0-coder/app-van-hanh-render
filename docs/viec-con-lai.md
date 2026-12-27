@@ -30,7 +30,7 @@ Không còn việc nào. (Thẻ tự tạo và Vật tư có ô ở Cài đặt 
 
 ## C. Đã có code, chờ thử thật
 
-1. **Render:** bản `e57f2a2` đã đẩy 26/12/2026; đã build hay chưa [Chưa xác minh]. Lần trước hết phút build (L045).
+1. **Render:** bản `d73b2b9` đã đẩy 27/12/2026; đã build hay chưa [Chưa xác minh]. Lần trước hết phút build (L045).
 2. **Google Sheet thật:** khóa Google phải là Người chỉnh sửa ở Danh sách thiết bị, Lịch sử bảo trì, Lịch sử sửa chữa, 4 file Năng Lượng, các file Dữ liệu chung Hai chiều. Thử ghi, sửa, duyệt trong một ngày.
 3. **Kết nối Google Drive với tài khoản Google thật; link thư mục Drive thật; ảnh AppSheet thật; Chèn ảnh vào file trên Drive thật** (`tool-chep-anh.md`).
 4. **Điện thoại thật:** quét tem QR, chụp ảnh, xuất file trên iPhone.
