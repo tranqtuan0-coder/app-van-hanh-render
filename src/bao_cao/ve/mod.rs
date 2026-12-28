@@ -57,6 +57,12 @@ pub fn ve(n: &NoiDung, s: &Slide, kq: &KetQua, so_trang: usize) -> Trang {
     t
 }
 
+/// Chân slide: tên báo cáo và kỳ. Tên đã có kỳ thì không ghi lại.
+fn chan_trang(ten: &str, ky: &str) -> String {
+    let ten = ten.trim();
+    if ten.to_lowercase().contains(&ky.to_lowercase()) { ten.to_string() } else if ten.is_empty() { ky.to_string() } else { format!("{ten}  ·  {ky}") }
+}
+
 fn ve_noi_dung(n: &NoiDung, s: &Slide, kq: &KetQua, so_trang: usize, mut ki: Kieu) -> Trang {
     // Slide có số mà chèn ảnh: ảnh ở bên phải, phần còn lại xếp trong chỗ hẹp hơn
     let o_goc = ki.o;
@@ -120,7 +126,7 @@ fn ve_noi_dung(n: &NoiDung, s: &Slide, kq: &KetQua, so_trang: usize, mut ki: Kie
     let y = if ki.so == 6 { 6.72 } else { 6.98 };
     let mut bo_cuc = kieu_slide::nen_trong(&ki);
     let chan = |o: Khung, chu: String, can: Can, vai: VaiTro| Hinh::Chu(Chu { o, doan: vec![Doan { chu, co: 10.0, dam: false, mau: ki.mo.clone(), cham: false }], can, doc: Doc::Giua, vai });
-    bo_cuc.push(chan(k(o_goc.x, y, 7.5, 0.28), cat_vua(&format!("{}  ·  {}", n.ten.trim(), n.ky.ten()), 10.0, false, 7.4, 1), Can::Trai, VaiTro::Thuong));
+    bo_cuc.push(chan(k(o_goc.x, y, 7.5, 0.28), cat_vua(&chan_trang(&n.ten, &n.ky.ten()), 10.0, false, 7.4, 1), Can::Trai, VaiTro::Thuong));
     b.hinh.push(chan(k(o_goc.x + o_goc.w - 0.6, y, 0.6, 0.28), so_trang.to_string(), Can::Phai, VaiTro::SoTrang));
     Trang { nen: ki.bg.clone(), bo_cuc, hinh: b.hinh, ..Default::default() }
 }
@@ -481,4 +487,17 @@ fn bang_bieu_do(b: &mut But, kq: &KetQua, nx: &[String]) {
     bd.duong = None;
     bd.chu_giai = kq.chuoi.len() > 1;
     b.hinh.push(Hinh::BieuDo(bd));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn chan_trang_khong_ghi_ky_hai_lan() {
+        let n = |ten: &str| chan_trang(ten, "Tháng 12/2026");
+        assert_eq!(n("Báo cáo vận hành Tháng 12/2026"), "Báo cáo vận hành Tháng 12/2026");
+        assert_eq!(n("Báo cáo tháng 12/2026 "), "Báo cáo tháng 12/2026");
+        assert_eq!(n("Báo cáo vận hành"), "Báo cáo vận hành  ·  Tháng 12/2026");
+    }
 }

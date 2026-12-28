@@ -20,6 +20,7 @@
 | 27/12 | "kiểm tra lại tính toán của thẻ tổng quan. hôm nay 5, 7 ngày tới 7, sao đếm ra 5" | ✓ Tìm nguyên nhân: ô "Tháng" của thẻ Lịch tiệc ở Trang chủ chỉ đếm từ hôm nay tới cuối tháng · ✓ Sửa thành trọn tháng, khớp trang Tổng quan Lịch tiệc · ✓ Test, kiểm trên app thử |
 | 27/12 | "Tôi đang thấy bất cập về báo cáo. 1. Không thêm ảnh, không đổi mẫu ảnh bìa slide được. Không có add slide mẫu" | ✓ Chọn ảnh bìa · ✓ Ảnh trước, sau từ phiếu sửa chữa · ✓ Đổi mẫu bìa ngay ở slide bìa · ✓ Chèn ảnh vào slide · ✓ Nút "+ Slide mẫu": xem mẫu, bấm là thêm |
 | 27/12 | "2. Vì là báo cáo nên phải có thêm kế hoạch, không có chỗ để chọn kế hoạch cho kỳ tiếp" | ✓ Slide Kế hoạch kỳ tiếp: chọn việc từ các thẻ, tự gõ thêm · ✓ Có sẵn trong gợi ý báo cáo · ✓ Đổi kỳ thì kế hoạch theo kỳ mới |
+| 28/12 | "phần dưới trang đang trùng nội dung tháng 12 2 lần" | ✓ Chân slide: tên báo cáo đã có kỳ thì không ghi kỳ lần nữa (app và file `.pptx`) · ✓ Test, xem lại trên app thử |
 
 | Nhóm | Số việc |
 |---|---|
