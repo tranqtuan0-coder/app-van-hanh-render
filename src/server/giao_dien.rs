@@ -1,22 +1,26 @@
 //! Cài đặt giao diện trong database (bảng `giao_dien`, một dòng) và logo `GET /logo`.
 
+use std::collections::BTreeMap;
+
 use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Response};
 use sqlx::types::{Json, Uuid};
 use sqlx::PgPool;
 
+use super::sheet_sync::parse::norm_header;
+use crate::api::ghep_cot::{la_cot, Ghep};
 use crate::giao_dien::{dat, GiaoDien, TheMoi};
 
 /// Đọc vào bộ nhớ: lúc khởi động và sau mỗi lần lưu.
 pub async fn nap(pool: &PgPool) -> Result<(), sqlx::Error> {
-    let (Json(v), logo): (Json<serde_json::Value>, i64) = sqlx::query_as(
+    let chinh = sqlx::query_as::<_, (Json<serde_json::Value>, i64)>(
         "SELECT cau_hinh, CASE WHEN logo IS NULL THEN 0 ELSE coalesce(extract(epoch FROM logo_luc)::bigint, 1) END FROM giao_dien",
     )
-    .fetch_one(pool)
-    .await?;
-    let the_moi: Vec<(i32, String, String)> = sqlx::query_as("SELECT so, cau_hinh->>'ten', coalesce(cau_hinh->>'goi', '') FROM the_tu_tao ORDER BY so").fetch_all(pool).await?;
+    .fetch_one(pool);
+    let the_moi = sqlx::query_as::<_, (i32, String, String)>("SELECT so, cau_hinh->>'ten', coalesce(cau_hinh->>'goi', '') FROM the_tu_tao ORDER BY so").fetch_all(pool);
+    let ((Json(v), logo), the_moi, cot) = tokio::try_join!(chinh, the_moi, ten_cot(pool))?;
     let the_moi = the_moi.into_iter().map(|(so, ten, goi)| TheMoi { khoa: crate::the_tu_tao::khoa(so), ten, goi }).collect();
-    dat(GiaoDien { logo, the_moi, ..serde_json::from_value(v).unwrap_or_default() });
+    dat(GiaoDien { logo, the_moi, cot, ..serde_json::from_value(v).unwrap_or_default() });
     Ok(())
 }
 
@@ -29,6 +33,28 @@ async fn ghi(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>, ai: Uuid, cau: &str
         .execute(&mut **tx)
         .await?;
     Ok(())
+}
+
+/// Tên cột trong file của người dùng, cho nhãn bộ lọc. Nhiều file cùng loại đặt tên khác nhau thì ghi cả hai.
+async fn ten_cot(pool: &PgPool) -> Result<BTreeMap<String, String>, sqlx::Error> {
+    let ds: Vec<(String, Json<Ghep>)> = sqlx::query_as(
+        "SELECT kind, ghep FROM (SELECT 1 AS thu, created_at AS luc, kind, ghep_cot AS ghep FROM sheet_sources WHERE is_active AND kind IN ('equipment', 'vat_tu') \
+         UNION ALL SELECT 2, updated_at, 'hoso', ghep_cot FROM ho_so_settings UNION ALL SELECT 3, updated_at, 'huongdan', hd_ghep_cot FROM ho_so_settings) t ORDER BY thu, luc",
+    )
+    .fetch_all(pool)
+    .await?;
+    let mut ra: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for (loai, Json(ghep)) in ds {
+        for (khoa, cot) in ghep.iter().filter(|g| la_cot(g.1)) {
+            // "Nhóm (cột H)": phần app thêm để phân biệt hai cột trùng tên
+            let ten = cot.rsplit_once(" (cột ").map_or(cot.as_str(), |t| t.0);
+            let ds = ra.entry(format!("{loai}:{khoa}")).or_default();
+            if !ds.iter().any(|d| norm_header(d) == norm_header(ten)) {
+                ds.push(ten.to_string());
+            }
+        }
+    }
+    Ok(ra.into_iter().filter(|(k, ds)| k.split_once(':').is_some_and(|k| ds.iter().any(|d| norm_header(d) != norm_header(k.1)))).map(|(k, ds)| (k, ds.join(" / "))).collect())
 }
 
 /// `moi` đã qua `GiaoDien::sach`.
@@ -94,6 +120,15 @@ mod tests {
         assert_eq!(so().await, 1, "lưu lại y như cũ thì không thêm dòng nhật ký");
         assert_eq!(crate::components::nav::card_name("hoso"), "Tài liệu");
         assert_eq!(crate::api::settings::entity_label("hoso"), "Tài liệu");
+
+        // Nhãn bộ lọc theo tên cột trong file: tên giống tên app thì thôi, nguồn đã tắt không tính
+        for (nhan, bat, ghep) in [("a", true, r#"{"NHÓM THIẾT BỊ":"Bộ phận","LOẠI":"Loại","VỊ TRÍ":""}"#), ("b", true, r#"{"NHÓM THIẾT BỊ":"Tổ","LOẠI":"LOẠI"}"#), ("c", false, r#"{"NHÓM THIẾT BỊ":"Khác"}"#)] {
+            sqlx::query("INSERT INTO sheet_sources (kind, label, sheet_id, sheet_range, header_row, is_active, ghep_cot) VALUES ('equipment', $1, 'TEST_sheet_id_0123456789abcdef' || $1, 'A:Z', 1, $2, $3::jsonb)")
+                .bind(nhan).bind(bat).bind(ghep).execute(&p).await.unwrap();
+        }
+        sqlx::query("UPDATE ho_so_settings SET hd_ghep_cot = '{\"Nhóm\": \"Hệ thống\"}'").execute(&p).await.unwrap();
+        nap(&p).await.unwrap();
+        assert_eq!(crate::giao_dien::dang().cot, [("equipment:NHÓM THIẾT BỊ", "Bộ phận / Tổ"), ("huongdan:Nhóm", "Hệ thống")].map(|(a, b)| (a.to_string(), b.to_string())).into());
 
         dat_logo(&p, a, Some(vec![1, 2, 3])).await.unwrap();
         assert!(crate::giao_dien::dang().logo > 0);

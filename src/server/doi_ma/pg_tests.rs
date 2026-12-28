@@ -57,7 +57,7 @@ async fn doi_id_roi_tra_lai() {
     let t = soan::trang(&p, me.id, &l).await.unwrap();
     let ma_id = |ma: &str| t.dong.iter().find(|d| d.ma == ma).unwrap().id.clone();
     soan::sua(&p, me.id, &ma_id("A3"), "x-9", "").await.unwrap();
-    soan::goi_y(&p, me.id, &l).await.unwrap();
+    soan::goi_y(&p, me.id, &l, "kt").await.unwrap();
     let t = soan::trang(&p, me.id, &l).await.unwrap();
     assert_eq!(t.dong.iter().map(|d| d.ma_moi.as_str()).collect::<Vec<_>>(), ["KT-DI-BOM-00001", "KT-DI-BOM-00002", "X-9"]);
     assert_eq!((t.so_doi, t.so_loi, t.so_nhac, t.tat_ca), (3, 0, 0, 3));

@@ -8,7 +8,7 @@ use crate::nang_luong::cot::la_nang_luong;
 /// Viết lại ở đây vì WASM không dùng được module `server`.
 pub(super) const EQUIPMENT_COLUMNS: &[(&str, bool)] = &[
     ("ID THIẾT BỊ", true),
-    ("NHÓM THIẾT BỊ", true),
+    ("NHÓM THIẾT BỊ", false),
     ("LOẠI", false),
     ("MÃ THIẾT BỊ", false),
     ("TÊN THIẾT BỊ", true),
@@ -87,7 +87,7 @@ fn notes_for(kind: &str) -> &'static [&'static str] {
             "Ô không đọc được (chữ ở ô số, ngày sai) thì để trống và ghi ở \"Chi tiết lỗi\".",
         ],
         _ => &[
-            "Lịch Banquet đọc theo vị trí cột, không theo tên tiêu đề: C = ngày, D = giờ, E = sự kiện, F = số khách, G = sảnh.",
+            "Khi thêm nguồn, chọn cột nào là ngày, giờ, sự kiện, số khách, sảnh.",
             "Dòng không có ngày hợp lệ (ví dụ dòng tiêu đề) được bỏ qua. Mỗi lần đồng bộ thay toàn bộ lịch Banquet bằng nội dung sheet.",
         ],
     }

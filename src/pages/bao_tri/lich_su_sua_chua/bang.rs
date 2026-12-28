@@ -66,7 +66,7 @@ fn id_cell(item: &RepairHistoryItem) -> AnyView {
     } else if item.known {
         let title = (!item.ticket.is_empty()).then(|| format!("Phiếu {}", item.ticket));
         view! {
-            <a href=format!("/equipment/{}", item.code) class="font-semibold text-ui-accent no-underline" title=title>
+            <a href=crate::api::export::link_thiet_bi(&item.code) class="font-semibold text-ui-accent no-underline" title=title>
                 {item.code.clone()}
             </a>
         }
@@ -161,8 +161,8 @@ pub fn BangSuaChua(data: RepairPageData, q: PlanQueryHandle, on_edit: Callback<R
                             <th scope="col" class=format!("{TH} w-[9%]")>"Ngày ghi nhận"</th>
                             <th scope="col" class=format!("{TH} w-[8.75rem]")>"ID"</th>
                             <th scope="col" class=format!("{TH} {device_width}")>"Thiết bị / sự cố"</th>
-                            <th scope="col" class=format!("{TH} w-[8%]")>"Loại"</th>
-                            <th scope="col" class=format!("{TH} w-[8%]")>"Nhóm"</th>
+                            <th scope="col" class=format!("{TH} w-[8%]")>{crate::giao_dien::ten_cot(crate::giao_dien::LOAI, "Loại")}</th>
+                            <th scope="col" class=format!("{TH} w-[8%]")>{crate::giao_dien::ten_cot(crate::giao_dien::NHOM, "Nhóm")}</th>
                             <th scope="col" class=format!("{TH} w-[14%]")>"Tình trạng / mã lỗi"</th>
                             <th scope="col" class=format!("{TH} {work_width}")>"Xử lý"</th>
                             <th scope="col" class=format!("{TH} w-[13%]")>"Sau sửa chữa"</th>

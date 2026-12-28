@@ -98,6 +98,7 @@ Các điểm dưới đây yêu cầu chưa nói rõ, Claude tự chọn khi vi�
 17. **(Người dùng "Đồng ý" 21/12/2026.)** Form sửa: nút Lưu sáng khi có ô khác giá trị đã lưu. Form thêm mới: sáng khi ô bắt buộc (tên, mã, địa chỉ…) đã có nội dung. Đổi mật khẩu: sáng khi đủ các ô. "Lưu ghi chú": sáng khi ô ghi chú có chữ. "Gửi yêu cầu" sửa chữa: sáng khi đã chọn hạng mục hoặc nhập mô tả (các lỗi còn lại vẫn báo bằng chữ khi bấm). Mật khẩu hộp thư: gõ mật khẩu mới tính là thay đổi.
 18. **(Người dùng "Đồng ý" 21/12/2026.)** Không đổi các nút hành động không lưu nội dung (Xóa, Khóa, Nhận sửa, Quét mail, công tắc, Xác nhận/Từ chối…), và form "Thêm" của Lịch sử bảo trì / Lịch sử sửa chữa (đã có ngày điền sẵn, ô bắt buộc báo lỗi bằng chữ).
 
+> **Sửa 28/12/2026 (L064):** người dùng báo "code ép cứng việc chọn đầu mã id". Bộ phận của 4 dòng tấm do Admin chọn ở Danh mục thiết bị, đầu ID đổi theo; bộ phận mang đúng mã thì tên gì cũng được; không có mà có đúng một bộ phận tên "Kỹ thuật" thì vẫn tự chuyển.
 > 🔒 **CHỐT L025:** đổi mã KT sang bộ phận "Kỹ thuật" lúc khởi động · `src/event_visual/server/ccdc/bo_phan_kt.rs`, commit 4f802c7
 > 🔒 **CHỐT Thu gọn khung (2c):** nút Ẩn ▴ / Hiện ▾, mở trang thu gọn hết · `src/event_visual/giao_dien/ccdc/cai_dat/`, commit f3b98d6
 > 🔒 **CHỐT Cách tính theo bộ phận (3, 4a–7a, từ khóa thức uống):** · `migrations_nhom/kho_cc_dc/0002_cach_tinh_theo_bo_phan.sql`, `src/event_visual/server/ccdc/`, commit 64db27b

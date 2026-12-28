@@ -14,7 +14,8 @@ use sqlx::PgPool;
 
 use super::doc_sheet::{bang_chu, chu, doc_ngay, doc_so, O as OSo};
 use super::dong_bo::chay_du_lieu;
-use crate::nang_luong::cot::{theo_kind, FileNangLuong, ONhap, So, COT_NGAY, COT_NGUOI_NHAP};
+use crate::api::ghep_cot::la_tinh;
+use crate::nang_luong::cot::{can_co, theo_kind, FileNangLuong, ONhap, So, COT_NGAY, COT_NGUOI_NHAP};
 use crate::nang_luong::logic::viet_so;
 use crate::server::ghi_sheet::ghi::{ngay_hien, KetQua, LoiGhi, KHONG_KHOP};
 use crate::server::ghi_sheet::google::{self, Bang, SheetThat};
@@ -60,7 +61,9 @@ struct DaDoc {
     tieu_de: usize,
     ten: Vec<String>,
     ngay: usize,
-    nguoi: usize,
+    nguoi: Option<usize>,
+    /// Cột tổng do app tính, file không có
+    tinh_tong: bool,
 }
 
 impl DaDoc {
@@ -70,16 +73,17 @@ impl DaDoc {
         let tieu_de = src.header_row.max(1) as usize - 1;
         let ten: Vec<String> = bang_chu(&goc[..goc.len().min(tieu_de + 1)]).pop().unwrap_or_default().iter().map(|h| norm_header(h)).collect();
         let tim = |t: &str| ten.iter().position(|h| *h == norm_header(t));
-        if let Some((thieu, _)) = f.cot_sheet().iter().find(|(t, _)| tim(t).is_none()) {
+        if let Some((thieu, _)) = can_co(f, &src.ghep_cot).iter().find(|(t, _)| tim(t).is_none()) {
             return Err(format!("Không thấy cột {thieu} trên Sheet."));
         }
-        let (ngay, nguoi) = (tim(COT_NGAY).unwrap_or_default(), tim(COT_NGUOI_NHAP).unwrap_or_default());
-        Ok(Self { f, o: goc, cong_thuc: nd.cong_thuc, vung, tieu_de, ten, ngay, nguoi })
+        let (ngay, nguoi) = (tim(COT_NGAY).unwrap_or_default(), tim(COT_NGUOI_NHAP));
+        let tinh_tong = src.ghep_cot.get(f.so[f.tong].sheet).is_some_and(|v| la_tinh(v).is_some());
+        Ok(Self { f, o: goc, cong_thuc: nd.cong_thuc, vung, tieu_de, ten, ngay, nguoi, tinh_tong })
     }
 
-    /// Vị trí một cột đã khai (đã kiểm đủ cột lúc đọc).
-    fn cot(&self, sheet: &str) -> usize {
-        self.ten.iter().position(|h| *h == norm_header(sheet)).unwrap_or_default()
+    /// Vị trí một cột đã khai; `None` = file không có.
+    fn cot(&self, sheet: &str) -> Option<usize> {
+        self.ten.iter().position(|h| *h == norm_header(sheet))
     }
 
     fn v(&self, dong: usize, cot: usize) -> Option<&Value> {
@@ -96,7 +100,7 @@ impl DaDoc {
 
     /// Giá trị một ô nhập, viết cùng kiểu với `Nhap`.
     fn gia_tri(&self, dong: usize, o: &ONhap) -> String {
-        let v = self.v(dong, self.cot(o.sheet));
+        let v = self.cot(o.sheet).and_then(|c| self.v(dong, c));
         match (o.so, doc_so(v)) {
             (Some(_), OSo::So(x) | OSo::Doan(x)) => x.to_string(),
             (Some(_), OSo::Trong) => String::new(),
@@ -106,7 +110,7 @@ impl DaDoc {
 
     /// Chưa gõ chỉ số nào (Sheet hay điền sẵn ngày và công thức).
     fn chua_nhap(&self, dong: usize) -> bool {
-        self.f.nhap.iter().all(|k| matches!(doc_so(self.v(dong, self.cot(self.f.so[*k].sheet))), OSo::Trong))
+        self.f.nhap.iter().all(|k| matches!(doc_so(self.cot(self.f.so[*k].sheet).and_then(|c| self.v(dong, c))), OSo::Trong))
     }
 
     fn cac_ngay(&self) -> impl Iterator<Item = (usize, NaiveDate)> + '_ {
@@ -165,7 +169,7 @@ fn xet_them(d: &DaDoc, gid: i64, so_dong_tab: usize, v: &Viec, ngay: NaiveDate) 
             return KetLuan::Loi("Sheet chưa có dòng của ngày này ở giữa bảng. Chèn dòng ngày đó trên Sheet, app sẽ tự điền số".into());
         }
         let sau = cuoi + 1;
-        let tay: Vec<usize> = [d.ngay, d.nguoi].into_iter().chain(d.f.o_nhap().iter().map(|o| d.cot(o.sheet))).collect();
+        let tay: Vec<usize> = [Some(d.ngay), d.nguoi].into_iter().chain(d.f.o_nhap().iter().map(|o| d.cot(o.sheet))).flatten().collect();
         // Dòng dưới đã kéo sẵn công thức mà chưa gõ gì: điền vào đó
         let keo_san = (0..d.ten.len()).any(|c| !d.ct(sau, c).is_empty()) && tay.iter().all(|&c| d.trong(sau, c));
         if !keo_san {
@@ -179,7 +183,7 @@ fn xet_them(d: &DaDoc, gid: i64, so_dong_tab: usize, v: &Viec, ngay: NaiveDate) 
     };
 
     let (r, goc_cot) = (d.vung.dong + dong, d.vung.cot);
-    let mut da_tay = vec![d.ngay, d.nguoi];
+    let mut da_tay: Vec<usize> = [Some(d.ngay), d.nguoi].into_iter().flatten().collect();
     if ghi_ngay {
         if d.cach_cot(d.ngay, mau) == CachDien::GiaTri {
             lenh.push(logic::lenh_o(gid, r, goc_cot + d.ngay, &O::Ngay(ngay)));
@@ -188,7 +192,7 @@ fn xet_them(d: &DaDoc, gid: i64, so_dong_tab: usize, v: &Viec, ngay: NaiveDate) 
         }
     }
     for o in d.f.o_nhap() {
-        let c = d.cot(o.sheet);
+        let Some(c) = d.cot(o.sheet) else { continue };
         let gia_tri = app.get(&o.khoa).map_or("", String::as_str);
         // Cột gõ tay mà Sheet lại dùng công thức: để công thức tự tính
         let ct = if chen { d.cach_cot(c, mau) != CachDien::GiaTri } else { !d.ct(dong, c).is_empty() };
@@ -204,36 +208,36 @@ fn xet_them(d: &DaDoc, gid: i64, so_dong_tab: usize, v: &Viec, ngay: NaiveDate) 
         }
     }
     let nguoi = chu(Some(&lay("nguoi")));
-    if d.cach_cot(d.nguoi, mau) == CachDien::GiaTri && (chen || d.ct(dong, d.nguoi).is_empty()) && !nguoi.is_empty() {
-        lenh.push(logic::lenh_o(gid, r, goc_cot + d.nguoi, &O::Chu(nguoi)));
+    if let Some(c) = d.nguoi.filter(|c| d.cach_cot(*c, mau) == CachDien::GiaTri && (chen || d.ct(dong, *c).is_empty()) && !nguoi.is_empty()) {
+        lenh.push(logic::lenh_o(gid, r, goc_cot + c, &O::Chu(nguoi)));
     }
 
     // Các cột còn lại: công thức thì chép của dòng trên, đơn giá gõ tay thì giữ giá của dòng trên
     let tong = d.cot(d.f.so[d.f.tong].sheet);
-    let mut co_tong = false;
+    let mut co_tong = d.tinh_tong;
     for c in (0..d.ten.len()).filter(|c| !da_tay.contains(c)) {
         if !chen && !d.trong(dong, c) {
-            co_tong |= c == tong;
+            co_tong |= Some(c) == tong;
             continue;
         }
         match d.cach_cot(c, mau) {
             CachDien::ChepCongThuc => {
                 lenh.push(logic::lenh_chep_cong_thuc(gid, d.vung.dong + mau, r, goc_cot + c));
-                co_tong |= c == tong;
+                co_tong |= Some(c) == tong;
             }
-            CachDien::BoTrong => co_tong |= c == tong,
+            CachDien::BoTrong => co_tong |= Some(c) == tong,
             CachDien::GiaTri if d.trong(mau, c) || mau <= d.tieu_de => {}
             CachDien::GiaTri => {
-                let la_gia = d.f.so.iter().enumerate().any(|(k, s)| s.so == So::Tien && k != d.f.tong && Some(k) != d.f.tien && d.cot(s.sheet) == c && !s.sheet.starts_with("TỔNG"));
+                let la_gia = d.f.so.iter().enumerate().any(|(k, s)| s.so == So::Tien && k != d.f.tong && Some(k) != d.f.tien && d.cot(s.sheet) == Some(c) && !s.sheet.starts_with("TỔNG"));
                 // "CHỈ SỐ CŨ" gõ tay = chỉ số mới của dòng trên; nhiều đồng hồ thì không biết ứng với cột nào
                 let chi_so_cu = ["CHỈ SỐ CŨ", "CHỈ SỐ CỦ"].iter().any(|t| d.ten[c].starts_with(&norm_header(t)));
                 let lay_tu = match d.f.nhap {
-                    _ if la_gia => c,
+                    _ if la_gia => Some(c),
                     [k] if chi_so_cu => d.cot(d.f.so[*k].sheet),
                     _ if chi_so_cu => return KetLuan::Loi("cột CHỈ SỐ CŨ trên Sheet gõ tay, app không biết điền theo đồng hồ nào".into()),
                     _ => continue,
                 };
-                if let OSo::So(x) | OSo::Doan(x) = doc_so(d.v(mau, lay_tu)) {
+                if let OSo::So(x) | OSo::Doan(x) = doc_so(lay_tu.and_then(|c| d.v(mau, c))) {
                     lenh.push(logic::lenh_o(gid, r, goc_cot + c, &O::So(x)));
                 }
             }
@@ -254,7 +258,8 @@ impl DaDoc {
 fn xet_sua(d: &DaDoc, gid: i64, v: &Viec, ngay: NaiveDate) -> KetLuan {
     let Some(o) = d.f.o_nhap().into_iter().find(|o| o.khoa == v.khoa) else { return KetLuan::Loi("không nhận ra cột này".into()) };
     let Some(dong) = d.dong_cua(ngay) else { return KetLuan::Loi("không thấy ngày này trên Sheet".into()) };
-    let (sheet, c) = (d.gia_tri(dong, &o), d.cot(o.sheet));
+    let Some(c) = d.cot(o.sheet) else { return KetLuan::Loi(format!("file không có cột {}", o.ten)) };
+    let sheet = d.gia_tri(dong, &o);
     if sheet == v.moi {
         KetLuan::DaCo
     } else if sheet != v.cu && !(v.trang_thai == "XUNG_DOT" && v.tren_sheet == sheet) {

@@ -12,6 +12,7 @@ pub mod equipment;
 pub mod equipment_changes;
 pub mod export;
 pub mod feature_scope;
+pub mod ghep_cot;
 pub mod ghi_sheet;
 pub mod ma_thiet_bi;
 pub mod dia_chi;

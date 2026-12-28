@@ -74,6 +74,12 @@ Trang mới, bố cục giống Danh sách hồ sơ.
 - **Bảng:** STT (1, 2, 3… theo danh sách đang hiển thị) · Tên hướng dẫn · Nhóm · Thiết bị · Phiên bản · Cập nhật · nút "Xem hướng dẫn ▸" / "+ File".
 - **Nguồn dữ liệu (H5, đã chốt):** như Hồ sơ: một tab Google Sheet riêng và một thư mục Drive riêng. Bản vẽ trang này là tạm thời. Tên tab, tên thư mục, các cột và các nhóm: chỉ hỏi khi người dùng yêu cầu viết code trang này.
 - Các cột, các nhóm và nội dung mẫu trong bản vẽ do Claude tự đặt, chưa được duyệt, chưa có trong code.
+- **Đổi ngày 28/12/2026** (người dùng: "phần này cũng vậy. ép cứng, trong cài đặt cũng không có chỗ để thêm nguồn"; "bộ lọc tôi muốn lọc đúng tên trong file"), thay phần tên tab, tên cột, tên thư mục và nhóm lọc ở các dòng dưới:
+  - Cài đặt dữ liệu › Hồ sơ kỹ thuật có hai khung Danh mục hồ sơ và Hướng dẫn vận hành: link, tab, hàng tiêu đề, bảng Ghép cột. Hướng dẫn để trống link thì dùng chung file với Danh mục (điểm tự chọn).
+  - Hướng dẫn chỉ bắt buộc cột Tên hướng dẫn và File. Không có cột nhóm thì không có hàng nút lọc nhóm.
+  - Nút lọc là chữ ghi trong file, xếp theo tên; ô để trống gom vào "Chưa ghi". Nhãn và đầu cột theo tên cột trong file.
+  - Thư mục Drive riêng cho hướng dẫn; để trống thì app tạo "Huong dan van hanh" trong thư mục gốc.
+  - Thêm hướng dẫn: chọn nhóm đang có trong file, nhóm của Danh sách thiết bị, hoặc gõ mới.
 - **Người dùng chốt (22/12/2026, "Ok" theo đề xuất):** nguồn = tab Sheet "HUONG DAN VAN HANH" trong file Sheet của Hồ sơ + thư mục Drive "Huong dan van hanh" trong thư mục Hồ sơ · cột: Tên hướng dẫn · Nhóm · Mã thiết bị · Phiên bản · Ngày cập nhật · File · Ghi chú · nhóm lọc dùng Nhóm thiết bị của Danh sách thiết bị (thay 6 nhóm mẫu) · quyền thêm như "Thêm file / hồ sơ".
 - **Đã làm (22/12/2026, nhánh `ho-so-huong-dan`):** trang `/ho-so/huong-dan` (bảng / thẻ điện thoại, lọc nhóm, ô Thiết bị, ô tìm), cửa sổ "Thêm hướng dẫn" và "+ File", xem file bằng trình xem của app (`/ho-so/huong-dan/xem/:id`, "✕ Đóng" về danh sách), menu Hồ sơ (máy tính và tab dưới điện thoại): Danh sách hồ sơ · Hướng dẫn vận hành. Code: `src/ho_so/huong_dan/` (`api.rs` 3 hàm server, `logic.rs`, `server.rs` gồm `POST /ho-so/huong-dan/them`, `giao_dien/{trang,hang,them,xem}.rs`), CSS `.ho-so .hd*` trong `public/ho-so.css`.
 - **Điểm tự chọn (chờ duyệt):**

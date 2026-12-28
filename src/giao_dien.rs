@@ -42,6 +42,9 @@ pub struct GiaoDien {
     /// Các thẻ tự tạo đang có (Cài đặt dữ liệu › Thêm thẻ), lấy từ bảng `the_tu_tao`. Không lưu trong cấu hình.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub the_moi: Vec<TheMoi>,
+    /// "<loại nguồn>:<nội dung>" → tên cột trong file của người dùng, chỉ khi khác tên trong app. Không lưu trong cấu hình.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub cot: BTreeMap<String, String>,
 }
 
 /// Phần của một thẻ tự tạo mà menu, Trang chủ và quyền cần biết ngay.
@@ -94,6 +97,31 @@ pub fn ten_rieng(khoa: &str) -> Option<&'static str> {
 /// Tên một mục (theo đường dẫn), chưa đổi thì là `goc`.
 pub fn ten_muc(href: &str, goc: &'static str) -> &'static str {
     ten_rieng(href).unwrap_or(goc)
+}
+
+/// Các nội dung có bộ lọc: nhãn bộ lọc và đầu cột ghi theo tên cột trong file.
+pub const NHOM: &str = "equipment:NHÓM THIẾT BỊ";
+pub const LOAI: &str = "equipment:LOẠI";
+pub const VI_TRI: &str = "equipment:VỊ TRÍ";
+pub const TAN_SUAT: &str = "equipment:TẦN SUẤT BẢO TRÌ";
+pub const NHOM_VAT_TU: &str = "vat_tu:NHÓM";
+pub const LOAI_HO_SO: &str = "hoso:Loại hồ sơ";
+pub const NHOM_HUONG_DAN: &str = "huongdan:Nhóm";
+pub const THIET_BI_HUONG_DAN: &str = "huongdan:Mã thiết bị";
+
+/// Tên cột trong file (file ghi "Bộ phận" thì là "Bộ phận"); file dùng đúng tên của app thì là `goc`.
+pub fn ten_cot(khoa: &str, goc: &'static str) -> &'static str {
+    dang().cot.get(khoa).map_or(goc, |t| giu(t))
+}
+
+/// Mục đầu của ô lọc: "Tất cả bộ phận".
+pub fn tat_ca(khoa: &str, goc: &'static str) -> &'static str {
+    dang().cot.get(khoa).map_or(goc, |t| {
+        let mut c = t.chars();
+        let dau = c.next().map(|c| c.to_lowercase().to_string()).unwrap_or_default();
+        // Chữ viết tắt ("ID máy", "BP") giữ nguyên
+        giu(&if c.clone().next().is_some_and(char::is_uppercase) { format!("Tất cả {t}") } else { format!("Tất cả {dau}{}", c.as_str()) })
+    })
 }
 
 /// Chữ in hoa cho menu.
@@ -177,6 +205,7 @@ impl GiaoDien {
         let gon = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
         self.logo = 0;
         self.the_moi.clear();
+        self.cot.clear();
         self.ten_app = gon(&self.ten_app);
         if self.ten_app == crate::home::config::APP_NAME {
             self.ten_app.clear();
@@ -218,6 +247,7 @@ impl GiaoDien {
         if !da_vao {
             let mut g = self.clone();
             g.the_moi.clear();
+            g.cot.clear();
             g.mau_the.retain(|k, _| !crate::the_tu_tao::la_khoa(k));
             g.thu_tu.retain(|k| !crate::the_tu_tao::la_khoa(k));
             return g.nhung(true);
@@ -249,6 +279,18 @@ mod tests {
         for m in ["", "0f5f63", "#0f5f6", "#0f5f6g", "#éééé"] {
             assert!(doc_mau(m).is_none(), "{m}");
         }
+    }
+
+    #[test]
+    fn nhan_loc_theo_ten_cot_trong_file() {
+        let cu = dang();
+        dat(GiaoDien { cot: [(NHOM.to_string(), "Bộ phận".to_string()), (LOAI.into(), "ID máy".into())].into(), ..Default::default() });
+        assert_eq!((ten_cot(NHOM, "Nhóm thiết bị"), tat_ca(NHOM, "Tất cả nhóm")), ("Bộ phận", "Tất cả bộ phận"));
+        assert_eq!((ten_cot(VI_TRI, "Vị trí"), tat_ca(VI_TRI, "Tất cả vị trí")), ("Vị trí", "Tất cả vị trí"));
+        assert_eq!(tat_ca(LOAI, "Tất cả loại"), "Tất cả ID máy");
+        assert!(!dang().nhung(false).contains("Bộ phận"), "chưa đăng nhập thì không lộ tên cột");
+        assert!(dang().nhung(true).contains("Bộ phận"));
+        dat((*cu).clone());
     }
 
     #[test]

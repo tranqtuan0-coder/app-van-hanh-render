@@ -19,7 +19,7 @@ use sqlx::{PgConnection, PgPool};
 use super::{doc, ghi, loi_he_thong, NHOM};
 use crate::server::auth::users::AuthUser;
 use crate::server::databases::routing;
-use crate::server::import::text::clean;
+use crate::server::import::text::{clean, khoa_id, SoId};
 use crate::api::nhieu_bang::{TabXem, TepXem};
 use crate::server::nhieu_bang;
 use crate::server::sheets::GoogleApp;
@@ -112,25 +112,25 @@ impl Cot {
 }
 
 fn cot(dong: &[String]) -> Cot {
-    let t: Vec<String> = dong.iter().map(|c| gon(c)).collect();
-    let tim = |ds: &[&str]| ds.iter().find_map(|d| t.iter().position(|c| c == d));
+    let t: Vec<String> = dong.iter().map(|c| khoa_id(&gon(c))).collect();
+    let tim = |khoa: &str| crate::server::ghep_cot::COT_VAT_TU.iter().find(|c| c.0 == khoa).and_then(|c| c.2.iter().find_map(|d| t.iter().position(|c| *c == khoa_id(d))));
     Cot {
-        ma: tim(&["id hang", "ma vat tu", "id vat tu", "ma hang", "ma", "id"]),
-        ten: tim(&["ten vat tu", "ten thiet bi", "ten hang", "ten hang muc", "ten"]),
-        quy_cach: tim(&["quy cach", "model/quy cach", "model"]),
-        nhom: tim(&["nhom", "ma bp"]),
-        dvt: tim(&["dvt", "don vi tinh", "don vi"]),
-        ghi_chu: tim(&["ghi chu"]),
-        so_dem: tim(&["sl kiem ke", "so luong kiem ke", "so dem"]),
-        so_nhap: tim(&["sl nhap", "so luong nhap"]),
-        so_xuat: tim(&["sl xuat", "so luong xuat"]),
-        so_luong: tim(&["so luong", "sl"]),
-        viec: tim(&["nhap/xuat", "nhap xuat", "loai phieu", "loai giao dich", "viec"]),
-        dung_cho: tim(&["dung cho", "muc dich", "noi su dung", "noi dung", "ly do"]),
-        ngay: tim(&["ngay kiem ke", "ngay", "ngay nhap", "ngay xuat", "ngay nhap xuat"]),
-        kho: tim(&["vi tri kho", "kho", "ten kho", "kho nhap", "kho xuat"]),
-        tinh_trang: tim(&["tinh trang"]),
-        nguoi: tim(&["user nhap", "nguoi kiem ke", "nguoi kiem", "nguoi nhap", "nguoi xuat"]),
+        ma: tim("ID HANG"),
+        ten: tim("TÊN VẬT TƯ"),
+        quy_cach: tim("QUY CÁCH"),
+        nhom: tim("NHÓM"),
+        dvt: tim("DVT"),
+        ghi_chu: tim("GHI CHÚ"),
+        so_dem: tim("SL KIỂM KÊ"),
+        so_nhap: tim("SL NHẬP"),
+        so_xuat: tim("SL XUẤT"),
+        so_luong: tim("SỐ LƯỢNG"),
+        viec: tim("NHẬP/XUẤT"),
+        dung_cho: tim("DÙNG CHO"),
+        ngay: tim("NGÀY KIỂM KÊ"),
+        kho: tim("VỊ TRÍ KHO"),
+        tinh_trang: tim("TÌNH TRẠNG"),
+        nguoi: tim("USER NHẬP"),
     }
 }
 
@@ -248,10 +248,10 @@ pub fn phan_tich(tab: &str, loai: &str, luoi: &[Vec<String>], hom_nay: chrono::N
         let ghi_chu = o(c.ghi_chu, 500);
         let muc = Muc { ma: ma.clone(), ten: ten.clone(), quy_cach: o(c.quy_cach, 300), nhom: o(c.nhom, 60), dvt: o(c.dvt, 30), ghi_chu: if danh_muc { ghi_chu.clone() } else { String::new() }, loai: loai.into() };
         if danh_muc {
-            match da_thay.get(&ma.to_uppercase()) {
+            match da_thay.get(&khoa_id(&ma)) {
                 Some(truoc) => bo(format!("Mã {ma} đã có ở dòng trên ({truoc})")),
                 None => {
-                    da_thay.insert(ma.to_uppercase(), ten.clone());
+                    da_thay.insert(khoa_id(&ma), ten.clone());
                     b.muc.push(muc);
                 }
             }
@@ -325,6 +325,18 @@ pub fn gop(ds: Vec<Bang>) -> Bang {
         ra.bo.append(&mut b.bo);
     }
     ra
+}
+
+/// Mã viết khác khoảng trắng ("vt - 01" và "VT-01") là một món: đưa về mã đang có trong app, chưa có thì về cách viết gặp trước.
+pub fn quy_ma<'a>(b: &mut Bang, co: impl Iterator<Item = &'a String>) {
+    let mut so = SoId::default();
+    co.for_each(|m| so.them(m));
+    for ma in b.muc.iter_mut().map(|m| &mut m.ma).chain(b.luot.iter_mut().map(|l| &mut l.muc.ma)) {
+        match so.tim(ma) {
+            Some(x) => *ma = x.to_string(),
+            None => so.them(ma),
+        }
+    }
 }
 
 /// Bỏ các lượt chưa rõ; trả về các mã có hai tên. `ten_co`: mã viết hoa → tên đang có trong app; `cung`: mã Admin đã xác nhận là cùng một món.
@@ -426,6 +438,7 @@ pub async fn chay(pool: &PgPool, mut b: Bang, cung: &[String], ghi: bool) -> Res
         sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('vat_tu_ma', 0))").execute(&mut *tx).await?;
     }
     let ten_co: HashMap<String, String> = sqlx::query_as::<_, (String, String)>("SELECT upper(ma), ten FROM vat_tu").fetch_all(&mut *tx).await?.into_iter().collect();
+    quy_ma(&mut b, ten_co.keys());
     let cung: HashSet<String> = cung.iter().map(|m| m.to_uppercase()).collect();
     let hai_ten = doi_chieu(&mut b, &ten_co, &cung);
     let co = doc::cac_ma(&mut tx).await?;
@@ -532,14 +545,9 @@ pub async fn xem_tab(user: &AuthUser, links: &str) -> Vec<TepXem> {
 
 /// Tab nào dùng làm nguồn đồng bộ được.
 pub async fn nguon_tab(user: &AuthUser, links: &str) -> Result<Vec<TepXem>, ServerFnError> {
-    use crate::server::xem_tab_nguon::{nguon_voi, vung};
-    let nhan = |tab: &str, luoi: &[Vec<String>]| {
-        let mut x = nhan_tab(tab, luoi);
-        if x.loi.is_empty() {
-            x.kem = BTreeMap::from([("vung".to_string(), vung(tab, luoi))]);
-        }
-        x
-    };
+    use crate::server::xem_tab_nguon::{nguon_voi, nhan_ghep};
+    let can = crate::server::ghep_cot::cot_can(crate::api::sheet_sources::VAT_TU);
+    let nhan = |tab: &str, luoi: &[Vec<String>]| nhan_ghep(crate::api::sheet_sources::VAT_TU, &can, tab, luoi);
     nguon_voi(crate::server::db::pool(), user.id, crate::api::sheet_sources::VAT_TU, links, nhan).await.map_err(loi_he_thong)
 }
 

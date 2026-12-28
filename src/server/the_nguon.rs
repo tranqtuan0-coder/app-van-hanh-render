@@ -12,6 +12,7 @@ use super::sheet_sync::db::SyncError;
 use super::sheet_sync::parse::header_report_for;
 use super::sheets::{column_letter, range_tab};
 use super::the_tu_tao::{self as kho, Loi};
+use crate::api::ghep_cot::CotCan;
 use crate::api::sheet_sources::HeaderReport;
 use crate::api::sheet_sync::{SyncColumn, SyncLine, SyncPreview, MAX_LIST};
 use crate::the_tu_tao::tu_bang::tim_cot;
@@ -40,6 +41,11 @@ fn cot_o_hang(the: &TheTuTao, tieu_de: &[String]) -> (Vec<(String, usize)>, Vec<
         cot.extend(thay.map(|t| t.0));
     }
     (cot, can)
+}
+
+/// Các ô của thẻ để ghép cột. Khóa là tên cột mà `cot_o_hang` tìm trước.
+pub fn cot_can(the: &TheTuTao) -> Vec<CotCan> {
+    the.o.iter().filter(|o| !o.loai.la_tep()).map(|o| CotCan { khoa: the.noi.ghep.get(&o.ma).unwrap_or(&o.ten).clone(), ten: o.ten.clone(), bat_buoc: o.bat_buoc, ..Default::default() }).collect()
 }
 
 /// Tìm hàng tiêu đề: hàng đã đặt ở nguồn nếu có cột của thẻ, không thì hàng khớp nhiều cột nhất trong các dòng đầu.

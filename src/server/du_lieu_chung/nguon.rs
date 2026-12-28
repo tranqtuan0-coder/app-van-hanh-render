@@ -217,6 +217,7 @@ pub async fn luu(pool: &PgPool, actor: Uuid, n: &NguonInput) -> Result<MutationR
         sheet_input: s.sheet_id.clone(),
         sheet_range: doc_sheet::vung(&n.tab, tieu_de.len()),
         header_row: n.hang_tieu_de,
+        ghep_cot: String::new(),
     };
     // Khai báo nguồn và ghép cột cùng một giao dịch
     let mut tx = pool.begin().await?;

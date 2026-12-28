@@ -4,6 +4,8 @@ use std::future::Future;
 
 use serde_json::{json, Value};
 
+use crate::api::ghep_cot::Ghep;
+use crate::server::ghep_cot;
 use crate::server::sheet_sources::SheetSourceRow;
 use crate::server::sheets::{self, GoogleApp, SheetError};
 
@@ -34,20 +36,22 @@ pub struct SheetThat {
     token: String,
     sheet_id: String,
     vung: String,
+    /// (loại nguồn, hàng tiêu đề, cách ghép cột)
+    ghep: (String, i32, Ghep),
 }
 
 impl SheetThat {
     pub async fn mo(src: &SheetSourceRow) -> Result<Self, SheetError> {
         let client = sheets::http_client()?;
         let token = sheets::access_token_scoped(&client, GoogleApp::from_source_kind(&src.kind), QUYEN_GHI).await?;
-        Ok(Self { client, token, sheet_id: src.sheet_id.clone(), vung: src.sheet_range.clone() })
+        Ok(Self { client, token, sheet_id: src.sheet_id.clone(), vung: src.sheet_range.clone(), ghep: (src.kind.clone(), src.header_row, src.ghep_cot.0.clone()) })
     }
 
     /// Một tab không nằm trong Cài đặt dữ liệu (Tool hỗ trợ › Chuyển đổi dữ liệu).
     pub async fn mo_tab(app: GoogleApp, sheet_id: &str, vung: &str) -> Result<Self, SheetError> {
         let client = sheets::http_client()?;
         let token = sheets::access_token_scoped(&client, app, QUYEN_GHI).await?;
-        Ok(Self { client, token, sheet_id: sheet_id.to_string(), vung: vung.to_string() })
+        Ok(Self { client, token, sheet_id: sheet_id.to_string(), vung: vung.to_string(), ghep: Default::default() })
     }
 }
 
@@ -56,6 +60,7 @@ impl Bang for SheetThat {
         let doc_chu = sheets::read_range_with::<String>(&self.client, &self.token, &self.sheet_id, &self.vung, &[]);
         let doc_ct = sheets::read_range_with::<Value>(&self.client, &self.token, &self.sheet_id, &self.vung, &[("valueRenderOption", "FORMULA")]);
         let (chu, ct) = tokio::try_join!(doc_chu, doc_ct)?;
+        let chu = ghep_cot::ap(chu, &self.ghep.0, self.ghep.1, &self.ghep.2)?;
         let so = ct.iter().map(|r| r.iter().map(Value::as_f64).collect()).collect();
         let cong_thuc = ct
             .into_iter()
@@ -66,7 +71,7 @@ impl Bang for SheetThat {
 
     async fn doc_goc(&self) -> Result<Vec<Vec<Value>>, SheetError> {
         let q = [("valueRenderOption", "UNFORMATTED_VALUE"), ("dateTimeRenderOption", "SERIAL_NUMBER")];
-        sheets::read_range_with::<Value>(&self.client, &self.token, &self.sheet_id, &self.vung, &q).await
+        sheets::read_range_with::<Value>(&self.client, &self.token, &self.sheet_id, &self.vung, &q).await.and_then(|r| ghep_cot::ap(r, &self.ghep.0, self.ghep.1, &self.ghep.2))
     }
 
     async fn tab(&self) -> Result<Option<(i64, usize)>, SheetError> {

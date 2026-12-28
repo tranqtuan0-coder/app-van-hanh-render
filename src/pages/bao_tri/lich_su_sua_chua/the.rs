@@ -66,7 +66,7 @@ pub fn TheSuaChua(item: RepairHistoryItem, can_delete: bool, on_edit: Callback<R
     } else if item.known {
         Some(
             view! {
-                <a href=format!("/equipment/{}", item.code) class="font-mono text-[0.8125rem] font-semibold text-ui-accent no-underline">
+                <a href=crate::api::export::link_thiet_bi(&item.code) class="font-mono text-[0.8125rem] font-semibold text-ui-accent no-underline">
                     {item.code.clone()}
                 </a>
             }

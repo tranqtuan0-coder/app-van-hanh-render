@@ -18,7 +18,7 @@ use crate::api::sheet_sync::SyncPreview;
 /// Đọc cả vùng của nguồn. Không đọc được thì ghi vào "Chi tiết lỗi" rồi trả về câu báo.
 pub async fn doc_chu(pool: &PgPool, src: &SheetSourceRow, commit: bool, tu_dong: bool) -> Result<Vec<Vec<String>>, SyncError> {
     let app = GoogleApp::from_source_kind(&src.kind);
-    let kq = match sheets::fetch_values(app, &src.sheet_id, &src.sheet_range).await {
+    let kq = match sheets::fetch_values(app, &src.sheet_id, &src.sheet_range).await.and_then(|r| super::ghep_cot::ap_nguon(r, src)) {
         Ok(r) if r.iter().flatten().all(|c| c.trim().is_empty()) => Err(SheetError::Empty),
         r => r,
     };

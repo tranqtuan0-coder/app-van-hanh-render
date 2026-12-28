@@ -163,14 +163,43 @@ pub struct AddOptions {
 }
 
 /// Form cài đặt nguồn (chỉ ADMIN).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct SettingsView {
+/// Một bảng trong Google Sheet mà Admin chọn làm nguồn.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct NguonHoSo {
     pub sheet: String,
     pub tab: String,
+    /// Hàng tiêu đề, đếm từ 1; 0 = app tự tìm
+    pub hang: i32,
+    /// Cách ghép cột dạng JSON (`api::ghep_cot::Ghep`); rỗng = theo tên cột quen
+    pub ghep: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CaiDatHoSo {
+    pub danh_muc: NguonHoSo,
+    pub huong_dan: NguonHoSo,
     pub folder: String,
+    pub hd_folder: String,
     pub soon_days: i64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SettingsView {
+    pub o: CaiDatHoSo,
     /// Email Service Account để chia sẻ Sheet và thư mục.
     pub sa_email: Option<String>,
+}
+
+/// Các tab của file, hàng tiêu đề và các cột của tab đang chọn.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct CotHoSoXem {
+    pub tabs: Vec<String>,
+    /// Tab đang chọn; rỗng = trong file không có tab đã ghi, phải chọn lại
+    pub tab: String,
+    pub hang: i32,
+    pub xem: crate::api::ghep_cot::GhepXem,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -333,14 +362,21 @@ pub async fn hoso_settings_get() -> Result<SettingsView, ServerFnError> {
 }
 
 #[server(prefix = "/api/hoso")]
-pub async fn hoso_settings_save(sheet: String, tab: String, folder: String, soon_days: i64) -> Result<SettingsView, ServerFnError> {
+pub async fn hoso_settings_save(o: CaiDatHoSo) -> Result<SettingsView, ServerFnError> {
     let user = crate::ho_so::server::auth::admin().await?;
-    crate::ho_so::server::service::save_settings(&user, sheet, tab, folder, soon_days).await
+    crate::ho_so::server::service::save_settings(&user, &o).await
 }
 
 /// Kiểm tra kết nối theo giá trị đang ghi trong ô (chưa cần Lưu): đọc/ghi Sheet, đọc/ghi Drive, hạng mục chưa có thư mục.
 #[server(prefix = "/api/hoso")]
-pub async fn hoso_check(sheet: String, tab: String, folder: String) -> Result<Vec<CheckLine>, ServerFnError> {
+pub async fn hoso_check(o: CaiDatHoSo) -> Result<Vec<CheckLine>, ServerFnError> {
     crate::ho_so::server::auth::admin().await?;
-    crate::ho_so::server::service::check_connection(&sheet, &tab, &folder).await
+    crate::ho_so::server::service::check_connection(&o).await
+}
+
+/// Các tab và cột của một nguồn đang chọn. `n.ghep` rỗng = đề nghị lại từ đầu.
+#[server(prefix = "/api/hoso")]
+pub async fn hoso_doc_cot(huong_dan: bool, n: NguonHoSo) -> Result<CotHoSoXem, ServerFnError> {
+    crate::ho_so::server::auth::admin().await?;
+    Ok(crate::ho_so::server::nguon::doc_cot(huong_dan, &n).await)
 }

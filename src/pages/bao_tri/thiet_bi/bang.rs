@@ -106,7 +106,7 @@ pub fn BangThietBi(data: EquipmentRows, can_update: bool, on_sua: Callback<Strin
                 .map(|t| view! { <span class=CHIP>{t}</span> });
             view! {
                 <li class="flex items-center border-t border-ui-line-soft first:border-t-0">
-                    <a href=format!("/equipment/{}", item.code) class="flex min-w-0 flex-1 items-center gap-2.5 px-3 py-2.5 no-underline">
+                    <a href=crate::api::export::link_thiet_bi(&item.code) class="flex min-w-0 flex-1 items-center gap-2.5 px-3 py-2.5 no-underline">
                         // Dòng chưa có ảnh vẫn chừa chỗ để chữ thẳng cột
                         {match item.anh.as_ref() {
                             Some(a) => Some(view! { <AnhKhung src=format!("/equipment/anh/{a}") alt="" co="size-11" /> }.into_any()),
@@ -140,7 +140,7 @@ pub fn BangThietBi(data: EquipmentRows, can_update: bool, on_sua: Callback<Strin
         .map(|item| {
             // Bấm chỗ nào trên dòng cũng mở chi tiết; đang bôi chữ để chép thì không mở
             let mo = {
-                let (navigate, dich) = (navigate.clone(), format!("/equipment/{}", item.code));
+                let (navigate, dich) = (navigate.clone(), crate::api::export::link_thiet_bi(&item.code));
                 move |e: leptos::ev::MouseEvent| {
                     if !e.default_prevented() && !dang_boi_chu() {
                         if e.ctrl_key() || e.meta_key() {
@@ -163,7 +163,7 @@ pub fn BangThietBi(data: EquipmentRows, can_update: bool, on_sua: Callback<Strin
                     on:mouseleave=move |_| xem.ra()
                 >
                     <td class="whitespace-nowrap px-3 py-[5px] font-mono text-xs leading-[1.35]">
-                        <a href=format!("/equipment/{}", item.code) class="font-semibold text-ui-accent no-underline" on:click=|e| e.stop_propagation()>
+                        <a href=crate::api::export::link_thiet_bi(&item.code) class="font-semibold text-ui-accent no-underline" on:click=|e| e.stop_propagation()>
                             {item.code.clone()}
                         </a>
                     </td>
@@ -236,9 +236,9 @@ pub fn BangThietBi(data: EquipmentRows, can_update: bool, on_sua: Callback<Strin
                         <tr>
                             {sort_header("ID", "code", "w-[8.75rem]")}
                             {sort_header("Tên thiết bị", "name", "w-[28%]")}
-                            {sort_header("Nhóm", "group", "w-[14%]")}
-                            {sort_header("Loại", "type", "w-[12%]")}
-                            {sort_header("Vị trí", "location", "w-[13%]")}
+                            {sort_header(crate::giao_dien::ten_cot(crate::giao_dien::NHOM, "Nhóm"), "group", "w-[14%]")}
+                            {sort_header(crate::giao_dien::ten_cot(crate::giao_dien::LOAI, "Loại"), "type", "w-[12%]")}
+                            {sort_header(crate::giao_dien::ten_cot(crate::giao_dien::VI_TRI, "Vị trí"), "location", "w-[13%]")}
                             <th class="w-[12%] whitespace-nowrap px-3 py-1.5 text-left text-xs font-semibold text-ui-muted">
                                 "Mã tài sản"
                             </th>

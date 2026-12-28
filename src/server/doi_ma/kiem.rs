@@ -1,6 +1,7 @@
-//! Luật của Đổi ID thiết bị: kiểm tra bảng đang soạn và gợi ý ID theo mẫu `KT-nhóm-tên-5 số` (1a, 24/12/2026).
+//! Luật của Đổi ID thiết bị: kiểm tra bảng đang soạn và gợi ý ID theo mẫu `đầu mã-nhóm-tên-5 số` (1a, 24/12/2026).
+//! Đầu mã do người dùng chọn (28/12/2026, L064), không viết cứng.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use sqlx::types::Uuid;
 
@@ -9,8 +10,24 @@ use crate::components::ui::text_fold::fold;
 use crate::server::import::text::clean;
 use crate::server::ma_thiet_bi::{chu_dau, so_tiep, BangMa};
 
-/// Phần bộ phận của ID: Danh sách thiết bị là của Bộ phận kỹ thuật.
-const BO_PHAN: &str = "KT";
+/// Đầu mã người dùng gõ → chữ in hoa; `None` = trống, có ký tự lạ hoặc quá 12 ký tự.
+pub fn dau_ma(s: &str) -> Option<String> {
+    let s = s.trim().to_uppercase();
+    ((1..=12).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())).then_some(s)
+}
+
+/// Đầu mã đang dùng nhiều nhất trong các ID đúng mẫu 4 phần; chưa có ID nào đúng mẫu thì trống (để người dùng chọn).
+pub fn dau_dang_dung(ds: &[Tb]) -> String {
+    let mut dem: BTreeMap<&str, usize> = BTreeMap::new();
+    for tb in ds {
+        if let [dau, _, _, so] = tb.ma.split('-').collect::<Vec<_>>()[..] {
+            if so.len() == 5 && so.bytes().all(|b| b.is_ascii_digit()) && dau_ma(dau).as_deref() == Some(dau) {
+                *dem.entry(dau).or_default() += 1;
+            }
+        }
+    }
+    dem.into_iter().rev().max_by_key(|x| x.1).map(|x| x.0.to_string()).unwrap_or_default()
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Tb {
@@ -85,9 +102,9 @@ fn ten_loai(ten: &str) -> String {
 }
 
 /// Phần chữ của ID: `KT-DI-MPD`.
-fn tien_to(tb: &Tb) -> String {
+fn tien_to(dau: &str, tb: &Tb) -> String {
     let hoac = |s: String, thay: &str| if s.is_empty() { thay.to_string() } else { s };
-    format!("{BO_PHAN}-{}-{}", hoac(chu_dau(&tb.nhom, 2), "CH"), hoac(chu_dau(&ten_loai(&tb.ten), 3), "TB"))
+    format!("{dau}-{}-{}", hoac(chu_dau(&tb.nhom, 2), "CH"), hoac(chu_dau(&ten_loai(&tb.ten), 3), "TB"))
 }
 
 fn dung_mau(ma: &str, dau: &str) -> bool {
@@ -96,10 +113,10 @@ fn dung_mau(ma: &str, dau: &str) -> bool {
 
 /// ID gợi ý cho các thiết bị trong `chon` (theo thứ tự ID cũ). `da_co` = mọi ID không được dùng lại.
 /// Thiết bị đã đúng mẫu thì bỏ qua; từng có ID đúng mẫu (đã trả lại như cũ) thì lấy lại ID đó.
-pub fn goi_y(chon: &[&Tb], mut da_co: Vec<String>, bang: &BangMa) -> Vec<(Uuid, String)> {
+pub fn goi_y(dau_ma: &str, chon: &[&Tb], mut da_co: Vec<String>, bang: &BangMa) -> Vec<(Uuid, String)> {
     let mut ra = Vec::new();
     for tb in chon {
-        let dau = tien_to(tb);
+        let dau = tien_to(dau_ma, tb);
         if dung_mau(&tb.ma, &dau) {
             continue;
         }
@@ -139,22 +156,34 @@ mod tests {
     fn goi_y_theo_mau_da_chot() {
         let ds = [tb(1, "A1", "Máy phát điện", "Điện"), tb(2, "A2", "Bơm nước số 1", "Nước"), tb(3, "A3", "Bơm nước 2", "Nước"), tb(4, "A4", "Loa", "Âm thanh"), tb(5, "KT-NU-BN-00007", "Bơm nước số 7", "Nước"), tb(6, "A6", "123", "")];
         let da_co = ds.iter().map(|t| t.ma.clone()).collect();
-        let ma: Vec<String> = goi_y(&ds.iter().collect::<Vec<_>>(), da_co, &BangMa::default()).into_iter().map(|x| x.1).collect();
+        let ma: Vec<String> = goi_y("KT", &ds.iter().collect::<Vec<_>>(), da_co, &BangMa::default()).into_iter().map(|x| x.1).collect();
         assert_eq!(ma, ["KT-DI-MPD-00001", "KT-NU-BN-00008", "KT-NU-BN-00009", "KT-AT-LOA-00001", "KT-CH-TB-00001"]);
+    }
+
+    #[test]
+    fn dau_ma_do_nguoi_dung_chon() {
+        let ds = [tb(1, "A1", "Loa", "Điện"), tb(2, "KT-DI-LOA-00004", "Loa", "Điện")];
+        let g = goi_y("TECH", &ds.iter().collect::<Vec<_>>(), vec![], &BangMa::default());
+        assert_eq!(g.iter().map(|x| x.1.as_str()).collect::<Vec<_>>(), ["TECH-DI-LOA-00001", "TECH-DI-LOA-00002"]);
+        assert_eq!(dau_ma(" tech "), Some("TECH".into()));
+        assert!([" ", "K-T", "KỸ", "ABCDEFGHIJKLM"].iter().all(|s| dau_ma(s).is_none()));
+        let m = |v: &[&str]| dau_dang_dung(&v.iter().map(|m| tb(1, m, "", "")).collect::<Vec<_>>());
+        assert_eq!(m(&["A1", "N9-1"]), "");
+        assert_eq!(m(&["KT-DI-LOA-00001", "AV-DI-LOA-00001", "AV-DI-LOA-00002", "X-1"]), "AV");
     }
 
     #[test]
     fn goi_y_lay_lai_id_cua_chinh_no() {
         let ds = [tb(1, "A1", "Loa", "Điện"), tb(2, "A2", "Loa", "Điện")];
         let bang = BangMa::thu(&[("A2", "A2", "A2"), ("KT-DI-LOA-00002", "A2", "A2")]);
-        let g = goi_y(&ds.iter().collect::<Vec<_>>(), vec!["KT-DI-LOA-00002".into()], &bang);
+        let g = goi_y("KT", &ds.iter().collect::<Vec<_>>(), vec!["KT-DI-LOA-00002".into()], &bang);
         assert_eq!(g.iter().map(|x| x.1.as_str()).collect::<Vec<_>>(), ["KT-DI-LOA-00003", "KT-DI-LOA-00002"]);
     }
 
     #[test]
     fn nhac_khi_hai_loai_cung_chu() {
         let ds = [tb(1, "A1", "Đèn mặt", "Điện"), tb(2, "A2", "Đèn moving 1", "Điện"), tb(3, "A3", "Bơm số 1", "Nước"), tb(4, "A4", "Bơm số 2", "Nước")];
-        let g = goi_y(&ds.iter().collect::<Vec<_>>(), vec![], &BangMa::default());
+        let g = goi_y("KT", &ds.iter().collect::<Vec<_>>(), vec![], &BangMa::default());
         let doi: Vec<Doi> = ds.iter().zip(&g).filter_map(|(t, g)| doi_cua(t, &g.1, "")).collect();
         let n = nhac(&ds, &doi);
         assert_eq!(n.len(), 2);
@@ -179,7 +208,7 @@ mod tests {
         assert_eq!(xet(&[(0, "CU-2", "")]), ["ID này là ID cũ của A2"]);
         assert_eq!(xet(&[(1, "CU-2", "")]), [""]);
         assert_eq!(xet(&[(0, "LS-9", "")]), ["ID này đã có trong lịch sử hoặc của thiết bị đã ẩn"]);
-        assert!(xet(&[(0, "có dấu", "")])[0].starts_with("Mã thiết bị dài"));
+        assert!(xet(&[(0, &"B".repeat(65), "")])[0].starts_with("ID thiết bị dài"));
         assert_eq!(xet(&[(0, "", "Tên mới")]), [""]);
         assert_eq!(doi_cua(&ds[0], " a1 ", "Một"), None);
     }

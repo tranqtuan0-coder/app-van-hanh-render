@@ -25,6 +25,7 @@ fn source(kind: &str, label: &str) -> SheetSourceRow {
         last_check_at: None,
         last_check_ok: None,
         last_check_message: None,
+        ghep_cot: Default::default(),
     }
 }
 
@@ -304,14 +305,15 @@ async fn sync_hidden_and_bad_codes() {
         1
     );
 
-    // TC-07 + AC-05: bad codes are skipped with an error, lower-case code is stored upper-case
+    // TC-07 + AC-05: mã quá dài thì bỏ qua và báo; mã có dấu cách, gạch chéo vẫn nhận; chữ thường lưu thành chữ hoa
     let mut sheet = equipment_sheet();
     sheet.push(row(&["A/0104", "Điện", "Đèn", "", "Đèn x", "", "", "", "", "", "", "", ""]));
+    sheet.push(row(&[&"A".repeat(65), "Điện", "Đèn", "", "Đèn w", "", "", "", "", "", "", "", ""]));
     sheet.push(row(&["A 0103", "Điện", "Đèn", "", "Đèn y", "", "", "", "", "", "", "", ""]));
     sheet.push(row(&["a0200", "Điện", "Đèn", "", "Đèn z", "", "", "", "", "", "", "", ""]));
     let p = run_rows(&pool, actor, &eq, &sheet, true).await.expect("bad codes");
-    assert_eq!((p.new_rows, p.error_rows), (1, 2), "{p:?}");
-    assert_eq!(count(&pool, "SELECT count(*) FROM equipment WHERE code IN ('A/0104', 'A 0103')").await, 0);
+    assert_eq!((p.new_rows, p.error_rows), (3, 1), "{p:?}");
+    assert_eq!(count(&pool, "SELECT count(*) FROM equipment WHERE code IN ('A/0104', 'A 0103')").await, 2);
     assert_eq!(count(&pool, "SELECT count(*) FROM equipment WHERE code = 'A0200'").await, 1);
 }
 
@@ -416,7 +418,7 @@ async fn sync_refuses_wrong_sheet() {
 
     let mut sheet = big_equipment_sheet(10, "");
     for r in sheet.iter_mut().skip(5) {
-        r[0] = r[0].replace('B', "B/"); // 5 bad codes... make it 6 below
+        r[0] = r[0].replace('B', &"B".repeat(65)); // mã quá dài
     }
     let p = run_rows(&pool, actor, &eq, &sheet, true).await.expect("ok result");
     assert!(!p.ok && p.message.contains("Chỉ 4/10"), "{}", p.message);
@@ -426,7 +428,7 @@ async fn sync_refuses_wrong_sheet() {
     // all rows invalid: the 50 % message wins over "nothing to sync"
     let mut all_bad = big_equipment_sheet(3, "");
     for r in all_bad.iter_mut().skip(1) {
-        r[0] = "X/1".into();
+        r[0] = "X".repeat(65);
     }
     let p = run_rows(&pool, actor, &eq, &all_bad, false).await.expect("ok result");
     assert!(!p.ok && p.message.contains("Chỉ 0/3"), "{}", p.message);
@@ -497,4 +499,76 @@ async fn sync_mass_change_needs_confirmation() {
     let opts = RunOpts { commit: true, confirmed: false, expected_hash: Some(pv.data_hash.clone()) };
     let p = run_rows_opts(&pool, actor, &eq, &small, &opts).await.expect("commit small");
     assert!(p.ok && p.committed && p.updated_rows == 1, "{p:?}");
+}
+
+/// Người dùng 28/12/2026: đổi tên cột, thiếu cột nhóm thì file vẫn dùng được.
+#[tokio::test]
+async fn ghep_cot_luu_cung_nguon_va_file_khong_co_cot_nhom() {
+    use maintenance_dashboard::api::sheet_sources::SheetSourceInput;
+    use maintenance_dashboard::server::{ghep_cot, sheet_sources};
+    let Some((pool, me)) = fresh_pool().await else { return };
+    let mut input = SheetSourceInput {
+        kind: "equipment".into(),
+        label: "Ghép cột".into(),
+        sheet_input: "g".repeat(30),
+        sheet_range: "A:Z".into(),
+        header_row: 1,
+        ghep_cot: r#"{"ID THIẾT BỊ":"CODE","TÊN THIẾT BỊ":"Tên máy","VỊ TRÍ":"Khu"}"#.into(),
+    };
+    let id = sheet_sources::create(&pool, me, &input).await.unwrap();
+    let doc = |rows: Vec<Vec<String>>, s: &SheetSourceRow| ghep_cot::ap_nguon(rows, s);
+    let s = sheet_sources::get(&pool, id).await.unwrap().unwrap();
+    let t = doc(vec![row(&["CODE", "Tên máy", "Khu"]), row(&["G1", "Bơm", "Tầng 1"])], &s).unwrap();
+    assert!(run_rows(&pool, me, &s, &t, true).await.unwrap().ok);
+    let xem = || sqlx::query_as::<_, (String, String, Option<String>)>("SELECT g.name, e.name, e.location FROM equipment e JOIN equipment_groups g ON g.id = e.group_id WHERE e.code = 'G1'").fetch_one(&pool);
+    assert_eq!(xem().await.unwrap(), ("Chưa phân nhóm".into(), "Bơm".into(), Some("Tầng 1".into())));
+    // Sửa nhãn không gửi cách ghép: giữ cách đang lưu
+    input.ghep_cot = String::new();
+    input.label = "Ghép cột 2".into();
+    sheet_sources::update(&pool, me, id, &input).await.unwrap();
+    let s = sheet_sources::get(&pool, id).await.unwrap().unwrap();
+    assert_eq!(s.ghep_cot.len(), 3);
+    // Cột đã chọn bị đổi tên: dừng, không xóa vị trí trong app
+    assert!(doc(vec![row(&["CODE", "Tên máy", "Phòng"]), row(&["G1", "Bơm", "Tầng 2"])], &s).is_err());
+    // Chọn không lấy vị trí: vị trí trong app giữ nguyên
+    input.ghep_cot = r#"{"ID THIẾT BỊ":"CODE","TÊN THIẾT BỊ":"Tên máy","VỊ TRÍ":""}"#.into();
+    sheet_sources::update(&pool, me, id, &input).await.unwrap();
+    let s = sheet_sources::get(&pool, id).await.unwrap().unwrap();
+    let t = doc(vec![row(&["CODE", "Tên máy", "Phòng"]), row(&["G1", "Bơm mới", "Tầng 2"])], &s).unwrap();
+    assert!(run_rows(&pool, me, &s, &t, true).await.unwrap().ok);
+    assert_eq!(xem().await.unwrap(), ("Chưa phân nhóm".into(), "Bơm mới".into(), Some("Tầng 1".into())));
+}
+
+/// Nguồn thêm từ trước: đồng bộ tốt thì nhớ các cột đang khớp.
+#[tokio::test]
+async fn nguon_cu_nho_cot_sau_khi_dong_bo() {
+    let Some((pool, me)) = fresh_pool().await else { return };
+    let s = insert_source(&pool, "equipment", "Nguồn cũ", &"h".repeat(30)).await;
+    let t = vec![row(&["ID THIẾT BỊ", "NHÓM THIẾT BỊ", "TÊN THIẾT BỊ", "VỊ TRÍ"]), row(&["H1", "NƯỚC", "Bơm", "B1"])];
+    assert!(run_rows(&pool, me, &s, &t, true).await.unwrap().ok);
+    let s = maintenance_dashboard::server::sheet_sources::get(&pool, s.id).await.unwrap().unwrap();
+    assert_eq!(s.ghep_cot.get("VỊ TRÍ").map(String::as_str), Some("VỊ TRÍ"));
+    let doi = vec![row(&["ID THIẾT BỊ", "NHÓM THIẾT BỊ", "TÊN THIẾT BỊ", "KHU"])];
+    assert!(maintenance_dashboard::server::ghep_cot::ap_nguon(doi, &s).is_err());
+}
+
+/// Người dùng 28/12/2026: không phân biệt hoa thường, khoảng trắng thừa; ID không ép một kiểu.
+#[tokio::test]
+async fn id_viet_kieu_nao_cung_nhan() {
+    let Some((pool, me)) = fresh_pool().await else { return };
+    let tb = insert_source(&pool, "equipment", "ID", &"i".repeat(30)).await;
+    let ten = |a: &str, b: &str, c: &str| vec![row(&["ID THIẾT BỊ", "TÊN THIẾT BỊ"]), row(&[a, "Máy 1"]), row(&[b, "Máy 2"]), row(&[c, "Máy 3"])];
+    let p = run_rows(&pool, me, &tb, &ten("AC 01", "Đ/02", "3"), true).await.unwrap();
+    assert_eq!((p.ok, p.new_rows, p.error_rows), (true, 3, 0), "{}", p.message);
+    let p = run_rows(&pool, me, &tb, &ten("ac01", "đ / 02", " 3\u{200b}"), true).await.unwrap();
+    assert_eq!((p.new_rows, p.not_in_sheet_total), (0, 0), "{}", p.message);
+    assert_eq!(count(&pool, "SELECT count(*) FROM equipment").await, 3);
+    let bt = insert_source(&pool, "maintenance_log", "BT", &"k".repeat(30)).await;
+    let ls = vec![row(&["NGÀY BẢO TRÌ", "ID THIẾT BỊ", "NỘI DUNG BẢO TRÌ"]), row(&["01/12/2026", "Ac  01", "Vệ sinh"])];
+    assert!(run_rows(&pool, me, &bt, &ls, true).await.unwrap().ok);
+    let ma: String = sqlx::query_scalar("SELECT equipment_code FROM maintenance_log_entries").fetch_one(&pool).await.unwrap();
+    assert_eq!(ma, "AC 01");
+    // Đồng bộ lại không ghi trùng
+    let p = run_rows(&pool, me, &bt, &ls, true).await.unwrap();
+    assert_eq!(p.new_rows, 0);
 }

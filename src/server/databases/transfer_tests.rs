@@ -297,6 +297,7 @@ async fn banquet_sync_writes_to_the_moved_group() {
         last_check_at: None,
         last_check_ok: None,
         last_check_message: None,
+        ghep_cot: Default::default(),
     };
     let row = |c: &[&str]| c.iter().map(|s| s.to_string()).collect::<Vec<_>>();
     let sheet = vec![

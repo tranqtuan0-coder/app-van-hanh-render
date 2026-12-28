@@ -72,6 +72,7 @@ pub async fn chay_bang(pool: &PgPool, nguon: Uuid, mut b: Bang, ghi: bool, xac_n
     // Cùng khóa với màn đưa vào một lần và thêm vật tư
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('vat_tu_ma', 0))").execute(&mut *tx).await?;
     let ten_co: HashMap<String, String> = sqlx::query_as::<_, (String, String)>("SELECT upper(ma), ten FROM vat_tu").fetch_all(&mut *tx).await?.into_iter().collect();
+    nhap::quy_ma(&mut b, ten_co.keys());
     let cu: Vec<(Uuid, String, Option<Uuid>)> = sqlx::query_as("SELECT id, khoa_nhap, nguon FROM vat_tu_phieu WHERE khoa_nhap IS NOT NULL").fetch_all(&mut *tx).await?;
     let cua_khac: HashSet<String> = cu.iter().filter(|c| c.2.is_some_and(|n| n != nguon)).map(|c| c.1.clone()).collect();
     let da_co: HashSet<String> = cu.iter().map(|c| c.1.clone()).collect();

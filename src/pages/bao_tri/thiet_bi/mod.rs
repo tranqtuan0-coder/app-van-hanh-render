@@ -116,7 +116,7 @@ pub fn ThietBiPage() -> impl IntoView {
     // Added: open the new device's page
     Effect::new(move |_| {
         if let Some(code) = created.get() {
-            go_detail(&format!("/equipment/{code}"), Default::default());
+            go_detail(&crate::api::export::link_thiet_bi(&code), Default::default());
         }
     });
     let navigate_clear = navigate.clone();

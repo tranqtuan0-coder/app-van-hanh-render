@@ -11,13 +11,14 @@ use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 
 use super::api::*;
-use super::logic::{self, Guides, FOLDER, TAB};
+use super::logic::{self, Guides, FOLDER};
 use crate::ho_so::api::AddOutcome;
 use crate::ho_so::logic::{clean_file_name, drive_view_link, find_by_name, fold, mime_for_ext, too_large_text, unique_name, view_kind, Found, Named, Ymd, MAX_UPLOAD_BYTES};
 use crate::ho_so::server::google::{GErr, Google, FOLDER_MIME};
 use crate::ho_so::api::DA_LUU;
 use crate::ho_so::server::hang_cho::{self, TrenDrive, ViecCho};
-use crate::ho_so::server::service::under_root;
+use crate::ho_so::server::nguon;
+use crate::ho_so::server::service::trong_ho_so;
 use crate::ho_so::server::store::{self, Settings};
 use crate::server::auth::users::AuthUser;
 
@@ -49,13 +50,14 @@ async fn require_feature(user: &AuthUser, key: &str) -> Result<(), ServerFnError
 
 // ---------------------------------------------------------------- Đọc
 
-/// Đọc và phân tích tab "HUONG DAN VAN HANH". Kèm mã tab (gid) để ghi ô.
+/// Đọc và phân tích tab hướng dẫn Admin đã chọn. Kèm mã tab (gid) để ghi ô.
 pub async fn load(g: &Google, s: &Settings) -> Result<(Guides, i64), String> {
-    let grid = g.grid(&s.sheet_id, TAB).await.map_err(|e| match e {
-        GErr::BadRange => logic::no_tab_text(),
-        e => e.message(sa_email().as_deref()),
-    })?;
-    Ok((logic::parse(&grid.rows)?, grid.gid))
+    let (grid, hang) = nguon::doc(g, s.hd_sheet(), &s.huong_dan).await?;
+    let guides = match hang {
+        Some(h) => logic::parse_ghep(&grid.rows, h)?,
+        None => logic::parse(&grid.rows)?,
+    };
+    Ok((guides, grid.gid))
 }
 
 /// Nhóm thiết bị của Danh sách thiết bị (một truy vấn, chỉ cột tên).
@@ -72,32 +74,29 @@ pub async fn device_names(pool: &PgPool, codes: &[String]) -> Result<Vec<(String
     sqlx::query_as("SELECT code, name FROM equipment WHERE deleted_at IS NULL AND upper(code) = ANY($1)").bind(&upper).fetch_all(pool).await
 }
 
-pub fn view_of(guides: &Guides, groups: &[String], names: &[(String, String)], can_add: bool) -> HdView {
-    let rows = logic::to_rows(guides, groups, names);
-    let (counts, other) = logic::group_counts(&rows, groups);
-    HdView { configured: true, problem: None, devices: logic::device_options(&rows), groups: counts, other, rows, can_add, them_file: false }
+pub fn view_of(guides: &Guides, names: &[(String, String)], can_add: bool) -> HdView {
+    let rows = logic::to_rows(guides, names);
+    let (counts, other) = logic::group_counts(&rows);
+    HdView { configured: true, problem: None, devices: logic::device_options(&rows), groups: counts, other, co_nhom: guides.cols.group.is_some(), rows, can_add, them_file: false }
 }
 
 fn empty(configured: bool, problem: Option<String>, can_add: bool) -> HdView {
-    HdView { configured, problem, rows: vec![], groups: vec![], other: 0, devices: vec![], can_add, them_file: false }
+    HdView { configured, problem, rows: vec![], groups: vec![], other: 0, co_nhom: false, devices: vec![], can_add, them_file: false }
 }
 
 pub async fn list(user: &AuthUser) -> Result<HdView, ServerFnError> {
     require_feature(user, "hoso.guide").await?;
     let can_add = crate::api::auth::feature_allowed(user, "hoso.guide_add").await.unwrap_or(false);
     let s = store::load(&main_pool()).await.map_err(internal)?;
-    if !s.has_sheet() {
+    if !s.hd_co() {
         return Ok(empty(false, None, can_add));
     }
     let eq = equipment_pool();
-    // Google và nhóm thiết bị chạy đồng thời; tên thiết bị đọc sau (cần mã từ Sheet).
     let google = async {
         let g = Google::connect().await.map_err(|e| e.message(sa_email().as_deref()))?;
         load(&g, &s).await
     };
-    let (sheet, groups) = tokio::join!(google, groups(&eq));
-    let groups = groups.map_err(internal)?;
-    let (mut guides, _) = match sheet {
+    let (mut guides, _) = match google.await {
         Ok(x) => x,
         Err(m) => return Ok(empty(true, Some(m), can_add)),
     };
@@ -110,7 +109,7 @@ pub async fn list(user: &AuthUser) -> Result<HdView, ServerFnError> {
     codes.sort();
     codes.dedup();
     let names = device_names(&eq, &codes).await.map_err(internal)?;
-    Ok(HdView { them_file: can_add && user.role.can_edit(), ..view_of(&guides, &groups, &names, can_add) })
+    Ok(HdView { them_file: can_add && user.role.can_edit(), ..view_of(&guides, &names, can_add) })
 }
 
 pub async fn options(user: &AuthUser) -> Result<HdOptions, ServerFnError> {
@@ -132,14 +131,14 @@ pub async fn options(user: &AuthUser) -> Result<HdOptions, ServerFnError> {
 /// Tên + trình xem của file; chỉ file nằm dưới thư mục gốc Hồ sơ (cùng điều kiện với `GET /ho-so/tep/{id}`).
 pub async fn file_info(g: &Google, s: &Settings, id: &str) -> Result<HdFile, String> {
     let err = |e: GErr| e.message(sa_email().as_deref());
-    if !s.has_folder() {
+    if !s.hd_co_thu_muc() {
         return Err("Chưa khai báo thư mục gốc Drive của Hồ sơ.".into());
     }
     let m = g.meta(id).await.map_err(err)?;
     if m.trashed || m.mime == FOLDER_MIME {
         return Err("Không tìm thấy file.".into());
     }
-    if !under_root(g, &s.folder_id, &m.parents).await.map_err(err)? {
+    if !trong_ho_so(g, s, &m.parents).await.map_err(err)? {
         return Err("File này không nằm trong thư mục hồ sơ nên không được mở.".into());
     }
     Ok(HdFile { id: id.to_string(), xem: view_kind(&m.name, &m.mime).to_string(), name: m.name })
@@ -177,8 +176,12 @@ pub struct AddRequest {
     pub note: String,
 }
 
-/// Thư mục "Huong dan van hanh" trong thư mục gốc (so tên bỏ dấu); chưa có thì tạo.
-pub async fn ensure_folder(g: &Google, root: &str) -> Result<String, String> {
+/// Thư mục Admin chọn; không chọn thì "Huong dan van hanh" trong thư mục gốc (so tên bỏ dấu), chưa có thì tạo.
+pub async fn ensure_folder(g: &Google, s: &Settings) -> Result<String, String> {
+    if !s.hd_folder_id.is_empty() {
+        return Ok(s.hd_folder_id.clone());
+    }
+    let root = &s.folder_id;
     let err = |e: GErr| e.message(sa_email().as_deref());
     let kids: Vec<Named> = g.children(root, true).await.map_err(err)?.into_iter().map(|i| Named { id: i.id, name: i.name }).collect();
     match find_by_name(&kids, FOLDER) {
@@ -190,8 +193,8 @@ pub async fn ensure_folder(g: &Google, root: &str) -> Result<String, String> {
 
 /// Kiểm các ô của form, không cần Google (chạy ngay lúc bấm Lưu). Trả về (tên file, phiên bản).
 pub fn check_request(s: &Settings, req: &AddRequest, size: usize) -> Result<(String, String), String> {
-    if !s.has_sheet() || !s.has_folder() {
-        return Err("Chưa khai báo đủ Sheet và thư mục gốc Drive của Hồ sơ trong Cài đặt → Cài đặt dữ liệu.".into());
+    if !s.hd_co() || !s.hd_co_thu_muc() {
+        return Err("Chưa khai báo đủ Sheet và thư mục Drive của Hướng dẫn vận hành trong Cài đặt › Cài đặt dữ liệu › Hồ sơ kỹ thuật.".into());
     }
     if size == 0 {
         return Err("Chưa chọn file hoặc file trống.".into());
@@ -229,12 +232,13 @@ pub async fn add(g: &Google, s: &Settings, req: &AddRequest, group: &str, device
         "new" => {
             let name = logic::clean_text("Tên hướng dẫn", &req.name, 150)?;
             let note = logic::clean_text("Ghi chú", &req.note, 300)?;
-            if let Some(r) = guides.rows.iter().find(|r| fold(&r.name) == fold(&name) && fold(&r.group) == fold(group)) {
+            if let Some(r) = guides.rows.iter().find(|r| fold(&r.name) == fold(&name) && (guides.cols.group.is_none() || fold(&r.group) == fold(group))) {
                 // Lần trước Google đã ghi dòng nhưng trả lời bị mất
                 if let Some(d) = da_tai.as_ref().filter(|d| r.file_uri.as_deref().is_some_and(|u| u.contains(&d.id))) {
-                    return Ok((format!("Dòng {} đã có trong tab {TAB} từ lần trước.", r.row), d.id.clone()));
+                    return Ok((format!("Dòng {} đã có trong tab {} từ lần trước.", r.row, s.huong_dan.tab), d.id.clone()));
                 }
-                return Err(format!("Hướng dẫn \"{name}\" đã có trong nhóm \"{group}\". Dùng nút \"+ File\" ở dòng đó để thêm file mới."));
+                let nhom = if guides.cols.group.is_some() { format!(" trong nhóm \"{group}\"") } else { String::new() };
+                return Err(format!("Hướng dẫn \"{name}\" đã có{nhom}. Dùng nút \"+ File\" ở dòng đó để thêm file mới."));
             }
             (guides.last_row, Some((note, name.clone())), name)
         }
@@ -256,7 +260,7 @@ pub async fn add(g: &Google, s: &Settings, req: &AddRequest, group: &str, device
         }
         _ => return Err("Yêu cầu không hợp lệ.".into()),
     };
-    let folder = if da_tai.is_some() { String::new() } else { ensure_folder(g, &s.folder_id).await? };
+    let folder = if da_tai.is_some() { String::new() } else { ensure_folder(g, s).await? };
     let TrenDrive { id: file_id, ten: final_name } = match da_tai.clone() {
         Some(d) => d,
         None => {
@@ -276,12 +280,12 @@ pub async fn add(g: &Google, s: &Settings, req: &AddRequest, group: &str, device
         Some((note, name)) => logic::new_row_cells(&guides.cols, name, group, device, &version, today, note, &uri),
         None => logic::new_file_cells(&guides.cols, &version, today, &uri),
     };
-    if let Err(e) = g.write_cells(&s.sheet_id, gid, row0, &writes).await {
+    if let Err(e) = g.write_cells(s.hd_sheet(), gid, row0, &writes).await {
         tracing::warn!("ho_so/huong_dan: đã tải file {file_id} lên Drive nhưng ghi Sheet lỗi: {e:?}");
-        return Err(format!("File đã được tải lên Drive (thư mục {FOLDER}) nhưng ghi vào Sheet bị lỗi: {} Sheet chưa đổi.", e.message(email.as_deref())));
+        return Err(format!("File đã được tải lên Drive nhưng ghi vào Sheet bị lỗi: {} Sheet chưa đổi.", e.message(email.as_deref())));
     }
     let msg = if writes_for.is_some() {
-        format!("Đã thêm hướng dẫn \"{name}\" (dòng {} của tab {TAB}).", row0 + 1)
+        format!("Đã thêm hướng dẫn \"{name}\" (dòng {} của tab {}).", row0 + 1, s.huong_dan.tab)
     } else {
         format!("Đã lưu file \"{final_name}\" cho hướng dẫn \"{name}\".")
     };
@@ -297,14 +301,15 @@ fn outcome(status: StatusCode, ok: bool, message: String) -> Response {
     (status, Json(AddOutcome { ok, message, key: None })).into_response()
 }
 
-/// Nhóm (đúng tên trong Danh sách thiết bị) và mã thiết bị (đúng chữ, hoặc rỗng) của yêu cầu. Chế độ "file" không đổi nhóm.
+/// Nhóm và mã thiết bị (đúng chữ trong Danh sách thiết bị, hoặc rỗng) của yêu cầu. Chế độ "file" không đổi nhóm.
+/// Nhóm là chữ người dùng chọn hoặc gõ; file không có cột nhóm thì rỗng.
 async fn resolve(pool: &PgPool, req: &AddRequest) -> Result<Result<(String, String), String>, sqlx::Error> {
     if req.mode != "new" {
         return Ok(Ok((String::new(), String::new())));
     }
-    let all = groups(pool).await?;
-    let Some(group) = logic::match_group(&all, &req.group).cloned() else {
-        return Ok(Err("Chưa chọn nhóm, hoặc nhóm không có trong Danh sách thiết bị.".into()));
+    let group = match logic::clean_text("Nhóm", &req.group, 100) {
+        Ok(g) => g,
+        Err(m) => return Ok(Err(m)),
     };
     let code = req.device.trim();
     if code.is_empty() {
@@ -369,7 +374,11 @@ pub async fn add_handler(Query(q): Query<AddQuery>, headers: HeaderMap, body: By
 mod tests {
     use super::*;
     use crate::ho_so::server::fake::{self, Shared};
+    use crate::ho_so::server::store::Nguon;
     use serde_json::{json, Value};
+
+    const TAB: &str = "HUONG DAN VAN HANH";
+    const COT: [&str; 7] = ["Tên hướng dẫn", "Nhóm", "Mã thiết bị", "Phiên bản", "Ngày cập nhật", "File", "Ghi chú"];
 
     fn c(text: &str) -> Value {
         json!({ "formattedValue": text })
@@ -380,7 +389,7 @@ mod tests {
 
     /// Tab "HUONG DAN VAN HANH" giả (gid 555). Dữ liệu tự đặt, không phải dữ liệu thật.
     pub fn guide_tab(rows: Vec<Vec<Value>>) -> Value {
-        let mut data = vec![json!({ "values": logic::HEADERS.iter().map(|h| c(h)).collect::<Vec<_>>() })];
+        let mut data = vec![json!({ "values": COT.iter().map(|h| c(h)).collect::<Vec<_>>() })];
         data.extend(rows.into_iter().map(|r| json!({ "values": r })));
         json!({ "sheets": [ { "properties": { "sheetId": 555, "title": TAB }, "data": [ { "rowData": data } ] } ] })
     }
@@ -395,7 +404,8 @@ mod tests {
     }
 
     fn settings(root: &str) -> Settings {
-        Settings { sheet_id: "SHEETID".into(), tab_name: "DANH MỤC HỒ SƠ".into(), folder_id: root.into(), soon_days: 60 }
+        let n = |tab: &str| Nguon { tab: tab.into(), ..Default::default() };
+        Settings { danh_muc: Nguon { sheet_id: "SHEETID".into(), ..n("DANH MỤC HỒ SƠ") }, huong_dan: n(TAB), folder_id: root.into(), soon_days: 60, ..Default::default() }
     }
 
     async fn setup(root: &str, with_tab: bool) -> (Google, Shared) {
@@ -417,10 +427,49 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn missing_tab_is_reported_with_the_columns_to_create() {
+    async fn missing_tab_points_to_settings() {
         let (g, _f) = setup("ROOT_HD_0001", false).await;
         let e = load(&g, &settings("ROOT_HD_0001")).await.unwrap_err();
-        assert!(e.contains("Chưa có tab \"HUONG DAN VAN HANH\"") && e.contains("Tên hướng dẫn · Nhóm · Mã thiết bị"), "{e}");
+        assert!(e.contains("không có tab \"HUONG DAN VAN HANH\"") && e.contains("Cài đặt dữ liệu › Hồ sơ kỹ thuật để chọn tab"), "{e}");
+    }
+
+    /// File riêng, tab, tên cột và thư mục đều do người dùng đặt; không có cột Nhóm; tiêu đề ở dòng 2.
+    #[tokio::test]
+    async fn file_cua_nguoi_dung_ten_gi_cung_duoc() {
+        let (g, f) = setup("ROOT_HD_0007", false).await;
+        {
+            let mut f = f.lock().unwrap();
+            let rows = json!([{ "values": [c("Tài liệu kỹ thuật")] }, { "values": [c("STT"), c("Đính kèm"), c("Tên tài liệu"), c("File"), c("Bản")] }, { "values": [c("1"), chip("HDFILE000009"), c("Bơm chữa cháy"), c("bản giấy"), c("v1")] }]);
+            f.tabs.insert("Tài liệu".into(), json!({ "sheets": [ { "properties": { "sheetId": 888, "title": "Tài liệu" }, "data": [ { "rowData": rows } ] } ] }));
+            f.add_folder("HDRIENG00001", "Tài liệu của tôi", None);
+        }
+        let mut s = settings("ROOT_HD_0007");
+        s.hd_folder_id = "HDRIENG00001".into();
+        s.huong_dan = Nguon { sheet_id: "SHEETKHAC".into(), tab: "Tài liệu".into(), hang: 2, ghep: [("Tên hướng dẫn", "Tên tài liệu"), ("File", "Đính kèm"), ("Phiên bản", "Bản"), ("Nhóm", "")].map(|(a, b)| (a.to_string(), b.to_string())).into() };
+        let (h, gid) = load(&g, &s).await.unwrap();
+        assert_eq!((gid, h.rows.len(), h.rows[0].name.as_str(), h.rows[0].version.as_str(), h.rows[0].row), (888, 1, "Bơm chữa cháy", "v1", 3));
+        assert!(h.rows[0].file_uri.as_deref().unwrap().contains("HDFILE000009"));
+
+        let mut r = req("new");
+        r.name = "Bơm chữa cháy".into();
+        assert!(add(&g, &s, &r, "Nước", "", b"x", day(), &mut None, false, None).await.unwrap_err().contains("đã có. Dùng"));
+        r.name = "Máy nén khí".into();
+        r.version = "v2".into();
+        let (msg, id) = add(&g, &s, &r, "Điện", "", b"%PDF-1", day(), &mut None, false, None).await.unwrap();
+        assert!(msg.contains("dòng 4 của tab Tài liệu"), "{msg}");
+        let f2 = f.lock().unwrap();
+        assert_eq!(f2.files.iter().find(|x| x.id == id).unwrap().parents, vec!["HDRIENG00001".to_string()]);
+        // Chỉ ghi ba cột đã chọn: Tên tài liệu, Bản, Đính kèm
+        let o: Vec<(i64, i64, i64)> = f2.writes_by_gid.iter().map(|(gid, v)| { let d = &v["updateCells"]["start"]; (*gid, d["rowIndex"].as_i64().unwrap(), d["columnIndex"].as_i64().unwrap()) }).collect();
+        assert_eq!(o, vec![(888, 3, 2), (888, 3, 4), (888, 3, 1)]);
+        drop(f2);
+        assert!(file_info(&g, &s, &id).await.is_ok());
+
+        // Đổi tên cột sau khi đã chọn: dừng, nói rõ cột nào
+        s.huong_dan.ghep.insert("File".into(), "Tệp cũ".into());
+        s.huong_dan.ghep.insert("Phiên bản".into(), "Lần sửa".into());
+        let e = load(&g, &s).await.unwrap_err();
+        assert!(e.contains("Không thấy cột đã chọn cho: Phiên bản."), "{e}");
     }
 
     #[tokio::test]
@@ -428,10 +477,9 @@ mod tests {
         let (g, _f) = setup("ROOT_HD_0002", true).await;
         let (guides, gid) = load(&g, &settings("ROOT_HD_0002")).await.unwrap();
         assert_eq!(gid, 555);
-        let groups = vec!["Bếp".to_string(), "Nước".to_string(), "Điện".to_string()];
-        let v = view_of(&guides, &groups, &[("TB-DIEN-01".into(), "Máy phát điện 1000 kVA".into())], false);
+        let v = view_of(&guides, &[("TB-DIEN-01".into(), "Máy phát điện 1000 kVA".into())], false);
         assert_eq!(v.rows.len(), 3);
-        assert_eq!(v.groups, vec![("Nước".to_string(), 1), ("Điện".to_string(), 2)]);
+        assert_eq!(v.groups, vec![("Điện".to_string(), 2), ("Nước".to_string(), 1)]);
         assert_eq!(v.other, 0);
         assert_eq!(v.rows[0].updated, "02/12/2026");
         assert_eq!(v.rows[0].device_name, "Máy phát điện 1000 kVA");

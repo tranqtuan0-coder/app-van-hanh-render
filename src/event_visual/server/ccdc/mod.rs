@@ -359,8 +359,14 @@ fn da_luu(n: usize) -> String {
 }
 
 pub async fn luu_danh_muc(user: &AuthUser, dong: Vec<ThietBiCcdc>) -> Result<String, ServerFnError> {
-    let (q, _) = quyen_cua(user).await?;
-    let n = ghi(user, move |tx| Box::pin(async move { du_lieu::luu_danh_muc(tx, &q, &dong).await })).await?;
+    let (q, bp) = quyen_cua(user).await?;
+    let con: Vec<String> = bp.into_iter().map(|b| b.ma).collect();
+    let admin = q.admin;
+    let n = ghi(user, move |tx| Box::pin(async move { du_lieu::luu_danh_muc(tx, &q, &dong, &con).await })).await?;
+    // Admin vừa chọn bộ phận cho tấm sân khấu, catwalk thì câu báo ở Nhóm dữ liệu mất ngay, không cần khởi động lại
+    if admin && n > 0 {
+        bo_phan_kt::chay_khi_khoi_dong(&main_pool()).await;
+    }
     Ok(da_luu(n))
 }
 

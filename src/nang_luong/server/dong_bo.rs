@@ -13,10 +13,11 @@ use super::doc_sheet::{bang_chu, doc, NgaySo};
 use crate::server::sheet_sync::parse::bao_cao_cot;
 use super::{loi_he_thong, NHOM};
 use crate::api::sheet_sync::{SyncChange, SyncLine, SyncPreview, MAX_LIST};
-use crate::nang_luong::cot::{theo_kind, FileNangLuong};
+use crate::nang_luong::cot::{can_co, theo_kind, FileNangLuong};
 use crate::nang_luong::logic::viet_so;
 use crate::server::auto_plan::today_vn;
 use crate::server::databases::routing;
+use crate::server::ghep_cot;
 use crate::server::ghi_sheet;
 use crate::server::import::report::IssueCode;
 use crate::server::sheet_sources::{self, SheetSourceRow};
@@ -89,7 +90,7 @@ fn mang(so: &[Option<f64>]) -> String {
 }
 
 async fn chay_trong(pool: &PgPool, actor: Uuid, src: &SheetSourceRow, f: &FileNangLuong, rows: &[Vec<Value>], commit: bool, xac_nhan: bool) -> Result<SyncPreview, SyncError> {
-    let kq = doc(f, rows, src.header_row, today_vn()).map_err(SyncError::Blocked)?;
+    let kq = doc(f, rows, src.header_row, today_vn(), &src.ghep_cot).map_err(SyncError::Blocked)?;
     let (canh_bao, bi_cat) = (kq.loi.iter().take(MAX_LIST).cloned().collect(), kq.loi.len() > MAX_LIST);
     let mut p = SyncPreview {
         ok: true,
@@ -212,7 +213,7 @@ pub async fn chay_du_lieu(pool: &PgPool, actor: Uuid, src: &SheetSourceRow, rows
         return Err(SyncError::Blocked("Nguồn này không phải nguồn Năng Lượng".into()));
     };
     let ket_qua = chay_trong(pool, actor, src, f, rows, commit, xac_nhan).await;
-    let cot = bao_cao_cot(&f.cot_sheet(), &bang_chu(rows), src.header_row);
+    let cot = bao_cao_cot(&can_co(f, &src.ghep_cot), &bang_chu(rows), src.header_row);
     let (bao_cao, ok) = match &ket_qua {
         Ok(p) => (RunReport::from_preview(p, cot), p.ok),
         Err(SyncError::Blocked(m)) => {
@@ -222,6 +223,9 @@ pub async fn chay_du_lieu(pool: &PgPool, actor: Uuid, src: &SheetSourceRow, rows
         Err(SyncError::Busy) | Err(SyncError::Db(_)) => return ket_qua,
     };
     source_issues::save_quiet(pool, src.id, &src.kind, RunKind::Sync, tu_dong, commit.then_some(ok), &bao_cao).await;
+    if commit && ok {
+        ghep_cot::nho(pool, src, &bang_chu(&rows[..rows.len().min(src.header_row.max(0) as usize + 1)])).await;
+    }
     ket_qua
 }
 
@@ -252,7 +256,7 @@ async fn doc_va_chay(pool: &PgPool, actor: Uuid, src: &SheetSourceRow, commit: b
         let email = sheets::service_account_email(GoogleApp::from_source_kind(&src.kind));
         sheets::user_message(&e, &src.sheet_id, &src.sheet_range, email.as_deref())
     };
-    let rows = match sheets::fetch_cells(GoogleApp::from_source_kind(&src.kind), &src.sheet_id, &src.sheet_range).await {
+    let rows = match sheets::fetch_cells(GoogleApp::from_source_kind(&src.kind), &src.sheet_id, &src.sheet_range).await.and_then(|r| ghep_cot::ap_nguon(r, src)) {
         Ok(rows) if !bang_chu(&rows).iter().flatten().all(|c| c.is_empty()) => Ok(rows),
         Ok(_) => Err(loi(SheetError::Empty)),
         Err(e) => Err(loi(e)),

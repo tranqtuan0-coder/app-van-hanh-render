@@ -8,6 +8,7 @@ pub mod departments;
 pub mod du_lieu_chung;
 pub mod equipment;
 pub mod export;
+pub mod ghep_cot;
 pub mod ghi_sheet;
 pub mod google_keys;
 pub mod gui_drive;

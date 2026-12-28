@@ -2,6 +2,8 @@
 //! thẻ điện thoại, file xuất và hướng dẫn cài đặt đều lấy từ đây. Tên cột theo Sheet người dùng gửi 15/12/2026.
 //! Cột "CHỈ SỐ CỦ" / "CHỈ SỐ CŨ" không dùng (người dùng: "sau này bỏ cột này").
 
+use crate::api::ghep_cot::{la_cot, Ghep};
+
 /// Tiền tố của `sheet_sources.kind` thuộc Năng Lượng.
 const KIND_PREFIX: &str = "energy_";
 
@@ -162,15 +164,48 @@ pub fn theo_slug(slug: &str) -> Option<&'static FileNangLuong> {
     FILES.iter().find(|f| f.slug == slug)
 }
 
+/// Cách app tính một cột số khi file không có cột đó. Số trong ngoặc là vị trí cột trong `so`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CachSo {
+    /// Chỉ số hôm nay trừ chỉ số lần trước, nhân hệ số
+    Chenh(usize),
+    Cong(&'static [usize]),
+    /// Nhân đơn giá người dùng nhập
+    NhanGia(usize),
+    /// Chính là đơn giá người dùng nhập
+    MotGia,
+    Nhan(usize, usize),
+    LichTiec,
+}
+
 impl FileNangLuong {
-    /// Cột Sheet phải có (mọi cột đều bắt buộc): Điện 15 · Nước thủy cục 6 · Điện W Cafe 9 · Nước thải 4.
+    /// `None` = app không tính được: cột phải lấy từ file hoặc bỏ qua.
+    pub fn cach_so(&self, k: usize) -> Option<CachSo> {
+        use CachSo::*;
+        let i = FILES.iter().position(|f| f.kind == self.kind)?;
+        Some(match (i, k) {
+            (DIEN, 3..=5) => Chenh(k - 3),
+            (DIEN, 6) => Cong(&[3, 4, 5]),
+            (DIEN, 7..=9) => NhanGia(k - 4),
+            (DIEN, 10) => Cong(&[7, 8, 9]),
+            (DIEN, SO_LINE) => LichTiec,
+            (NUOC_CAP | NUOC_THAI, 1) => Chenh(0),
+            (NUOC_CAP, 2) => MotGia,
+            (NUOC_CAP, 3) => Nhan(1, 2),
+            (W_CAFE, 1 | 3 | 5) => Chenh(k - 1),
+            (W_CAFE, 6) => Cong(&[1, 3, 5]),
+            _ => return None,
+        })
+    }
+
+    /// Các cột của file, chỉ NGÀY và cột tổng là bắt buộc: Điện 15 · Nước thủy cục 6 · Điện W Cafe 9 · Nước thải 4.
     pub fn cot_sheet(&self) -> Vec<(&'static str, bool)> {
         let mut v = vec![(COT_NGAY, true)];
         if self.co_su_kien {
-            v.push((COT_SU_KIEN, true));
+            v.push((COT_SU_KIEN, false));
         }
-        v.extend(self.so.iter().map(|c| (c.sheet, true)));
-        v.push((COT_NGUOI_NHAP, true));
+        v.extend(self.so.iter().enumerate().map(|(k, c)| (c.sheet, k == self.tong)));
+        v.push((COT_NGUOI_NHAP, false));
         v
     }
 
@@ -184,6 +219,21 @@ impl FileNangLuong {
         v.extend(self.nhap_them.iter().map(|k| so(k, false)));
         v
     }
+}
+
+/// Các cột phải có trong file theo cách ghép của nguồn: (tên cột, bắt buộc). Nguồn chưa có cách ghép thì cột nào cũng phải có:
+/// thiếu mà vẫn đồng bộ thì số đang có trong app bị xóa trống.
+pub fn can_co(f: &FileNangLuong, ghep: &Ghep) -> Vec<(&'static str, bool)> {
+    let cot = f.cot_sheet().into_iter();
+    if ghep.is_empty() {
+        return cot.map(|c| (c.0, true)).collect();
+    }
+    cot.filter_map(|(t, b)| match ghep.get(t) {
+        Some(v) if la_cot(v) => Some((t, true)),
+        Some(_) if t != COT_NGAY => None,
+        _ => b.then_some((t, true)),
+    })
+    .collect()
 }
 
 /// Một ô nhập tay. `khoa` = `so<vị trí cột>` hoặc `su_kien`, cũng là khóa trong hàng chờ ghi Sheet (KHÔNG đổi).
@@ -218,6 +268,31 @@ mod tests {
             assert!(la_nang_luong(f.kind));
             assert!(!f.cot_sheet().iter().any(|(c, _)| *c == "CHỈ SỐ CŨ" || *c == "CHỈ SỐ CỦ"));
         }
+    }
+
+    #[test]
+    fn cach_tinh_chi_dung_cot_dung_truoc() {
+        for f in &FILES {
+            for k in 0..f.so.len() {
+                let tu: Vec<usize> = match f.cach_so(k) {
+                    Some(CachSo::Chenh(a)) => {
+                        assert!(f.nhap.contains(&a), "{} {k}", f.ten);
+                        vec![a]
+                    }
+                    Some(CachSo::NhanGia(a)) => vec![a],
+                    Some(CachSo::Cong(ds)) => ds.to_vec(),
+                    Some(CachSo::Nhan(a, b)) => vec![a, b],
+                    Some(CachSo::MotGia | CachSo::LichTiec) => vec![],
+                    None => {
+                        assert!(f.nhap.contains(&k), "{} {k}", f.ten);
+                        vec![]
+                    }
+                };
+                assert!(tu.iter().all(|a| *a < k), "{} {k}", f.ten);
+            }
+        }
+        assert_eq!(FILES[DIEN].cach_so(8), Some(CachSo::NhanGia(4)));
+        assert_eq!(FILES[W_CAFE].cach_so(5), Some(CachSo::Chenh(4)));
     }
 
     #[test]

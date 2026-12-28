@@ -6,18 +6,19 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use chrono::{Datelike, NaiveDate};
 use leptos::prelude::ServerFnError;
 use serde_json::json;
-use sqlx::types::Uuid;
+use sqlx::types::{Json, Uuid};
 use sqlx::PgPool;
 
 use super::{loi_he_thong, NHOM};
 use crate::api::auth::require_admin;
+use crate::api::ghep_cot::{la_cot, la_tinh, Ghep};
 use crate::api::equipment::MutationResult;
 use crate::components::ui::day::Day;
 use crate::components::ui::tong_quan::due_label;
 use crate::components::ui::{Period, PeriodQuery, TodoItem, Tone};
 use crate::event_visual::api::{tiec_theo_ngay, TiecTheoNgay};
 use crate::nang_luong::api::{BatThuong, KieuBatThuong, KiemCaiDat, KiemLuu, MucKy, Ngay, TrungBinhLoai};
-use crate::nang_luong::cot::{FileNangLuong, So, DIEN, FILES, KINDS, SO_LINE, W_CAFE};
+use crate::nang_luong::cot::{FileNangLuong, So, COT_SU_KIEN, DIEN, FILES, KINDS, SO_LINE, W_CAFE};
 use crate::nang_luong::kiem::{LoaiNgay, Nguong, TrungBinh, LOAI_NGAY};
 use crate::nang_luong::logic::{tron, viet_so, MucNgay};
 use crate::server::auto_plan::today_vn;
@@ -53,21 +54,49 @@ pub struct MotNgay {
     pub line: Option<f64>,
 }
 
+/// Phần Sự kiện, Số line sảnh của một ngày trong file Điện.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Tay {
+    /// `None` = file không có cột SỰ KIỆN
+    pub chu: Option<String>,
+    pub line: Option<f64>,
+    /// File không có cột, người dùng chọn lấy từ Lịch tiệc
+    pub tinh_chu: bool,
+    pub tinh_line: bool,
+}
+
+impl Tay {
+    fn moi(chu: String, line: Option<f64>, ghep: Option<&Ghep>) -> Self {
+        let g = ghep.filter(|g| !g.is_empty());
+        let cua = |t: &str| g.map(|g| g.get(t).map_or("", String::as_str));
+        let (c, l) = (cua(COT_SU_KIEN), cua(FILES[DIEN].so[SO_LINE].sheet));
+        let tinh = |v: Option<&str>| v.is_some_and(|v| la_tinh(v).is_some());
+        Tay { chu: c.is_none_or(la_cot).then(|| chu.trim().to_string()), line, tinh_chu: tinh(c), tinh_line: tinh(l) }
+    }
+}
+
 pub struct Lich {
     pub tu_ngay: NaiveDate,
-    /// Đã gõ ở file Điện: chữ, số line
-    pub tay: HashMap<NaiveDate, (String, Option<f64>)>,
+    /// Từng ngày của file Điện
+    pub tay: HashMap<NaiveDate, Tay>,
     pub tiec: TiecTheoNgay,
 }
 
 impl Lich {
     /// `None` = không biết loại ngày: ngày cũ không có ở file Điện, ngày mới nằm ngoài khoảng Lịch tiệc có phiếu.
     pub fn cua(&self, ngay: NaiveDate) -> Option<MotNgay> {
-        let tay = |(chu, line): &(String, Option<f64>)| MotNgay { chu: chu.clone(), loai: LoaiNgay::tu_chu(chu), line: *line };
-        if ngay < self.tu_ngay {
-            return self.tay.get(&ngay).map(tay);
+        let t = self.tay.get(&ngay);
+        let tay = |t: &Tay| t.chu.as_ref().map(|chu| MotNgay { chu: chu.clone(), loai: LoaiNgay::tu_chu(chu), line: t.line });
+        if ngay >= self.tu_ngay {
+            return self.tu_lich(ngay).or_else(|| t.filter(|t| t.chu.as_ref().is_some_and(|c| !c.is_empty())).and_then(tay));
         }
-        self.tu_lich(ngay).or_else(|| self.tay.get(&ngay).filter(|(chu, _)| !chu.is_empty()).map(tay))
+        let t = t?;
+        let lich = if t.tinh_chu || t.tinh_line { self.tu_lich(ngay) } else { None };
+        let mut n = if t.tinh_chu { MotNgay { line: t.line, ..lich.clone()? } } else { tay(t)? };
+        if t.tinh_line {
+            n.line = lich.and_then(|l| l.line);
+        }
+        Some(n)
     }
 
     /// Chỉ theo Lịch tiệc.
@@ -85,10 +114,12 @@ impl Lich {
 
     /// Chữ, số line đã gõ ở file Điện lệch Lịch tiệc. Ô Sự kiện trống của ngày tự lấy, ô số line trống: bỏ qua.
     fn lech(&self, ngay: NaiveDate, cd: &CaiDat) -> Option<String> {
-        let (Some((chu, line)), Some(lich)) = (self.tay.get(&ngay), self.tu_lich(ngay)) else { return None };
+        let (Some(Tay { chu, line, .. }), Some(lich)) = (self.tay.get(&ngay), self.tu_lich(ngay)) else { return None };
+        let khong_cot = chu.is_none();
+        let chu = chu.as_deref().unwrap_or_default();
         let mut ra = Vec::new();
         let co_go = !chu.is_empty() || ngay < self.tu_ngay;
-        if cd.doi_su_kien && co_go && (LoaiNgay::tu_chu(chu) == LoaiNgay::Event) != (lich.loai == LoaiNgay::Event) {
+        if cd.doi_su_kien && !khong_cot && co_go && (LoaiNgay::tu_chu(chu) == LoaiNgay::Event) != (lich.loai == LoaiNgay::Event) {
             let go = if chu.is_empty() { "để trống".to_string() } else { format!("ghi \"{chu}\"") };
             ra.push(format!("Sự kiện {go}, Lịch tiệc: {}", lich.chu));
         }
@@ -101,13 +132,13 @@ impl Lich {
     }
 }
 
-type HangDien = (NaiveDate, String, Vec<Option<f64>>);
+type HangDien = (NaiveDate, String, Vec<Option<f64>>, Uuid);
 
 /// Lịch của khoảng `tu`–`den`. Lịch tiệc đọc lỗi thì ghi log và coi như chưa có phiếu: trang số liệu vẫn mở được.
 pub async fn lich(pool: &PgPool, tu_ngay: NaiveDate, tu: NaiveDate, den: NaiveDate) -> Result<Lich, sqlx::Error> {
     let nhom = routing::pool_or(NHOM, pool);
     let dien = sqlx::query_as::<_, HangDien>(
-        "SELECT DISTINCT ON (ngay) ngay, su_kien, so FROM nang_luong_ngay WHERE loai = $1 AND ngay BETWEEN $2 AND $3 ORDER BY ngay, ghi_luc DESC, source_id",
+        "SELECT DISTINCT ON (ngay) ngay, su_kien, so, source_id FROM nang_luong_ngay WHERE loai = $1 AND ngay BETWEEN $2 AND $3 ORDER BY ngay, ghi_luc DESC, source_id",
     )
     .bind(KINDS[DIEN])
     .bind(tu)
@@ -119,8 +150,10 @@ pub async fn lich(pool: &PgPool, tu_ngay: NaiveDate, tu: NaiveDate, den: NaiveDa
             TiecTheoNgay::default()
         })
     };
-    let (dien, tiec) = tokio::join!(dien, tiec);
-    let tay = dien?.into_iter().map(|(d, chu, so)| (d, (chu.trim().to_string(), so.get(SO_LINE).copied().flatten()))).collect();
+    let ghep = sqlx::query_as::<_, (Uuid, Json<Ghep>)>("SELECT id, ghep_cot FROM sheet_sources WHERE kind = $1").bind(KINDS[DIEN]).fetch_all(pool);
+    let (dien, tiec, ghep) = tokio::join!(dien, tiec, ghep);
+    let ghep: HashMap<Uuid, Json<Ghep>> = ghep?.into_iter().collect();
+    let tay = dien?.into_iter().map(|(d, chu, so, id)| (d, Tay::moi(chu, so.get(SO_LINE).copied().flatten(), ghep.get(&id).map(|g| &g.0)))).collect();
     Ok(Lich { tu_ngay, tay, tiec })
 }
 

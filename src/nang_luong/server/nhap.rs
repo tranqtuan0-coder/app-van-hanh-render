@@ -13,6 +13,7 @@ use crate::api::auth::{feature_allowed, require_user};
 use crate::server::han_sua;
 use crate::server::auth::users::AuthUser;
 use crate::api::equipment::MutationResult;
+use crate::api::ghep_cot::la_cot;
 use crate::nang_luong::api::{DongCho, NgayTruoc, NhapNgay};
 use crate::nang_luong::cot::{FileNangLuong, FILES};
 use crate::server::auto_plan::today_vn;
@@ -97,6 +98,24 @@ pub async fn luu(pool: &PgPool, f: &'static FileNangLuong, nguoi: Uuid, ten_nguo
     // Ngày mới: Sự kiện, Số line sảnh tự lấy từ Lịch tiệc, không nhận gõ tay
     let tu_lich = super::kiem::cai_dat(pool).await?.tu_ngay;
     let cac_o: Vec<_> = f.o_nhap().into_iter().filter(|o| o.bat_buoc || ngay < tu_lich).collect();
+    // Nhiều file đang bật: ngày đã có thì sửa ở đúng file có ngày đó
+    let nguon = hang_cho::nguon_bat(pool, f.kind).await?;
+    let co: Option<DongApp> = sqlx::query_as("SELECT ngay, su_kien, so, source_id FROM nang_luong_ngay WHERE source_id = ANY($1) AND loai = $2 AND ngay = $3 ORDER BY ghi_luc DESC, source_id LIMIT 1")
+        .bind(nguon.iter().map(|s| s.id).collect::<Vec<_>>())
+        .bind(f.kind)
+        .bind(ngay)
+        .fetch_optional(&routing::pool_or(NHOM, pool))
+        .await?;
+    let source = co.as_ref().map_or(source, |d| d.3);
+    // Ô không có cột trong file thì không có chỗ ghi
+    let ghep = nguon.iter().find(|s| s.id == source).map(|s| s.ghep_cot.0.clone()).unwrap_or_default();
+    let (cac_o, khong_cot): (Vec<_>, Vec<_>) = cac_o.into_iter().partition(|o| ghep.is_empty() || ghep.get(o.sheet).is_some_and(|v| la_cot(v)));
+    if let Some(o) = khong_cot.iter().find(|o| n.o.get(&o.khoa).is_some_and(|v| !clean(v).is_empty())) {
+        return hong(format!("File không có cột {}, app không ghi được ô này.", o.ten));
+    }
+    if !cac_o.iter().any(|o| o.bat_buoc) {
+        return hong("File không có cột chỉ số nào, app không nhập được trang này.".into());
+    }
     let mut nhap = Nhap::new();
     for o in &cac_o {
         let go = n.o.get(&o.khoa).map(|v| clean(v)).unwrap_or_default();
@@ -113,15 +132,6 @@ pub async fn luu(pool: &PgPool, f: &'static FileNangLuong, nguoi: Uuid, ten_nguo
         }
         nhap.insert(o.khoa.clone(), v);
     }
-    // Nhiều file đang bật: ngày đã có thì sửa ở đúng file có ngày đó
-    let bat: Vec<Uuid> = hang_cho::nguon_bat(pool, f.kind).await?.iter().map(|s| s.id).collect();
-    let co: Option<DongApp> = sqlx::query_as("SELECT ngay, su_kien, so, source_id FROM nang_luong_ngay WHERE source_id = ANY($1) AND loai = $2 AND ngay = $3 ORDER BY ghi_luc DESC, source_id LIMIT 1")
-        .bind(&bat)
-        .bind(f.kind)
-        .bind(ngay)
-        .fetch_optional(&routing::pool_or(NHOM, pool))
-        .await?;
-    let source = co.as_ref().map_or(source, |d| d.3);
     let ma = ngay.to_string();
     let hien_ngay = ngay_hien(&ma);
     let viec = |v: &str, khoa: &str, cu: String, moi: String, du_lieu: Option<Value>| Viec {

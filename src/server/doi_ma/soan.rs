@@ -76,7 +76,10 @@ fn cac_dong(b: &Bo, l: &LocDoi) -> (Vec<DongDoi>, HashMap<Uuid, String>) {
 }
 
 pub async fn trang(main: &PgPool, nguoi: Uuid, l: &LocDoi) -> Result<TrangDoi, sqlx::Error> {
-    let (b, do_dang) = tokio::try_join!(doc(main, nguoi), ma_thiet_bi::dang_do(main))?;
+    let bo_phan = sqlx::query_scalar::<_, String>("SELECT code FROM departments WHERE is_active ORDER BY sort_order, lower(name)").fetch_all(main);
+    let (b, do_dang, bo_phan) = tokio::try_join!(doc(main, nguoi), ma_thiet_bi::dang_do(main), bo_phan)?;
+    let mut dau_ma_ds: Vec<String> = bo_phan.iter().filter_map(|m| kiem::dau_ma(&m.replace('_', ""))).collect();
+    dau_ma_ds.dedup();
     let (dong, nhac) = cac_dong(&b, l);
     let mut nhom: Vec<String> = b.ds.iter().map(|t| t.nhom.clone()).collect();
     nhom.sort();
@@ -90,6 +93,8 @@ pub async fn trang(main: &PgPool, nguoi: Uuid, l: &LocDoi) -> Result<TrangDoi, s
         so_nhac: nhac.len(),
         nhom,
         do_dang,
+        dau_ma: kiem::dau_dang_dung(&b.ds),
+        dau_ma_ds,
     })
 }
 
@@ -134,7 +139,8 @@ pub async fn bo_het(main: &PgPool, nguoi: Uuid) -> Result<KetQua, sqlx::Error> {
 }
 
 /// Điền ID gợi ý cho các dòng theo bộ lọc mà ô ID mới còn trống.
-pub async fn goi_y(main: &PgPool, nguoi: Uuid, l: &LocDoi) -> Result<KetQua, sqlx::Error> {
+pub async fn goi_y(main: &PgPool, nguoi: Uuid, l: &LocDoi, dau: &str) -> Result<KetQua, sqlx::Error> {
+    let Some(dau) = kiem::dau_ma(dau) else { return Ok(KetQua::loi("Đầu mã chỉ gồm chữ không dấu và số, tối đa 12 ký tự.")) };
     let b = doc(main, nguoi).await?;
     let co: HashSet<String> = cac_dong(&b, l).0.into_iter().filter(|d| d.ma_moi.is_empty()).map(|d| d.id).collect();
     let chon: Vec<&Tb> = b.ds.iter().filter(|t| co.contains(&t.id.to_string())).collect();
@@ -142,7 +148,7 @@ pub async fn goi_y(main: &PgPool, nguoi: Uuid, l: &LocDoi) -> Result<KetQua, sql
     da_co.extend(b.nhap.values().map(|n| n.0.clone()));
     da_co.extend(b.la.iter().cloned());
     let moi: Vec<(Uuid, String, String)> =
-        kiem::goi_y(&chon, da_co, &b.bang).into_iter().map(|(id, ma)| (id, ma, b.nhap.get(&id).map(|n| n.1.clone()).unwrap_or_default())).collect();
+        kiem::goi_y(&dau, &chon, da_co, &b.bang).into_iter().map(|(id, ma)| (id, ma, b.nhap.get(&id).map(|n| n.1.clone()).unwrap_or_default())).collect();
     ghi(main, nguoi, &moi).await?;
     Ok(KetQua { ok: true, message: if moi.is_empty() { "Không còn dòng nào cần gợi ý.".into() } else { format!("Đã gợi ý ID cho {} thiết bị.", moi.len()) }, ..Default::default() })
 }

@@ -63,6 +63,8 @@ pub enum SheetError {
     ApiDisabled,
     /// File là Excel (.xlsx) lưu trên Drive, không phải Google Sheet gốc.
     NotGoogleSheet,
+    /// Cột người dùng đã chọn không còn trong file; chữ = câu báo (`ghep_cot::ap`).
+    MatCot(String),
     Other(u16),
 }
 
@@ -199,6 +201,7 @@ pub fn user_message(e: &SheetError, sheet_id: &str, range: &str, sa_email: Optio
             "File này là Excel (.xlsx) lưu trên Drive, không phải Google Sheet gốc. Mở file, chọn Tệp → Lưu dưới dạng Google Trang tính, rồi dùng ID của file mới."
                 .to_string()
         }
+        SheetError::MatCot(m) => m.clone(),
         SheetError::Other(s) => format!("Google trả lỗi {s}. Thử lại sau."),
     }
 }

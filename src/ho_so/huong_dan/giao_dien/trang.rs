@@ -59,10 +59,12 @@ struct Loc {
 fn Body(v: HdView, open: RwSignal<Option<Mo>>, loc: Loc) -> impl IntoView {
     let features = expect_context::<FeaturesContext>();
     let can_add = v.can_add;
+    let nhom_co = StoredValue::new(v.co_nhom.then(|| v.groups.iter().map(|g| g.0.clone()).collect::<Vec<_>>()));
     let show_add = move || can_add && feature_visible(features, Some("hoso.guide_add"));
     let Loc { group, device, q } = loc;
     let rows = StoredValue::new(v.rows.clone());
     let total = v.rows.len();
+    let co_nhom = v.co_nhom;
 
     let head = view! {
         <div class="hd-head">
@@ -74,12 +76,12 @@ fn Body(v: HdView, open: RwSignal<Option<Mo>>, loc: Loc) -> impl IntoView {
                 prop:value=move || q.get()
                 on:input=move |ev| q.set(event_target_value(&ev))
             />
-            <select class="hd-in hd-dev" aria-label="Thiết bị" on:change=move |ev| device.set(event_target_value(&ev))>
-                <option value="">"Tất cả thiết bị"</option>
+            <select class="hd-in hd-dev" aria-label=crate::giao_dien::ten_cot(crate::giao_dien::THIET_BI_HUONG_DAN, "Thiết bị") on:change=move |ev| device.set(event_target_value(&ev))>
+                <option value="">{crate::giao_dien::tat_ca(crate::giao_dien::THIET_BI_HUONG_DAN, "Tất cả thiết bị")}</option>
                 {v.devices.iter().map(|(c, l)| view! { <option value=c.clone() selected=device.get_untracked() == *c>{l.clone()}</option> }).collect_view()}
             </select>
             {move || show_add().then(|| view! {
-                <button type="button" class="hd-add" on:click=move |_| open.set(Some(Mo::Moi))>
+                <button type="button" class="hd-add" on:click=move |_| open.set(Some(Mo::Moi(nhom_co.get_value())))>
                     <span class="hd-wide">"+ Thêm hướng dẫn"</span>
                     <span class="hd-narrow">"+ Thêm"</span>
                 </button>
@@ -91,7 +93,7 @@ fn Body(v: HdView, open: RwSignal<Option<Mo>>, loc: Loc) -> impl IntoView {
         return view! {
             {head}
             <div class="hs-note info">
-                "Chưa khai báo nguồn dữ liệu cho Hồ sơ. Admin vào "
+                "Chưa chọn nguồn cho Hướng dẫn vận hành. Admin vào "
                 <A href="/settings?tab=sources">"Cài đặt → Cài đặt dữ liệu → Hồ sơ kỹ thuật"</A>
                 "."
             </div>
@@ -120,16 +122,16 @@ fn Body(v: HdView, open: RwSignal<Option<Mo>>, loc: Loc) -> impl IntoView {
     let mut chips: Vec<AnyView> =
         v.groups.iter().enumerate().map(|(i, (g, n))| chip(g.clone(), g.clone(), *n, format!("t{}", i % TONES)).into_any()).collect();
     if v.other > 0 {
-        chips.push(chip("Khác".into(), OTHER.into(), v.other, "tx".into()).into_any());
+        chips.push(chip("Chưa ghi".into(), OTHER.into(), v.other, "tx".into()).into_any());
     }
     chips.push(chip("Tất cả".into(), String::new(), total, "all".into()).into_any());
 
     view! {
         {head}
-        <div class="hd-groups" role="group" aria-label="Lọc theo nhóm">{chips}</div>
+        {co_nhom.then(|| view! { <div class="hd-groups" role="group" aria-label=crate::giao_dien::ten_cot(crate::giao_dien::NHOM_HUONG_DAN, "Nhóm")><b class="hd-nhan">{crate::giao_dien::ten_cot(crate::giao_dien::NHOM_HUONG_DAN, "Nhóm")}</b>{chips}</div> })}
         <div class="hd-list">
             <div class="hd-cols">
-                <span>"STT"</span><span>"Tên hướng dẫn"</span><span>"Nhóm"</span><span>"Thiết bị"</span><span>"Phiên bản"</span><span>"Cập nhật"</span><span></span>
+                <span>"STT"</span><span>"Tên hướng dẫn"</span><span>{crate::giao_dien::ten_cot(crate::giao_dien::NHOM_HUONG_DAN, "Nhóm")}</span><span>{crate::giao_dien::ten_cot(crate::giao_dien::THIET_BI_HUONG_DAN, "Thiết bị")}</span><span>"Phiên bản"</span><span>"Cập nhật"</span><span></span>
             </div>
             {move || {
                 let (g, d, s) = (group.get(), device.get(), q.get());

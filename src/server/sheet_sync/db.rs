@@ -15,10 +15,11 @@ use super::parse::{
 use crate::api::sheet_sync::{
     SyncChange, SyncColumn, SyncLine, SyncPreview, SyncUnknown, SyncUnsaved, MAX_LIST,
 };
+use crate::server::ghep_cot;
 use crate::server::ghi_sheet::{self, nghi_doi_id};
 use crate::server::ma_thiet_bi::{self, BangMa};
 use crate::server::import::report::{count, issue_dtos, Issue, Severity};
-use crate::server::import::text::key;
+use crate::server::import::text::{key, khoa_id};
 use crate::server::sheet_sources::{self, SheetSourceRow};
 use crate::server::sheets::{self, GoogleApp, SheetError};
 use crate::server::databases::lookup::{self, BAO_TRI, SUA_CHUA, THIET_BI};
@@ -149,6 +150,9 @@ pub async fn run_rows_labeled(
     let result = run_rows_inner(pool, actor, src, rows, opts).await;
     // TASK-182: keep the problems of this run (after the run's own transaction ended; takes the sync lock itself).
     crate::server::source_issues::record_outcome(pool, src, auto, opts.commit, &result, rows).await;
+    if opts.commit && result.as_ref().is_ok_and(|p| p.ok) {
+        ghep_cot::nho(pool, src, rows).await;
+    }
     result
 }
 
@@ -185,8 +189,11 @@ async fn run_rows_inner(
     Ok(p)
 }
 
+/// Nhóm của thiết bị mới khi file không có cột nhóm.
+pub const CHUA_PHAN_NHOM: &str = "Chưa phân nhóm";
+
 pub async fn fetch(src: &SheetSourceRow) -> Result<Vec<Vec<String>>, SyncError> {
-    match sheets::fetch_values(GoogleApp::from_source_kind(&src.kind), &src.sheet_id, &src.sheet_range).await {
+    match sheets::fetch_values(GoogleApp::from_source_kind(&src.kind), &src.sheet_id, &src.sheet_range).await.and_then(|r| ghep_cot::ap_nguon(r, src)) {
         Ok(rows) if rows.iter().all(|r| r.iter().all(|c| c.trim().is_empty())) => Err(SyncError::Blocked(
             sheets::user_message(&SheetError::Empty, &src.sheet_id, &src.sheet_range, None),
         )),
@@ -448,10 +455,30 @@ async fn sync_equipment(
             r.name = t.to_string();
         }
     }
+    // File không có cột nào thì giữ dữ liệu cột đó trong app; thiết bị mới chưa rõ nhóm vào "Chưa phân nhóm"
+    let dang_co: HashMap<String, &ExistingEquipment> = existing.iter().map(|e| (key(&e.code), e)).collect();
+    let thieu = |f: &str| parsed.mapping.idx(f).is_none();
+    let (t_nhom, t_loai, t_ma, t_vi_tri, t_model) = (thieu("group"), thieu("type_label"), thieu("device_code"), thieu("location"), thieu("model_code"));
+    for r in &mut parsed.rows {
+        let e = dang_co.get(&key(&r.code));
+        if t_nhom {
+            r.group = e.map_or(CHUA_PHAN_NHOM.to_string(), |e| e.group.clone());
+        }
+        for (t, o, cu) in [
+            (t_loai, &mut r.type_label, e.and_then(|e| e.type_label.clone())),
+            (t_ma, &mut r.device_code, e.and_then(|e| e.device_code.clone())),
+            (t_vi_tri, &mut r.location, e.and_then(|e| e.location.clone())),
+            (t_model, &mut r.model_code, e.and_then(|e| e.model_code.clone())),
+        ] {
+            if t {
+                *o = cu;
+            }
+        }
+    }
 
     let mut plan = plan_equipment(&existing, &hidden, &parsed.rows);
     // Trùng ID trên Sheet: không nhận, nhưng cũng không phải "không có trên Sheet"
-    plan.not_in_sheet.retain(|c| !parsed.trung.contains(&key(c)));
+    plan.not_in_sheet.retain(|c| !parsed.trung.contains(&khoa_id(c)));
 
     // Large change: a human must confirm (tick in the dialog). Scheduler runs never confirm.
     let matched = plan.updates.len() + plan.unchanged;

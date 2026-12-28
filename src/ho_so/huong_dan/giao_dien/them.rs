@@ -4,6 +4,7 @@
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use crate::components::toast::Toasts;
+use crate::components::ui::o_chon_go::OChonGo;
 use crate::ho_so::api::*;
 use crate::ho_so::giao_dien::khung::err_text;
 use crate::ho_so::logic::{fold, too_large_text, MAX_UPLOAD_BYTES};
@@ -12,20 +13,33 @@ use crate::ho_so::upload;
 /// Cửa sổ đang mở: thêm hướng dẫn mới, hoặc thêm file cho hướng dẫn `HdRow`.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Mo {
-    Moi,
+    /// Các nhóm đang có trong file; `None` = file không có cột nhóm
+    Moi(Option<Vec<String>>),
     File(HdRow),
 }
 
 #[component]
 pub(super) fn ThemHuongDan(mo: Mo, on_close: Callback<()>, on_saved: Callback<()>) -> impl IntoView {
-    let title = match &mo { Mo::Moi => "Thêm hướng dẫn", Mo::File(_) => "Thêm file hướng dẫn" };
+    let title = match &mo { Mo::Moi(_) => "Thêm hướng dẫn", Mo::File(_) => "Thêm file hướng dẫn" };
     let body = match mo {
-        Mo::Moi => {
+        Mo::Moi(nhom) => {
             let opts = Resource::new(|| (), |_| hoso_hd_options());
             view! {
                 <Suspense fallback=|| view! { <p class="hs-loading">"Đang tải…"</p> }>
                     {move || opts.get().map(|r| match r {
-                        Ok(o) => view! { <Form o=Some(o) row=None on_close=on_close on_saved=on_saved /> }.into_any(),
+                        Ok(mut o) => {
+                            // Nhóm trong file đứng trước, rồi tới nhóm của Danh sách thiết bị chưa có trong file
+                            let co = nhom.clone();
+                            let them = std::mem::take(&mut o.groups);
+                            let co_nhom = co.is_some();
+                            o.groups = co.unwrap_or_default();
+                            for g in them.into_iter().filter(|_| co_nhom) {
+                                if !o.groups.iter().any(|x| fold(x) == fold(&g)) {
+                                    o.groups.push(g);
+                                }
+                            }
+                            view! { <Form o=Some(o) row=None co_nhom=co_nhom on_close=on_close on_saved=on_saved /> }.into_any()
+                        }
                         Err(e) => view! {
                             <p class="hs-note err" role="alert">{err_text(&e)}</p>
                             <div class="hd-act2"><button type="button" class="hd-btn" on:click=move |_| on_close.run(())>"Đóng"</button></div>
@@ -36,7 +50,7 @@ pub(super) fn ThemHuongDan(mo: Mo, on_close: Callback<()>, on_saved: Callback<()
             }
             .into_any()
         }
-        Mo::File(r) => view! { <Form o=None row=Some(r) on_close=on_close on_saved=on_saved /> }.into_any(),
+        Mo::File(r) => view! { <Form o=None row=Some(r) co_nhom=false on_close=on_close on_saved=on_saved /> }.into_any(),
     };
     view! {
         <div class="hs-modal hd" role="dialog" aria-modal="true">
@@ -51,7 +65,7 @@ pub(super) fn ThemHuongDan(mo: Mo, on_close: Callback<()>, on_saved: Callback<()
 
 /// `o` có = hướng dẫn mới; `row` có = thêm file cho hướng dẫn đó.
 #[component]
-fn Form(o: Option<HdOptions>, row: Option<HdRow>, on_close: Callback<()>, on_saved: Callback<()>) -> impl IntoView {
+fn Form(o: Option<HdOptions>, row: Option<HdRow>, co_nhom: bool, on_close: Callback<()>, on_saved: Callback<()>) -> impl IntoView {
     let is_new = row.is_none();
     let max_mb = o.as_ref().map(|o| o.max_mb).unwrap_or(MAX_UPLOAD_BYTES / 1_048_576);
     let groups = o.as_ref().map(|o| o.groups.clone()).unwrap_or_default();
@@ -77,8 +91,8 @@ fn Form(o: Option<HdOptions>, row: Option<HdRow>, on_close: Callback<()>, on_sav
             msg.set(Some((false, "Chưa nhập tên hướng dẫn.".into())));
             return;
         }
-        if is_new && group.get_untracked().is_empty() {
-            msg.set(Some((false, "Chưa chọn nhóm.".into())));
+        if co_nhom && group.get_untracked().trim().is_empty() {
+            msg.set(Some((false, format!("Chưa chọn {}.", crate::giao_dien::ten_cot(crate::giao_dien::NHOM_HUONG_DAN, "Nhóm")))));
             return;
         }
         let Some((fname, size)) = file_info.get_untracked() else {
@@ -119,12 +133,13 @@ fn Form(o: Option<HdOptions>, row: Option<HdRow>, on_close: Callback<()>, on_sav
         });
     };
 
-    // Mã thiết bị: thiết bị của nhóm đang chọn (chưa chọn nhóm = mọi thiết bị).
+    // Mã thiết bị: thiết bị của nhóm đang chọn; nhóm không có trong Danh sách thiết bị = mọi thiết bị.
     let device_opts = move || {
         let g = fold(&group.get());
         devices.with_value(|ds| {
+            let co_tb = ds.iter().any(|d| fold(&d.group) == g);
             ds.iter()
-                .filter(|d| g.is_empty() || fold(&d.group) == g)
+                .filter(|d| !co_tb || fold(&d.group) == g)
                 .map(|d| view! { <option value=d.code.clone()>{format!("{} · {}", d.code, d.name)}</option> })
                 .collect_view()
         })
@@ -134,19 +149,12 @@ fn Form(o: Option<HdOptions>, row: Option<HdRow>, on_close: Callback<()>, on_sav
         view! {
             <label for="hd-ten">"Tên hướng dẫn *"</label>
             <input id="hd-ten" class="hd-in" type="text" maxlength="150" prop:value=move || name.get() on:input=move |ev| name.set(event_target_value(&ev)) />
-            <label for="hd-nhom">"Nhóm *"</label>
-            <select
-                id="hd-nhom"
-                class="hd-in"
-                on:change=move |ev| {
-                    group.set(event_target_value(&ev));
-                    device.set(String::new());
-                }
-            >
-                <option value="">"— chọn nhóm —"</option>
-                {groups.into_iter().map(|g| view! { <option value=g.clone()>{g.clone()}</option> }).collect_view()}
-            </select>
-            <label for="hd-tb">"Mã thiết bị"</label>
+            {co_nhom.then(|| view! {
+                <label>{format!("{} *", crate::giao_dien::ten_cot(crate::giao_dien::NHOM_HUONG_DAN, "Nhóm"))}</label>
+                <OChonGo nhan=crate::giao_dien::ten_cot(crate::giao_dien::NHOM_HUONG_DAN, "Nhóm") lop="hd-in" goi="Chọn hoặc gõ mới" gia_tri=group ds=Signal::stored(groups)
+                    on_doi=Callback::new(move |v| { group.set(v); device.set(String::new()); }) />
+            })}
+            <label for="hd-tb">{crate::giao_dien::ten_cot(crate::giao_dien::THIET_BI_HUONG_DAN, "Mã thiết bị")}</label>
             <select id="hd-tb" class="hd-in" prop:value=move || device.get() on:change=move |ev| device.set(event_target_value(&ev))>
                 <option value="">"— không chọn —"</option>
                 {device_opts}

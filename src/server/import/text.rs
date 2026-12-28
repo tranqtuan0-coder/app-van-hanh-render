@@ -22,6 +22,30 @@ pub fn key(s: &str) -> String {
     clean(s).to_uppercase()
 }
 
+/// Khóa so ID: không phân biệt hoa thường, bỏ mọi khoảng trắng và ký tự ẩn hay dính theo khi chép ("ac - 01" = "AC-01").
+pub fn khoa_id(s: &str) -> String {
+    key(s).chars().filter(|c| !c.is_whitespace() && !matches!(c, '\u{200B}'..='\u{200F}' | '\u{2060}' | '\u{FEFF}' | '\u{00AD}')).collect()
+}
+
+/// Các ID đang có trong app, để ID gõ khác khoảng trắng trong file về đúng một ID.
+#[derive(Debug, Default, Clone)]
+pub struct SoId(std::collections::HashMap<String, Vec<String>>);
+
+impl SoId {
+    pub fn them(&mut self, id: &str) {
+        let v = self.0.entry(khoa_id(id)).or_default();
+        if !v.iter().any(|x| key(x) == key(id)) {
+            v.push(id.to_string());
+        }
+    }
+
+    /// ID trong app của `id`. Trùng nguyên chữ thì lấy đúng ID đó; hai ID chỉ khác khoảng trắng mà không trùng ID nào thì không đoán.
+    pub fn tim(&self, id: &str) -> Option<&str> {
+        let v = self.0.get(&khoa_id(id))?;
+        v.iter().find(|x| key(x) == key(id)).or_else(|| v.first().filter(|_| v.len() == 1)).map(String::as_str)
+    }
+}
+
 /// "6 tháng" -> 6, "1 năm" -> 12. Không hiểu hoặc ngoài khoảng 1..=12 thì trả `None`.
 pub fn parse_frequency(label: &str) -> Option<i32> {
     let lower = clean(label).to_lowercase();
@@ -71,5 +95,22 @@ mod tests {
         assert_eq!(clean("  Dàn   lạnh \u{a0}01 "), "Dàn lạnh 01");
         assert_eq!(key("Điện lạnh"), key("ĐIỆN LẠNH"));
         assert_eq!(clean_opt("   "), None);
+    }
+}
+#[cfg(test)]
+mod so_id_tests {
+    use super::*;
+
+    #[test]
+    fn id_khong_phan_biet_hoa_thuong_va_khoang_trang() {
+        for x in ["AC-01", " ac-01 ", "Ac - 01", "AC\u{a0}-01", "AC-01\u{200b}"] {
+            assert_eq!(khoa_id(x), "AC-01", "{x:?}");
+        }
+        let mut s = SoId::default();
+        s.them("AC 01");
+        assert_eq!((s.tim("ac01"), s.tim("AC-01")), (Some("AC 01"), None));
+        // Đã có hai ID chỉ khác khoảng trắng: đúng chữ mới nhận
+        s.them("AC01");
+        assert_eq!((s.tim("ac01"), s.tim("AC 01"), s.tim("A C01")), (Some("AC01"), Some("AC 01"), None));
     }
 }

@@ -12,8 +12,17 @@ const DOORS: [&str; 6] = ["api", "pages", "ui", "http", "sync", "bao_cao"];
 
 /// Phần còn lại của ứng dụng mà gói Hồ sơ kỹ thuật được phép dùng (đường dẫn `crate::<nhóm>::<module>`).
 /// Muốn bám thêm vào module khác phải thêm dòng ở đây, để việc đó là có chủ ý.
-const ALLOWED_OUTWARD: [&str; 21] = [
+const ALLOWED_OUTWARD: [&str; 30] = [
     // Tên thẻ, tên mục do Admin đặt ở Cài đặt giao diện
+    "giao_dien::ten_cot", // nhãn bộ lọc theo tên cột trong file
+    "giao_dien::tat_ca",
+    "giao_dien::LOAI_HO_SO",
+    "giao_dien::NHOM_HUONG_DAN",
+    "giao_dien::THIET_BI_HUONG_DAN",
+    "api::ghep_cot", // chọn cột của file (Ghép cột)
+    "server::ghep_cot",
+    "api::giao_dien", // ghi nhãn bộ lọc theo tên cột vừa chọn
+    "server::giao_dien",
     "giao_dien::ten_muc",
     "server::ma_thiet_bi", // ID cũ của thiết bị đã đổi ID
     "server::gui_drive", // tài khoản Google của người gửi ảnh, file

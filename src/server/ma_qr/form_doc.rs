@@ -12,6 +12,7 @@ use tokio::sync::Semaphore;
 use super::mau::{doc_nguon, tach};
 use crate::server::auth::users;
 use crate::server::chuyen_doi::tinh::Nguon;
+use crate::server::import::text::khoa_id;
 use crate::tool::kieu_form::*;
 use crate::tool::kieu_qr::NguonQr;
 
@@ -56,20 +57,21 @@ pub fn rut(n: &Nguon, cot_ma: &str, can: &[String]) -> Result<Rut, String> {
     let vt = can.iter().map(|c| vi_tri(dau, c)).collect::<Result<Vec<_>, _>>()?;
     let mut ra = Rut { cot: can.to_vec(), ..Default::default() };
     for d in dong.iter().filter(|d| !d[m].is_empty()) {
-        ra.dong.entry(d[m].to_uppercase()).or_default().push(vt.iter().map(|i| d[*i].clone()).collect());
+        ra.dong.entry(khoa_id(&d[m])).or_default().push(vt.iter().map(|i| d[*i].clone()).collect());
     }
     Ok(ra)
 }
 
 impl Rut {
     pub fn co(&self, ma: &str) -> bool {
-        self.dong.contains_key(&ma.to_uppercase())
+        self.dong.contains_key(&khoa_id(ma))
     }
 
     /// Dữ liệu của một ô cho các mã (một thiết bị có thể có vài ID cũ).
     pub fn lay(&self, o: &O, ma: &[String]) -> OMo {
         let i = |c: &str| self.cot.iter().position(|x| x == c);
-        let dong: Vec<&Vec<String>> = ma.iter().filter_map(|m| self.dong.get(m)).flatten().collect();
+        let khoa: std::collections::BTreeSet<String> = ma.iter().map(|m| khoa_id(m)).collect();
+        let dong: Vec<&Vec<String>> = khoa.iter().filter_map(|m| self.dong.get(m)).flatten().collect();
         let mut ra = OMo { o: o.clone(), ..Default::default() };
         if o.loai == LoaiO::Hien {
             ra.gia_tri = i(&o.cot).and_then(|i| dong.first().map(|d| d[i].clone())).unwrap_or_default();

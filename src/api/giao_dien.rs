@@ -4,6 +4,20 @@ use leptos::prelude::*;
 
 use crate::giao_dien::GiaoDien;
 
+/// Tên cột trong file đang dùng cho nhãn bộ lọc.
+#[server]
+pub async fn giao_dien_cot() -> Result<std::collections::BTreeMap<String, String>, ServerFnError> {
+    crate::api::auth::require_admin().await?;
+    Ok(crate::giao_dien::dang().cot.clone())
+}
+
+/// Trình duyệt: vừa đổi nguồn thì các trang mở sau đó ghi nhãn theo tên cột mới, không phải tải lại trang.
+pub async fn nap_lai_cot() {
+    if let Ok(cot) = giao_dien_cot().await {
+        crate::giao_dien::dat(GiaoDien { cot, ..(*crate::giao_dien::dang()).clone() });
+    }
+}
+
 /// Logo sau khi thu nhỏ ở trình duyệt (256px)
 pub const LOGO_TOI_DA: usize = 300 * 1024;
 

@@ -1,14 +1,16 @@
 //! Đổi các ô của Google Sheet thành từng ngày số liệu. Thuần: không database, không mạng.
-//! Tổng lấy từ Sheet, app không tự tính lại.
+//! Tổng lấy từ Sheet. File không có cột mà người dùng chọn "Tính trên app" thì `tinh.rs` tính.
 
 use std::collections::BTreeMap;
 
 use chrono::NaiveDate;
 use serde_json::Value;
 
+use super::tinh;
+use crate::api::ghep_cot::Ghep;
 use crate::api::import::IssueDto;
 use crate::api::sheet_sync::SyncColumn;
-use crate::nang_luong::cot::{FileNangLuong, COT_NGAY, COT_NGUOI_NHAP, COT_SU_KIEN};
+use crate::nang_luong::cot::{can_co, FileNangLuong, COT_NGAY, COT_NGUOI_NHAP, COT_SU_KIEN};
 use crate::server::import::report::IssueCode;
 use crate::server::import::text::clean;
 use crate::server::sheet_sync::hints;
@@ -110,7 +112,7 @@ pub(super) fn doc_so(v: Option<&Value>) -> O {
     if mot_dau_ba_so { O::Doan(so) } else { O::So(so) }
 }
 
-fn van_de(dong: usize, cot: usize, muc: &str, noi_dung: String, cau: String, ma: IssueCode) -> IssueDto {
+pub(super) fn van_de(dong: usize, cot: usize, muc: &str, noi_dung: String, cau: String, ma: IssueCode) -> IssueDto {
     IssueDto {
         line: dong,
         severity: muc.to_string(),
@@ -123,11 +125,11 @@ fn van_de(dong: usize, cot: usize, muc: &str, noi_dung: String, cau: String, ma:
 }
 
 /// Đọc cả vùng. `Err` = không đồng bộ được (thiếu cột, không có hàng tiêu đề, không có ngày nào).
-pub fn doc(f: &FileNangLuong, rows: &[Vec<Value>], header_row: i32, today: NaiveDate) -> Result<KetQua, String> {
+pub fn doc(f: &FileNangLuong, rows: &[Vec<Value>], header_row: i32, today: NaiveDate, ghep: &Ghep) -> Result<KetQua, String> {
     let dau = bang_chu(&rows[..rows.len().min(header_row.max(0) as usize)]);
     let (tieu_de, _) = split_header(&dau, header_row)?;
     let tim = |ten: &str| tieu_de.iter().position(|h| norm_header(h) == norm_header(ten));
-    let can = f.cot_sheet();
+    let can = can_co(f, ghep);
     let thieu: Vec<&str> = can.iter().map(|(ten, _)| *ten).filter(|ten| tim(ten).is_none()).collect();
     if !thieu.is_empty() {
         return Err(missing_columns_text(&thieu, tieu_de));
@@ -137,16 +139,16 @@ pub fn doc(f: &FileNangLuong, rows: &[Vec<Value>], header_row: i32, today: Naive
         cot: can.iter().map(|(ten, _)| { let i = vi_tri(ten); SyncColumn { expected: ten.to_string(), letter: column_letter(i), header: tieu_de[i].clone() } }).collect(),
         ..Default::default()
     };
-    let (c_ngay, c_nguoi) = (vi_tri(COT_NGAY), vi_tri(COT_NGUOI_NHAP));
-    let c_su_kien = f.co_su_kien.then(|| vi_tri(COT_SU_KIEN));
-    let c_so: Vec<usize> = f.so.iter().map(|c| vi_tri(c.sheet)).collect();
+    let trong_file = |ten: &str| can.iter().any(|c| c.0 == ten).then(|| vi_tri(ten));
+    let (c_ngay, c_nguoi, c_su_kien) = (vi_tri(COT_NGAY), trong_file(COT_NGUOI_NHAP), trong_file(COT_SU_KIEN));
+    let c_so: Vec<Option<usize>> = f.so.iter().map(|c| trong_file(c.sheet)).collect();
     // (dòng trong Sheet, số liệu) theo ngày; ngày lặp lại thì dòng dưới thay dòng trên
     let mut theo_ngay: BTreeMap<NaiveDate, (usize, NgaySo)> = BTreeMap::new();
 
     for (i, r) in rows.iter().enumerate().skip(header_row as usize) {
         let dong = i + 1;
-        let cac_o: Vec<O> = c_so.iter().map(|c| doc_so(r.get(*c))).collect();
-        let nguoi_nhap = chu(r.get(c_nguoi));
+        let cac_o: Vec<O> = c_so.iter().map(|c| doc_so(c.and_then(|c| r.get(c)))).collect();
+        let nguoi_nhap = chu(c_nguoi.and_then(|c| r.get(c)));
         // Dòng chưa nhập: Sheet hay điền sẵn ngày, đơn giá và kéo sẵn công thức; chỉ số đồng hồ còn trống, tổng không có
         let chua_nhap = f.nhap.iter().all(|n| matches!(cac_o[*n], O::Trong))
             && !matches!(cac_o[f.tong], O::So(x) | O::Doan(x) if x > 0.0);
@@ -167,7 +169,7 @@ pub fn doc(f: &FileNangLuong, rows: &[Vec<Value>], header_row: i32, today: Naive
             continue;
         }
         for (k, o) in cac_o.iter().enumerate() {
-            let (cot, ten) = (c_so[k], f.so[k].sheet);
+            let (Some(cot), ten) = (c_so[k], f.so[k].sheet) else { continue };
             match o {
                 O::Trong if k == f.tong => {
                     kq.loi.push(van_de(dong, cot, "WARNING", String::new(), format!("Thiếu {ten}: vẫn đồng bộ, Tổng quan không tính ngày này"), IssueCode::MissingValue));
@@ -191,7 +193,9 @@ pub fn doc(f: &FileNangLuong, rows: &[Vec<Value>], header_row: i32, today: Naive
     if theo_ngay.is_empty() {
         return Err("Không đọc được dòng nào có ngày hợp lệ và có số liệu, giữ nguyên dữ liệu cũ.".to_string());
     }
-    kq.ngay = theo_ngay.into_values().map(|(_, n)| n).collect();
+    let mut ngay: Vec<(usize, NgaySo)> = theo_ngay.into_values().collect();
+    kq.loi.extend(tinh::tinh(f, ghep, &mut ngay, c_ngay));
+    kq.ngay = ngay.into_iter().map(|(_, n)| n).collect();
     kq.loi.sort_by_key(|l| l.severity != "ERROR");
     Ok(kq)
 }
@@ -263,7 +267,7 @@ mod tests {
 
     #[test]
     fn doc_ca_sheet() {
-        let kq = doc(&FILES[NUOC_CAP], &nuoc(), 1, homnay()).unwrap();
+        let kq = doc(&FILES[NUOC_CAP], &nuoc(), 1, homnay(), &Ghep::new()).unwrap();
         assert_eq!((kq.tong_dong, kq.dong_trong, kq.dong_loi), (5, 2, 2));
         assert_eq!(kq.ngay.len(), 2);
         assert_eq!(kq.ngay[0], NgaySo { ngay: d(12, 1), su_kien: String::new(), nguoi_nhap: "ktv03".into(), so: vec![Some(155.0), Some(55.0), Some(15700.0), Some(863500.0)] });
@@ -281,13 +285,58 @@ mod tests {
         assert_eq!(kq.cot[1], SyncColumn { expected: "CHỈ SỐ MỚI".into(), letter: "C".into(), header: "CHỈ SỐ MỚI".into() });
     }
 
+    fn cach(d: &[(&str, &str)]) -> Ghep {
+        d.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect()
+    }
+
+    #[test]
+    fn file_khong_co_cot_tinh_thi_tinh_hoac_bo_qua() {
+        let rows = vec![
+            hang(json!(["NGÀY", "CHỈ SỐ MỚI"])),
+            hang(json!(["01/12/2026", 100])),
+            hang(json!(["02/12/2026", 150.3])),
+            hang(json!(["04/12/2026", 200.3])),
+            hang(json!(["05/12/2026", 20])),
+            hang(json!(["06/12/2026", 25])),
+            hang(json!(["07/12/2026", ""])),
+        ];
+        let f = &FILES[NUOC_CAP];
+        let tinh = [("NGÀY", "NGÀY"), ("CHỈ SỐ MỚI", "CHỈ SỐ MỚI"), ("TỔNG/M3", "=TÍNH 2"), ("ĐƠN GIÁ", "=TÍNH 1.000"), ("THÀNH TIỀN", "=TÍNH"), ("USER NHẬP", "")];
+        let kq = doc(f, &rows, 1, homnay(), &cach(&tinh)).unwrap();
+        let so: Vec<_> = kq.ngay.iter().map(|n| (n.so[1], n.so[2], n.so[3])).collect();
+        let g = Some(1000.0);
+        assert_eq!(so, [(None, g, None), (Some(100.6), g, Some(100600.0)), (Some(100.0), g, Some(100000.0)), (None, g, None), (Some(10.0), g, Some(10000.0))]);
+        let loi: Vec<_> = kq.loi.iter().map(|l| (l.cell.as_str(), l.message.as_str())).collect();
+        assert_eq!(loi, [
+            ("A4", "TỔNG/M3 tính từ ngày 02/12/2026 đến nay vì các ngày ở giữa chưa có chỉ số"),
+            ("A5", "CHỈ SỐ MỚI nhỏ hơn ngày 04/12/2026: không tính TỔNG/M3 ngày này"),
+        ]);
+        // Bỏ qua phần tiền: chỉ có lượng
+        let kq = doc(f, &rows, 1, homnay(), &cach(&[("NGÀY", "NGÀY"), ("CHỈ SỐ MỚI", "CHỈ SỐ MỚI"), ("TỔNG/M3", "=TÍNH 1"), ("ĐƠN GIÁ", ""), ("THÀNH TIỀN", "")])).unwrap();
+        assert_eq!(kq.ngay[1].so, [Some(150.3), Some(50.3), None, None]);
+        // Cột đã ghép mà mất, hoặc nguồn cũ chưa có cách ghép: vẫn dừng
+        assert!(doc(f, &rows, 1, homnay(), &cach(&[("NGÀY", "NGÀY"), ("CHỈ SỐ MỚI", "CHỈ SỐ MỚI"), ("TỔNG/M3", "Tổng")])).is_err());
+        assert!(doc(f, &rows, 1, homnay(), &Ghep::new()).is_err());
+    }
+
+    #[test]
+    fn dien_cong_cac_khung_gio_co_trong_file() {
+        let rows = vec![hang(json!(["NGÀY", "CHỈ SỐ THẤP ĐIỂM", "CHỈ SỐ BÌNH THƯỜNG"])), hang(json!(["01/12/2026", 10, 20])), hang(json!(["02/12/2026", 15, 40])), hang(json!(["03/12/2026", 16, ""]))];
+        let g = cach(&[("NGÀY", "NGÀY"), ("CHỈ SỐ THẤP ĐIỂM", "CHỈ SỐ THẤP ĐIỂM"), ("CHỈ SỐ BÌNH THƯỜNG", "CHỈ SỐ BÌNH THƯỜNG"), ("CHỈ SỐ TIÊU THỤ THẤP ĐIỂM", "=TÍNH 1"), ("CHỈ SỐ TIÊU THỤ BÌNH THƯỜNG", "=TÍNH 1"), ("TỔNG KW", "=TÍNH"), ("TỔNG TIỀN THẤP ĐIỂM", "=TÍNH 2.000"), ("TỔNG TIỀN", "=TÍNH"), ("SỰ KIỆN", "=TÍNH")]);
+        let kq = doc(&FILES[DIEN], &rows, 1, homnay(), &g).unwrap();
+        let n = &kq.ngay[1].so;
+        assert_eq!((n[3], n[4], n[5], n[6], n[7], n[10]), (Some(5.0), Some(20.0), None, Some(25.0), Some(10000.0), Some(10000.0)));
+        // Thiếu một khung giờ của ngày thì không cộng tổng thiếu
+        assert_eq!((kq.ngay[2].so[3], kq.ngay[2].so[6]), (Some(1.0), None));
+    }
+
     #[test]
     fn thieu_cot_thi_khong_dong_bo() {
-        let e = doc(&FILES[DIEN], &nuoc(), 1, homnay()).unwrap_err();
+        let e = doc(&FILES[DIEN], &nuoc(), 1, homnay(), &Ghep::new()).unwrap_err();
         assert!(e.starts_with("Không tìm thấy cột bắt buộc: SỰ KIỆN, CHỈ SỐ THẤP ĐIỂM"), "{e}");
-        let r = bao_cao_cot(&FILES[NUOC_CAP].cot_sheet(), &bang_chu(&nuoc()), 1).unwrap();
+        let r = bao_cao_cot(&can_co(&FILES[NUOC_CAP], &Ghep::new()), &bang_chu(&nuoc()), 1).unwrap();
         assert_eq!((r.expected, r.matched), (6, 6));
-        assert!(doc(&FILES[NUOC_CAP], &nuoc(), 0, homnay()).is_err());
-        assert!(doc(&FILES[NUOC_CAP], &nuoc()[..1], 1, homnay()).unwrap_err().starts_with("Không đọc được dòng nào"));
+        assert!(doc(&FILES[NUOC_CAP], &nuoc(), 0, homnay(), &Ghep::new()).is_err());
+        assert!(doc(&FILES[NUOC_CAP], &nuoc()[..1], 1, homnay(), &Ghep::new()).unwrap_err().starts_with("Không đọc được dòng nào"));
     }
 }

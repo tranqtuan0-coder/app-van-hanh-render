@@ -232,3 +232,30 @@ async fn dong_dien_san_va_cac_truong_hop_khong_ghi() {
     let kq = t.tu_chay(&g2).await;
     assert!(kq.loi[0].contains("TỔNG/M3") && g2.so_dong() == 2, "{kq:?} {}", nay.year());
 }
+
+/// File không có cột tổng, đơn giá, User nhập; tổng do app tính: vẫn nhập được trong app, không ghi nhầm sang cột khác.
+#[tokio::test]
+async fn nhap_vao_file_khong_co_cot_tong() {
+    let Some(mut t) = The::moi().await else { return };
+    let nay = today_vn();
+    let truoc = |n: i64| nay - Duration::days(n);
+    sqlx::query("UPDATE sheet_sources SET ghep_cot = $2 WHERE id = $1")
+        .bind(t.s.id)
+        .bind(json!({"NGÀY": "NGÀY", "CHỈ SỐ MỚI": "CHỈ SỐ MỚI", "TỔNG/M3": "=TÍNH 1", "ĐƠN GIÁ": "=TÍNH 100", "THÀNH TIỀN": "=TÍNH", "USER NHẬP": ""}))
+        .execute(&t.p)
+        .await
+        .unwrap();
+    t.s = crate::server::sheet_sources::get(&t.p, t.s.id).await.unwrap().unwrap();
+    let hang = |d: i64, so: i64| vec![json!(ser(truoc(d))), json!("ghi chú"), json!(so)];
+    let g = Gia(Mutex::new(vec![vec![json!("NGÀY"), json!("KHÁC"), json!("CHỈ SỐ MỚI")], hang(3, 100), hang(2, 160)]));
+    assert!(t.luu(truoc(1), false, "200").await.ok);
+    let kq = t.tu_chay(&g).await;
+    assert_eq!(kq.da_ghi, 1, "{kq:?}");
+    let cuoi = g.cuoi();
+    assert_eq!((cuoi[0].clone(), cuoi[2].clone()), (json!(ser(truoc(1))), json!(200.0)));
+    assert!(cuoi.iter().enumerate().all(|(i, v)| i == 0 || i == 2 || v == ""), "{cuoi:?}");
+    assert_eq!(t.app(truoc(1)).await, so(200.0, 40.0, 4000.0));
+    assert!(t.luu(truoc(1), true, "210").await.ok);
+    assert_eq!(t.duyet(&g).await.da_ghi, 1);
+    assert_eq!(t.app(truoc(1)).await, so(210.0, 50.0, 5000.0));
+}

@@ -104,7 +104,7 @@ pub fn BangLichSu(data: HistoryPageData, q: PlanQueryHandle, on_edit: Callback<H
                 <tr>
                     <td class=format!("{TD} whitespace-nowrap")>{item.date.clone()}</td>
                     <td class=format!("{TD} font-mono text-xs")>
-                        <a href=format!("/equipment/{}", item.code) class="font-semibold text-ui-accent no-underline">
+                        <a href=crate::api::export::link_thiet_bi(&item.code) class="font-semibold text-ui-accent no-underline">
                             {item.code.clone()}
                         </a>
                     </td>
@@ -190,7 +190,7 @@ pub fn BangLichSu(data: HistoryPageData, q: PlanQueryHandle, on_edit: Callback<H
                         <span class="text-xs text-ui-muted">{item.date.clone()}</span>
                         {action}
                     </div>
-                    <a href=format!("/equipment/{}", item.code) class="flex min-w-0 items-baseline gap-2 no-underline">
+                    <a href=crate::api::export::link_thiet_bi(&item.code) class="flex min-w-0 items-baseline gap-2 no-underline">
                         <span class="font-mono text-[0.8125rem] font-semibold text-ui-accent">{item.code.clone()}</span>
                         <span class=name_class title=name_title>{name_text(item)}</span>
                     </a>
@@ -211,8 +211,8 @@ pub fn BangLichSu(data: HistoryPageData, q: PlanQueryHandle, on_edit: Callback<H
                             <th scope="col" class=format!("{TH} w-[9%]")>"Ngày"</th>
                             <th scope="col" class=format!("{TH} w-[8.75rem]")>"ID"</th>
                             <th scope="col" class=format!("{TH} w-[13%]")>"Tên thiết bị"</th>
-                            <th scope="col" class=format!("{TH} w-[9%]")>"Loại"</th>
-                            <th scope="col" class=format!("{TH} w-[10%]")>"Nhóm"</th>
+                            <th scope="col" class=format!("{TH} w-[9%]")>{crate::giao_dien::ten_cot(crate::giao_dien::LOAI, "Loại")}</th>
+                            <th scope="col" class=format!("{TH} w-[10%]")>{crate::giao_dien::ten_cot(crate::giao_dien::NHOM, "Nhóm")}</th>
                             <th scope="col" class=format!("{TH} w-[8%]")>"Hình thức"</th>
                             <th scope="col" class=format!("{TH} {content_width}")>"Nội dung"</th>
                             <th scope="col" class=format!("{TH} w-[11%]")>"Người thực hiện"</th>

@@ -450,6 +450,7 @@ pub const FEATURE_FNS: &[(&str, &str)] = &[
     ("hoso_settings_get", "hoso.settings"),
     ("hoso_settings_save", "hoso.settings"),
     ("hoso_check", "hoso.settings"),
+    ("hoso_doc_cot", "hoso.settings"),
     ("suachua_list", "suachua.view"),
     ("suachua_summary", "suachua.overview"),
     ("suachua_overview", "suachua.overview"),

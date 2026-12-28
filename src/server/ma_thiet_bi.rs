@@ -7,23 +7,28 @@ use sqlx::types::Uuid;
 use sqlx::PgPool;
 
 use crate::components::ui::text_fold::fold;
-use crate::server::import::text::{clean, key};
+use crate::server::import::text::{clean, key, khoa_id, SoId};
 
 pub const DANG_DOI: &str = "Đang đổi ID thiết bị dở dang. Mở Tool hỗ trợ › Đổi ID thiết bị, bấm Làm tiếp trước.";
 
 #[derive(Debug, Default, Clone)]
 pub struct BangMa {
-    /// key(ID bất kỳ) → (ID đang dùng, ID gốc)
-    ma: HashMap<String, (String, String)>,
+    /// khoa_id(ID bất kỳ) → (ID đang dùng, ID gốc, key(ID bất kỳ))
+    ma: HashMap<String, (String, String, String)>,
+    /// Các ID đang có ở danh sách thiết bị
+    co: SoId,
     /// key(ID đang dùng) → (các tên cũ, tên đặt ở lần đổi gần nhất)
     ten: HashMap<String, (HashSet<String>, String)>,
 }
 
 impl BangMa {
     pub async fn doc(main: &PgPool) -> Result<Self, sqlx::Error> {
-        let ma: Vec<(String, String, String)> = sqlx::query_as("SELECT ma, nay, goc FROM ma_thiet_bi").fetch_all(main).await?;
-        let ten: Vec<(Uuid, String, String, String)> =
-            sqlx::query_as("SELECT d.thiet_bi_id, d.ma_moi, d.ten_cu, d.ten_moi FROM doi_ma_dong d JOIN doi_ma_lan l ON l.id = d.lan_id ORDER BY l.luc, d.stt").fetch_all(main).await?;
+        let ma = sqlx::query_as::<_, (String, String, String)>("SELECT ma, nay, goc FROM ma_thiet_bi").fetch_all(main);
+        let dang_co = sqlx::query_scalar::<_, String>("SELECT code FROM equipment_lookup").fetch_all(main);
+        let ten = sqlx::query_as::<_, (Uuid, String, String, String)>("SELECT d.thiet_bi_id, d.ma_moi, d.ten_cu, d.ten_moi FROM doi_ma_dong d JOIN doi_ma_lan l ON l.id = d.lan_id ORDER BY l.luc, d.stt").fetch_all(main);
+        let (ma, dang_co, ten) = tokio::try_join!(ma, dang_co, ten)?;
+        let mut co = SoId::default();
+        dang_co.iter().for_each(|m| co.them(m));
         let mut theo: HashMap<Uuid, (String, HashSet<String>, String)> = HashMap::new();
         for (id, ma_moi, cu, moi) in ten {
             let t = theo.entry(id).or_default();
@@ -34,7 +39,8 @@ impl BangMa {
             t.2 = moi;
         }
         Ok(Self {
-            ma: ma.into_iter().map(|(m, nay, goc)| (key(&m), (nay, goc))).collect(),
+            ma: ma.into_iter().map(|(m, nay, goc)| (khoa_id(&m), (nay, goc, key(&m)))).collect(),
+            co,
             ten: theo.into_values().filter(|t| !t.1.is_empty()).map(|(m, cu, moi)| (m, (cu, moi))).collect(),
         })
     }
@@ -42,28 +48,35 @@ impl BangMa {
     /// Bảng giả cho test (cả test của khối khác).
     #[doc(hidden)]
     pub fn thu(ds: &[(&str, &str, &str)]) -> Self {
-        Self { ma: ds.iter().map(|(m, n, g)| (key(m), (n.to_string(), g.to_string()))).collect(), ten: HashMap::new() }
+        Self { ma: ds.iter().map(|(m, n, g)| (khoa_id(m), (n.to_string(), g.to_string(), key(m)))).collect(), ..Self::default() }
     }
 
     /// ID đang dùng; ID lạ thì giữ nguyên.
     pub fn nay(&self, ma: &str) -> String {
-        self.ma.get(&key(ma)).map_or_else(|| ma.to_string(), |x| x.0.clone())
+        match (self.ma.get(&khoa_id(ma)), self.co.tim(ma)) {
+            // ID này đang là của một thiết bị khác hẳn chữ với ID đã đổi: theo thiết bị đang có
+            (Some(x), Some(c)) if x.2 != key(ma) && key(c) == key(ma) => c.to_string(),
+            (Some(x), _) => x.0.clone(),
+            (None, Some(c)) => c.to_string(),
+            (None, None) => ma.to_string(),
+        }
     }
 
     /// ID gốc, chỉ để tính dấu nhận dạng.
     pub fn goc<'a>(&'a self, ma: &'a str) -> &'a str {
-        self.ma.get(&key(ma)).map_or(ma, |x| x.1.as_str())
+        // So nguyên chữ: dấu nhận dạng các dòng đã đồng bộ không được đổi
+        self.ma.get(&khoa_id(ma)).filter(|x| x.2 == key(ma)).map_or(ma, |x| x.1.as_str())
     }
 
     pub fn cung(&self, a: &str, b: &str) -> bool {
-        key(&self.nay(a)) == key(&self.nay(b))
+        khoa_id(&self.nay(a)) == khoa_id(&self.nay(b))
     }
 
     /// Mọi ID của thiết bị đang mang `ma`, kể cả `ma`.
     pub fn moi_ma(&self, ma: &str) -> Vec<String> {
         let nay = key(&self.nay(ma));
-        let mut v: Vec<String> = self.ma.iter().filter(|(_, x)| key(&x.0) == nay).map(|(k, _)| k.to_uppercase()).collect();
-        v.push(ma.trim().to_uppercase());
+        let mut v: Vec<String> = self.ma.iter().filter(|(_, x)| key(&x.0) == nay).map(|(_, x)| x.2.clone()).collect();
+        v.extend([ma.trim().to_uppercase(), nay]);
         v.sort();
         v.dedup();
         v

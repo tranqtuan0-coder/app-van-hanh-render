@@ -8,6 +8,7 @@ pub mod ghi;
 mod ghi_tests;
 pub mod kiem;
 pub mod nhap;
+mod tinh;
 #[cfg(test)]
 mod pg_tests;
 pub mod xuat_file;

@@ -399,7 +399,7 @@ pub async fn get_equipment_detail(code: String) -> Result<Option<EquipmentDetail
     let pool = db::pool();
 
     let code = code.trim().to_string();
-    if code.is_empty() || code.len() > 64 {
+    if code.is_empty() || code.chars().count() > crate::api::validate::MAX_CODE_LEN {
         return Ok(None);
     }
     // Đường dẫn còn ghi ID cũ vẫn mở đúng thiết bị

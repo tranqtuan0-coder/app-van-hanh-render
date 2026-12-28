@@ -459,3 +459,18 @@ Cập nhật 16/12/2026 (F10):
 ## Thẻ Vật tư
 
 Xem `docs/giao-dien/vat-tu.md`.
+
+## Ghép cột của nguồn Google Sheet (28/12/2026)
+
+> Người dùng: "VIỆC THÊM NGUỒN LÀ CÓ KIỂM TRA VÀ CHỌN CỘT HIỂN THỊ NỘI DUNG. KHÔNG ÉP CỨNG BẤT KỲ 1 FILE NỘI DUNG NÀO Ở TRONG CODE".
+
+- Thêm nguồn: dán link, bấm Xem các tab, tick tab. Mỗi tab có bảng Ghép cột: nội dung trong app, cột trong file, dữ liệu mẫu. Đủ cột có dấu * mới bấm Thêm được.
+- App điền sẵn cột trùng tên; cột tên gần giống thì điền kèm nhãn "đoán" để xem lại.
+- Sửa nguồn: cùng bảng đó, nút Đọc lại cột.
+- Cột đã chọn bị đổi tên hoặc mất: lượt đồng bộ dừng, không ghi gì, báo tên nội dung cần chọn lại.
+- Áp dụng: Danh sách thiết bị, Lịch sử bảo trì, Lịch sử sửa chữa, 4 file Năng Lượng, Vật tư, thẻ tự tạo, Lịch Banquet. Dữ liệu chung có bước ghép cột riêng từ trước.
+- Danh sách thiết bị: chỉ ID và Tên là bắt buộc. File không có cột nhóm thì thiết bị mới vào nhóm "Chưa phân nhóm" (điểm tự chọn), thiết bị cũ giữ nhóm đang có.
+- File không bị sửa tiêu đề.
+- Năng Lượng: cột tính toán không có trong file thì chọn "Tính trên app" hoặc "Bỏ qua, không tính"; xem `nang-luong.md`.
+- Nhãn bộ lọc và đầu cột ghi theo tên cột đã ghép (28/12/2026: "ví dụ file tôi ghi là bộ phận. thì bộ lọc cũng phải ghi là bộ phận"). File dùng đúng tên của app thì giữ nhãn cũ. Nhiều file đặt tên khác nhau thì ghi "Bộ phận / Tổ" (điểm tự chọn).
+- Hồ sơ kỹ thuật có cùng bảng Ghép cột, ở khung cài đặt riêng (`ho-so.md`).

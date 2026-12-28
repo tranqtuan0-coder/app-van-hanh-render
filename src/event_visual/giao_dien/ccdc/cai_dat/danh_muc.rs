@@ -41,6 +41,7 @@ pub fn DanhMuc(s: CcdcSettings, tai_lai: Callback<()>) -> impl IntoView {
             dang.set(false);
         });
     };
+    let admin = s.tat_ca;
     let co_sua = s.thiet_bi.iter().any(|t| t.sua_duoc) || them_duoc;
     let hang = move || {
         let ds_bp = ds_bp.clone();
@@ -60,10 +61,13 @@ pub fn DanhMuc(s: CcdcSettings, tai_lai: Callback<()>) -> impl IntoView {
                 } else {
                     view! { <span class=if t.hien { "font-semibold" } else { "font-semibold text-ui-faint" }>{t.ten.clone()}</span> }.into_any()
                 };
-                let bp = if moi && them_bp.len() > 1 {
+                // Tấm sân khấu, catwalk (app tự tính): Admin chọn bộ phận (L064)
+                let bp = if moi && them_bp.len() > 1 || t.tu_tinh && admin {
                     let chon = t.bo_phan.clone();
+                    let la = !them_bp.iter().any(|b| b.ma == chon);
                     view! {
-                        <select class="h-8 rounded-md border border-ui-line-strong bg-ui-surface px-1 text-xs" on:change=move |ev| { let v = event_target_value(&ev); set(Box::new(move |x| x.bo_phan = v.clone())) }>
+                        <select aria-label="Bộ phận" class=if la { "h-8 rounded-md border border-ui-danger bg-ui-surface px-1 text-xs" } else { "h-8 rounded-md border border-ui-line-strong bg-ui-surface px-1 text-xs" } on:change=move |ev| { let v = event_target_value(&ev); set(Box::new(move |x| x.bo_phan = v.clone())) }>
+                            {la.then(|| view! { <option value=chon.clone() selected=true disabled=true>"Chọn bộ phận"</option> })}
                             {them_bp.iter().map(|b| view! { <option value=b.ma.clone() selected=b.ma == chon>{b.ten.clone()}</option> }).collect_view()}
                         </select>
                     }

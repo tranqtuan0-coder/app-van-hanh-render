@@ -251,7 +251,7 @@ Chia theo 3 dạng, mỗi dạng theo cấp bậc **chung → từng thẻ → t
 Mọi chỗ trong app nhận Google Sheet hoặc file Excel phải:
 
 1. Nhận nhiều file, mỗi file nhiều tab; hiện hết các tab để tick, không bắt làm từng tab.
-2. Mỗi tab tự nhận nội dung theo tiêu đề cột; tab không dùng được thì ghi lý do.
+2. Mỗi tab được đề nghị nội dung theo tiêu đề cột, người dùng chọn lại được (mục 5.3); tab không dùng được thì ghi lý do.
 3. Xem trước chung rồi mới đưa vào, một lần cho tất cả. Dòng không đưa vào ghi rõ file, tab, số dòng, lý do. Làm lại không ghi trùng.
 
 Cách gộp (điểm tự chọn): cùng nội dung thì nối dòng; khác nội dung mà có chung cột mã thì ghép theo mã; không có gì chung thì để thành bảng riêng, không ép gộp.
@@ -273,6 +273,40 @@ Phần dùng chung (26/12/2026), chỗ mới nhận dữ liệu dạng bảng th
 | Cài đặt dữ liệu › Thêm thẻ | Sheet, Excel, CSV | Các tab cùng cột gom vào một thẻ, cột tự nhận theo tên ô; dòng đã có thì bỏ qua. Khác cột thì báo, mỗi loại một thẻ |
 
 Chưa làm: xem `docs/viec-con-lai.md`.
+
+### 5.3 Không ép cứng nội dung file của người dùng (người dùng chốt 28/12/2026)
+
+> 🔒 "ĐÂY LÀ LỖI LỚN. NẾU NGƯỜI DÙNG ĐỔI TÊN THÌ FILE KHÔNG HỢP LỆ"
+>
+> 🔒 "VIỆC THÊM NGUỒN LÀ CÓ KIỂM TRA VÀ CHỌN CỘT HIỂN THỊ NỘI DUNG. KHÔNG ÉP CỨNG BẤT KỲ 1 FILE NỘI DUNG NÀO Ở TRONG CODE"
+>
+> 🔒 "Lưu ý kiến này vào file để ai khác biết mà viết đúng ngay từ đầu"
+
+Mọi chỗ nhận dữ liệu từ file hoặc Google Sheet phải:
+
+1. Đọc file trước, hiện các cột đang có kèm dữ liệu mẫu, cho người dùng chọn cột nào là nội dung nào.
+2. App được điền sẵn cột trùng hoặc gần giống tên. Cột app đoán phải ghi rõ "đoán" để người dùng xem lại.
+3. Nhớ cách chọn theo từng nguồn; sửa lại được ở màn Sửa nguồn.
+4. Cột đã chọn bị đổi tên hoặc mất: dừng, không ghi gì, báo tên nội dung cần chọn lại. Không coi là ô trống, vì sẽ xóa dữ liệu trong app.
+5. Không sửa tiêu đề, không thêm cột trong file của người dùng.
+
+6. So tên cột, tên tab, ID, mã: không phân biệt hoa thường, bỏ khoảng trắng thừa và ký tự ẩn (người dùng 28/12/2026: "không phân biệt in hoa, in thường, xóa khoảng trằng thừa trong code, cột id luôn ép cứng 1 kiểu nên không thể nào nhận diện file được"). Tên cột: `norm_header`. ID, mã: `import::text::khoa_id`, tìm ID đang có trong app: `SoId` hoặc `BangMa::nay`.
+7. Nhận ID viết kiểu nào cũng được (dấu cách, gạch chéo, chữ có dấu, một ký tự). Đường dẫn có ID dùng `api::export::link_thiet_bi`.
+
+8. App có tính toán mà file không có cột đó: không từ chối file. Hỏi người dùng chọn "Tính trên app" hoặc "Bỏ qua" (người dùng 28/12/2026: "1 tạo thêm cột trên app để tính toán, 2 bỏ qua phần tính toán này. áp dụng cho toàn app"). Bỏ qua thì phần đó ẩn đi, không hiện số 0.
+9. Bộ lọc đúng chữ trong file (người dùng 28/12/2026: "bộ lọc tôi muốn lọc đúng tên trong file"; "ví dụ file tôi ghi là bộ phận. thì bộ lọc cũng phải ghi là bộ phận"). Các mục để lọc là giá trị có trong file; nhãn bộ lọc và đầu cột trong bảng là tên cột trong file: `giao_dien::ten_cot`, `giao_dien::tat_ca`.
+
+Không được:
+
+- So tên cột viết trong code rồi từ chối file ("Thiếu cột: …").
+- Đọc theo vị trí cột viết trong code (C là ngày, D là giờ).
+- Viết cứng nhóm, loại, bộ phận, đầu mã. Danh sách để chọn và để lọc lấy từ dữ liệu, gõ thêm cái mới được.
+
+Code dùng lại, không viết riêng: `src/server/ghep_cot.rs` (loại nguồn mới khai nội dung cần ở `cot_can`; nơi đọc Sheet gọi `ap_nguon` ngay sau khi đọc), `src/components/ui/ghep_cot.rs` (bảng chọn cột), `src/components/ui/o_chon_go.rs` (ô vừa chọn vừa gõ).
+
+Kiểm trước khi merge: đổi tên mọi cột trong file thử, thêm nguồn vẫn được; thêm xong đổi tên một cột nữa, app dừng và báo đúng tên.
+
+Chỗ cũ chưa theo quy tắc này: Sheet yêu cầu sửa chữa (`sua_chua/sheet_map.rs`). Đang ở `docs/viec-con-lai.md`.
 
 ## 6. Cách viết hướng dẫn trong docs (bắt buộc)
 

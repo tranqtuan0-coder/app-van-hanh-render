@@ -187,7 +187,8 @@
 .ho-so .hd-add:hover { background: var(--color-ui-accent); }
 .ho-so .hd-narrow { display: none; }
 .ho-so .hd-groups { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
-.ho-so .hd-g { display: flex; align-items: baseline; gap: 6px; min-height: 40px; padding: 0 14px; border-radius: 10px; border: 1px solid #d5d3cc; font: inherit; cursor: pointer; }
+.ho-so .hd-nhan { align-self: center; font-size: 13px; }
+.ho-so .hd-g { display: flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border-radius: 10px; border: 1px solid #d5d3cc; font: inherit; cursor: pointer; }
 .ho-so .hd-g span { font-size: 13px; }
 .ho-so .hd-g b { font-size: 18px; }
 .ho-so .hd-g.on { border: 2px solid var(--color-ui-accent-2); padding: 0 13px; }
@@ -240,6 +241,7 @@
   .ho-so .hd-q { grid-column: 1; }
   .ho-so .hd-dev { grid-column: 2; }
   .ho-so .hd-groups { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .ho-so .hd-nhan { grid-column: 1 / -1; }
   .ho-so .hd-g { justify-content: space-between; align-items: center; min-height: 38px; padding: 0 10px; border-radius: 8px; }
   .ho-so .hd-g.on { padding: 0 9px; }
   .ho-so .hd-g span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

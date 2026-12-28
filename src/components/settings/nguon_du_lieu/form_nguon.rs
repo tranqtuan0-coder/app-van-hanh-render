@@ -3,8 +3,10 @@
 use leptos::prelude::*;
 use crate::components::modal::Modal;
 use crate::components::toast::Toasts;
-use crate::api::sheet_sources::{create_sheet_source, test_sheet_source, update_sheet_source, SheetCheckResult, SheetSourceInput, la_the, SheetSourceItem, KINDS};
-use super::chung::{CANCEL_CLASS, ERROR_CLASS, INPUT_CLASS, LABEL_CLASS, NETWORK_ERROR, SUBMIT_CLASS, kind_label};
+use crate::api::ghep_cot::{Ghep, GhepXem};
+use crate::api::sheet_sources::{create_sheet_source, sheet_source_cot, test_sheet_source, update_sheet_source, SheetCheckResult, SheetSourceInput, la_the, SheetSourceItem, KINDS};
+use super::chung::{CANCEL_CLASS, ERROR_CLASS, INPUT_CLASS, LABEL_CLASS, NETWORK_ERROR, SMALL_BTN_CLASS, SUBMIT_CLASS, kind_label};
+use crate::components::ui::OGhepCot;
 use super::ket_qua_kiem_tra::CheckResultView;
 
 /// Thêm nguồn mới (loại chọn sẵn từ nhóm, không đổi được) hoặc sửa nguồn có sẵn.
@@ -39,11 +41,13 @@ pub(super) fn SourceFormModal(
     let error = RwSignal::new(None::<String>);
     let check_result = RwSignal::new(None::<SheetCheckResult>);
     // Lưu chỉ sáng khi có nội dung mới / thay đổi so với đã lưu (task-ccdc-cai-dat.md, 21/12/2026)
+    let cot = RwSignal::new(None::<GhepXem>);
+    let ghep = RwSignal::new(None::<Ghep>);
     let snap = move || (kind.get(), label.get(), sheet_input.get(), range.get(), header_row.get());
     let goc = untrack(snap);
     let doi = Memo::new(move |_| {
         let now = snap();
-        if is_edit { now != goc } else { !now.1.trim().is_empty() && !now.2.trim().is_empty() }
+        if is_edit { now != goc || ghep.with(|g| g.is_some()) } else { !now.1.trim().is_empty() && !now.2.trim().is_empty() }
     });
 
     let build = move || -> Result<SheetSourceInput, String> {
@@ -58,9 +62,12 @@ pub(super) fn SourceFormModal(
             sheet_input: sheet_input.get_untracked(),
             sheet_range: range.get_untracked(),
             header_row: h,
+            // Chỉ gửi khi người dùng đã chọn lại cột; không thì giữ cách đang lưu
+            ghep_cot: ghep.get_untracked().and_then(|g| leptos::serde_json::to_string(&g).ok()).unwrap_or_default(),
         })
     };
 
+    let editing_cot = editing_id.clone();
     let save = Action::new(move |input: &SheetSourceInput| {
         let input = input.clone();
         let id = editing_id.clone();
@@ -71,6 +78,17 @@ pub(super) fn SourceFormModal(
             }
         }
     });
+    let id_cot = StoredValue::new(editing_cot);
+    let doc_cot = Action::new(move |input: &SheetSourceInput| sheet_source_cot(id_cot.get_value().unwrap_or_default(), input.clone()));
+    Effect::new(move |_| match doc_cot.value().get() {
+        Some(Ok(x)) => {
+            // Có cột app vừa đoán: Lưu sáng để người dùng xem rồi lưu cách ghép mới
+            ghep.set((!x.doan.is_empty()).then(|| x.ghep.clone()));
+            cot.set(Some(x));
+        }
+        Some(Err(_)) => cot.set(Some(GhepXem { loi: NETWORK_ERROR.into(), ..Default::default() })),
+        None => {}
+    });
     let test = Action::new(move |input: &SheetSourceInput| {
         let input = input.clone();
         async move { test_sheet_source(None, Some(input)).await }
@@ -80,6 +98,7 @@ pub(super) fn SourceFormModal(
     Effect::new(move |_| match save.value().get() {
         Some(Ok(r)) if r.ok => {
             toasts.push(true, r.message.clone());
+            leptos::task::spawn_local(crate::api::giao_dien::nap_lai_cot());
             on_saved.run(());
         }
         Some(Ok(r)) => error.set(Some(r.message)),
@@ -100,6 +119,13 @@ pub(super) fn SourceFormModal(
         }
         Err(m) => error.set(Some(m)),
     };
+    let doc_lai = move || if let Ok(input) = build() {
+        cot.set(None);
+        doc_cot.dispatch(input);
+    };
+    if is_edit {
+        Effect::new(move |_| untrack(doc_lai));
+    }
     let on_save = move |_| match build() {
         Ok(input) => {
             error.set(None);
@@ -119,7 +145,7 @@ pub(super) fn SourceFormModal(
         .collect_view();
 
     view! {
-        <Modal title=if is_edit { "Sửa nguồn Google Sheet" } else { "Thêm nguồn Google Sheet" } on_close=on_close>
+        <Modal title=if is_edit { "Sửa nguồn Google Sheet" } else { "Thêm nguồn Google Sheet" } on_close=on_close wide=true>
             <div class="space-y-4">
                 <label class="block">
                     <span class=LABEL_CLASS>"Loại dữ liệu"</span>
@@ -140,12 +166,6 @@ pub(super) fn SourceFormModal(
                         .into_any()
                     }}
                 </label>
-                {move || (kind.get() == "banquet").then(|| view! {
-                    <p class="rounded-xl border border-white/10 bg-white/5 px-3.5 py-2.5 text-xs text-slate-300">
-                        "Lịch Banquet đọc theo vị trí cột, không theo tên tiêu đề: C = ngày, D = giờ, E = sự kiện, F = số khách, G = sảnh. "
-                        "Dòng không có ngày hợp lệ (ví dụ dòng tiêu đề) được bỏ qua. Mỗi lần đồng bộ thay toàn bộ lịch Banquet bằng nội dung sheet."
-                    </p>
-                })}
                 <label class="block">
                     <span class=LABEL_CLASS>"Nhãn (tên gọi, không trùng nhau)"</span>
                     <input
@@ -195,6 +215,18 @@ pub(super) fn SourceFormModal(
                 <p class="text-xs text-slate-500">
                     "Chỉ ghi tên tab (ví dụ Sheet1) hoặc A:Z là ứng dụng đọc tab đầu tiên. Hàng tiêu đề 0 nghĩa là sheet không có hàng tiêu đề."
                 </p>
+                <div class="rounded-xl border border-ui-line p-3">
+                    {move || match cot.get() {
+                        Some(x) if x.loi.is_empty() => {
+                            let goc = x.ghep.clone();
+                            view! { <OGhepCot xem=x ghep=Signal::derive(move || ghep.get().unwrap_or_else(|| goc.clone())) khoa_lai=busy on_doi=Callback::new(move |g| ghep.set(Some(g))) /> }.into_any()
+                        }
+                        Some(x) => view! { <p class="m-0 text-[0.8125rem] text-ui-late-ink" role="alert">{x.loi}</p> }.into_any(),
+                        None if doc_cot.pending().get() => view! { <p class="m-0 text-[0.8125rem] text-ui-muted" role="status">"Đang đọc các cột…"</p> }.into_any(),
+                        None => ().into_any(),
+                    }}
+                    <button type="button" class=format!("{SMALL_BTN_CLASS} mt-2") disabled=move || busy.get() || doc_cot.pending().get() on:click=move |_| doc_lai()>"Đọc lại cột"</button>
+                </div>
                 {move || check_result.get().map(|r| view! { <CheckResultView result=r /> })}
                 <p class=ERROR_CLASS class:hidden=move || error.get().is_none() role="alert">{move || error.get()}</p>
             </div>

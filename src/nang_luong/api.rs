@@ -184,6 +184,16 @@ pub struct SoLieu {
     pub tu_lich: String,
     /// Số liệu đã nhập hoặc sửa trong app, chưa lên Sheet
     pub cho: Vec<DongCho>,
+    pub thieu: CotThieu,
+}
+
+/// Các cột mà mọi file đang bật của một loại đều không có.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct CotThieu {
+    /// Người dùng chọn bỏ qua (vị trí trong `FileNangLuong::so`): trang không hiện cột
+    pub bo: Vec<usize>,
+    /// Khóa ô nhập (`ONhap::khoa`) không có cột để ghi: form không hỏi
+    pub o: Vec<String>,
 }
 
 /// Một việc đang chờ ghi lên Google Sheet.

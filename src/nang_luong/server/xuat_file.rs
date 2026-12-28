@@ -11,7 +11,7 @@ use crate::api::export::ExportParams;
 use crate::server::auth::users::AuthUser;
 use crate::components::ui::day::Day;
 use crate::components::ui::period::{Period, PeriodQuery};
-use crate::nang_luong::api::Ngay;
+use crate::nang_luong::api::{CotThieu, Ngay};
 use crate::nang_luong::cot::{theo_slug, FileNangLuong, So, FILES};
 use crate::server::export::{audit::DATASET_ENERGY, http as export, Table};
 
@@ -31,14 +31,16 @@ fn so_tho(v: Option<f64>, so: So) -> String {
     v.to_string().replace('.', ",")
 }
 
-pub fn bang(f: &FileNangLuong, ky: &str, ngay: &[Ngay]) -> Table {
+/// `bo` = các cột người dùng bỏ qua vì file không có.
+pub fn bang(f: &FileNangLuong, ky: &str, ngay: &[Ngay], bo: &[usize]) -> Table {
+    let cot: Vec<_> = f.so.iter().enumerate().filter(|(k, _)| !bo.contains(k)).collect();
     let mut headers = vec!["Ngày".to_string()];
     let mut widths = vec![12.0];
     headers.push("Sự kiện".into());
     widths.push(24.0);
     let dau = headers.len();
-    headers.extend(f.so.iter().map(|c| c.ten.to_string()));
-    widths.extend(f.so.iter().map(|c| (c.ten.chars().count() as f64 + 4.0).max(12.0)));
+    headers.extend(cot.iter().map(|(_, c)| c.ten.to_string()));
+    widths.extend(cot.iter().map(|(_, c)| (c.ten.chars().count() as f64 + 4.0).max(12.0)));
     if !f.co_su_kien {
         headers.push("Số line sảnh".into());
         widths.push(16.0);
@@ -49,7 +51,7 @@ pub fn bang(f: &FileNangLuong, ky: &str, ngay: &[Ngay]) -> Table {
         .iter()
         .map(|n| {
             let mut r = vec![n.ngay.clone(), n.su_kien.clone()];
-            r.extend(f.so.iter().enumerate().map(|(k, c)| so_tho(n.so.get(k).copied().flatten(), c.so)));
+            r.extend(cot.iter().map(|(k, c)| so_tho(n.so.get(*k).copied().flatten(), c.so)));
             if !f.co_su_kien {
                 r.push(so_tho(n.line, So::Luong));
             }
@@ -64,8 +66,13 @@ pub fn bang(f: &FileNangLuong, ky: &str, ngay: &[Ngay]) -> Table {
         rows,
         widths,
         centered_from: None,
-        number_cols: (dau..dau + f.so.len() + usize::from(!f.co_su_kien)).collect(),
+        number_cols: (dau..dau + cot.len() + usize::from(!f.co_su_kien)).collect(),
     }
+}
+
+fn cua(f: &FileNangLuong, thieu: [CotThieu; 4], ngay: &[Ngay]) -> Vec<usize> {
+    let i = FILES.iter().position(|x| x.kind == f.kind).unwrap_or_default();
+    super::doc::chi_cot_trong(thieu.into_iter().nth(i).unwrap_or_default(), ngay).bo
 }
 
 async fn http_user(headers: &HeaderMap) -> Option<crate::server::auth::users::AuthUser> {
@@ -93,8 +100,11 @@ pub async fn export_handler(Query(q): Query<ExportQuery>, headers: HeaderMap) ->
     };
     let pool = crate::server::db::pool();
     let p = PeriodQuery::from_raw(q.ky.as_deref(), q.nam).resolve(Day::from(crate::server::auto_plan::today_vn()));
-    let (ngay, _) = match super::doc::dong_cua(pool, f, p).await {
-        Ok(v) => v,
+    let (ngay, thieu) = match tokio::try_join!(super::doc::dong_cua(pool, f, p), super::doc::cot_thieu(pool)) {
+        Ok(((ngay, _), t)) => {
+            let t = cua(f, t, &ngay);
+            (ngay, t)
+        }
         Err(e) => {
             super::loi_he_thong(e);
             return export::text_error(StatusCode::INTERNAL_SERVER_ERROR, "Lỗi hệ thống, vui lòng thử lại sau.");
@@ -102,7 +112,7 @@ pub async fn export_handler(Query(q): Query<ExportQuery>, headers: HeaderMap) ->
     };
     let ten_file = format!("nang-luong-{}-{}-{}", f.slug, p.ky.param(), p.year);
     let nhat_ky = ExportParams { status: format!("{} · {}", f.ten, p.label()), ..Default::default() };
-    export::send(pool, user.id, &user.username, DATASET_ENERGY, &ten_file, bang(f, &p.label(), &ngay), xlsx, &nhat_ky).await
+    export::send(pool, user.id, &user.username, DATASET_ENERGY, &ten_file, bang(f, &p.label(), &ngay, &thieu), xlsx, &nhat_ky).await
 }
 
 /// Bộ số cho thẻ Báo cáo, cùng bảng với file xuất. `None` = không có bộ này hoặc không được xem.
@@ -111,8 +121,9 @@ pub async fn bao_cao(u: &AuthUser, bo: &str, k: Period) -> Result<Option<Table>,
     if !crate::api::auth::feature_allowed(u, f.feature).await? {
         return Ok(None);
     }
-    let ngay = super::doc::dong_cho_bao_cao(crate::server::db::pool(), f, k).await.map_err(super::loi_he_thong)?;
-    Ok(Some(bang(f, "", &ngay)))
+    let pool = crate::server::db::pool();
+    let (ngay, thieu) = tokio::try_join!(super::doc::dong_cho_bao_cao(pool, f, k), super::doc::cot_thieu(pool)).map_err(super::loi_he_thong)?;
+    Ok(Some(bang(f, "", &ngay, &cua(f, thieu, &ngay))))
 }
 
 #[cfg(test)]
@@ -123,11 +134,13 @@ mod tests {
     #[test]
     fn bang_dung_cot_va_cot_so() {
         let n = Ngay { ngay: "14/12/2026".into(), nguoi_nhap: "ktv01".into(), su_kien: "Event".into(), line: Some(4.0), so: vec![Some(155.0), Some(55.25), None, Some(863500.4)], ..Default::default() };
-        let t = bang(&FILES[NUOC_CAP], "Tháng 12/2026", &[n]);
+        let t = bang(&FILES[NUOC_CAP], "Tháng 12/2026", &[n], &[]);
         assert_eq!(t.headers, ["Ngày", "Sự kiện", "Chỉ số mới", "Tổng/m3", "Đơn giá", "Thành tiền", "Số line sảnh", "User nhập"]);
         assert_eq!(t.rows[0], ["14/12/2026", "Event", "155", "55,25", "", "863500", "4", "ktv01"]);
         assert_eq!(t.number_cols, [2, 3, 4, 5, 6]);
-        let t = bang(&FILES[DIEN], "x", &[]);
+        let t = bang(&FILES[NUOC_CAP], "x", &[], &[2, 3]);
+        assert_eq!((t.headers.join("|"), t.number_cols), ("Ngày|Sự kiện|Chỉ số mới|Tổng/m3|Số line sảnh|User nhập".to_string(), vec![2, 3, 4]));
+        let t = bang(&FILES[DIEN], "x", &[], &[]);
         assert_eq!((t.headers.len(), t.widths.len(), t.number_cols[0]), (15, 15, 2));
     }
 }

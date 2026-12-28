@@ -206,3 +206,44 @@ async fn loai_ngay_tu_lich_tiec_va_so_bat_thuong() {
     let khoa: Vec<String> = sqlx::query_scalar("SELECT khoa FROM sheet_cho_ghi ORDER BY khoa").fetch_all(&p).await.unwrap();
     assert_eq!(khoa, ["so0", "so1", "so2"]);
 }
+
+/// File Điện không có SỰ KIỆN, SỐ LINE SẢNH (người dùng 28/12/2026): ngày cũ lấy từ Lịch tiệc hoặc bỏ qua, tùy người dùng chọn.
+#[tokio::test]
+async fn file_dien_khong_co_su_kien_va_so_line() {
+    let Some((p, me)) = dung().await else { return };
+    let d = |ngay: u32| chrono::NaiveDate::from_ymd_opt(2026, 12, ngay).unwrap();
+    sqlx::query("UPDATE nang_luong_dieu_kien SET tu_ngay = $1").bind(d(20)).execute(&p).await.unwrap();
+    sqlx::query("INSERT INTO events (event_key, event_date, slot, event_name, location, setup_time) VALUES ('T/1', '2026-12-01', 8, 'A', 'FELIX 1 - 2 LINES', ''), ('T/2', '2026-12-03', 18, 'B', 'FELIX 2 - 4 LINES', ''), ('T/3', '2026-12-09', 18, 'C', 'FELIX 2 - 4 LINES', '')").execute(&p).await.unwrap();
+    let s = nguon(&p, "energy_dien", "d").await;
+    let dat = |cach: Value| {
+        let p = p.clone();
+        async move {
+            sqlx::query("UPDATE sheet_sources SET ghep_cot = $2 WHERE id = $1").bind(s.id).bind(cach).execute(&p).await.unwrap();
+            crate::server::sheet_sources::get(&p, s.id).await.unwrap().unwrap()
+        }
+    };
+    let rows: Vec<Vec<Value>> = [json!(["NGÀY", "CHỈ SỐ THẤP ĐIỂM"]), json!(["01/12/2026", 100]), json!(["02/12/2026", 150]), json!(["03/12/2026", 250])].iter().map(|r| r.as_array().unwrap().clone()).collect();
+    let mut cach = json!({"NGÀY": "NGÀY", "CHỈ SỐ THẤP ĐIỂM": "CHỈ SỐ THẤP ĐIỂM", "CHỈ SỐ TIÊU THỤ THẤP ĐIỂM": "=TÍNH 1", "TỔNG KW": "=TÍNH", "SỰ KIỆN": "=TÍNH", "SỐ LINE SẢNH": "=TÍNH", "TỔNG TIỀN": ""});
+    let src = dat(cach.clone()).await;
+    let r = chay_du_lieu(&p, me, &src, &rows, true, false, false).await.unwrap();
+    assert!(r.committed, "{r:?}");
+    let ky = Period { ky: Ky::Month(12), year: 2026 };
+    let xem = || async { doc::dong_cua(&p, &FILES[DIEN], ky).await.unwrap().0.into_iter().rev().map(|n| (n.su_kien, n.line, n.so[6], n.muc)).collect::<Vec<_>>() };
+    // Event: 02/12 không tính được lượng ngày đầu; 100 Kw cho 4 line
+    assert_eq!(xem().await, [("Event".into(), Some(2.0), None, Some(50.0)), ("No event".into(), Some(0.0), Some(50.0), Some(50.0)), ("Event".into(), Some(4.0), Some(100.0), Some(100.0))]);
+    let tq = doc::dung_tong_quan(&p, ky, Day { year: 2026, month: 12, day: 23 }).await.unwrap();
+    assert!(tq.o_so.iter().all(|o| o.ten != "Điện · Tổng tiền") && tq.o_so.len() == 5, "bỏ qua phần tiền thì không hiện ô tiền");
+    let t = doc::cot_thieu(&p).await.unwrap();
+    assert!(t[DIEN].bo.contains(&10) && !t[DIEN].bo.contains(&6) && !t[DIEN].bo.contains(&11));
+    assert_eq!(t[DIEN].o, ["so1", "so2", "su_kien", "so11"]);
+    assert!(t[NUOC_CAP].bo.is_empty() && t[NUOC_CAP].o.is_empty());
+
+    // Bỏ qua: không gọi ngày cũ là No event, không so trung bình
+    cach["SỰ KIỆN"] = json!("");
+    cach["SỐ LINE SẢNH"] = json!("");
+    dat(cach).await;
+    assert!(xem().await.iter().all(|n| n.0.is_empty() && n.1.is_none() && n.3.is_none()));
+    // Nguồn cũ chưa có cách ghép: như trước nay
+    dat(json!({})).await;
+    assert_eq!(xem().await[1].3, Some(75.0));
+}

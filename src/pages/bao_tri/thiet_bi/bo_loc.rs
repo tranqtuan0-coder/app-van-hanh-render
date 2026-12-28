@@ -30,10 +30,10 @@ pub fn XoaBoLoc(on_click: Callback<()>, #[prop(optional)] phone: bool) -> impl I
 pub fn BoLocPlaceholder() -> impl IntoView {
     view! {
         <div class=BLOCK_CLASS>
-            <FilterBoxPlaceholder label="Nhóm thiết bị" all_label="Tất cả nhóm" />
-            <FilterBoxPlaceholder label="Loại" all_label="Tất cả loại" />
-            <FilterBoxPlaceholder label="Vị trí" all_label="Tất cả vị trí" />
-            <FilterBoxPlaceholder label="Tần suất" all_label="Tất cả tần suất" />
+            <FilterBoxPlaceholder label=crate::giao_dien::ten_cot(crate::giao_dien::NHOM, "Nhóm thiết bị") all_label=crate::giao_dien::tat_ca(crate::giao_dien::NHOM, "Tất cả nhóm") />
+            <FilterBoxPlaceholder label=crate::giao_dien::ten_cot(crate::giao_dien::LOAI, "Loại") all_label=crate::giao_dien::tat_ca(crate::giao_dien::LOAI, "Tất cả loại") />
+            <FilterBoxPlaceholder label=crate::giao_dien::ten_cot(crate::giao_dien::VI_TRI, "Vị trí") all_label=crate::giao_dien::tat_ca(crate::giao_dien::VI_TRI, "Tất cả vị trí") />
+            <FilterBoxPlaceholder label=crate::giao_dien::ten_cot(crate::giao_dien::TAN_SUAT, "Tần suất") all_label=crate::giao_dien::tat_ca(crate::giao_dien::TAN_SUAT, "Tất cả tần suất") />
         </div>
     }
 }
@@ -59,29 +59,29 @@ pub(crate) fn BoLoc(options: FilterOptions, q: EquipmentQueryHandle) -> impl Int
     view! {
         <div class=BLOCK_CLASS>
             <FilterBox
-                label="Nhóm thiết bị"
-                all_label="Tất cả nhóm"
+                label=crate::giao_dien::ten_cot(crate::giao_dien::NHOM, "Nhóm thiết bị")
+                all_label=crate::giao_dien::tat_ca(crate::giao_dien::NHOM, "Tất cả nhóm")
                 value=Signal::derive(move || q.get().group)
                 options=options.groups
                 on_change=change(|f, v| f.group = v)
             />
             <FilterBox
-                label="Loại"
-                all_label="Tất cả loại"
+                label=crate::giao_dien::ten_cot(crate::giao_dien::LOAI, "Loại")
+                all_label=crate::giao_dien::tat_ca(crate::giao_dien::LOAI, "Tất cả loại")
                 value=Signal::derive(move || q.get().type_label)
                 options=options.types
                 on_change=change(|f, v| f.type_label = v)
             />
             <FilterBox
-                label="Vị trí"
-                all_label="Tất cả vị trí"
+                label=crate::giao_dien::ten_cot(crate::giao_dien::VI_TRI, "Vị trí")
+                all_label=crate::giao_dien::tat_ca(crate::giao_dien::VI_TRI, "Tất cả vị trí")
                 value=Signal::derive(move || q.get().location)
                 options=options.locations
                 on_change=change(|f, v| f.location = v)
             />
             <FilterBox
-                label="Tần suất"
-                all_label="Tất cả tần suất"
+                label=crate::giao_dien::ten_cot(crate::giao_dien::TAN_SUAT, "Tần suất")
+                all_label=crate::giao_dien::tat_ca(crate::giao_dien::TAN_SUAT, "Tất cả tần suất")
                 value=Signal::derive(move || q.get().frequency)
                 options=options.frequencies
                 on_change=change(|f, v| f.frequency = v)

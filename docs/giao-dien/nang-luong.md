@@ -19,6 +19,12 @@ Trạng thái: **đã chốt giao diện (người dùng xác nhận 16/12/2026,
 >
 > **Điểm tự chọn (chờ duyệt):** (a) tháng của kỳ quý so với tổng mức các ngày trong tháng; (b) ngày có một tiệc chưa biết số line thì ô Số line để trống, tính như ngày chưa có line; (c) bảng trung bình ở Cài đặt lấy tháng này; (d) chữ Sự kiện người dùng gõ tay ở ngày cũ giữ nguyên.
 
+> **File không có cột tính toán (28/12/2026, "trong code có tính toán, nhưng file không có…"):** mỗi cột thiếu chọn một trong hai.
+> - Tính trên app: tiêu thụ = (chỉ số hôm nay − chỉ số ngày trước) × hệ số; tổng = cộng các phần; tiền = tiêu thụ × đơn giá nhập khi thêm nguồn.
+> - Bỏ qua: cột, thẻ số và biểu đồ đó ẩn ở trang số liệu, Tổng quan và file xuất.
+> - Điểm tự chọn: hệ số mặc định 1; một đơn giá cho mọi ngày; ngày đầu tiên không có tiêu thụ; chỉ số nhỏ hơn ngày trước thì để trống và báo; thiếu ngày ở giữa thì báo.
+> - Sự kiện, Số line sảnh: chọn cho các ngày trước ngày đặt ở Điều kiện kiểm tra; từ ngày đó vẫn lấy từ Lịch tiệc như đã chốt 24/12/2026.
+
 > 🔒 **CHỐT số liệu bất thường và loại ngày (người dùng chọn 1a và bổ sung, 24/12/2026):**
 > - 3 loại ngày: **Event** (ngày có phiếu BEO), **Setup** (có báo giờ setup mà hôm đó không có tiệc), **No event**. Line sảnh = cộng line các tiệc trong ngày.
 > - Dữ liệu cũ giữ như đã gõ tay, không làm lại. Dữ liệu mới app tự lấy Sự kiện và Số line sảnh từ Lịch tiệc. Hai cột này có ở cả Điện, Nước thủy cục, Nước thải, W Cafe và Chỉ số điện tòa nhà sau này.

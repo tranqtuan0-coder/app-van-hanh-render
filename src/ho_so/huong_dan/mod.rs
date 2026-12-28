@@ -1,6 +1,6 @@
 //! Trang "Hướng dẫn vận hành" của Hồ sơ (chốt 22/12/2026, `docs/giao-dien/ho-so.md`):
-//! nguồn là tab "HUONG DAN VAN HANH" trong file Sheet của Hồ sơ và thư mục Drive "Huong dan van hanh" trong thư mục gốc
-//! Hồ sơ; nhóm lọc là Nhóm thiết bị của Danh sách thiết bị.
+//! file, tab, cột do Admin chọn ở Cài đặt dữ liệu; file tải lên nằm ở thư mục Drive Admin chọn, không chọn thì "Huong dan van hanh"
+//! trong thư mục gốc Hồ sơ. Nhóm và nhãn bộ lọc đúng chữ trong file.
 //!
 //! | File | Nội dung |
 //! |---|---|
@@ -15,3 +15,5 @@ mod logic;
 pub(super) mod giao_dien;
 #[cfg(feature = "ssr")]
 pub(super) mod server;
+#[cfg(feature = "ssr")]
+pub(super) use logic::cot_can;

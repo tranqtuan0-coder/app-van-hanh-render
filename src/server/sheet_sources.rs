@@ -1,9 +1,10 @@
 //! CRUD for `sheet_sources` + audit trail in `maintenance_history`.
 
 use serde_json::{json, Value};
-use sqlx::types::Uuid;
+use sqlx::types::{Json, Uuid};
 use sqlx::{FromRow, PgPool};
 
+use crate::api::ghep_cot::Ghep;
 use crate::api::sheet_sources::{la_loai, la_the, SheetSourceInput};
 use crate::server::sheets::parse_sheet_input;
 
@@ -41,11 +42,13 @@ pub struct SheetSourceRow {
     pub last_check_at: Option<String>,
     pub last_check_ok: Option<bool>,
     pub last_check_message: Option<String>,
+    /// Cách ghép cột người dùng đã chọn
+    pub ghep_cot: Json<Ghep>,
 }
 
 const SELECT: &str = "SELECT id, kind, label, sheet_id, sheet_range, header_row, is_active, \
     to_char(last_check_at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'DD/MM/YYYY HH24:MI') AS last_check_at, \
-    last_check_ok, last_check_message FROM sheet_sources";
+    last_check_ok, last_check_message, ghep_cot FROM sheet_sources";
 
 /// Validated input, ready to bind.
 #[derive(Debug, Clone, PartialEq)]
@@ -55,6 +58,8 @@ pub struct Clean {
     pub sheet_id: String,
     pub sheet_range: String,
     pub header_row: i32,
+    /// `None` = giữ cách ghép đang lưu
+    pub ghep_cot: Option<Ghep>,
 }
 
 /// Pure validation shared by create/update/test (friendly messages, no DB).
@@ -78,7 +83,14 @@ pub fn clean_input(input: &SheetSourceInput) -> Result<Clean, String> {
     if !(0..=50).contains(&input.header_row) {
         return Err("Hàng tiêu đề phải từ 0 đến 50 (0 = không có tiêu đề)".to_string());
     }
-    Ok(Clean { kind, label, sheet_id, sheet_range, header_row: input.header_row })
+    let ghep_cot = match input.ghep_cot.trim() {
+        "" => None,
+        s => match serde_json::from_str::<Ghep>(s) {
+            Ok(g) if g.len() <= 60 && g.iter().all(|(k, v)| !k.is_empty() && k.chars().count() <= 200 && v.chars().count() <= 500) => Some(g),
+            _ => return Err("Phần ghép cột không hợp lệ. Đóng cửa sổ rồi mở lại.".to_string()),
+        },
+    };
+    Ok(Clean { kind, label, sheet_id, sheet_range, header_row: input.header_row, ghep_cot })
 }
 
 fn map_db(e: sqlx::Error) -> SourceError {
@@ -102,7 +114,7 @@ fn map_db(e: sqlx::Error) -> SourceError {
 fn snapshot(r: &SheetSourceRow) -> Value {
     json!({
         "kind": r.kind, "label": r.label, "sheet_id": r.sheet_id,
-        "sheet_range": r.sheet_range, "header_row": r.header_row, "is_active": r.is_active
+        "sheet_range": r.sheet_range, "header_row": r.header_row, "ghep_cot": r.ghep_cot.0, "is_active": r.is_active
     })
 }
 
@@ -154,20 +166,21 @@ pub async fn create(pool: &PgPool, actor: Uuid, input: &SheetSourceInput) -> Res
 pub async fn create_in(tx: &mut sqlx::PgConnection, actor: Uuid, input: &SheetSourceInput) -> Result<Uuid, SourceError> {
     let c = clean_input(input).map_err(SourceError::Invalid)?;
     let id: Uuid = sqlx::query_scalar(
-        "INSERT INTO sheet_sources (kind, label, sheet_id, sheet_range, header_row) \
-         VALUES ($1, $2, $3, $4, $5) RETURNING id",
+        "INSERT INTO sheet_sources (kind, label, sheet_id, sheet_range, header_row, ghep_cot) \
+         VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
     )
     .bind(&c.kind)
     .bind(&c.label)
     .bind(&c.sheet_id)
     .bind(&c.sheet_range)
     .bind(c.header_row)
+    .bind(Json(c.ghep_cot.clone().unwrap_or_default()))
     .fetch_one(&mut *tx)
     .await
     .map_err(map_db)?;
     let after = json!({
         "kind": c.kind, "label": c.label, "sheet_id": c.sheet_id,
-        "sheet_range": c.sheet_range, "header_row": c.header_row, "is_active": true
+        "sheet_range": c.sheet_range, "header_row": c.header_row, "ghep_cot": c.ghep_cot, "is_active": true
     });
     log(tx, actor, id, "CREATE", format!("Thêm nguồn Google Sheet {}", c.label), None, Some(after)).await?;
     Ok(id)
@@ -193,7 +206,7 @@ pub async fn update_in(tx: &mut sqlx::PgConnection, actor: Uuid, id: Uuid, input
     }
     sqlx::query(
         "UPDATE sheet_sources SET nhan_dong_moi = nhan_dong_moi AND kind = $2, kind = $2, label = $3, sheet_id = $4, sheet_range = $5, \
-         header_row = $6, updated_at = now(), \
+         header_row = $6, ghep_cot = coalesce($7, ghep_cot), updated_at = now(), \
          sheet_gid = CASE WHEN sheet_id = $4 AND sheet_range = $5 THEN sheet_gid END \
          WHERE id = $1",
     )
@@ -203,12 +216,13 @@ pub async fn update_in(tx: &mut sqlx::PgConnection, actor: Uuid, id: Uuid, input
     .bind(&c.sheet_id)
     .bind(&c.sheet_range)
     .bind(c.header_row)
+    .bind(c.ghep_cot.as_ref().map(Json))
     .execute(&mut *tx)
     .await
     .map_err(map_db)?;
     let after = json!({
         "kind": c.kind, "label": c.label, "sheet_id": c.sheet_id,
-        "sheet_range": c.sheet_range, "header_row": c.header_row, "is_active": before.is_active
+        "sheet_range": c.sheet_range, "header_row": c.header_row, "ghep_cot": c.ghep_cot.as_ref().unwrap_or(&before.ghep_cot), "is_active": before.is_active
     });
     log(tx, actor, id, "UPDATE", format!("Sửa nguồn Google Sheet {}", c.label), Some(snapshot(&before)), Some(after)).await?;
     Ok(())
@@ -298,6 +312,7 @@ mod tests {
             sheet_input: "TEST_sheet_id_0123456789abcdefABCDEF".into(),
             sheet_range: " A:Z ".into(),
             header_row: 1,
+            ghep_cot: String::new(),
         }
     }
 

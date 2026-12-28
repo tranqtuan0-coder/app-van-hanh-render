@@ -57,7 +57,7 @@ Khi người dùng nói "tạo tool", mặc định tool đó có đủ 3 bướ
 ## Đổi ID thiết bị (mục 4)
 
 > 🔒 **CHỐT (24/12/2026, người dùng: "Chọn a hết"):**
-> 1. **1a:** ID mẫu đủ 4 phần: bộ phận, nhóm, tên, 5 số. Ví dụ `KT-DI-MPD-00001`.
+> 1. **1a:** ID mẫu đủ 4 phần: bộ phận, nhóm, tên, 5 số. Ví dụ `KT-DI-MPD-00001`. Phần đầu do người dùng chọn hoặc gõ ở ô **Đầu mã** (28/12/2026, L064); đặt sẵn theo đầu mã đang dùng nhiều nhất, chưa có thì trống.
 > 2. **2a:** App nhớ ID cũ: tem QR cũ quét được, dòng Sheet còn ID cũ vẫn về đúng thiết bị. Ghi ID mới lên Sheet: từ 28/12/2026 app tự ghi, không duyệt lần nữa (người dùng chốt 2a, xem `quan-tri.md`).
 > 3. **3a:** Hai ID cũ về cùng một ID mới thì chặn, báo dòng để sửa.
 

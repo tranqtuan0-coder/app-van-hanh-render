@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use super::google::{GErr, Google, Grid};
 use super::hang_cho::TrenDrive;
-use super::store::{self, Settings};
+use super::store::{self, Nguon, Settings};
 use crate::ho_so::api::*;
 use crate::ho_so::logic::*;
 use crate::server::auth::users::AuthUser;
@@ -43,8 +43,8 @@ pub struct Loaded {
 }
 
 pub async fn load_table(g: &Google, s: &Settings) -> Result<Loaded, String> {
-    let grid = g.grid(&s.sheet_id, &s.tab_name).await.map_err(|e| e.message(sa_email().as_deref()))?;
-    let table = parse_table(&grid.rows).map_err(|e| e.message())?;
+    let (grid, hang) = super::nguon::doc(g, &s.danh_muc.sheet_id, &s.danh_muc).await?;
+    let table = hang.map_or_else(|| parse_table(&grid.rows), |h| parse_table_ghep(&grid.rows, h)).map_err(|e| e.message())?;
     Ok(Loaded { table, grid })
 }
 
@@ -147,7 +147,7 @@ const TABLE_TTL: Duration = Duration::from_secs(3600);
 /// The home card waits at most this long for Google (the list page keeps the long Google timeout).
 const HOME_TIMEOUT: Duration = Duration::from_secs(8);
 
-/// (sheet id, tab name): a changed Sheet or tab never returns the old table.
+/// (sheet id, tab name + header row + column mapping): a changed Sheet or tab never returns the old table.
 pub type TableKey = (String, String);
 
 /// Result shared by everybody waiting for one Google read.
@@ -261,7 +261,8 @@ async fn load_from_google(s: Settings) -> Result<Table, String> {
 }
 
 fn table_key(s: &Settings) -> TableKey {
-    (s.sheet_id.clone(), s.tab_name.clone())
+    let n = &s.danh_muc;
+    (n.sheet_id.clone(), format!("{} {} {:?}", n.tab, n.hang, n.ghep))
 }
 
 fn cache_get(k: &CacheKey) -> Option<Resolved> {
@@ -468,17 +469,27 @@ pub async fn under_root(g: &Google, root: &str, parents: &[String]) -> Result<bo
     Ok(false)
 }
 
+/// File nằm dưới thư mục gốc, hoặc thư mục riêng của Hướng dẫn vận hành.
+pub async fn trong_ho_so(g: &Google, s: &Settings, parents: &[String]) -> Result<bool, GErr> {
+    for t in [&s.folder_id, &s.hd_folder_id] {
+        if !t.is_empty() && under_root(g, t, parents).await? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 pub async fn fetch_file(g: &Google, s: &Settings, id: &str) -> Result<FileBody, String> {
     let email = sa_email();
     let err = |e: GErr| e.message(email.as_deref());
-    if !s.has_folder() {
+    if !s.hd_co_thu_muc() {
         return Err("Chưa khai báo thư mục gốc Drive.".into());
     }
     let m = g.meta(id).await.map_err(err)?;
     if m.trashed || m.mime == super::google::FOLDER_MIME {
         return Err("Không tìm thấy file.".into());
     }
-    if !under_root(g, &s.folder_id, &m.parents).await.map_err(err)? {
+    if !trong_ho_so(g, s, &m.parents).await.map_err(err)? {
         return Err("File này không nằm trong thư mục hồ sơ nên không được mở.".into());
     }
     if m.size.is_some_and(|b| b > MAX_VIEW_BYTES) {
@@ -677,7 +688,7 @@ pub async fn add_file_2(g: &Google, s: &Settings, req: &AddRequest, data: &[u8],
         None => renew_cells(&t.cols, start, end, price, &uri),
         Some((it, next)) => new_row_cells(&t.cols, *next, it, &uri),
     };
-    if let Err(e) = g.write_cells(&s.sheet_id, loaded.grid.gid, target_row0, &writes).await {
+    if let Err(e) = g.write_cells(&s.danh_muc.sheet_id, loaded.grid.gid, target_row0, &writes).await {
         tracing::warn!("ho_so: đã tải file {file_id} lên Drive nhưng ghi Sheet lỗi: {e:?}");
         return Err(format!(
             "File đã được tải lên Drive (thư mục {kind_name} / {item_name}) nhưng ghi vào Sheet bị lỗi: {} Sheet chưa đổi.",
@@ -718,7 +729,7 @@ pub async fn check(g: &Google, s: &Settings) -> Vec<CheckLine> {
     // Sheet: đọc
     let loaded = match load_table(g, s).await {
         Ok(l) => {
-            out.push(line("ok", format!("Đọc Sheet: thấy tab \"{}\", {} hạng mục, đủ các cột cần thiết.", s.tab_name, l.table.rows.len())));
+            out.push(line("ok", format!("Đọc Sheet: thấy tab \"{}\", {} hạng mục, đủ các cột cần thiết.", s.danh_muc.tab, l.table.rows.len())));
             Some(l)
         }
         Err(m) => {
@@ -727,7 +738,7 @@ pub async fn check(g: &Google, s: &Settings) -> Vec<CheckLine> {
         }
     };
     // Sheet: ghi (hỏi quyền, không ghi thử)
-    match g.meta(&s.sheet_id).await {
+    match g.meta(&s.danh_muc.sheet_id).await {
         Ok(m) if m.can_edit => out.push(line("ok", "Ghi Sheet: có quyền chỉnh sửa.")),
         Ok(_) => out.push(line("err", format!("Ghi Sheet: mới có quyền xem. Mở Sheet → Chia sẻ → đổi quyền của {} thành Người chỉnh sửa.", email.as_deref().unwrap_or("Service Account")))),
         Err(e) => out.push(line("err", format!("Ghi Sheet: không kiểm tra được quyền ({}).", e.message(email.as_deref())))),
@@ -929,42 +940,75 @@ pub async fn add_options() -> Result<AddOptions, ServerFnError> {
 }
 
 fn view_of(s: &Settings) -> SettingsView {
-    SettingsView { sheet: s.sheet_id.clone(), tab: s.tab_name.clone(), folder: s.folder_id.clone(), soon_days: s.soon_days, sa_email: sa_email() }
+    let n = |n: &Nguon| NguonHoSo { sheet: n.sheet_id.clone(), tab: n.tab.clone(), hang: n.hang, ghep: if n.ghep.is_empty() { String::new() } else { serde_json::to_string(&n.ghep).unwrap_or_default() } };
+    SettingsView {
+        o: CaiDatHoSo { danh_muc: n(&s.danh_muc), huong_dan: n(&s.huong_dan), folder: s.folder_id.clone(), hd_folder: s.hd_folder_id.clone(), soon_days: s.soon_days },
+        sa_email: sa_email(),
+    }
 }
 
 pub async fn settings_view() -> Result<SettingsView, ServerFnError> {
     Ok(view_of(&settings().await?))
 }
 
-pub async fn save_settings(user: &AuthUser, sheet: String, tab: String, folder: String, soon_days: i64) -> Result<SettingsView, ServerFnError> {
-    let s = store::validate(&sheet, &tab, &folder, soon_days).map_err(ServerFnError::new)?;
+pub async fn save_settings(user: &AuthUser, o: &CaiDatHoSo) -> Result<SettingsView, ServerFnError> {
+    let s = store::validate(o).map_err(ServerFnError::new)?;
     store::save(&pool(), user.id, &s).await.map_err(internal)?;
     clear_cache();
+    crate::server::giao_dien::nap(&pool()).await.map_err(internal)?;
     Ok(view_of(&s))
 }
 
 /// Cấu hình để kiểm: đúng cái đang ghi trong ô, không cần Lưu trước (L031). `Err` = câu báo cho người dùng.
-fn check_input(sheet: &str, tab: &str, folder: &str, saved: &Settings) -> Result<Settings, String> {
-    let s = store::validate(sheet, tab, folder, saved.soon_days)?;
-    if s.has_sheet() { Ok(s) } else { Err("Ô Google Sheet đang trống.".into()) }
+fn check_input(o: &CaiDatHoSo, saved: &Settings) -> Result<Settings, String> {
+    let s = store::validate(&CaiDatHoSo { soon_days: saved.soon_days, ..o.clone() })?;
+    if s.has_sheet() || s.hd_co() { Ok(s) } else { Err("Ô Google Sheet đang trống.".into()) }
 }
 
-pub async fn check_connection(sheet: &str, tab: &str, folder: &str) -> Result<Vec<CheckLine>, ServerFnError> {
+pub async fn check_connection(o: &CaiDatHoSo) -> Result<Vec<CheckLine>, ServerFnError> {
     let saved = settings().await?;
-    let s = match check_input(sheet, tab, folder, &saved) {
+    let s = match check_input(o, &saved) {
         Ok(s) => s,
         Err(m) => return Ok(vec![line("err", m)]),
     };
-    let unsaved = (&s.sheet_id, &s.tab_name, &s.folder_id) != (&saved.sheet_id, &saved.tab_name, &saved.folder_id);
     let g = match Google::connect().await {
         Ok(g) => g,
         Err(e) => return Ok(vec![line("err", e.message(sa_email().as_deref()))]),
     };
-    let mut out = check(&g, &s).await;
-    if unsaved {
+    let (mut out, hd) = tokio::join!(check(&g, &s), check_huong_dan(&g, &s));
+    out.extend(hd);
+    if s != saved {
         out.push(line("warn", "Đây là thông tin đang nhập, chưa lưu. Bấm Lưu để app dùng."));
     }
     Ok(out)
+}
+
+async fn check_huong_dan(g: &Google, s: &Settings) -> Vec<CheckLine> {
+    if !s.hd_co() {
+        return vec![line("warn", "Hướng dẫn vận hành: chưa chọn tab.")];
+    }
+    let mut out = vec![match crate::ho_so::huong_dan::server::load(g, s).await {
+        Ok((h, _)) => line("ok", format!("Hướng dẫn vận hành: thấy tab \"{}\", {} hướng dẫn, đủ các cột cần thiết.", s.huong_dan.tab, h.rows.len())),
+        Err(m) => line("err", format!("Hướng dẫn vận hành: {m}")),
+    }];
+    let email = sa_email();
+    // Cùng file với Danh mục hồ sơ thì quyền đã kiểm ở trên
+    if s.hd_sheet() != s.danh_muc.sheet_id {
+        out.push(match g.meta(s.hd_sheet()).await {
+            Ok(m) if m.can_edit => line("ok", "Hướng dẫn vận hành: có quyền chỉnh sửa Sheet."),
+            Ok(_) => line("err", format!("Hướng dẫn vận hành: mới có quyền xem Sheet. Đổi quyền của {} thành Người chỉnh sửa.", email.as_deref().unwrap_or("Service Account"))),
+            Err(e) => line("err", format!("Hướng dẫn vận hành: không kiểm tra được quyền ({}).", e.message(email.as_deref()))),
+        });
+    }
+    if !s.hd_folder_id.is_empty() {
+        out.push(match g.meta(&s.hd_folder_id).await {
+            Ok(m) if m.mime != super::google::FOLDER_MIME => line("err", "Thư mục hướng dẫn: ID này không phải thư mục."),
+            Ok(m) if m.can_add_children => line("ok", format!("Thư mục hướng dẫn \"{}\": đọc và ghi được.", m.name)),
+            Ok(m) => line("err", format!("Thư mục hướng dẫn \"{}\": chỉ đọc được. Chia sẻ thư mục cho {} với quyền Người chỉnh sửa.", m.name, email.as_deref().unwrap_or("Service Account"))),
+            Err(e) => line("err", format!("Thư mục hướng dẫn: {}", e.message(email.as_deref()))),
+        });
+    }
+    out
 }
 
 #[cfg(test)]
@@ -1015,7 +1059,8 @@ pub(in crate::ho_so) mod tests {
     }
 
     pub fn settings(root: &str) -> Settings {
-        Settings { sheet_id: "SHEETID00000000000001".into(), tab_name: "DANH MỤC HỒ SƠ".into(), folder_id: root.into(), soon_days: 60 }
+        let danh_muc = Nguon { sheet_id: "SHEETID00000000000001".into(), tab: "DANH MỤC HỒ SƠ".into(), ..Default::default() };
+        Settings { danh_muc, folder_id: root.into(), soon_days: 60, ..Default::default() }
     }
 
     pub async fn setup(root: &str) -> (Google, Shared) {
@@ -1203,12 +1248,13 @@ pub(in crate::ho_so) mod tests {
 
     #[test]
     fn check_uses_what_is_typed_not_what_is_saved() {
-        let saved = Settings { sheet_id: String::new(), tab_name: "T".into(), folder_id: String::new(), soon_days: 60 };
+        let saved = Settings { soon_days: 60, ..Default::default() };
+        let o = |sheet: &str, tab: &str| CaiDatHoSo { danh_muc: NguonHoSo { sheet: sheet.into(), tab: tab.into(), ..Default::default() }, ..Default::default() };
         let id = "1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789";
-        let s = check_input(&format!("https://docs.google.com/spreadsheets/d/{id}/edit#gid=0"), " Hồ sơ ", "", &saved).unwrap();
-        assert_eq!((s.sheet_id.as_str(), s.tab_name.as_str(), s.soon_days), (id, "Hồ sơ", 60));
-        assert!(check_input("", "Hồ sơ", "", &saved).unwrap_err().contains("đang trống"));
-        assert!(check_input(id, " ", "", &saved).unwrap_err().contains("Tên tab"));
+        let s = check_input(&o(&format!("https://docs.google.com/spreadsheets/d/{id}/edit#gid=0"), " Hồ sơ "), &saved).unwrap();
+        assert_eq!((s.danh_muc.sheet_id.as_str(), s.danh_muc.tab.as_str(), s.soon_days), (id, "Hồ sơ", 60));
+        assert!(check_input(&o("", "Hồ sơ"), &saved).unwrap_err().contains("đang trống"));
+        assert!(check_input(&o(id, " "), &saved).unwrap_err().contains("chưa chọn tab"));
     }
 
     /// RV-1-01: a read that was already running when `clear()` happened must not store its (old) table.
@@ -1296,7 +1342,7 @@ pub(in crate::ho_so) mod tests {
         let today = d(2026, 12, 13);
 
         let mut s = settings("ROOT_HOME_002");
-        s.sheet_id.clear();
+        s.danh_muc.sheet_id.clear();
         let none = summary_with(&s, &cache, today, Duration::from_secs(1), || loader(&calls, &table, 0, Some("không được gọi"))).await;
         assert!(!none.configured && !none.failed);
         assert_eq!(calls.load(SeqCst), 0, "no Sheet declared: Google is not called");
@@ -1548,7 +1594,7 @@ pub(in crate::ho_so) mod tests {
         let mut s0 = s.clone();
         s0.folder_id = String::new();
         assert!(check(&g, &s0).await.iter().any(|l| l.level == "warn" && l.text.contains("Chưa khai báo thư mục gốc")));
-        s0.sheet_id = String::new();
+        s0.danh_muc.sheet_id = String::new();
         assert_eq!(check(&g, &s0).await[0].level, "err");
     }
 

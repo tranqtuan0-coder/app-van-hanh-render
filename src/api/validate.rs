@@ -1,19 +1,17 @@
 //! Quy tắc kiểm tra dữ liệu. Trình duyệt dùng để báo lỗi sớm,
 //! server dùng để kiểm tra thật (không bao giờ tin dữ liệu từ trình duyệt).
 
+pub const MAX_CODE_LEN: usize = 64;
 pub const MAX_NAME_LEN: usize = 200;
 pub const MAX_FULL_NAME_LEN: usize = 100;
 
 pub fn check_code(code: &str) -> Result<(), String> {
     let len = code.chars().count();
-    let chars_ok = code
-        .chars()
-        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'));
-    if (2..=32).contains(&len) && chars_ok {
+    // ID là dữ liệu của người dùng: nhận mọi kiểu viết (người dùng 28/12/2026)
+    if (1..=MAX_CODE_LEN).contains(&len) && code.chars().any(char::is_alphanumeric) && !code.chars().any(char::is_control) {
         Ok(())
     } else {
-        Err("Mã thiết bị dài 2 đến 32 ký tự, chỉ gồm chữ cái không dấu, số, dấu chấm, gạch dưới, gạch ngang."
-            .to_string())
+        Err(format!("ID thiết bị dài 1 đến {MAX_CODE_LEN} ký tự, phải có ít nhất một chữ hoặc số."))
     }
 }
 
@@ -70,11 +68,12 @@ mod tests {
         assert!(check_code("A0001").is_ok());
         assert!(check_code("PCCC01").is_ok());
         assert!(check_code("tb-01.a_2").is_ok());
-        assert!(check_code("A").is_err()); // quá ngắn
-        assert!(check_code("A 01").is_err()); // có khoảng trắng
-        assert!(check_code("Đ0001").is_err()); // có dấu
-        assert!(check_code("A/01").is_err()); // ký tự phá đường dẫn
-        assert!(check_code(&"A".repeat(33)).is_err());
+        for x in ["1", "A 01", "Đ0001", "A/01", "TỦ ĐIỆN #2 (B1)"] {
+            assert!(check_code(x).is_ok(), "{x}");
+        }
+        for x in ["", "--", "A\u{7}1", &"A".repeat(65)] {
+            assert!(check_code(x).is_err(), "{x:?}");
+        }
     }
 
     #[test]

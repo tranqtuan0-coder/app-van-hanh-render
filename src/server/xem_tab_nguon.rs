@@ -5,12 +5,13 @@ use std::collections::BTreeMap;
 use sqlx::types::Uuid;
 use sqlx::PgPool;
 
+use super::ghep_cot;
 use super::import::text::clean;
 use super::nhieu_bang::{ke_cot, nhan_chung, xem};
 use super::sheet_sources::{self, SheetSourceRow};
-use super::sheet_sync::parse::{bao_cao_cot, classify_refusal, parse_date, Kind};
 use super::sheets::{column_letter, range_tab, GoogleApp};
 use crate::api::du_lieu_chung::{Cot, KIND};
+use crate::api::ghep_cot::CotCan;
 use crate::api::nhieu_bang::{TabXem, TepXem, DAU_TAM};
 
 /// Vùng đọc của tab: ít nhất tới cột Z, bảng rộng hơn thì tới cột tiêu đề cuối.
@@ -19,47 +20,21 @@ pub fn vung(tab: &str, luoi: &[Vec<String>]) -> String {
     format!("'{}'!A:{}", tab.replace('\'', "''"), column_letter(rong - 1))
 }
 
-fn thieu(cot: &[String]) -> String {
-    let con = cot.len().saturating_sub(4);
-    format!("Thiếu cột: {}{}.", cot[..cot.len() - con].join(", "), if con > 0 { format!(" và {con} cột nữa") } else { String::new() })
-}
-
-/// Dòng tiêu đề hợp nhất trong các dòng đầu và vì sao chưa dùng được (rỗng = dùng được).
-fn cot_can(kind: &str, luoi: &[Vec<String>]) -> Option<(usize, usize, String)> {
-    (1..=luoi.len() as i32)
-        .filter_map(|h| {
-            let (sai_loai, r) = match Kind::parse(kind) {
-                Some(k) => {
-                    let (ma, r) = classify_refusal(k, luoi, h);
-                    (ma == super::import::report::IssueCode::WrongSheet, r)
-                }
-                None => (false, bao_cao_cot(&crate::nang_luong::cot::theo_kind(kind)?.cot_sheet(), luoi, h)),
-            };
-            let r = r.filter(|r| r.matched > 0)?;
-            let loi = if sai_loai { "Đây không phải bảng danh sách thiết bị.".into() } else if r.missing_required.is_empty() { String::new() } else { thieu(&r.missing_required) };
-            Some((h as usize, r.matched, loi))
-        })
-        // Cùng số cột khớp thì lấy dòng trên
-        .rev()
-        .max_by_key(|x| (x.2.is_empty(), x.1))
-}
-
-fn nhan(kind: &str, tab: &str, luoi: &[Vec<String>]) -> TabXem {
+/// Các cột của tab và cách ghép đề nghị. Tên cột khác tên app dùng thì vẫn lấy được, người dùng chọn cột (`kem.cot`).
+pub fn nhan_ghep(kind: &str, can: &[CotCan], tab: &str, luoi: &[Vec<String>]) -> TabXem {
     let mut x = nhan_chung(tab, luoi);
-    if kind == "banquet" {
-        // Đọc theo vị trí cột, không theo tên tiêu đề
-        if !luoi.iter().any(|r| r.get(2).is_some_and(|c| parse_date(c).is_some())) {
-            return TabXem::khong_lay(tab, "Các dòng đầu không có ngày ở cột C. Lịch Banquet cần C = ngày, D = giờ, E = sự kiện, F = số khách, G = sảnh.");
-        }
-        x = TabXem { ten: tab.into(), kieu: "Lịch Banquet".into(), hang: 1, ..Default::default() };
-    } else if x.loi.is_empty() {
-        match cot_can(kind, luoi) {
-            None => return TabXem::khong_lay(tab, "Không có cột nào của loại dữ liệu này."),
-            Some((_, _, loi)) if !loi.is_empty() => return TabXem::khong_lay(tab, loi),
-            Some((h, n, _)) => (x.hang, x.kieu) = (h, format!("Khớp {n} cột, tiêu đề ở hàng {h}")),
-        }
+    if !x.loi.is_empty() {
+        return x;
+    }
+    x.hang = ghep_cot::tim_hang(can, kind, luoi, x.hang);
+    let g = ghep_cot::xem(can.to_vec(), kind, luoi, x.hang, &Default::default());
+    let thieu = g.thieu(&g.ghep);
+    x.kieu = format!("Khớp {}/{} cột, tiêu đề ở hàng {}", g.so_ghep(&g.ghep), g.can.len(), x.hang);
+    if !thieu.is_empty() {
+        x.kieu.push_str(&format!(". Tick rồi chọn cột cho: {}", thieu.join(", ")));
     }
     x.kem.insert("vung".into(), vung(tab, luoi));
+    x.kem.insert("cot".into(), serde_json::to_string(&g).unwrap_or_default());
     x
 }
 
@@ -88,24 +63,11 @@ fn chi_sheet(links: &str) -> String {
 pub async fn nguon(pool: &PgPool, me: Uuid, kind: &str, links: &str) -> Result<Vec<TepXem>, sqlx::Error> {
     if let Some(so) = crate::the_tu_tao::so_cua(kind) {
         let Some(t) = super::the_tu_tao::mot(pool, so).await? else { return Ok(vec![]) };
-        return nguon_voi(pool, me, kind, links, |tab, luoi| nhan_the(&t.the, tab, luoi)).await;
+        let can = super::the_nguon::cot_can(&t.the);
+        return nguon_voi(pool, me, kind, links, |tab, luoi| nhan_ghep(kind, &can, tab, luoi)).await;
     }
-    nguon_voi(pool, me, kind, links, |tab, luoi| nhan(kind, tab, luoi)).await
-}
-
-/// Tab của thẻ tự tạo: có cột trùng ô của thẻ.
-fn nhan_the(the: &crate::the_tu_tao::TheTuTao, tab: &str, luoi: &[Vec<String>]) -> TabXem {
-    let mut x = nhan_chung(tab, luoi);
-    if x.loi.is_empty() {
-        let c = super::the_nguon::tim(the, luoi, 0);
-        let loi = super::the_nguon::loi_cot(the, c.as_ref());
-        match c.filter(|_| loi.is_empty()) {
-            None => return TabXem::khong_lay(tab, loi),
-            Some(c) => (x.hang, x.kieu) = (c.hang + 1, format!("Khớp {} cột, tiêu đề ở hàng {}", c.cot.len(), c.hang + 1)),
-        }
-    }
-    x.kem.insert("vung".into(), vung(tab, luoi));
-    x
+    let can = ghep_cot::cot_can(kind);
+    nguon_voi(pool, me, kind, links, |tab, luoi| nhan_ghep(kind, &can, tab, luoi)).await
 }
 
 /// Như `nguon`, nơi gọi tự nhận tab (Vật tư ở khối thẻ).
@@ -160,29 +122,36 @@ pub async fn dlc(pool: &PgPool, me: Uuid, danh_sach: &str, links: &str) -> Resul
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::api::ghep_cot::GhepXem;
 
     fn luoi(d: &[&[&str]]) -> Vec<Vec<String>> {
         d.iter().map(|r| r.iter().map(|c| c.to_string()).collect()).collect()
     }
 
-    #[test]
-    fn nguon_theo_loai() {
-        let can: Vec<&str> = super::super::sheet_sync::parse::expected_headers(Kind::MaintenanceLog).iter().map(|c| c.0).collect();
-        let gia = vec!["x"; can.len()];
-        let t = nhan("maintenance_log", "T'11", &luoi(&[&["LỊCH SỬ"], &can, &gia]));
-        assert_eq!((t.loi.as_str(), t.hang, t.kem["vung"].as_str()), ("", 2, "'T''11'!A:Z"));
-        let bat_buoc = super::super::sheet_sync::parse::expected_headers(Kind::MaintenanceLog).into_iter().find(|c| c.1).unwrap().0;
-        let thieu: Vec<&str> = can.iter().copied().filter(|c| *c != bat_buoc).collect();
-        let t = nhan("maintenance_log", "T", &luoi(&[&thieu, &gia]));
-        assert!(t.loi.contains(bat_buoc), "{}", t.loi);
-        assert!(!nhan("maintenance_log", "T", &luoi(&[&["Mùa", "Kwh"], &["a", "1"]])).loi.is_empty());
+    fn nhan(kind: &str, tab: &str, l: &[Vec<String>]) -> (TabXem, GhepXem) {
+        let t = nhan_ghep(kind, &ghep_cot::cot_can(kind), tab, l);
+        let g = serde_json::from_str(t.kem.get("cot").map_or("{}", String::as_str)).unwrap();
+        (t, g)
     }
 
     #[test]
-    fn banquet_theo_vi_tri_cot() {
-        let t = nhan("banquet", "T1", &luoi(&[&["", "", "NGÀY", "GIỜ"], &["", "", "05/01/2026", "18:00", "Tiệc", "100", "A"]]));
-        assert_eq!((t.loi.as_str(), t.hang), ("", 1));
-        assert!(nhan("banquet", "T1", &luoi(&[&["Ngày", "Giờ"], &["05/01/2026", "18:00"]])).loi.contains("cột C"));
+    fn nguon_theo_loai() {
+        let can: Vec<&str> = super::super::sheet_sync::parse::expected_headers(super::super::sheet_sync::parse::Kind::MaintenanceLog).iter().map(|c| c.0).collect();
+        let gia = vec!["x"; can.len()];
+        let (t, g) = nhan("maintenance_log", "T'11", &luoi(&[&["LỊCH SỬ"], &can, &gia]));
+        assert_eq!((t.loi.as_str(), t.hang, t.kem["vung"].as_str()), ("", 2, "'T''11'!A:Z"));
+        assert!(g.thieu(&g.ghep).is_empty() && g.doan.is_empty());
+    }
+
+    /// Ảnh chụp 28/12/2026: người dùng đổi tên cột thì file bị từ chối.
+    #[test]
+    fn ten_cot_la_van_lay_duoc() {
+        let (t, g) = nhan("equipment", "T", &luoi(&[&["ID THIẾT BỊ", "TÊN THIẾT BỊ", "Phân khu"], &["A1", "Bơm", "NƯỚC"]]));
+        assert_eq!((t.loi.as_str(), g.tieu_de.len()), ("", 3), "{t:?}");
+        let (t, g) = nhan("maintenance_log", "T", &luoi(&[&["Mùa", "Kwh"], &["a", "1"]]));
+        assert_eq!(t.loi, "");
+        assert_eq!(g.thieu(&g.ghep), ["NGÀY BẢO TRÌ", "ID THIẾT BỊ"]);
+        assert!(t.kieu.contains("chọn cột cho: NGÀY BẢO TRÌ"), "{}", t.kieu);
     }
 
     #[test]

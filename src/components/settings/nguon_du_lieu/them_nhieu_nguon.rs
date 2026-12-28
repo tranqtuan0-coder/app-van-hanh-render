@@ -5,9 +5,11 @@ use std::collections::BTreeMap;
 
 use leptos::prelude::*;
 
+use crate::components::ui::OGhepCot;
 use super::chung::{interval_label, kind_label, CANCEL_CLASS, INPUT_CLASS, INTERVAL_CHOICES, LABEL_CLASS, SUBMIT_CLASS};
 use crate::api::du_lieu_chung::{dlc_luu_nguon, dlc_xem_tab, dlc_xem_truoc, DanhSach, NguonInput, XemTruoc};
 use crate::api::equipment::MutationResult;
+use crate::api::ghep_cot::{Ghep, GhepXem};
 use crate::api::nhieu_bang::TabChon;
 use crate::api::sheet_sources::{create_sheet_source, sheet_source_tabs, SheetSourceInput, VAT_TU};
 use crate::components::format::fmt_int;
@@ -24,6 +26,11 @@ pub(super) enum LoaiNguon {
     /// `kind` của Bảo trì, Lịch tiệc, Năng Lượng, Vật tư, thẻ tự tạo
     DongBo(String),
     DungChung(DanhSach),
+}
+
+/// Các cột của tab do máy chủ đọc được (`kem.cot`); Dữ liệu chung ghép cột riêng nên không có.
+fn cot_cua(t: &TabChon) -> Option<GhepXem> {
+    leptos::serde_json::from_str(t.tab.kem.get("cot")?).ok()
 }
 
 /// "Tên file - Tên tab", cắt ở tên file để tên tab còn đủ.
@@ -73,14 +80,16 @@ pub(super) fn ThemNhieuNguon(
     let toasts = expect_context::<Toasts>();
     let n = NhieuBang::default();
     let ten = RwSignal::new(BTreeMap::<(String, String), String>::new());
+    let ghep = RwSignal::new(BTreeMap::<(String, String), Ghep>::new());
     let phut = RwSignal::new(0i32);
     let da_xem = RwSignal::new(false);
     let ten_cua = move |t: &TabChon| ten.with(|m| m.get(&(t.link.clone(), t.tab.ten.clone())).cloned()).unwrap_or_else(|| ten_goi_y(t));
+    let ghep_cua = move |t: &TabChon| ghep.with(|m| m.get(&(t.link.clone(), t.tab.ten.clone())).cloned()).or_else(|| cot_cua(t).map(|x| x.ghep)).unwrap_or_default();
+    let con_thieu = Memo::new(move |_| n.da_chon().iter().any(|t| cot_cua(t).is_some_and(|x| !x.thieu(&ghep_cua(t)).is_empty())));
     let (chung, ten_loai) = match &loai {
         LoaiNguon::DongBo(k) => (false, kind_label(k).to_string()),
         LoaiNguon::DungChung(d) => (true, d.ten.clone()),
     };
-    let banquet = matches!(&loai, LoaiNguon::DongBo(k) if k == "banquet");
     let loai = StoredValue::new(loai);
     let doc = Callback::new(move |l: String| match loai.get_value() {
         LoaiNguon::DongBo(k) if k == VAT_TU => Box::pin(vattu_nguon_tab(l)) as DangDoc,
@@ -114,6 +123,7 @@ pub(super) fn ThemNhieuNguon(
             let (xong, hong) = n.lam_tung_tab(true, move |t| {
                 let k = loai.get_value();
                 let (v, ten) = (dlc(&t), untrack(|| ten_cua(&t)));
+                let cach = cot_cua(&t).and_then(|_| leptos::serde_json::to_string(&untrack(|| ghep_cua(&t))).ok()).unwrap_or_default();
                 async move {
                     ket(match k {
                         LoaiNguon::DungChung(_) => dlc_luu_nguon(v).await,
@@ -123,12 +133,14 @@ pub(super) fn ThemNhieuNguon(
                             sheet_input: t.link,
                             sheet_range: t.tab.kem.get("vung").cloned().unwrap_or_default(),
                             header_row: t.tab.hang as i32,
+                            ghep_cot: cach,
                         }).await,
                     })
                 }
             }).await;
             if hong == 0 {
                 toasts.push(true, format!("Đã thêm {xong} nguồn."));
+                leptos::task::spawn_local(crate::api::giao_dien::nap_lai_cot());
                 on_saved.run(());
             } else if xong > 0 {
                 on_doi.run(());
@@ -138,16 +150,17 @@ pub(super) fn ThemNhieuNguon(
     let o_ten = Callback::new(move |t: TabChon| {
         let khoa = StoredValue::new((t.link.clone(), t.tab.ten.clone()));
         let (dau, nhan) = (untrack(|| ten_cua(&t)), format!("Tên nguồn của tab {}", t.ten()));
+        let cot = cot_cua(&t).map(|x| {
+            let t = StoredValue::new(t.clone());
+            view! { <OGhepCot xem=x ghep=Signal::derive(move || t.with_value(ghep_cua)) khoa_lai=n.ban on_doi=Callback::new(move |g| ghep.update(|m| { m.insert(khoa.get_value(), g); })) /> }
+        });
         view! { <input type="text" maxlength="60" class="h-9 w-full rounded-lg border border-ui-line-strong bg-ui-surface px-2 text-[0.8125rem] text-ui-ink sm:w-64" aria-label=nhan disabled=move || n.ban.get()
-            prop:value=dau on:input=move |e| ten.update(|m| { m.insert(khoa.get_value(), event_target_value(&e)); }) /> }.into_any()
+            prop:value=dau on:input=move |e| ten.update(|m| { m.insert(khoa.get_value(), event_target_value(&e)); }) /> {cot} }.into_any()
     });
     let so = move || n.so_chon();
     view! {
         <Modal title=format!("Thêm nguồn: {ten_loai}") on_close=on_close wide=true>
             <div class="space-y-4" data-testid="them-nhieu-nguon">
-                {banquet.then(|| view! {
-                    <p class="rounded-xl border border-white/10 bg-white/5 px-3.5 py-2.5 text-xs text-slate-300">"Lịch Banquet đọc theo vị trí cột: C = ngày, D = giờ, E = sự kiện, F = số khách, G = sảnh."</p>
-                })}
                 <ChonNhieuBang n=n excel=false doc=doc kem=o_ten khi_doi=Callback::new(move |()| da_xem.set(false)) />
                 {chung.then(|| view! {
                     <label class="block">
@@ -164,7 +177,7 @@ pub(super) fn ThemNhieuNguon(
                 {move || if chung && !da_xem.get() {
                     view! { <button type="button" class=SUBMIT_CLASS data-testid="nhieu-xem" disabled=move || n.ban.get() || so() == 0 on:click=xem_truoc>{move || if n.ban.get() { "Đang đọc…".to_string() } else { format!("Xem trước {} tab", so()) }}</button> }.into_any()
                 } else {
-                    view! { <button type="button" class=SUBMIT_CLASS data-testid="nhieu-luu" disabled=move || n.ban.get() || so() == 0 on:click=luu>{move || if n.ban.get() { "Đang lưu…".to_string() } else if chung { format!("Lưu và đồng bộ {} nguồn", so()) } else { format!("Thêm {} nguồn", so()) }}</button> }.into_any()
+                    view! { <button type="button" class=SUBMIT_CLASS data-testid="nhieu-luu" disabled=move || n.ban.get() || so() == 0 || con_thieu.get() on:click=luu>{move || if n.ban.get() { "Đang lưu…".to_string() } else if chung { format!("Lưu và đồng bộ {} nguồn", so()) } else { format!("Thêm {} nguồn", so()) }}</button> }.into_any()
                 }}
             </div>
         </Modal>

@@ -36,6 +36,14 @@ pub fn ma_moi(bo_phan: &str, ten: &str, da_co: &[String]) -> String {
     so_tiep(&tien_to(bo_phan, ten), da_co)
 }
 
+/// ID khi chuyển bộ phận: chỉ đổi phần đầu; ID đó đã có thì lấy số tiếp theo.
+pub fn ma_theo_bo_phan(ma_cu: &str, bo_phan: &str, da_co: &[String]) -> String {
+    let Some((giua, so)) = ma_cu.split_once('-').and_then(|x| x.1.rsplit_once('-')) else { return ma_cu.to_string() };
+    let dau = format!("{}-{giua}", ma_bo_phan(bo_phan));
+    let thu = format!("{dau}-{so}");
+    if da_co.contains(&thu) { so_tiep(&dau, da_co) } else { thu }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -53,6 +61,12 @@ mod tests {
         assert_eq!(ma_bo_phan("kit"), "KIT");
         assert_eq!(ma_bo_phan("F_B"), "FB");
         assert_eq!(tien_to("KT", "Loa full"), "KT-CH-LF");
+    }
+
+    #[test]
+    fn doi_dau_ma_theo_bo_phan() {
+        assert_eq!(ma_theo_bo_phan("KT-CH-SKT-00002", "TECH", &[]), "TECH-CH-SKT-00002");
+        assert_eq!(ma_theo_bo_phan("KT-CH-SKT-00002", "F_B", &["FB-CH-SKT-00002".into()]), "FB-CH-SKT-00003");
     }
 
     #[test]

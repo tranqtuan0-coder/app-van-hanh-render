@@ -46,9 +46,12 @@ fn khung(file: usize, data: DuLieu) -> impl IntoView {
     let mo = RwSignal::new(false);
     let features = expect_context::<FeaturesContext>();
     let cua_so = RwSignal::new(None::<Mo>);
-    let tu_lich = RwSignal::new(String::new());
+    let tu_lich = RwSignal::new((String::new(), Vec::new()));
     let tai_lai = Callback::new(move |_: ()| data.refetch());
-    let on_sua = Callback::new(move |n: Ngay| cua_so.set(Some(Mo { sua: Some(n), hom_nay: String::new(), tu_lich: tu_lich.get_untracked() })));
+    let on_sua = Callback::new(move |n: Ngay| {
+        let (tu_lich, bo_o) = tu_lich.get_untracked();
+        cua_so.set(Some(Mo { sua: Some(n), hom_nay: String::new(), tu_lich, bo_o }))
+    });
     let xuat = Signal::derive(move || {
         let q = query.get();
         let mut s = format!("loai={}", f.slug);
@@ -69,10 +72,10 @@ fn khung(file: usize, data: DuLieu) -> impl IntoView {
                     <ExportButtons query=xuat feature="nangluong.export" path="/nang-luong/xuat" />
                     <Transition fallback=|| ()>
                         {move || Suspend::new(async move {
-                            let hom_nay = data.await.ok().flatten().filter(|d| d.nhap).map(|d| (d.hom_nay, d.tu_lich));
+                            let hom_nay = data.await.ok().flatten().filter(|d| d.nhap).map(|d| (d.hom_nay, d.tu_lich, d.thieu.o));
                             let duoc = matches!(features.0.await, Ok(k) if k.iter().any(|k| k == "nangluong.nhap"));
-                            hom_nay.filter(|_| duoc).map(|(hom_nay, tu)| view! {
-                                <button type="button" data-testid="them-ngay" class="h-9 whitespace-nowrap rounded-lg bg-ui-accent-2 px-4 text-sm font-semibold text-ui-surface" on:click=move |_| cua_so.set(Some(Mo { sua: None, hom_nay: hom_nay.clone(), tu_lich: tu.clone() }))>"+ Thêm ngày"</button>
+                            hom_nay.filter(|_| duoc).map(|(hom_nay, tu, bo_o)| view! {
+                                <button type="button" data-testid="them-ngay" class="h-9 whitespace-nowrap rounded-lg bg-ui-accent-2 px-4 text-sm font-semibold text-ui-surface" on:click=move |_| cua_so.set(Some(Mo { sua: None, hom_nay: hom_nay.clone(), tu_lich: tu.clone(), bo_o: bo_o.clone() }))>"+ Thêm ngày"</button>
                             })
                         })}
                     </Transition>
@@ -93,7 +96,8 @@ fn khung(file: usize, data: DuLieu) -> impl IntoView {
                             view! { <p class="m-0 rounded-xl border border-ui-line bg-ui-surface p-8 text-center text-sm text-ui-muted">{chu}</p> }.into_any()
                         }
                         Ok(Some(d)) => {
-                            tu_lich.set(d.tu_lich.clone());
+                            tu_lich.set((d.tu_lich.clone(), d.thieu.o.clone()));
+                            let bo = d.thieu.bo.clone();
                             let sua = (nhap && d.ngay.iter().any(|n| n.editable)).then_some(on_sua);
                             let dau = format!("{} · {} ngày có số liệu", d.ky, d.ngay.len());
                             view! {
@@ -105,8 +109,8 @@ fn khung(file: usize, data: DuLieu) -> impl IntoView {
                                     {dong_trung_binh(&d.trung_binh, f.don_vi)}
                                 </div>
                                 {move || mo.get().then(|| view! {
-                                    {bang(f, &d.ngay, sua)}
-                                    <div class="flex flex-col gap-2.5 md:hidden">{d.ngay.iter().map(|n| the_ngay(f, n, sua)).collect_view()}</div>
+                                    {bang(f, &d.ngay, sua, &bo)}
+                                    <div class="flex flex-col gap-2.5 md:hidden">{d.ngay.iter().map(|n| the_ngay(f, n, sua, &bo)).collect_view()}</div>
                                 })}
                             }
                             .into_any()
@@ -120,7 +124,7 @@ fn khung(file: usize, data: DuLieu) -> impl IntoView {
                     view! { {dau_trang} <div class="flex flex-col gap-3">{than}</div> }
                 })}
             </Transition>
-            {move || cua_so.get().map(|m| view! { <FormNgay f sua=m.sua hom_nay=m.hom_nay tu_lich=m.tu_lich on_close=Callback::new(move |_| cua_so.set(None)) on_saved=Callback::new(move |_| { cua_so.set(None); tai_lai.run(()); }) /> })}
+            {move || cua_so.get().map(|m| view! { <FormNgay f sua=m.sua hom_nay=m.hom_nay tu_lich=m.tu_lich bo_o=m.bo_o on_close=Callback::new(move |_| cua_so.set(None)) on_saved=Callback::new(move |_| { cua_so.set(None); tai_lai.run(()); }) /> })}
         </div>
     }
 }
@@ -140,7 +144,7 @@ fn nut_sua(n: &Ngay, on_sua: Callback<Ngay>) -> impl IntoView {
     }
 }
 
-fn bang(f: &'static FileNangLuong, ngay: &[Ngay], on_sua: Option<Callback<Ngay>>) -> impl IntoView {
+fn bang(f: &'static FileNangLuong, ngay: &[Ngay], on_sua: Option<Callback<Ngay>>, bo: &[usize]) -> impl IntoView {
     // Hàng tên cột và cột Ngày đứng yên khi cuộn; màn hẹp hơn bảng thì giữ chuột kéo ngang (`keo-bang.js`)
     const DAU: &str = "sticky top-0 z-10 border-b border-ui-line bg-ui-surface px-1 py-2 align-bottom 2xl:px-1.5 font-semibold";
     const O: &str = "border-t border-ui-line-soft px-1 py-2 2xl:px-1.5";
@@ -152,6 +156,7 @@ fn bang(f: &'static FileNangLuong, ngay: &[Ngay], on_sua: Option<Callback<Ngay>>
                 .so
                 .iter()
                 .enumerate()
+                .filter(|(k, _)| !bo.contains(k))
                 .map(|(k, c)| {
                     let dam = if k == f.tong || Some(k) == f.tien { "font-semibold" } else { "" };
                     let chenh = n.so.get(k).copied().flatten().filter(|_| k == f.tong).map(|v| view! { <div class="text-[0.6875rem] font-normal [&_span]:whitespace-normal">{chenh_text(v, n.muc)}</div> });
@@ -177,7 +182,7 @@ fn bang(f: &'static FileNangLuong, ngay: &[Ngay], on_sua: Option<Callback<Ngay>>
                     <tr>
                         <th scope="col" class=format!("{DAU} left-0 z-20! pl-3 text-left")>"Ngày"</th>
                         {dau("Sự kiện", false)}
-                        {f.so.iter().map(|c| dau(c.ten, true)).collect_view()}
+                        {f.so.iter().enumerate().filter(|(k, _)| !bo.contains(k)).map(|(_, c)| dau(c.ten, true)).collect_view()}
                         {(!f.co_su_kien).then(|| dau("Số line sảnh", true))}
                         <th scope="col" class=format!("{DAU} hidden text-left xl:table-cell")>"User nhập"</th>
                         {on_sua.map(|_| view! { <th class=format!("{DAU} right-0 z-20!")></th> })}
@@ -192,7 +197,7 @@ fn bang(f: &'static FileNangLuong, ngay: &[Ngay], on_sua: Option<Callback<Ngay>>
 /// Bảng nhỏ trong thẻ Điện: 3 khung giờ, vị trí cột trong `FILES[DIEN].so`.
 const KHUNG_GIO: [(&str, [usize; 3]); 3] = [("Chỉ số", [0, 1, 2]), ("Tiêu thụ (Kw)", [3, 4, 5]), ("Tiền (đ)", [7, 8, 9])];
 
-fn the_ngay(f: &'static FileNangLuong, n: &Ngay, on_sua: Option<Callback<Ngay>>) -> impl IntoView {
+fn the_ngay(f: &'static FileNangLuong, n: &Ngay, on_sua: Option<Callback<Ngay>>, bo: &[usize]) -> impl IntoView {
     let la_dien = f.co_su_kien;
     let to = |k: usize| {
         let c = &f.so[k];
@@ -209,6 +214,7 @@ fn the_ngay(f: &'static FileNangLuong, n: &Ngay, on_sua: Option<Callback<Ngay>>)
     let phan_con_lai = if la_dien {
         let hang = KHUNG_GIO
             .iter()
+            .filter(|(_, cot)| !cot.iter().all(|k| bo.contains(k)))
             .map(|(ten, cot)| {
                 view! {
                     <tr class="border-t border-ui-line-soft">
@@ -232,7 +238,7 @@ fn the_ngay(f: &'static FileNangLuong, n: &Ngay, on_sua: Option<Callback<Ngay>>)
             .so
             .iter()
             .enumerate()
-            .filter(|(k, _)| *k != f.tong && Some(*k) != f.tien)
+            .filter(|(k, _)| *k != f.tong && Some(*k) != f.tien && !bo.contains(k))
             .map(|(k, c)| {
                 view! { <div class="flex justify-between gap-3 border-t border-ui-line-soft py-1"><dt class="text-ui-muted">{c.ten}</dt><dd class="m-0 tabular-nums">{gia_tri(n, k, c)}</dd></div> }
             })
@@ -247,7 +253,7 @@ fn the_ngay(f: &'static FileNangLuong, n: &Ngay, on_sua: Option<Callback<Ngay>>)
                 {(!n.su_kien.is_empty()).then(|| view! { <span class="rounded-md bg-ui-accent-bg px-2 py-0.5 text-xs font-bold text-ui-accent">{n.su_kien.clone()}</span> })}
                 {so_line.map(|v| view! { <span class="ml-auto text-xs text-ui-ink-3">{format!("{v} line sảnh")}</span> })}
             </div>
-            <div class="grid grid-cols-2 gap-2">{to(f.tong)}{f.tien.map(to)}</div>
+            <div class="grid grid-cols-2 gap-2">{to(f.tong)}{f.tien.filter(|k| !bo.contains(k)).map(to)}</div>
             {phan_con_lai}
             <div class="flex items-center justify-between gap-2 empty:hidden">
                 {(!n.nguoi_nhap.is_empty()).then(|| view! { <span class="text-xs text-ui-muted">"User nhập: "{nguoi_nhap(&n.nguoi_nhap)}</span> })}

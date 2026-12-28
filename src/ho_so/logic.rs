@@ -3,6 +3,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::api::ghep_cot::CotCan;
+
 // ---------------------------------------------------------------- So tên không phân biệt hoa/thường và dấu
 
 fn fold_char(c: char) -> char {
@@ -332,49 +334,51 @@ pub struct Table {
     pub max_stt: i64,
 }
 
-fn header_index(headers: &[String], names: &[&str]) -> Option<usize> {
-    headers.iter().position(|h| {
-        let f = fold(h);
-        names.iter().any(|n| f == *n)
-    })
+/// Cột tên `ten[0]`, hoặc các tên khác hay gặp. `dung_ten`: người dùng đã ghép cột nên chỉ nhận đúng tên chuẩn.
+pub(super) fn tim_cot(headers: &[String], ten: &[&str], dung_ten: bool) -> Option<usize> {
+    let ten = if dung_ten { &ten[..1] } else { ten };
+    headers.iter().position(|h| ten.contains(&fold(h).as_str()))
+}
+
+/// (tên cột trong app, bắt buộc, các tên nhận ra; tên đầu là tên chuẩn)
+pub(super) type CotHoSo = (&'static str, bool, &'static [&'static str]);
+const COT: [CotHoSo; 11] = [
+    ("STT", false, &["stt"]),
+    ("Danh mục", true, &["danh muc", "ten danh muc", "hang muc"]),
+    ("Loại hồ sơ", true, &["loai ho so", "loai"]),
+    ("Mức độ ưu tiên", false, &["muc do uu tien", "muc do"]),
+    ("Tần suất", false, &["tan suat"]),
+    ("Tình trạng", false, &["tinh trang"]),
+    ("Ngày bắt đầu", false, &["ngay bat dau"]),
+    ("Ngày kết thúc", true, &["ngay ket thuc", "han"]),
+    ("Đơn giá", false, &["don gia", "chi phi"]),
+    ("File", true, &["file", "tep", "file ho so"]),
+    ("Ghi chú", false, &["ghi chu"]),
+];
+
+pub(super) fn can_cua(cot: &[CotHoSo]) -> Vec<CotCan> {
+    cot.iter().map(|c| CotCan { khoa: c.0.into(), ten: c.0.into(), bat_buoc: c.1, khac: c.2[1..].iter().map(|t| t.to_string()).collect(), tinh: None }).collect()
+}
+
+/// Các nội dung app cần của Danh mục hồ sơ, để người dùng ghép cột.
+pub fn cot_can() -> Vec<CotCan> {
+    can_cua(&COT)
 }
 
 /// Đọc cột theo tên tiêu đề (không phân biệt dấu/hoa thường). Thiếu cột bắt buộc thì báo tên các cột thiếu.
-pub fn read_columns(headers: &[String]) -> Result<Cols, Vec<&'static str>> {
-    let name = header_index(headers, &["danh muc", "ten danh muc", "hang muc"]);
-    let kind = header_index(headers, &["loai ho so", "loai"]);
-    let end = header_index(headers, &["ngay ket thuc", "han"]);
-    let file = header_index(headers, &["file", "tep", "file ho so"]);
-    let mut missing = Vec::new();
-    if name.is_none() {
-        missing.push("Danh mục");
+pub fn read_columns(headers: &[String], dung_ten: bool) -> Result<Cols, Vec<&'static str>> {
+    let c = COT.map(|c| tim_cot(headers, c.2, dung_ten));
+    let missing: Vec<&'static str> = COT.iter().zip(&c).filter(|(n, v)| n.1 && v.is_none()).map(|(n, _)| n.0).collect();
+    match c {
+        [stt, Some(name), Some(kind), priority, freq, status, start, Some(end), price, Some(file), note] => {
+            Ok(Cols { stt, name, kind, priority, freq, status, start, end, price, file, note })
+        }
+        _ => Err(missing),
     }
-    if kind.is_none() {
-        missing.push("Loại hồ sơ");
-    }
-    if end.is_none() {
-        missing.push("Ngày kết thúc");
-    }
-    if file.is_none() {
-        missing.push("File");
-    }
-    if !missing.is_empty() {
-        return Err(missing);
-    }
-    Ok(Cols {
-        stt: header_index(headers, &["stt"]),
-        name: name.unwrap(),
-        kind: kind.unwrap(),
-        priority: header_index(headers, &["muc do uu tien", "muc do"]),
-        freq: header_index(headers, &["tan suat"]),
-        status: header_index(headers, &["tinh trang"]),
-        start: header_index(headers, &["ngay bat dau"]),
-        end: end.unwrap(),
-        price: header_index(headers, &["don gia", "chi phi"]),
-        file: file.unwrap(),
-        note: header_index(headers, &["ghi chu"]),
-    })
 }
+
+/// Chỗ chọn lại nguồn, dùng trong các câu báo.
+pub const CHO_CHON: &str = "Admin vào Cài đặt › Cài đặt dữ liệu › Hồ sơ kỹ thuật để chọn";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TableError {
@@ -386,9 +390,9 @@ impl TableError {
     pub fn message(&self) -> String {
         match self {
             TableError::NoHeader => {
-                "Không thấy dòng tiêu đề (cần có các cột Danh mục, Loại hồ sơ, Ngày kết thúc, File) trong 10 dòng đầu của tab.".to_string()
+                format!("Không nhận ra dòng tiêu đề trong 10 dòng đầu của tab. {CHO_CHON} hàng tiêu đề và cột.")
             }
-            TableError::MissingColumns(c) => format!("Tab thiếu cột: {}. Kiểm tra lại tên cột ở dòng tiêu đề.", c.join(", ")),
+            TableError::MissingColumns(c) => format!("Chưa nhận ra cột: {}. {CHO_CHON} cột.", c.join(", ")),
         }
     }
 }
@@ -401,12 +405,19 @@ fn date_of(c: &Cell) -> Option<Ymd> {
     c.number.and_then(Ymd::from_serial).or_else(|| Ymd::parse(&c.text))
 }
 
+/// Đọc bảng mà người dùng đã ghép cột: tiêu đề ở hàng `hang` (đếm từ 1) đã đổi sang tên chuẩn.
+pub fn parse_table_ghep(grid: &[Vec<Cell>], hang: usize) -> Result<Table, TableError> {
+    let Some(dau) = hang.checked_sub(1).and_then(|h| grid.get(h)) else { return Err(TableError::NoHeader) };
+    let headers: Vec<String> = dau.iter().map(|c| c.text.clone()).collect();
+    read_columns(&headers, true).map(|cols| build_table(grid, hang - 1, cols)).map_err(TableError::MissingColumns)
+}
+
 /// Đọc bảng từ lưới ô. Dòng tiêu đề là dòng đầu tiên (trong 10 dòng đầu) có đủ cột bắt buộc; dòng không có Danh mục bị bỏ qua.
 pub fn parse_table(grid: &[Vec<Cell>]) -> Result<Table, TableError> {
     let mut last_err = TableError::NoHeader;
     for h in 0..grid.len().min(10) {
         let headers: Vec<String> = grid[h].iter().map(|c| c.text.clone()).collect();
-        match read_columns(&headers) {
+        match read_columns(&headers, false) {
             Ok(cols) => return Ok(build_table(grid, h, cols)),
             Err(missing) => {
                 // nhiều cột khớp nhưng thiếu vài cột: gợi ý đúng tên cột thiếu thay vì báo không thấy tiêu đề

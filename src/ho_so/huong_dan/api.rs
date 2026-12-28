@@ -4,7 +4,7 @@
 use leptos::prelude::*;
 use serde::{Deserialize, Serialize};
 
-/// Một hướng dẫn (một dòng của tab "HUONG DAN VAN HANH").
+/// Một hướng dẫn (một dòng của tab Admin đã chọn).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct HdRow {
     /// `r<số dòng Sheet>`: dùng cho nút "+ File".
@@ -12,7 +12,7 @@ pub struct HdRow {
     pub name: String,
     /// Chữ trong ô Nhóm.
     pub group: String,
-    /// Tên nhóm của Danh sách thiết bị khớp với ô Nhóm, hoặc `~khac` khi không khớp nhóm nào.
+    /// Nhóm để lọc, đúng chữ trong file; `~khac` khi ô Nhóm để trống.
     pub group_key: String,
     /// Mã thiết bị (ô Mã thiết bị).
     pub device: String,
@@ -33,10 +33,13 @@ pub struct HdView {
     /// Lý do không đọc được (chưa có tab, thiếu cột, thiếu quyền…).
     pub problem: Option<String>,
     pub rows: Vec<HdRow>,
-    /// Nhóm của Danh sách thiết bị có hướng dẫn, kèm số hướng dẫn.
+    /// Các nhóm ghi trong file, kèm số hướng dẫn.
     pub groups: Vec<(String, usize)>,
-    /// Số hướng dẫn có nhóm không nằm trong Danh sách thiết bị.
+    /// Số hướng dẫn để trống ô Nhóm.
     pub other: usize,
+    /// File có cột nhóm
+    #[serde(default)]
+    pub co_nhom: bool,
     /// Thiết bị có trong các hướng dẫn: (mã, chữ hiện).
     pub devices: Vec<(String, String)>,
     pub can_add: bool,

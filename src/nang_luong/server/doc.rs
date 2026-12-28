@@ -7,14 +7,16 @@ use std::time::{Duration, Instant};
 
 use chrono::NaiveDate;
 use leptos::prelude::ServerFnError;
+use sqlx::types::Json;
 use sqlx::PgPool;
 
 use super::{kiem, loi_he_thong, NHOM};
 use crate::api::auth::{feature_allowed, require_user};
+use crate::api::ghep_cot::{la_cot, Ghep};
 use crate::components::ui::day::Day;
 use crate::components::ui::period::{Ky, Period, PeriodQuery};
-use crate::nang_luong::api::{MucKy, Ngay, OSo, SoLieu, TheTrangChu, TongQuan};
-use crate::nang_luong::cot::{FileNangLuong, DIEN, FILES, KINDS, NUOC_CAP, NUOC_THAI, W_CAFE};
+use crate::nang_luong::api::{CotThieu, MucKy, Ngay, OSo, SoLieu, TheTrangChu, TongQuan};
+use crate::nang_luong::cot::{CachSo, FileNangLuong, DIEN, FILES, KINDS, NUOC_CAP, NUOC_THAI, W_CAFE};
 use crate::nang_luong::kiem::TrungBinh;
 use crate::nang_luong::logic::{bieu_do, ky_truoc, nam_truoc, o_so, TheoNgay};
 use crate::server::auto_plan::today_vn;
@@ -124,14 +126,35 @@ async fn co_nguon(pool: &PgPool, loai: Option<&str>) -> Result<bool, sqlx::Error
     sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM sheet_sources WHERE kind = ANY($1))").bind(loai).fetch_one(pool).await
 }
 
+/// Cột file không có của từng loại, theo thứ tự `FILES`.
+pub async fn cot_thieu(pool: &PgPool) -> Result<[CotThieu; 4], sqlx::Error> {
+    let ds: Vec<(String, Json<Ghep>)> = sqlx::query_as("SELECT kind, ghep_cot FROM sheet_sources WHERE is_active AND kind = ANY($1)").bind(KINDS.map(String::from).to_vec()).fetch_all(pool).await?;
+    Ok(std::array::from_fn(|i| {
+        let f = &FILES[i];
+        let g: Vec<&Ghep> = ds.iter().filter(|d| d.0 == f.kind).map(|d| &d.1 .0).collect();
+        let het = |dk: &dyn Fn(&str) -> bool, t: &str| !g.is_empty() && g.iter().all(|g| !g.is_empty() && dk(g.get(t).map_or("", String::as_str)));
+        CotThieu {
+            // Số line sảnh vẫn lấy từ Lịch tiệc theo ngày đặt ở Điều kiện kiểm tra
+            bo: (0..f.so.len()).filter(|k| f.cach_so(*k) != Some(CachSo::LichTiec) && het(&|v| v.is_empty(), f.so[*k].sheet)).collect(),
+            o: f.o_nhap().into_iter().filter(|o| het(&|v| !la_cot(v), o.sheet)).map(|o| o.khoa).collect(),
+        }
+    }))
+}
+
+/// Bỏ khỏi `bo` cột vẫn có số trong các ngày đang xem (số của file cũ).
+pub fn chi_cot_trong(mut t: CotThieu, ngay: &[Ngay]) -> CotThieu {
+    t.bo.retain(|k| ngay.iter().all(|n| n.so.get(*k).copied().flatten().is_none()));
+    t
+}
+
 pub async fn dung_tong_quan(pool: &PgPool, p: Period, today: Day) -> Result<TongQuan, sqlx::Error> {
     let tim = async { kiem::doc_kiem(pool, &kiem::cai_dat(pool).await?, p).await };
-    let (so, co_nguon, k) = tokio::try_join!(so_bon_file(pool, p), co_nguon(pool, None), tim)?;
+    let (so, co_nguon, k, thieu) = tokio::try_join!(so_bon_file(pool, p), co_nguon(pool, None), tim, cot_thieu(pool))?;
     let thay = k.bat_thuong();
     let o = |ten: &str, don_vi: &str, file: usize, cot: usize| o_so(ten, don_vi, &so.cot(file, cot), p, today);
     let tien = |file: usize| FILES[file].tien.expect("file có cột tiền");
     // Thứ tự và tên theo bản vẽ NangLuong
-    let o_so = vec![
+    let mut o_so = vec![
         o("Điện · Tổng Kw", "Kw", DIEN, FILES[DIEN].tong),
         o("Điện · Tổng tiền", "đ", DIEN, tien(DIEN)),
         o("Nước thủy cục · Tổng/m3", "m³", NUOC_CAP, FILES[NUOC_CAP].tong),
@@ -139,6 +162,12 @@ pub async fn dung_tong_quan(pool: &PgPool, p: Period, today: Day) -> Result<Tong
         o("Nước thải · Tổng/m3", "m³", NUOC_THAI, FILES[NUOC_THAI].tong),
         o("Điện W Cafe · Tổng W-Cafe (Kw)", "Kw", W_CAFE, FILES[W_CAFE].tong),
     ];
+    // Người dùng bỏ qua phần tiền thì không để ô trống
+    for (vi_tri, file) in [(3, NUOC_CAP), (1, DIEN)] {
+        if thieu[file].bo.contains(&tien(file)) && so.cot(file, tien(file)).is_empty() {
+            o_so.remove(vi_tri);
+        }
+    }
     let ve = |ten: &str, file: usize| bieu_do(ten, FILES[file].don_vi, &so.cot(file, FILES[file].tong), p, today, &kiem::ngay_do(&thay, file), &k.muc_ngay(file), kiem::muc_ky(&k.trung_binh[file]));
     let bieu_do = vec![
         ve("Điện · Tổng Kw", DIEN),
@@ -186,17 +215,21 @@ pub async fn so_lieu(file: usize, ky: Option<String>, nam: Option<i32>) -> Resul
     }
     let pool = crate::server::db::pool();
     let p = PeriodQuery::from_raw(ky.as_deref(), nam).resolve(Day::from(today_vn()));
-    let ((mut ngay, trung_binh), co_nguon, nhap, mut cho, cua, cd) = tokio::try_join!(
+    let ((mut ngay, trung_binh), co_nguon, nhap, mut cho, cua, cd, thieu) = tokio::try_join!(
         dong_cua(pool, f, p),
         co_nguon(pool, Some(f.kind)),
         super::nhap::nguon_nhap(pool, f),
         super::nhap::dang_cho(pool, f),
         super::nhap::ngay_cua_minh(pool, f, &toi),
-        kiem::cai_dat(pool)
+        kiem::cai_dat(pool),
+        cot_thieu(pool)
     )
     .map_err(loi_he_thong)?;
     let duoc = |ngay: &String| toi.role.can_edit() || cua.contains(ngay);
     ngay.iter_mut().for_each(|n| n.editable = duoc(&n.ngay));
     cho.iter_mut().for_each(|c| c.cua_minh = duoc(&c.ngay));
-    Ok(Some(SoLieu { tu_lich: cd.tu_ngay.to_string(), co_nguon, ky: p.label(), ngay, trung_binh, nhap: nhap.is_some(), hom_nay: today_vn().to_string(), cho }))
+    let thieu = chi_cot_trong(thieu.into_iter().nth(file).unwrap_or_default(), &ngay);
+    // Không có cột chỉ số nào để ghi thì không nhập trong app
+    let nhap = nhap.is_some() && !f.nhap.iter().all(|k| thieu.o.contains(&format!("so{k}")));
+    Ok(Some(SoLieu { thieu, tu_lich: cd.tu_ngay.to_string(), co_nguon, ky: p.label(), ngay, trung_binh, nhap, hom_nay: today_vn().to_string(), cho }))
 }

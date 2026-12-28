@@ -1,24 +1,37 @@
-//! Lõi thuần của trang Hướng dẫn vận hành: đọc tab "HUONG DAN VAN HANH" theo tên cột, lọc theo nhóm / thiết bị / ô tìm,
+//! Lõi thuần của trang Hướng dẫn vận hành: đọc bảng hướng dẫn, lọc theo nhóm / thiết bị / ô tìm,
 //! đếm theo nhóm thiết bị, kế hoạch ghi ô. Không gọi Google, không đụng database; biên dịch được cả cho trình duyệt.
 
-use crate::ho_so::logic::{drive_file_id, fold, Cell, CellValue, CellWrite, Ymd};
+use crate::api::ghep_cot::CotCan;
+use crate::ho_so::logic::{can_cua, drive_file_id, fold, Cell, CellValue, CellWrite, CotHoSo, Ymd, tim_cot, CHO_CHON};
 
 use super::api::HdRow;
 
-/// Tên tab Sheet (trong cùng file Sheet của Hồ sơ) và tên thư mục Drive (trong thư mục gốc của Hồ sơ). Chốt 22/12/2026.
-pub const TAB: &str = "HUONG DAN VAN HANH";
+/// Thư mục app tự tạo trong thư mục gốc của Hồ sơ khi Admin không chọn thư mục riêng cho hướng dẫn.
 pub const FOLDER: &str = "Huong dan van hanh";
 
-/// Các cột, theo thứ tự nên đặt trong tab (để báo khi thiếu tab hoặc thiếu cột).
-pub const HEADERS: [&str; 7] = ["Tên hướng dẫn", "Nhóm", "Mã thiết bị", "Phiên bản", "Ngày cập nhật", "File", "Ghi chú"];
+/// Thứ tự cột: tên, nhóm, thiết bị, phiên bản, ngày, file, ghi chú.
+const COT: [CotHoSo; 7] = [
+    ("Tên hướng dẫn", true, &["ten huong dan", "huong dan"]),
+    ("Nhóm", false, &["nhom", "nhom thiet bi"]),
+    ("Mã thiết bị", false, &["ma thiet bi", "thiet bi", "id thiet bi"]),
+    ("Phiên bản", false, &["phien ban"]),
+    ("Ngày cập nhật", false, &["ngay cap nhat", "cap nhat"]),
+    ("File", true, &["file", "tep"]),
+    ("Ghi chú", false, &["ghi chu"]),
+];
 
-/// Giá trị của nút lọc "nhóm không có trong Danh sách thiết bị".
+/// Các nội dung app cần, để người dùng ghép cột.
+pub fn cot_can() -> Vec<CotCan> {
+    can_cua(&COT)
+}
+
+/// Giá trị của nút lọc "ô nhóm để trống".
 pub const OTHER: &str = "~khac";
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Cols {
     pub name: usize,
-    pub group: usize,
+    pub group: Option<usize>,
     pub device: Option<usize>,
     pub version: Option<usize>,
     pub updated: Option<usize>,
@@ -49,64 +62,44 @@ pub struct Guides {
     pub last_row: usize,
 }
 
-fn index(headers: &[String], names: &[&str]) -> Option<usize> {
-    headers.iter().position(|h| {
-        let f = fold(h);
-        names.iter().any(|n| f == *n)
-    })
-}
-
-/// Đọc cột theo tên tiêu đề (bỏ dấu, không phân biệt hoa thường). Bắt buộc: Tên hướng dẫn, Nhóm, File.
-pub fn read_columns(headers: &[String]) -> Result<Cols, Vec<&'static str>> {
-    let name = index(headers, &["ten huong dan", "huong dan"]);
-    let group = index(headers, &["nhom", "nhom thiet bi"]);
-    let file = index(headers, &["file", "tep"]);
-    let mut missing = Vec::new();
-    for (v, n) in [(name, HEADERS[0]), (group, HEADERS[1]), (file, HEADERS[5])] {
-        if v.is_none() {
-            missing.push(n);
-        }
+/// Đọc cột theo tên tiêu đề (bỏ dấu, không phân biệt hoa thường).
+pub fn read_columns(headers: &[String], dung_ten: bool) -> Result<Cols, Vec<&'static str>> {
+    match COT.map(|c| tim_cot(headers, c.2, dung_ten)) {
+        [Some(name), group, device, version, updated, Some(file), note] => Ok(Cols { name, group, device, version, updated, file, note }),
+        c => Err(COT.iter().zip(&c).filter(|(n, v)| n.1 && v.is_none()).map(|(n, _)| n.0).collect()),
     }
-    match (name, group, file) {
-        (Some(name), Some(group), Some(file)) => Ok(Cols {
-            name,
-            group,
-            device: index(headers, &["ma thiet bi", "thiet bi", "id thiet bi"]),
-            version: index(headers, &["phien ban"]),
-            updated: index(headers, &["ngay cap nhat", "cap nhat"]),
-            file,
-            note: index(headers, &["ghi chu"]),
-        }),
-        _ => Err(missing),
-    }
-}
-
-/// Câu báo khi chưa có tab.
-pub fn no_tab_text() -> String {
-    format!("Chưa có tab \"{TAB}\" trong file Sheet của Hồ sơ. Tạo tab này, dòng đầu ghi các cột: {}.", HEADERS.join(" · "))
 }
 
 fn cell(grid: &[Vec<Cell>], r: usize, c: usize) -> Cell {
     grid.get(r).and_then(|row| row.get(c)).cloned().unwrap_or_default()
 }
 
-/// Đọc bảng: dòng tiêu đề là dòng đầu tiên (trong 10 dòng đầu) có đủ cột bắt buộc; dòng không có tên bị bỏ qua.
+fn thieu(cot: &[&str]) -> String {
+    format!("Chưa nhận ra cột: {}. {CHO_CHON} cột.", cot.join(", "))
+}
+
+/// Đọc bảng mà người dùng đã ghép cột: tiêu đề ở hàng `hang` (đếm từ 1) đã đổi sang tên chuẩn.
+pub fn parse_ghep(grid: &[Vec<Cell>], hang: usize) -> Result<Guides, String> {
+    let dau = hang.checked_sub(1).and_then(|h| grid.get(h)).ok_or_else(|| format!("Tab không có dòng {hang}. {CHO_CHON} hàng tiêu đề."))?;
+    let headers: Vec<String> = dau.iter().map(|c| c.text.clone()).collect();
+    read_columns(&headers, true).map(|cols| build(grid, hang - 1, cols)).map_err(|m| thieu(&m))
+}
+
+/// Đọc bảng chưa ghép cột: dòng tiêu đề là dòng đầu tiên (trong 10 dòng đầu) có đủ cột bắt buộc; dòng không có tên bị bỏ qua.
 pub fn parse(grid: &[Vec<Cell>]) -> Result<Guides, String> {
-    let mut missing_best: Option<Vec<&'static str>> = None;
+    let mut con_thieu: Option<Vec<&'static str>> = None;
     for h in 0..grid.len().min(10) {
         let headers: Vec<String> = grid[h].iter().map(|c| c.text.clone()).collect();
-        match read_columns(&headers) {
+        match read_columns(&headers, false) {
             Ok(cols) => return Ok(build(grid, h, cols)),
-            Err(m) if m.len() < 3 => missing_best = Some(m),
+            Err(m) if m.len() < 2 => con_thieu = Some(m),
             Err(_) => {}
         }
     }
-    Err(match missing_best {
-        Some(m) => format!("Tab \"{TAB}\" thiếu cột: {}. Kiểm tra lại tên cột ở dòng tiêu đề.", m.join(", ")),
-        None if grid.iter().all(|r| r.iter().all(|c| c.text.trim().is_empty())) => {
-            format!("Tab \"{TAB}\" đang trống. Dòng đầu ghi các cột: {}.", HEADERS.join(" · "))
-        }
-        None => format!("Không thấy dòng tiêu đề trong tab \"{TAB}\" (cần các cột: {}).", HEADERS.join(" · ")),
+    Err(match con_thieu {
+        Some(m) => thieu(&m),
+        None if grid.iter().all(|r| r.iter().all(|c| c.text.trim().is_empty())) => format!("Tab đang trống. {CHO_CHON} tab khác."),
+        None => format!("Không nhận ra dòng tiêu đề. {CHO_CHON} hàng tiêu đề và cột."),
     })
 }
 
@@ -129,7 +122,7 @@ fn build(grid: &[Vec<Cell>], h: usize, cols: Cols) -> Guides {
         rows.push(GuideRow {
             row: r + 1,
             name,
-            group: cell(grid, r, cols.group).text.trim().to_string(),
+            group: get(cols.group).text.trim().to_string(),
             device: get(cols.device).text.trim().to_string(),
             version: get(cols.version).text.trim().to_string(),
             updated: upd.number.and_then(Ymd::from_serial).or_else(|| Ymd::parse(&upd.text)),
@@ -146,23 +139,33 @@ pub fn key_of(row: usize) -> String {
     format!("r{row}")
 }
 
-/// Tên nhóm của Danh sách thiết bị khớp với ô Nhóm (bỏ dấu, không phân biệt hoa thường); không khớp = `None`.
-pub fn match_group<'a>(groups: &'a [String], value: &str) -> Option<&'a String> {
+/// Tên trong `ds` cùng nghĩa với `value` (bỏ dấu, không phân biệt hoa thường); không có = `None`.
+pub fn match_group<'a>(ds: &'a [String], value: &str) -> Option<&'a String> {
     let f = fold(value);
-    (!f.is_empty()).then(|| groups.iter().find(|g| fold(g) == f)).flatten()
+    (!f.is_empty()).then(|| ds.iter().find(|g| fold(g) == f)).flatten()
 }
 
 /// Dòng hiển thị. `names`: (mã, tên) thiết bị đọc từ Danh sách thiết bị. Ngày dạng dd/mm/yyyy.
-pub fn to_rows(g: &Guides, groups: &[String], names: &[(String, String)]) -> Vec<HdRow> {
+/// Nhóm để lọc là chữ ghi trong file; cùng một nhóm gõ nhiều kiểu hoa thường thì theo cách gõ gặp đầu tiên.
+pub fn to_rows(g: &Guides, names: &[(String, String)]) -> Vec<HdRow> {
+    let mut nhom: Vec<String> = Vec::new();
     g.rows
         .iter()
         .map(|r| {
             let device_name = names.iter().find(|(c, _)| c.eq_ignore_ascii_case(&r.device)).map(|(_, n)| n.clone()).unwrap_or_default();
+            let group_key = match match_group(&nhom, &r.group) {
+                Some(g) => g.clone(),
+                None if r.group.is_empty() => OTHER.to_string(),
+                None => {
+                    nhom.push(r.group.clone());
+                    r.group.clone()
+                }
+            };
             HdRow {
                 key: key_of(r.row),
                 name: r.name.clone(),
                 group: r.group.clone(),
-                group_key: match_group(groups, &r.group).cloned().unwrap_or_else(|| OTHER.to_string()),
+                group_key,
                 device: r.device.clone(),
                 device_name,
                 version: r.version.clone(),
@@ -174,13 +177,17 @@ pub fn to_rows(g: &Guides, groups: &[String], names: &[(String, String)]) -> Vec
         .collect()
 }
 
-/// Số hướng dẫn theo từng nhóm của Danh sách thiết bị (chỉ nhóm có ít nhất 1 hướng dẫn, giữ thứ tự của danh sách nhóm)
-/// và số hướng dẫn có nhóm không nằm trong danh sách.
-pub fn group_counts(rows: &[HdRow], groups: &[String]) -> (Vec<(String, usize)>, usize) {
-    let counts: Vec<(String, usize)> =
-        groups.iter().map(|g| (g.clone(), rows.iter().filter(|r| r.group_key == *g).count())).filter(|(_, n)| *n > 0).collect();
-    let other = rows.iter().filter(|r| r.group_key == OTHER).count();
-    (counts, other)
+/// Số hướng dẫn theo từng nhóm có trong file, xếp theo tên, và số hướng dẫn để trống ô nhóm.
+pub fn group_counts(rows: &[HdRow]) -> (Vec<(String, usize)>, usize) {
+    let mut counts: Vec<(String, usize)> = Vec::new();
+    for r in rows.iter().filter(|r| r.group_key != OTHER) {
+        match counts.iter_mut().find(|c| c.0 == r.group_key) {
+            Some(c) => c.1 += 1,
+            None => counts.push((r.group_key.clone(), 1)),
+        }
+    }
+    counts.sort_by_key(|c| fold(&c.0));
+    (counts, rows.iter().filter(|r| r.group_key == OTHER).count())
 }
 
 /// Thiết bị có trong các hướng dẫn (cho ô chọn Thiết bị): (mã, chữ hiện), không trùng, theo chữ hiện.
@@ -212,11 +219,8 @@ pub fn filter<'a>(rows: &'a [HdRow], group: &str, device: &str, q: &str) -> Vec<
 
 /// Ô ghi cho hướng dẫn mới (mọi cột có trong tab).
 pub fn new_row_cells(c: &Cols, name: &str, group: &str, device: &str, version: &str, today: Ymd, note: &str, file_uri: &str) -> Vec<CellWrite> {
-    let mut out = vec![
-        CellWrite { col: c.name, value: CellValue::Text(name.to_string()) },
-        CellWrite { col: c.group, value: CellValue::Text(group.to_string()) },
-    ];
-    for (col, v) in [(c.device, device), (c.version, version), (c.note, note)] {
+    let mut out = vec![CellWrite { col: c.name, value: CellValue::Text(name.to_string()) }];
+    for (col, v) in [(c.group, group), (c.device, device), (c.version, version), (c.note, note)] {
         if let (Some(col), false) = (col, v.is_empty()) {
             out.push(CellWrite { col, value: CellValue::Text(v.to_string()) });
         }
@@ -263,9 +267,11 @@ mod tests {
 
     #[test]
     fn columns_are_read_by_header_name_without_accents_or_case() {
-        let c = read_columns(&heads(&["GHI CHÚ", "file", "ten huong dan", "NHÓM", "Mã Thiết Bị", "Phiên bản", "ngày cập nhật"])).unwrap();
-        assert_eq!((c.name, c.group, c.device, c.version, c.updated, c.file, c.note), (2, 3, Some(4), Some(5), Some(6), 1, Some(0)));
-        assert_eq!(read_columns(&heads(&["Tên hướng dẫn", "Phiên bản"])).unwrap_err(), vec!["Nhóm", "File"]);
+        let c = read_columns(&heads(&["GHI CHÚ", "file", "ten huong dan", "NHÓM", "Mã Thiết Bị", "Phiên bản", "ngày cập nhật"]), false).unwrap();
+        assert_eq!((c.name, c.group, c.device, c.version, c.updated, c.file, c.note), (2, Some(3), Some(4), Some(5), Some(6), 1, Some(0)));
+        assert_eq!(read_columns(&heads(&["Tên hướng dẫn", "Phiên bản"]), false).unwrap_err(), vec!["File"]);
+        // Đã ghép cột thì chỉ nhận tên chuẩn
+        assert_eq!(read_columns(&heads(&["Hướng dẫn", "File"]), true).unwrap_err(), vec!["Tên hướng dẫn"]);
     }
 
     #[test]
@@ -287,7 +293,7 @@ mod tests {
         assert_eq!(drive_file_id(g.rows[1].file_uri.as_deref().unwrap()).as_deref(), Some("FILEBBBB0002"));
         // tab trống / thiếu cột: câu báo có tên cột
         assert!(parse(&[]).unwrap_err().contains("đang trống"));
-        assert!(parse(&[vec![t("Tên hướng dẫn"), t("Nhóm")]]).unwrap_err().contains("thiếu cột: File"));
+        assert!(parse(&[vec![t("Tên hướng dẫn"), t("Nhóm")]]).unwrap_err().contains("Chưa nhận ra cột: File. Admin vào Cài đặt"));
     }
 
     fn row(name: &str, group: &str, key: &str, dev: &str, dev_name: &str) -> HdRow {
@@ -295,17 +301,17 @@ mod tests {
     }
 
     #[test]
-    fn rows_match_equipment_groups_and_device_names() {
+    fn nhom_dung_chu_trong_file() {
         let grid = vec![
             vec![t("Tên hướng dẫn"), t("Nhóm"), t("Mã thiết bị"), t("Ngày cập nhật"), t("File")],
             vec![t("A"), t("dien"), t("mpd-01"), t("2026-12-22"), t("")],
             vec![t("B"), t("Bếp"), t(""), t(""), t("")],
+            vec![t("C"), t("ĐIỆN"), t(""), t(""), t("")],
+            vec![t("D"), t(""), t(""), t(""), t("")],
         ];
-        let groups = vec!["Điện".to_string(), "Nước".to_string()];
-        let rows = to_rows(&parse(&grid).unwrap(), &groups, &[("MPD-01".into(), "Máy phát 1".into())]);
-        assert_eq!((rows[0].group_key.as_str(), rows[0].device_name.as_str(), rows[0].updated.as_str(), rows[0].key.as_str()), ("Điện", "Máy phát 1", "22/12/2026", "r2"));
-        assert_eq!(rows[1].group_key, OTHER);
-        assert_eq!(group_counts(&rows, &groups), (vec![("Điện".to_string(), 1)], 1));
+        let rows = to_rows(&parse(&grid).unwrap(), &[("MPD-01".into(), "Máy phát 1".into())]);
+        assert_eq!((rows[0].group_key.as_str(), rows[0].device_name.as_str(), rows[0].updated.as_str(), rows[0].key.as_str()), ("dien", "Máy phát 1", "22/12/2026", "r2"));
+        assert_eq!(group_counts(&rows), (vec![("Bếp".to_string(), 1), ("dien".into(), 2)], 1));
     }
 
     #[test]
@@ -327,7 +333,7 @@ mod tests {
 
     #[test]
     fn writes_touch_only_known_columns() {
-        let c = read_columns(&heads(&["Tên hướng dẫn", "Nhóm", "Mã thiết bị", "Phiên bản", "Ngày cập nhật", "File", "Ghi chú"])).unwrap();
+        let c = read_columns(&heads(&["Tên hướng dẫn", "Nhóm", "Mã thiết bị", "Phiên bản", "Ngày cập nhật", "File", "Ghi chú"]), false).unwrap();
         let d = Ymd::new(2026, 12, 22).unwrap();
         let w = new_row_cells(&c, "A", "Điện", "", "v1", d, "", "U");
         let cols: Vec<usize> = w.iter().map(|x| x.col).collect();

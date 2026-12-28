@@ -12,11 +12,12 @@ const DOORS: [&str; 5] = ["api", "pages", "http", "sync", "bao_cao"];
 
 /// Phần còn lại của ứng dụng mà gói Vật tư được phép dùng (đường dẫn `crate::<nhóm>::<module>`).
 /// Muốn bám thêm vào module khác phải thêm dòng ở đây, để việc đó là có chủ ý.
-const ALLOWED_OUTWARD: [&str; 30] = [
+const ALLOWED_OUTWARD: [&str; 34] = [
     // Nguồn Google Sheet ở Cài đặt dữ liệu, tự đồng bộ
     "api::sheet_sources",
     "api::sheet_sync",
     "server::nguon_chung",
+    "server::ghep_cot",
     "server::sheet_sources",
     "server::sheet_sync",
     "server::sync_lock",
@@ -33,6 +34,9 @@ const ALLOWED_OUTWARD: [&str; 30] = [
     "components::format",
     "components::toast",
     "components::ui",
+    "giao_dien::ten_cot", // nhãn bộ lọc theo tên cột trong file
+    "giao_dien::tat_ca",
+    "giao_dien::NHOM_VAT_TU",
     "giao_dien::ten_muc", // tên thẻ, tên mục do Admin đặt
     "server::auth",
     "server::auto_plan", // hôm nay theo giờ Việt Nam

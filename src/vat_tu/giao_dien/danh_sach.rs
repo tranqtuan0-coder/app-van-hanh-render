@@ -111,7 +111,7 @@ pub fn DanhSachPage() -> impl IntoView {
                     {move || Suspend::new(async move {
                         let l = lua.await.unwrap_or_default();
                         view! {
-                            {chon("Mọi nhóm", nhom, l.nhom.into_iter().map(|n| (n.clone(), n)).collect())}
+                            {chon(crate::giao_dien::tat_ca(crate::giao_dien::NHOM_VAT_TU, "Mọi nhóm"), nhom, l.nhom.into_iter().map(|n| (n.clone(), n)).collect())}
                             {chon("Mọi kho", kho, l.kho.into_iter().map(|k| (k.id, k.ten)).collect())}
                         }
                     })}
@@ -174,7 +174,7 @@ pub fn DanhSachPage() -> impl IntoView {
                                     <div class="hidden overflow-x-auto rounded-xl border border-ui-line bg-ui-surface px-1.5 pb-1.5 md:block" tabindex="0" role="region" aria-label="Bảng vật tư">
                                         <table class="w-full min-w-[62rem] border-collapse text-[0.8125rem]">
                                             <thead class="text-xs text-ui-muted"><tr>
-                                                {[("Ảnh", ""), ("Mã", ""), ("Tên vật tư", "w-[24%]"), ("Quy cách", "w-[20%]"), ("Nhóm", ""), ("ĐVT", ""), ("Còn", "text-right"), ("Tối thiểu", "text-right"), ("Tình trạng", ""), ("", "")].map(|(t, c)| view! { <th scope="col" class=format!("{DAU_COT} whitespace-nowrap {c}")>{t}</th> }).collect_view()}
+                                                {[("Ảnh", ""), ("Mã", ""), ("Tên vật tư", "w-[24%]"), ("Quy cách", "w-[20%]"), (crate::giao_dien::ten_cot(crate::giao_dien::NHOM_VAT_TU, "Nhóm"), ""), ("ĐVT", ""), ("Còn", "text-right"), ("Tối thiểu", "text-right"), ("Tình trạng", ""), ("", "")].map(|(t, c)| view! { <th scope="col" class=format!("{DAU_COT} whitespace-nowrap {c}")>{t}</th> }).collect_view()}
                                             </tr></thead>
                                             <tbody>{ds.get_value().into_iter().map(hang).collect_view()}</tbody>
                                         </table>

@@ -421,7 +421,7 @@ async fn nguon_tu_noi(tx: &mut Transaction<'_, Postgres>, ai: Uuid, so: i32, the
     let id = match id {
         Some(id) => {
             let (label, header_row): (String, i32) = sqlx::query_as("SELECT label, header_row FROM sheet_sources WHERE id = $1").bind(id).fetch_one(&mut **tx).await?;
-            sheet_sources::update_in(tx, ai, id, &SheetSourceInput { kind, label, sheet_input: n.link.clone(), sheet_range: vung_doc, header_row }).await.map_err(loi)?;
+            sheet_sources::update_in(tx, ai, id, &SheetSourceInput { kind, label, sheet_input: n.link.clone(), sheet_range: vung_doc, header_row, ghep_cot: String::new() }).await.map_err(loi)?;
             id
         }
         None => {
@@ -429,7 +429,7 @@ async fn nguon_tu_noi(tx: &mut Transaction<'_, Postgres>, ai: Uuid, so: i32, the
             let label = format!("{} ({kind})", ngan(&format!("{} · {}", ngan(&the.ten, 24), n.tab), 45));
             let trung: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM sheet_sources WHERE label = $1)").bind(&label).fetch_one(&mut **tx).await?;
             let label = if trung { format!("{} {}", ngan(&label, 50), chrono::Utc::now().format("%H%M%S")) } else { label };
-            sheet_sources::create_in(tx, ai, &SheetSourceInput { kind, label, sheet_input: n.link.clone(), sheet_range: vung_doc, header_row: 1 }).await.map_err(loi)?
+            sheet_sources::create_in(tx, ai, &SheetSourceInput { kind, label, sheet_input: n.link.clone(), sheet_range: vung_doc, header_row: 1, ghep_cot: String::new() }).await.map_err(loi)?
         }
     };
     sqlx::query("UPDATE sheet_sources SET sync_interval_minutes = $2 WHERE id = $1").bind(id).bind(n.phut.clamp(5, 10080)).execute(&mut **tx).await?;

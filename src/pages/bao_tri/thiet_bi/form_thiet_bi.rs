@@ -7,6 +7,7 @@ use crate::api::equipment::{create_equipment, update_equipment, EquipmentInput};
 use crate::api::validate::{check_code, check_name};
 use crate::components::toast::Toasts;
 use crate::components::ui::dialog::{Dialog, DialogActions};
+use crate::components::ui::o_chon_go::OChonGo;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum FormMode {
@@ -101,7 +102,7 @@ pub fn FormThietBi(
             error.set(Some(m));
             return;
         }
-        if group.get().is_empty() {
+        if group.get().trim().is_empty() {
             error.set(Some("Hãy chọn nhóm thiết bị.".to_string()));
             return;
         }
@@ -120,9 +121,6 @@ pub fn FormThietBi(
         });
     };
 
-    let no_types = types.is_empty();
-    let group_options = select_options(groups, &initial.group, group);
-    let type_options = select_options(types, &initial.type_label, type_label);
     let frequency_options =
         select_options(FREQUENCIES.iter().map(|s| s.to_string()).collect(), &initial.frequency_label, frequency);
 
@@ -170,26 +168,12 @@ pub fn FormThietBi(
                 </div>
                 <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
                     <label class="block">
-                        <span class=LABEL>"Nhóm thiết bị"</span>
-                        <select class=FIELD on:change=move |ev| group.set(event_target_value(&ev))>
-                            <option value="" selected=move || group.get().is_empty()>"— Chọn nhóm —"</option>
-                            {group_options}
-                        </select>
+                        <span class=LABEL>{crate::giao_dien::ten_cot(crate::giao_dien::NHOM, "Nhóm thiết bị")}</span>
+                        <OChonGo nhan=crate::giao_dien::ten_cot(crate::giao_dien::NHOM, "Nhóm thiết bị") lop=FIELD goi="Chọn hoặc gõ nhóm mới" gia_tri=group ds=Signal::stored(groups) on_doi=Callback::new(move |v| group.set(v)) />
                     </label>
                     <label class="block">
-                        <span class=LABEL>"Loại"</span>
-                        <select class=FIELD on:change=move |ev| type_label.set(event_target_value(&ev))>
-                            <option value="" selected=move || type_label.get().is_empty()>"— Chọn loại —"</option>
-                            {type_options}
-                        </select>
-                        {no_types
-                            .then(|| {
-                                view! {
-                                    <p class="m-0 mt-1 text-xs text-ui-muted">
-                                        "Chưa có Loại nào — thêm Loại trên Google Sheet rồi đồng bộ."
-                                    </p>
-                                }
-                            })}
+                        <span class=LABEL>{crate::giao_dien::ten_cot(crate::giao_dien::LOAI, "Loại")}</span>
+                        <OChonGo nhan=crate::giao_dien::ten_cot(crate::giao_dien::LOAI, "Loại") lop=FIELD goi="Chọn hoặc gõ loại mới" gia_tri=type_label ds=Signal::stored(types) on_doi=Callback::new(move |v| type_label.set(v)) />
                     </label>
                 </div>
                 <div class="grid grid-cols-1 gap-3 md:grid-cols-2">

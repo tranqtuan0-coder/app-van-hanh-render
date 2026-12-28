@@ -9,7 +9,7 @@ use sha2::{Digest, Sha256};
 use crate::api::validate::{check_code, check_name, check_optional};
 pub use crate::api::sheet_sources::HeaderReport;
 use crate::server::import::report::{Issue, IssueCode};
-use crate::server::import::text::{clean, clean_opt, key, parse_frequency};
+use crate::server::import::text::{clean, clean_opt, key, khoa_id, parse_frequency};
 use crate::server::ma_thiet_bi::BangMa;
 use crate::server::sheets::column_letter;
 
@@ -164,7 +164,7 @@ const fn f(field: &'static str, header: &'static str, required: bool) -> FieldSp
 
 const EQUIPMENT_FIELDS: &[FieldSpec] = &[
     f("code", "ID THIẾT BỊ", true),
-    f("group", "NHÓM THIẾT BỊ", true),
+    f("group", "NHÓM THIẾT BỊ", false),
     f("type_label", "LOẠI", false),
     f("device_code", "MÃ THIẾT BỊ", false),
     f("name", "TÊN THIẾT BỊ", true),
@@ -220,7 +220,7 @@ pub fn expected_headers(kind: Kind) -> Vec<(&'static str, bool)> {
 
 /// So tên tiêu đề: không phân biệt hoa thường và bỏ mọi khoảng trắng ("Tình Trạng/ Mã lỗi" = "TÌNH TRẠNG/MÃ LỖI").
 pub fn norm_header(s: &str) -> String {
-    key(s).chars().filter(|c| !c.is_whitespace()).collect()
+    khoa_id(s)
 }
 
 /// Một cột đã ghép: trường của ứng dụng <-> cột trong sheet.
@@ -503,11 +503,11 @@ pub struct Parsed<T> {
     pub trung: HashSet<String>,
 }
 
-fn missing_optional_columns(mapping: &Mapping, issues: &mut Vec<Issue>) {
+fn missing_optional_columns(mapping: &Mapping, sao: &str, issues: &mut Vec<Issue>) {
     for m in &mapping.matches {
         if m.found.is_none() {
             issues.push(
-                Issue::warning(0, format!("Không thấy cột \"{}\" trong sheet: trường này sẽ để trống", m.expected))
+                Issue::warning(0, format!("Không thấy cột \"{}\" trong sheet: {sao}", m.expected))
                     .with_code(IssueCode::MissingColumn),
             );
         }
@@ -516,7 +516,7 @@ fn missing_optional_columns(mapping: &Mapping, issues: &mut Vec<Issue>) {
 
 /// Headers that only appear in maintenance-log / repair-log sheets. Seeing one in an equipment source
 /// almost certainly means the wrong Sheet ID/tab was configured (TASK-110 QA-1-06).
-const NOT_EQUIPMENT_HEADERS: &[&str] = &["NGÀY BẢO TRÌ", "NỘI DUNG BẢO TRÌ", "NGÀY GHI NHẬN", "TÌNH TRẠNG/ MÃ LỖI"];
+pub(crate) const NOT_EQUIPMENT_HEADERS: &[&str] = &["NGÀY BẢO TRÌ", "NỘI DUNG BẢO TRÌ", "NGÀY GHI NHẬN", "TÌNH TRẠNG/ MÃ LỖI"];
 
 /// Minimum number of ID-matched equipment before "too many edits" needs a human confirmation.
 pub const MASS_MIN_MATCHED: usize = 10;
@@ -556,7 +556,7 @@ pub fn data_hash(rows: &[Vec<String>], header_row: i32) -> String {
 fn trung_id(data: &[Vec<String>], mapping: &Mapping, ma: &BangMa) -> HashMap<String, Vec<usize>> {
     let mut v: HashMap<String, Vec<usize>> = HashMap::new();
     for (i, row) in data.iter().enumerate() {
-        let k = key(&ma.nay(&text(row, mapping, "code")));
+        let k = khoa_id(&ma.nay(&text(row, mapping, "code")));
         if !k.is_empty() {
             v.entry(k).or_default().push(i);
         }
@@ -577,7 +577,7 @@ pub fn parse_equipment(rows: &[Vec<String>], header_row: i32, ma: &BangMa) -> Re
     }
     let mapping = map_columns(Kind::Equipment, header)?;
     let mut issues = Vec::new();
-    missing_optional_columns(&mapping, &mut issues);
+    missing_optional_columns(&mapping, "giữ nguyên dữ liệu trong app", &mut issues);
 
     let mut out: Vec<EquipmentRow> = Vec::new();
     // Người dùng chốt 3a (19/12/2026): hai dòng trùng ID thì không nhận dòng nào, báo admin
@@ -604,7 +604,7 @@ pub fn parse_equipment(rows: &[Vec<String>], header_row: i32, ma: &BangMa) -> Re
             missing.push("TÊN THIẾT BỊ");
             first_missing.get_or_insert(("name", IssueCode::MissingValue));
         }
-        if group.is_empty() {
+        if group.is_empty() && mapping.idx("group").is_some() {
             missing.push("NHÓM THIẾT BỊ");
             first_missing.get_or_insert(("group", IssueCode::MissingValue));
         }
@@ -642,7 +642,7 @@ pub fn parse_equipment(rows: &[Vec<String>], header_row: i32, ma: &BangMa) -> Re
             issues.push(Issue::error(line, format!("{code}: {m} Dòng này không được đồng bộ.")));
             continue;
         }
-        if let Some(vi_tri) = trung.get(&key(&code)) {
+        if let Some(vi_tri) = trung.get(&khoa_id(&code)) {
             let khac: Vec<String> = vi_tri.iter().map(|v| header_row as usize + 1 + v).filter(|l| *l != line).map(|l| l.to_string()).collect();
             issues.push(
                 Issue::warning(line, format!("{code}: trùng ID với dòng {}, không nhận các dòng trùng (dữ liệu trong ứng dụng giữ nguyên)", khac.join(", ")))
@@ -830,7 +830,7 @@ pub fn parse_maintenance(rows: &[Vec<String>], header_row: i32, ma: &BangMa) -> 
     let (header, data) = split_header(rows, header_row)?;
     let mapping = map_columns(Kind::MaintenanceLog, header)?;
     let mut issues = Vec::new();
-    missing_optional_columns(&mapping, &mut issues);
+    missing_optional_columns(&mapping, "trường này sẽ để trống", &mut issues);
 
     let mut out = Vec::new();
     let mut base_fps = Vec::new();
@@ -963,7 +963,7 @@ pub fn parse_repairs(rows: &[Vec<String>], header_row: i32, ma: &BangMa) -> Resu
     let (header, data) = split_header(rows, header_row)?;
     let mapping = map_columns(Kind::RepairLog, header)?;
     let mut issues = Vec::new();
-    missing_optional_columns(&mapping, &mut issues);
+    missing_optional_columns(&mapping, "trường này sẽ để trống", &mut issues);
 
     let mut out = Vec::new();
     let mut base_fps = Vec::new();
@@ -1172,7 +1172,7 @@ mod tests {
         assert_eq!(m.idx("name"), Some(0));
         assert_eq!(m.idx("model_code"), None);
         let err = map_columns(Kind::Equipment, &r(&["ID THIẾT BỊ", "TÊN"])).unwrap_err();
-        assert!(err.contains("NHÓM THIẾT BỊ") && err.contains("TÊN THIẾT BỊ"), "{err}");
+        assert!(err.contains("TÊN THIẾT BỊ"), "{err}");
         // "Tình Trạng/ Mã lỗi" của sheet sửa chữa khớp dù khác hoa thường và khoảng trắng
         let h = r(&["NGÀY GHI NHẬN", "ID THIẾT BỊ", "TÊN THIẾT BỊ", "Tình Trạng/ Mã lỗi"]);
         assert!(map_columns(Kind::RepairLog, &h).is_ok());
@@ -1324,7 +1324,7 @@ mod tests {
         rows.push(r(&["A 0103", "ÂM THANH", "L", "", "Tên", "", ""]));
         rows.push(r(&["Á0001", "ÂM THANH", "L", "", "Tên", "", ""]));
         rows.push(r(&["A", "ÂM THANH", "L", "", "Tên", "", ""]));
-        rows.push(r(&[&"B".repeat(33), "ÂM THANH", "L", "", "Tên", "", ""]));
+        rows.push(r(&[&"B".repeat(65), "ÂM THANH", "L", "", "Tên", "", ""]));
         rows.push(r(&["N0001", "ÂM THANH", "L", "", &long, "", ""]));
         rows.push(r(&["L0001", "ÂM THANH", "L", "", "Tên", &long, ""]));
         rows.push(r(&["M0001", "ÂM THANH", "L", "", "Tên", "", &"m".repeat(101)]));
@@ -1332,10 +1332,10 @@ mod tests {
         let p = parse_equipment(&rows, 1, &BangMa::default()).unwrap();
         let errs: Vec<usize> =
             p.issues.iter().filter(|i| matches!(i.severity, crate::server::import::report::Severity::Error)).map(|i| i.line).collect();
-        // sheet has header (line 1) + 4 rows (lines 2-5); bad rows are lines 6..=13
-        assert_eq!(errs, vec![6, 7, 8, 9, 10, 11, 12, 13], "{:?}", p.issues);
+        // sheet has header (line 1) + 4 rows (lines 2-5); ID viết kiểu nào cũng nhận (dòng 6-9), quá dài thì báo
+        assert_eq!(errs, vec![10, 11, 12, 13], "{:?}", p.issues);
         let codes: Vec<&str> = p.rows.iter().map(|r| r.code.as_str()).collect();
-        assert_eq!(codes, vec!["A0001", "A0002", "A0003", "A0200"]); // upper-cased
+        assert_eq!(codes, vec!["A0001", "A0002", "A0003", "A/0104", "A 0103", "Á0001", "A", "A0200"]); // upper-cased
     }
 
     #[test]
@@ -1468,7 +1468,7 @@ mod tests {
         // Unrelated titles are not suggested; optional columns are only listed.
         let r = header_report(Kind::Equipment, &h(&["FOO", "BAR"]));
         assert_eq!(r.matched, 0);
-        assert_eq!(r.missing_required.len(), 3);
+        assert_eq!(r.missing_required.len(), 2);
         assert!(r.near.is_empty());
         assert!(!r.missing_optional.is_empty());
         assert!(near_match("ID THIẾT BỊ", &[("A".to_string(), "".to_string())]).is_none());

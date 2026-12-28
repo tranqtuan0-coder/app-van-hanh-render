@@ -10,7 +10,7 @@ use super::{hang_cho, BAO_TRI, THIET_BI};
 use crate::api::equipment::MutationResult;
 use crate::api::ghi_sheet::{ChuaLen, ChuaLenData, GHI_BU_TOI_DA};
 use crate::server::databases::{lookup, routing};
-use crate::server::import::text::key;
+use crate::server::import::text::khoa_id;
 use crate::server::ma_thiet_bi::BangMa;
 use crate::server::sheet_sync::{db, parse};
 
@@ -20,7 +20,7 @@ const HIEN: usize = 1000;
 pub fn khoa_cua(rows: &[Vec<String>], header: i32, kind: &str, ma: &BangMa) -> Result<HashSet<String>, String> {
     Ok(if kind == THIET_BI {
         let p = parse::parse_equipment(rows, header, ma)?;
-        p.rows.iter().map(|r| key(&r.code)).chain(p.trung).collect()
+        p.rows.iter().map(|r| khoa_id(&r.code)).chain(p.trung).collect()
     } else {
         parse::parse_maintenance(rows, header, ma)?.rows.into_iter().map(|r| r.fingerprint).collect()
     })
@@ -55,7 +55,7 @@ pub async fn so_voi(pool: &PgPool, kind: &str, tren: &HashSet<String>) -> Result
     // Đang chờ ghi hoặc chờ duyệt xóa thì không phải dòng bị bỏ sót
     let cho: Vec<(String, String)> = sqlx::query_as("SELECT ma, khoa FROM sheet_cho_ghi WHERE kind = $1 AND viec IN ('THEM', 'XOA') AND trang_thai IN ('CHO_GHI', 'CHO_DUYET', 'XUNG_DOT')").bind(kind).fetch_all(pool).await?;
     let ds: Vec<ChuaLen> = if kind == THIET_BI {
-        let cho: HashSet<String> = cho.iter().map(|c| key(&c.0)).collect();
+        let cho: HashSet<String> = cho.iter().map(|c| khoa_id(&c.0)).collect();
         let kho = routing::pool_or(lookup::THIET_BI, pool);
         let tb = sqlx::query_as::<_, (String, String, String)>("SELECT code, name, to_char(created_at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'DD/MM/YYYY') FROM equipment WHERE deleted_at IS NULL ORDER BY code").fetch_all(&kho);
         let thay = sqlx::query_scalar::<_, String>("SELECT ma FROM thiet_bi_tren_sheet").fetch_all(pool);
@@ -63,11 +63,11 @@ pub async fn so_voi(pool: &PgPool, kind: &str, tren: &HashSet<String>) -> Result
         // Đang nghi là đã đổi ID trên Sheet: ghi bù thì Sheet có hai dòng cho một thiết bị
         let nghi = sqlx::query_scalar::<_, String>("SELECT unnest(ung_vien) FROM thiet_bi_nghi_doi WHERE trang_thai = 'CHO'").fetch_all(pool);
         let (tb, thay, tu_sheet, nghi, ma) = tokio::try_join!(tb, thay, tu_sheet, nghi, BangMa::doc(pool))?;
-        let cho: HashSet<String> = cho.into_iter().chain(nghi.iter().map(|m| key(m))).collect();
-        let tung: HashSet<String> = thay.iter().chain(&tu_sheet).map(|m| key(&ma.nay(m))).collect();
+        let cho: HashSet<String> = cho.into_iter().chain(nghi.iter().map(|m| khoa_id(m))).collect();
+        let tung: HashSet<String> = thay.iter().chain(&tu_sheet).map(|m| khoa_id(&ma.nay(m))).collect();
         tb.into_iter()
-            .filter(|t| !tren.contains(&key(&t.0)) && !cho.contains(&key(&t.0)))
-            .map(|(m, ten, ngay)| ChuaLen { tung_co: tung.contains(&key(&m)), khoa: m.clone(), ma: m, noi_dung: ten, ngay })
+            .filter(|t| !tren.contains(&khoa_id(&t.0)) && !cho.contains(&khoa_id(&t.0)))
+            .map(|(m, ten, ngay)| ChuaLen { tung_co: tung.contains(&khoa_id(&m)), khoa: m.clone(), ma: m, noi_dung: ten, ngay })
             .collect()
     } else {
         let cho: HashSet<String> = cho.into_iter().map(|c| c.1).collect();

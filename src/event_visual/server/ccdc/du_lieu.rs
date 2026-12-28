@@ -154,7 +154,8 @@ pub struct Doi {
 
 /// Lưu Danh mục thiết bị. Dòng của bộ phận không được sửa thì bỏ qua. Thiết bị mới: app tạo ID (kiểm trùng trong
 /// cùng giao dịch, khóa bảng để hai người lưu cùng lúc không ra cùng số).
-pub async fn luu_danh_muc(tx: &mut Transaction<'_, Postgres>, q: &Quyen, dong: &[ThietBiCcdc]) -> Result<Vec<Doi>, String> {
+/// `bo_phan_dung` = mã các bộ phận đang dùng (chuyển tấm sân khấu, catwalk chỉ nhận mã có thật).
+pub async fn luu_danh_muc(tx: &mut Transaction<'_, Postgres>, q: &Quyen, dong: &[ThietBiCcdc], bo_phan_dung: &[String]) -> Result<Vec<Doi>, String> {
     sqlx::query("LOCK TABLE ccdc_thiet_bi IN SHARE ROW EXCLUSIVE MODE").execute(&mut **tx).await.map_err(db)?;
     let mut da_co: Vec<String> = sqlx::query_scalar("SELECT ma FROM ccdc_thiet_bi").fetch_all(&mut **tx).await.map_err(db)?;
     let mut stt: i32 = sqlx::query_scalar("SELECT COALESCE(max(stt), 0) FROM ccdc_thiet_bi").fetch_one(&mut **tx).await.map_err(db)?;
@@ -209,16 +210,26 @@ pub async fn luu_danh_muc(tx: &mut Transaction<'_, Postgres>, q: &Quyen, dong: &
             }
             Some(id) => {
                 // tu_dem (4a): kiểu B đã có nhóm, "Có trong kho" tự đếm nên số gửi lên bị bỏ qua (giữ số nhập tay cũ)
-                let cu: Option<(String, String, i32, bool, bool, bool)> = sqlx::query_as(
+                let cu: Option<(String, String, i32, bool, bool, bool, bool)> = sqlx::query_as(
                     "SELECT t.ten, t.bo_phan, t.co_trong_kho, t.cong_du_phong, t.hien, \
-                            (t.nhom_id IS NOT NULL AND COALESCE(n.kieu_dem, 'B') = 'B') \
+                            (t.nhom_id IS NOT NULL AND COALESCE(n.kieu_dem, 'B') = 'B'), t.nguon_so <> 'tieu_chuan' \
                      FROM ccdc_thiet_bi t LEFT JOIN ccdc_nhom n ON n.nhom_id = t.nhom_id WHERE t.an_id = $1",
                 )
                 .bind(id)
                 .fetch_optional(&mut **tx)
                 .await
                 .map_err(db)?;
-                let Some((ten, bo_phan, kho, dp, hien, tu_dem)) = cu else { continue };
+                let Some((ten, bo_phan, kho, dp, hien, tu_dem, tu_tinh)) = cu else { continue };
+                // Dòng app tự tính (tấm sân khấu, catwalk): Admin chọn bộ phận, đầu ID đổi theo (L064)
+                if tu_tinh && q.admin && d.bo_phan != bo_phan && bo_phan_dung.contains(&d.bo_phan) {
+                    super::bo_phan_kt::doi_bo_phan(tx, id, &bo_phan, &d.bo_phan, &mut da_co).await.map_err(db)?;
+                    doi.push(Doi {
+                        id: Some(id),
+                        action: "UPDATE",
+                        summary: format!("CHECKS-CC-DC: chuyển \"{ten}\" sang bộ phận {}", d.bo_phan),
+                        after: json!({ "bo_phan": [bo_phan, d.bo_phan] }),
+                    });
+                }
                 let kho_moi = if tu_dem { kho } else { d.co_trong_kho };
                 if !q.sua(&bo_phan) || (kho, dp, hien) == (kho_moi, d.cong_du_phong, d.hien) {
                     continue;

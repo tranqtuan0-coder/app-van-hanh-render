@@ -25,6 +25,8 @@ pub struct Mo {
     pub hom_nay: String,
     /// Từ ngày này không hỏi Sự kiện, Số line sảnh (tự lấy từ Lịch tiệc)
     pub tu_lich: String,
+    /// Khóa các ô file không có cột: không hỏi
+    pub bo_o: Vec<String>,
 }
 
 /// "24/12/2026" → "2026-12-24"
@@ -38,13 +40,14 @@ fn so_tam(v: &str) -> Option<f64> {
 }
 
 #[component]
-pub fn FormNgay(f: &'static FileNangLuong, sua: Option<Ngay>, hom_nay: String, tu_lich: String, on_close: Callback<()>, on_saved: Callback<()>) -> impl IntoView {
+pub fn FormNgay(f: &'static FileNangLuong, sua: Option<Ngay>, hom_nay: String, tu_lich: String, bo_o: Vec<String>, on_close: Callback<()>, on_saved: Callback<()>) -> impl IntoView {
     let toasts = expect_context::<Toasts>();
     let la_sua = sua.is_some();
     let ngay = RwSignal::new(sua.as_ref().map_or_else(|| hom_nay.clone(), |n| iso(&n.ngay)));
     let cac_o: Vec<_> = f
         .o_nhap()
         .into_iter()
+        .filter(|o| !bo_o.contains(&o.khoa))
         .map(|o| {
             let v = sua.as_ref().map_or(String::new(), |n| match o.so {
                 Some(k) => n.so.get(k).copied().flatten().map(|x| viet_so(x, So::Luong)).unwrap_or_default(),

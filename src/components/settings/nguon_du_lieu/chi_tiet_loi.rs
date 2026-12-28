@@ -115,7 +115,7 @@ fn source_level_block(item: &SheetSourceItem, d: &SourceIssues, missing: &[Strin
     } else {
         let place = item.sheet_range.clone();
         format!(
-            "Ứng dụng tìm cột theo tên tiêu đề ở hàng {} của vùng {place}. Không thấy tiêu đề nào tên {}.",
+            "Đọc tiêu đề ở hàng {} của vùng {place}. Chưa biết cột nào là {}.",
             item.header_row,
             missing.join(", ")
         )
@@ -163,8 +163,8 @@ fn source_level_block(item: &SheetSourceItem, d: &SourceIssues, missing: &[Strin
         let fixes = missing
             .iter()
             .map(|m| match near.iter().find(|(x, _, _)| x == m) {
-                Some((_, l, _)) => format!("Đổi tiêu đề cột {l} thành {m}."),
-                None => format!("Thêm cột {m} vào hàng tiêu đề."),
+                Some((_, l, _)) => format!("Bấm ⋯ → Sửa, ở mục Ghép cột chọn cột {l} cho {m}."),
+                None => format!("Bấm ⋯ → Sửa, ở mục Ghép cột chọn cột cho {m}."),
             })
             .collect::<Vec<_>>();
         view! {
@@ -176,7 +176,7 @@ fn source_level_block(item: &SheetSourceItem, d: &SourceIssues, missing: &[Strin
                         {near_lines.into_iter().map(|l| view! { <p class="text-slate-400">{l}</p> }).collect_view()}
                     </li>
                     <li>
-                        <b>"Sửa tiêu đề cho đúng"</b>
+                        <b>"Chọn lại cột"</b>
                         {fixes.into_iter().map(|l| view! { <p class="text-slate-400">{l}</p> }).collect_view()}
                         <p class="text-slate-400">"Nếu tiêu đề thật nằm ở hàng khác, bấm ⋯ → Sửa và đổi Hàng tiêu đề."</p>
                     </li>

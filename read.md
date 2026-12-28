@@ -1341,3 +1341,21 @@ Ghi mọi lỗi từ lúc build đến lúc deploy tính năng. Quy tắc ghi: `
 - **Cách sửa:** `src/bao_cao/server/nguon.rs` (`nhieu_bo`, bỏ kỳ so sánh ở `cac_bo`), `dong_cho_bao_cao` ở `src/nang_luong/server/doc.rs` (các sổ dùng chung một lần đọc lịch).
 - **Đo trước / sau (trễ 200 ms):** lần đầu 7,9 còn 3,3 giây; các lần sau trong 2 phút 0,2 đến 0,8 giây.
 - **Phòng lại:** `docs/quy-trinh-repo.md` mục 5.1 đo cả các câu gọi sau khi trang mở.
+
+### L064. Đầu mã ID "KT" viết cứng, thêm thiết bị không gõ được nhóm, loại mới: Đã sửa, chờ người dùng xác nhận
+- **Ngày ghi:** 28/12/2026. Người dùng: "tôi vừa phát hiện code ép cứng việc chọn đầu mã id"; "code ép cứng phần lọc và phần danh sách các cột nhóm và loại".
+- **Nguyên nhân (đọc code):** (1) 4 dòng tấm sân khấu / catwalk mang mã "KT", app đòi có bộ phận tên đúng "Kỹ thuật" rồi khởi động lại; (2) Gợi ý ID ở Đổi ID thiết bị luôn bắt đầu bằng "KT"; (3) form Thêm thiết bị chỉ cho chọn nhóm, loại đã có, nên danh sách trống thì không thêm được thiết bị đầu tiên. Ô lọc không viết cứng: lấy từ dữ liệu.
+- **Cách sửa:** (1) `ccdc/bo_phan_kt.rs`: Admin chọn bộ phận ở Danh mục thiết bị, câu báo mất ngay; (2) ô Đầu mã, `doi_ma/kiem.rs`; (3) `server/equipment.rs::{nhom_theo_ten, loai_theo_ten}`, ô `ui/o_chon_go.rs`.
+- **Phòng lại:** giá trị thuộc về dữ liệu của người dùng (bộ phận, nhóm, loại, đầu mã) phải chọn hoặc gõ được trong app, không viết cứng.
+
+### L065. Đổi tên cột trong file là nguồn không hợp lệ: Đã sửa, chờ người dùng xác nhận
+- **Ngày ghi:** 28/12/2026. Người dùng: "ĐÂY LÀ LỖI LỚN. NẾU NGƯỜI DÙNG ĐỔI TÊN THÌ FILE KHÔNG HỢP LỆ"; "KHÔNG ÉP CỨNG BẤT KỲ 1 FILE NỘI DUNG NÀO Ở TRONG CODE".
+- **Triệu chứng:** Thêm nguồn Danh sách thiết bị báo "Thiếu cột: NHÓM THIẾT BỊ", không tick được tab.
+- **Nguyên nhân (đọc code):** trừ Dữ liệu chung, mọi nguồn so đúng nguyên tên cột viết trong code; Lịch Banquet đọc cứng cột C đến G. Cột không bắt buộc bị đổi tên sau khi thêm nguồn thì lượt đồng bộ coi là trống, xóa dữ liệu cột đó trong app.
+- **Cách sửa:** `server/ghep_cot.rs`: người dùng chọn cột (`sheet_sources.ghep_cot`, migration 0086), tiêu đề được đổi sang tên chuẩn ngay lúc đọc nên phần sau không đổi; cột đã chọn không còn thì dừng và báo. Màn hình: `components/ui/ghep_cot.rs`. Danh sách thiết bị không có cột nào thì giữ dữ liệu cột đó trong app.
+- **ID ép một kiểu (cùng ngày):** app chỉ nhận ID 2 đến 32 ký tự gồm chữ không dấu, số, `. _ -`, khác thì bỏ cả dòng; `AC-01` và `AC - 01` bị coi là hai ID. Sửa: `check_code` nhận mọi kiểu tới 64 ký tự; `khoa_id`, `SoId` ở `server/import/text.rs`; `BangMa::nay` đưa ID trong file về ID đang có trong app. Dấu nhận dạng dòng lịch sử vẫn tính theo chữ gốc nên không ghi trùng.
+- **Hồ sơ (cùng ngày):** tab "HUONG DAN VAN HANH", tên cột và thư mục Drive của Hướng dẫn vận hành viết cứng, Cài đặt không có chỗ chọn. Sửa: migration 0087, `ho_so/server/nguon.rs`, `ho_so/settings.rs`; chưa chọn lại thì app tự nhận cột như trước.
+- **Cột tính toán (cùng ngày):** 4 file Năng Lượng không có cột tiêu thụ, tổng, tiền thì bị từ chối. Sửa: `nang_luong/server/tinh.rs`, chọn "Tính trên app" hoặc "Bỏ qua" cho từng cột.
+- **Nhãn bộ lọc (cùng ngày):** bộ lọc ghi tên của app dù cột trong file tên khác. Sửa: `server/giao_dien.rs::ten_cot` gom tên cột từ cách ghép của mọi nguồn, nhúng vào trang; `giao_dien::ten_cot`, `tat_ca`.
+- **Còn lại:** Sheet yêu cầu sửa chữa vẫn nhận cột theo tên (`viec-con-lai.md`).
+- **Phòng lại:** loại nguồn mới khai nội dung cần ở `ghep_cot::cot_can`, không so tên cột ở nơi khác.

@@ -51,7 +51,7 @@ pub(super) fn GiaoDienChung(
     actions: Actions,
 ) -> impl IntoView {
     let toasts = expect_context::<Toasts>();
-    let goc = StoredValue::new(GiaoDien { logo: 0, the_moi: Vec::new(), ..(*dang()).clone() });
+    let goc = StoredValue::new(GiaoDien { logo: 0, the_moi: Vec::new(), cot: Default::default(), ..(*dang()).clone() });
     let nhap = RwSignal::new(goc.get_value());
     let ban = RwSignal::new(false);
     let hoi = RwSignal::new(None::<Vec<(String, String)>>);

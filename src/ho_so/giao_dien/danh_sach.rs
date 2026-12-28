@@ -121,8 +121,8 @@ fn ListBody(v: ListView, add: RwSignal<Option<String>>, loc: Loc) -> impl IntoVi
                 prop:value=move || q.get()
                 on:input=move |ev| q.set(event_target_value(&ev))
             />
-            <select class="hs-sel" aria-label="Loại hồ sơ" on:change=move |ev| kind.set(event_target_value(&ev))>
-                <option value="">"Loại hồ sơ: Tất cả"</option>
+            <select class="hs-sel" aria-label=crate::giao_dien::ten_cot(crate::giao_dien::LOAI_HO_SO, "Loại hồ sơ") on:change=move |ev| kind.set(event_target_value(&ev))>
+                <option value="">{format!("{}: Tất cả", crate::giao_dien::ten_cot(crate::giao_dien::LOAI_HO_SO, "Loại hồ sơ"))}</option>
                 {kinds.into_iter().map(|k| view! { <option value=k.clone() selected=kind.get_untracked() == k>{k.clone()}</option> }).collect_view()}
             </select>
             <div class="hs-xuat"><ExportButtons query=export feature="hoso.export" path="/ho-so/xuat" /></div>
@@ -141,7 +141,7 @@ fn ListBody(v: ListView, add: RwSignal<Option<String>>, loc: Loc) -> impl IntoVi
         </div>
         <div class="hs-list">
             <div class="hs-cols">
-                <span>"STT"</span><span>"Danh mục"</span><span>"Loại"</span><span>"Tần suất"</span><span>"Hiệu lực đến"</span><span>"Tình trạng"</span><span></span>
+                <span>"STT"</span><span>"Danh mục"</span><span>{crate::giao_dien::ten_cot(crate::giao_dien::LOAI_HO_SO, "Loại")}</span><span>"Tần suất"</span><span>"Hiệu lực đến"</span><span>"Tình trạng"</span><span></span>
             </div>
             {move || {
                 let items = shown();

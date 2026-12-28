@@ -42,6 +42,9 @@ pub struct TrangDoi {
     pub so_loi: usize,
     pub so_nhac: usize,
     pub nhom: Vec<String>,
+    /// Đầu mã đặt sẵn cho Gợi ý ID (đang dùng nhiều nhất; trống = người dùng chọn) và mã các bộ phận để chọn
+    pub dau_ma: String,
+    pub dau_ma_ds: Vec<String>,
     /// Lần đổi dở dang, phải làm tiếp trước khi đổi lần khác
     pub do_dang: bool,
 }

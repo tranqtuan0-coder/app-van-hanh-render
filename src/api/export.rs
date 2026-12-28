@@ -63,6 +63,11 @@ pub fn urlencode(s: &str) -> String {
     out
 }
 
+/// Trang chi tiết của thiết bị. ID có thể có dấu cách, dấu gạch chéo, chữ có dấu.
+pub fn link_thiet_bi(ma: &str) -> String {
+    format!("/equipment/{}", urlencode(ma))
+}
+
 /// Ghép các cặp khóa=giá trị; bỏ qua giá trị rỗng.
 pub fn build(pairs: &[(&str, String)]) -> String {
     pairs

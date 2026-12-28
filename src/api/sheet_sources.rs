@@ -150,6 +150,9 @@ pub struct SheetSourceInput {
     pub sheet_input: String,
     pub sheet_range: String,
     pub header_row: i32,
+    /// Cách ghép cột dạng JSON (`api::ghep_cot::Ghep`); rỗng = giữ cách đang lưu.
+    #[serde(default)]
+    pub ghep_cot: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -314,6 +317,14 @@ async fn kiem_nguon_the(input: &SheetSourceInput) -> Result<Result<(), String>, 
     crate::server::the_nguon::kiem(crate::server::db::pool(), input.kind.trim(), &id, &input.sheet_range).await.map_err(db_error)
 }
 
+/// Đổi nguồn thì tên cột trong file có thể đổi: nhãn bộ lọc ghi theo.
+#[cfg(feature = "ssr")]
+async fn nap_ten_cot() {
+    if let Err(e) = crate::server::giao_dien::nap(crate::server::db::pool()).await {
+        eprintln!("Không nạp lại được tên cột: {e}");
+    }
+}
+
 #[server]
 pub async fn create_sheet_source(input: SheetSourceInput) -> Result<MutationResult, ServerFnError> {
     use crate::api::auth::require_admin;
@@ -327,7 +338,10 @@ pub async fn create_sheet_source(input: SheetSourceInput) -> Result<MutationResu
         return Ok(MutationResult::failure(m));
     }
     match sheet_sources::create(db::pool(), me.id, &input).await {
-        Ok(id) => Ok(MutationResult { ok: true, message: "Đã thêm nguồn Google Sheet".to_string(), code: id.to_string() }),
+        Ok(id) => {
+            nap_ten_cot().await;
+            Ok(MutationResult { ok: true, message: "Đã thêm nguồn Google Sheet".to_string(), code: id.to_string() })
+        }
         Err(SourceError::Db(e)) => Err(db_error(e)),
         Err(e) => Ok(MutationResult::failure(e.to_string())),
     }
@@ -350,7 +364,10 @@ pub async fn update_sheet_source(id: String, input: SheetSourceInput) -> Result<
         return Ok(MutationResult::failure(m));
     }
     match sheet_sources::update(db::pool(), me.id, id, &input).await {
-        Ok(()) => Ok(ok_result("Đã lưu nguồn Google Sheet".to_string())),
+        Ok(()) => {
+            nap_ten_cot().await;
+            Ok(ok_result("Đã lưu nguồn Google Sheet".to_string()))
+        }
         Err(SourceError::Db(e)) => Err(db_error(e)),
         Err(e) => Ok(MutationResult::failure(e.to_string())),
     }
@@ -370,7 +387,10 @@ pub async fn set_sheet_source_active(id: String, active: bool) -> Result<Mutatio
         Err(m) => return Ok(MutationResult::failure(m)),
     };
     match sheet_sources::set_active(db::pool(), me.id, id, active).await {
-        Ok(label) => Ok(ok_result(if active { format!("Đã bật nguồn {label}") } else { format!("Đã tắt nguồn {label}") })),
+        Ok(label) => {
+            nap_ten_cot().await;
+            Ok(ok_result(if active { format!("Đã bật nguồn {label}") } else { format!("Đã tắt nguồn {label}") }))
+        }
         Err(SourceError::Db(e)) => Err(db_error(e)),
         Err(e) => Ok(MutationResult::failure(e.to_string())),
     }
@@ -440,10 +460,20 @@ pub async fn delete_sheet_source(id: String) -> Result<MutationResult, ServerFnE
         }
     }
     match sheet_sources::delete(db::pool(), me.id, id).await {
-        Ok(label) => Ok(ok_result(format!("Đã xóa nguồn {label}"))),
+        Ok(label) => {
+            nap_ten_cot().await;
+            Ok(ok_result(format!("Đã xóa nguồn {label}")))
+        }
         Err(SourceError::Db(e)) => Err(db_error(e)),
         Err(e) => Ok(MutationResult::failure(e.to_string())),
     }
+}
+
+/// Các cột trong file của một nguồn đang sửa và cách ghép đang lưu, để chọn lại cột.
+#[server]
+pub async fn sheet_source_cot(id: String, input: SheetSourceInput) -> Result<crate::api::ghep_cot::GhepXem, ServerFnError> {
+    crate::api::auth::require_admin().await?;
+    crate::server::ghep_cot::doc(crate::server::db::pool(), parse_id(&id).ok(), &input).await.map_err(db_error)
 }
 
 /// Check the connection of a saved source (`id`) or of the data being typed (`input`).
@@ -462,18 +492,18 @@ pub async fn test_sheet_source(
         return Ok(SheetCheckResult::failure(DENIED));
     }
     let pool = db::pool();
-    let (saved_id, saved_kind, sheet_id, range, header_row, app) = if let Some(id) = id.as_deref().filter(|s| !s.trim().is_empty()) {
+    let (saved_id, saved_kind, sheet_id, range, header_row, app, kind_ghep, ghep) = if let Some(id) = id.as_deref().filter(|s| !s.trim().is_empty()) {
         let uid = match parse_id(id) {
             Ok(v) => v,
             Err(m) => return Ok(SheetCheckResult::failure(m)),
         };
         match sheet_sources::get(pool, uid).await.map_err(db_error)? {
-            Some(r) => (Some(uid), r.kind.clone(), r.sheet_id, r.sheet_range, r.header_row, GoogleApp::from_source_kind(&r.kind)),
+            Some(r) => (Some(uid), r.kind.clone(), r.sheet_id, r.sheet_range, r.header_row, GoogleApp::from_source_kind(&r.kind), r.kind, r.ghep_cot.0),
             None => return Ok(SheetCheckResult::failure("Không tìm thấy nguồn")),
         }
     } else if let Some(input) = input {
         match clean_input(&input) {
-            Ok(c) => (None, String::new(), c.sheet_id, c.sheet_range, c.header_row, GoogleApp::from_source_kind(&c.kind)),
+            Ok(c) => (None, String::new(), c.sheet_id, c.sheet_range, c.header_row, GoogleApp::from_source_kind(&c.kind), c.kind, c.ghep_cot.unwrap_or_default()),
             Err(m) => return Ok(SheetCheckResult::failure(m)),
         }
     } else {
@@ -485,7 +515,7 @@ pub async fn test_sheet_source(
     let limited = probe != range;
     // TASK-182: what the check found, stored for "Chi tiết lỗi" (only for a saved source).
     let mut report = crate::server::source_issues::RunReport::default();
-    let result = match sheets::fetch_values(app, &sheet_id, &probe).await {
+    let result = match sheets::fetch_values(app, &sheet_id, &probe).await.and_then(|r| crate::server::ghep_cot::ap(r, &kind_ghep, header_row, &ghep)) {
         Ok(rows) if rows.iter().all(|r| r.iter().all(|c| c.trim().is_empty())) => {
             let m = sheets::user_message(&SheetError::Empty, &sheet_id, &range, None);
             report = crate::server::source_issues::RunReport::refusal(&m, crate::server::import::report::IssueCode::Unreadable, None);
@@ -509,7 +539,7 @@ pub async fn test_sheet_source(
                     (IssueCode::MissingColumn, Some(crate::server::du_lieu_chung::doc_sheet::bao_cao(&ds.cot(), &ghep, &tieu_de)))
                 }),
                 None => crate::nang_luong::cot::theo_kind(&saved_kind)
-                    .map(|f| (IssueCode::MissingColumn, crate::server::sheet_sync::parse::bao_cao_cot(&f.cot_sheet(), &rows, header_row))),
+                    .map(|f| (IssueCode::MissingColumn, crate::server::sheet_sync::parse::bao_cao_cot(&crate::nang_luong::cot::can_co(f, &ghep), &rows, header_row))),
             };
             if let Some((code, header)) = found {
                 if let Some(h) = &header {
@@ -545,7 +575,7 @@ pub async fn test_sheet_source(
         }
         Err(e) => {
             let m = sheets::user_message(&e, &sheet_id, &range, sheets::service_account_email(app).as_deref());
-            report = crate::server::source_issues::RunReport::refusal(&m, crate::server::source_issues::unreadable_code(&m), None);
+            report = crate::server::source_issues::khong_doc(&m);
             SheetCheckResult::failure(m)
         }
     };

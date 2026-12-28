@@ -71,6 +71,7 @@ pub fn normalize(input: &EquipmentInput, creating: bool) -> Result<Normalized, S
     if group.is_empty() {
         return Err("Hãy chọn nhóm thiết bị.".to_string());
     }
+    check_optional("Nhóm thiết bị", Some(&group), 100)?;
 
     let type_label = clean(&input.type_label);
     if type_label.is_empty() {
@@ -200,29 +201,22 @@ fn writer(main: &PgPool) -> Result<routing::Writer, ServiceError> {
     routing::writer_with(lookup::THIET_BI, main).map_err(ServiceError::Invalid)
 }
 
-async fn group_id(conn: &mut PgConnection, name: &str) -> Result<Uuid, ServiceError> {
-    let id: Option<Uuid> = sqlx::query_scalar("SELECT id FROM equipment_groups WHERE name = $1")
-        .bind(name)
-        .fetch_optional(conn)
-        .await?;
-    id.ok_or_else(|| ServiceError::Invalid("Nhóm thiết bị không tồn tại.".to_string()))
+/// Nhóm theo tên gõ trong form: đã có (không phân biệt hoa thường) thì dùng lại đúng cách viết đó, chưa có thì tạo.
+async fn nhom_theo_ten(conn: &mut PgConnection, name: &str) -> Result<(Uuid, String), ServiceError> {
+    let co = "SELECT id, name FROM equipment_groups WHERE lower(name) = lower($1) ORDER BY (name = $1) DESC, name LIMIT 1";
+    if let Some(g) = sqlx::query_as(co).bind(name).fetch_optional(&mut *conn).await? {
+        return Ok(g);
+    }
+    // Hai người tạo cùng lúc: người sau nhận lại nhóm người trước vừa tạo
+    let id = sqlx::query_scalar("INSERT INTO equipment_groups (name) VALUES ($1) ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name RETURNING id").bind(name).fetch_one(conn).await?;
+    Ok((id, name.to_string()))
 }
 
-/// The type must be one of the types already used by a visible device (new types come from the Google Sheet).
-async fn ensure_known_type(conn: &mut PgConnection, type_label: &str) -> Result<(), ServiceError> {
-    let known: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM equipment WHERE deleted_at IS NULL AND type_label = $1)",
-    )
-    .bind(type_label)
-    .fetch_one(conn)
-    .await?;
-    if known {
-        Ok(())
-    } else {
-        Err(ServiceError::Invalid(format!(
-            "Loại \"{type_label}\" không có trong danh sách. Loại mới phải thêm trên Google Sheet rồi đồng bộ."
-        )))
-    }
+/// Loại gõ trong form: đã có (không phân biệt hoa thường) thì dùng lại đúng cách viết đó.
+async fn loai_theo_ten(conn: &mut PgConnection, name: &str) -> Result<String, ServiceError> {
+    let co = "SELECT type_label FROM equipment WHERE deleted_at IS NULL AND lower(type_label) = lower($1) ORDER BY (type_label = $1) DESC, type_label LIMIT 1";
+    let co: Option<String> = sqlx::query_scalar(co).bind(name).fetch_optional(conn).await?;
+    Ok(co.unwrap_or_else(|| name.to_string()))
 }
 
 /// Đọc thiết bị và KHÓA dòng đó đến hết transaction, rồi kiểm tra phiên bản.
@@ -257,18 +251,19 @@ async fn load_for_update(
 
 /// Thêm thiết bị mới. Trả về mã thiết bị đã chuẩn hóa.
 pub async fn create(main: &PgPool, actor: Uuid, input: &EquipmentInput) -> Result<String, ServiceError> {
-    let n = normalize(input, true).map_err(ServiceError::Invalid)?;
+    let mut n = normalize(input, true).map_err(ServiceError::Invalid)?;
     if let Some(nay) = ma_thiet_bi::ma_nay(main, &n.code).await? {
         return Err(ServiceError::Conflict(format!("{} là ID cũ của thiết bị {nay}, không dùng lại cho thiết bị khác.", n.code)));
     }
     let w = writer(main)?;
     let mut tx = w.pool.begin().await?;
 
-    let gid = group_id(&mut tx, &n.group).await?;
-    ensure_known_type(&mut tx, &n.type_label).await?;
+    let gid;
+    (gid, n.group) = nhom_theo_ten(&mut tx, &n.group).await?;
+    n.type_label = loai_theo_ten(&mut tx, &n.type_label).await?;
 
     let exists: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM equipment WHERE upper(code) = upper($1) AND deleted_at IS NULL)",
+        "SELECT EXISTS (SELECT 1 FROM equipment WHERE regexp_replace(upper(code), '\\s', '', 'g') = regexp_replace(upper($1), '\\s', '', 'g') AND deleted_at IS NULL)",
     )
     .bind(&n.code)
     .fetch_one(&mut *tx)
@@ -336,12 +331,14 @@ pub async fn update(
     version: i64,
     input: &EquipmentInput,
 ) -> Result<String, ServiceError> {
-    let n = normalize(input, false).map_err(ServiceError::Invalid)?;
+    let mut n = normalize(input, false).map_err(ServiceError::Invalid)?;
     let w = writer(main)?;
     let mut tx = w.pool.begin().await?;
 
     let (before, code) = load_for_update(&mut tx, id, version).await?;
-    ensure_known_type(&mut tx, &n.type_label).await?;
+    let gid;
+    (gid, n.group) = nhom_theo_ten(&mut tx, &n.group).await?;
+    n.type_label = loai_theo_ten(&mut tx, &n.type_label).await?;
     let after = Snapshot {
         name: n.name.clone(),
         group: n.group.clone(),
@@ -355,7 +352,6 @@ pub async fn update(
         return Err(ServiceError::Invalid("Không có thay đổi nào để lưu.".to_string()));
     }
 
-    let gid = group_id(&mut tx, &n.group).await?;
     sqlx::query(
         "UPDATE equipment \
          SET name = $2, group_id = $3, type_label = $8, location = $4, model_code = $5, \
@@ -628,7 +624,8 @@ mod tests {
 
     #[test]
     fn rejects_bad_input() {
-        assert!(normalize(&input("a b", "x", "g", "6 tháng"), true).is_err()); // mã sai
+        assert!(normalize(&input(" ", "x", "g", "6 tháng"), true).is_err()); // chưa có mã
+        assert!(normalize(&input(&"B".repeat(65), "x", "g", "6 tháng"), true).is_err()); // mã quá dài
         assert!(normalize(&input("A1", "  ", "g", "6 tháng"), true).is_err()); // tên trống
         assert!(normalize(&input("A1", "x", " ", "6 tháng"), true).is_err()); // chưa chọn nhóm
         assert!(normalize(&input("A1", "x", "g", "7 ngày"), true).is_err()); // tần suất lạ

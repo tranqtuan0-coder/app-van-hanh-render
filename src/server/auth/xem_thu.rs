@@ -19,7 +19,7 @@ pub const CAU_CHAN: &str = "Đang xem thử: chỉ xem, không lưu.";
 #[rustfmt::skip]
 pub const DOC: &[&str] = &[
     // Bảo trì, trang chủ, Quản trị
-    "annual_page", "annual_filter_options", "my_features", "home_recent_activity", "my_apps", "list_apps_admin", "list_feature_overrides",
+    "annual_page", "annual_filter_options", "my_features", "home_recent_activity", "my_apps", "list_apps_admin", "giao_dien_cot", "list_feature_overrides",
     "preview_features_of", "current_user", "am_root_admin", "bong_bong_so", "bong_bong_nguoi_nhan", "can_xu_ly", "can_xu_ly_cai_dat",
     "list_databases", "list_data_groups", "data_transfer_status", "old_copy_info", "list_departments", "my_department", "head_candidates",
     "dlc_danh_sach", "dlc_nguon", "dlc_muc", "list_equipment", "equipment_filter_options", "get_equipment_detail", "sheet_cho_duyet",
@@ -71,11 +71,11 @@ pub const GHI: &[&str] = &[
     "replace_google_key", "rename_google_key", "set_default_google_key", "delete_google_key", "check_google_key", "set_app_google_key", "gui_drive_ngat", "gui_drive_luu_ma", "gui_drive_chon",
     "add_history_entry", "update_history_entry", "delete_history_entry", "mua_bat_chung", "mua_luu", "giao_dien_luu", "giao_dien_logo", "mua_xoa", "mua_tat_rieng", "add_repair_entry", "update_repair_entry", "delete_repair_entry",
     "create_account", "update_account", "set_account_active", "reset_account_password", "delete_account", "unlock_account_login",
-    "set_sheet_source_interval", "create_sheet_source", "sheet_source_tabs", "update_sheet_source", "set_sheet_source_active", "delete_sheet_source", "test_sheet_source",
+    "set_sheet_source_interval", "create_sheet_source", "sheet_source_tabs", "sheet_source_cot", "update_sheet_source", "set_sheet_source_active", "delete_sheet_source", "test_sheet_source",
     "preview_sheet_sync", "scan_mail", "refresh_mail", "mail_quet_dat", "mail_settings_save", "mail_settings_check", "confirm_party_match", "set_party_match",
     "clear_party_match", "preview_banquet_sync", "commit_banquet_sync", "ccdc_xuat_excel", "ccdc_ghi_pdf", "ccdc_luu_danh_muc", "ccdc_xoa_thiet_bi",
     "ccdc_luu_tieu_chuan", "ccdc_luu_sanh", "ccdc_luu_loai_su_kien", "ccdc_luu_cach_tinh", "ccdc_luu_he_so", "ccdc_luu_tu_khoa", "ccdc_luu_nhom",
-    "ccdc_xac_nhan_doi_ma", "hoso_cho_ghi_xu_ly", "hoso_settings_save", "hoso_check", "preview_energy_sync", "commit_energy_sync", "suachua_report",
+    "ccdc_xac_nhan_doi_ma", "hoso_cho_ghi_xu_ly", "hoso_settings_save", "hoso_check", "hoso_doc_cot", "preview_energy_sync", "commit_energy_sync", "suachua_report",
     "suachua_supplement", "suachua_claim", "suachua_assign", "suachua_result_decide", "suachua_parts_ready", "suachua_vendor_ready",
     "suachua_release", "suachua_result", "suachua_scrap_decide", "suachua_settings_save", "suachua_tech_department_save",
     "suachua_support_department_save", "suachua_settings_check", "suachua_check_data", "suachua_sync_app", "suachua_sync_sheet", "suachua_anh_trong_o",

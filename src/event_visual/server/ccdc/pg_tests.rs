@@ -42,14 +42,14 @@ async fn danh_muc_tao_id_va_xoa_bi_tu_choi() {
     let Some(p) = pool().await else { return };
     let q = admin();
     let mut tx = p.begin().await.unwrap();
-    let doi = du_lieu::luu_danh_muc(&mut tx, &q, &[moi("Loa full", "KT", 8), moi("Micro cầm tay", "KT", 16), moi("Ghế tiệc", "FB", 800)]).await.unwrap();
+    let doi = du_lieu::luu_danh_muc(&mut tx, &q, &[moi("Loa full", "KT", 8), moi("Micro cầm tay", "KT", 16), moi("Ghế tiệc", "FB", 800)], &["VH".into()]).await.unwrap();
     tx.commit().await.unwrap();
     assert_eq!(doi.len(), 3);
     let ma: Vec<String> = sqlx::query_scalar("SELECT ma FROM ccdc_thiet_bi WHERE nguon_so = 'tieu_chuan' ORDER BY stt").fetch_all(&p).await.unwrap();
     assert_eq!(ma, ["KT-CH-LF-00001", "KT-CH-MCT-00001", "FB-CH-GT-00001"]);
     // trùng tên trong cùng bộ phận: từ chối
     let mut tx = p.begin().await.unwrap();
-    assert!(du_lieu::luu_danh_muc(&mut tx, &q, &[moi("loa FULL", "KT", 1)]).await.unwrap_err().contains("đã có"));
+    assert!(du_lieu::luu_danh_muc(&mut tx, &q, &[moi("loa FULL", "KT", 1)], &["VH".into()]).await.unwrap_err().contains("đã có"));
     drop(tx);
 
     // thông số tiêu chuẩn dùng Loa full ở "Tiệc cưới" và "Hội nghị"
@@ -90,7 +90,7 @@ async fn danh_muc_tao_id_va_xoa_bi_tu_choi() {
     assert_eq!(truoc, sau);
     // thiết bị mới cùng tên sau khi xóa: số tiếp theo không dùng lại số cũ khi còn ID khác cùng phần chữ
     let mut tx = p.begin().await.unwrap();
-    du_lieu::luu_danh_muc(&mut tx, &q, &[moi("Loa full", "KT", 8)]).await.unwrap();
+    du_lieu::luu_danh_muc(&mut tx, &q, &[moi("Loa full", "KT", 8)], &["VH".into()]).await.unwrap();
     tx.commit().await.unwrap();
 
     // người không được sửa bộ phận FB thì không sửa được
@@ -103,7 +103,7 @@ async fn danh_muc_tao_id_va_xoa_bi_tu_choi() {
     let ghe = id_cua(&p, "Ghế tiệc").await;
     let mut tx = p.begin().await.unwrap();
     assert!(du_lieu::xoa_thiet_bi(&mut tx, &kt, ghe).await.is_err());
-    assert!(du_lieu::luu_danh_muc(&mut tx, &kt, &[moi("Bàn tròn", "FB", 1)]).await.is_err());
+    assert!(du_lieu::luu_danh_muc(&mut tx, &kt, &[moi("Bàn tròn", "FB", 1)], &["VH".into()]).await.is_err());
     assert!(du_lieu::luu_tieu_chuan(&mut tx, &kt, "FB", &[]).await.is_err());
     drop(tx);
 }
@@ -179,31 +179,50 @@ async fn quyen_doc_tu_database() {
     assert!(q.sua("KT") && !q.chon_nguoi(dep));
 }
 
-/// L025: 4 dòng tấm sân khấu / catwalk đổi "KT" sang mã bộ phận tên "Kỹ thuật"; không đúng một bộ phận thì không đổi,
-/// mục D có câu báo.
+/// L025, L064: bộ phận của 4 dòng tấm sân khấu / catwalk. Mã đang dùng thì giữ, có đúng một "Kỹ thuật" thì tự chuyển,
+/// còn lại Admin chọn; đầu ID đổi theo, câu báo mất ngay.
 #[tokio::test]
-async fn doi_ma_kt_sang_bo_phan_ky_thuat() {
-    use super::bo_phan_kt;
+async fn bo_phan_cua_tam_san_khau_do_admin_chon() {
+    use super::bo_phan_kt::{sua, CHUA_CHON};
     use crate::server::databases::checks;
     let Some(p) = pool().await else { return };
     let dem = |ma: &'static str| {
         let p = p.clone();
-        async move { sqlx::query_scalar::<_, i64>("SELECT count(*) FROM ccdc_thiet_bi WHERE bo_phan = $1").bind(ma).fetch_one(&p).await.unwrap() }
+        async move { sqlx::query_scalar::<_, i64>("SELECT count(*) FROM ccdc_thiet_bi WHERE bo_phan = $1 AND ma LIKE $1 || '-CH-%'").bind(ma).fetch_one(&p).await.unwrap() }
     };
-    assert_eq!(dem("KT").await, 4);
-    // chưa có bộ phận Kỹ thuật: không đổi, có câu báo
-    assert_eq!(bo_phan_kt::sua(&p).await.unwrap(), 0);
-    assert!(checks::note("kho_cc_dc").unwrap().contains("không có bộ phận"));
-    // hai bộ phận cùng tên: không đổi
-    sqlx::query("INSERT INTO departments (name, code) VALUES ('Kỹ Thuật', 'TECH'), ('KY THUAT', 'TECH2')").execute(&p).await.unwrap();
-    assert_eq!(bo_phan_kt::sua(&p).await.unwrap(), 0);
-    assert!(checks::note("kho_cc_dc").unwrap().contains("2 bộ phận"));
-    // đúng một bộ phận: đổi 4 dòng, câu báo mất; chạy lại không đổi gì
-    sqlx::query("DELETE FROM departments WHERE code = 'TECH2'").execute(&p).await.unwrap();
-    assert_eq!(bo_phan_kt::sua(&p).await.unwrap(), 4);
-    assert_eq!((dem("KT").await, dem("TECH").await), (0, 4));
+    let sql = |s: &'static str| {
+        let p = p.clone();
+        async move { sqlx::raw_sql(s).execute(&p).await.unwrap(); }
+    };
+    // không có bộ phận mã KT, không có bộ phận tên Kỹ thuật: báo Admin chọn
+    sql("INSERT INTO departments (name, code) VALUES ('Vận hành', 'VH')").await;
+    assert_eq!(sua(&p).await.unwrap(), 0);
+    assert_eq!(checks::note("kho_cc_dc").as_deref(), Some(CHUA_CHON));
+    // Admin chọn: cả bộ phận và đầu ID đổi, câu báo mất
+    let dong: Vec<ThietBiCcdc> = du_lieu::thiet_bi(&p)
+        .await
+        .unwrap()
+        .iter()
+        .map(|x| ThietBiCcdc { id: x.an_id.to_string(), cong_du_phong: x.cong_du_phong, hien: x.hien, tu_tinh: true, ..moi(&x.ten, "VH", x.co_trong_kho) })
+        .collect();
+    let truong = Quyen { admin: false, bo_phan: Some(quyen::BoPhan { id: Uuid::nil(), ma: "KT".into(), ten: "".into(), mau: "".into() }), truong: true, ..admin() };
+    let mut tx = p.begin().await.unwrap();
+    assert!(du_lieu::luu_danh_muc(&mut tx, &truong, &dong, &["VH".into()]).await.unwrap().is_empty(), "chỉ Admin chuyển được bộ phận");
+    assert_eq!(du_lieu::luu_danh_muc(&mut tx, &admin(), &dong, &["VH".into()]).await.unwrap().len(), 4);
+    tx.commit().await.unwrap();
+    assert_eq!((dem("KT").await, dem("VH").await), (0, 4));
+    assert_eq!(sua(&p).await.unwrap(), 0);
     assert!(checks::note("kho_cc_dc").is_none());
-    assert_eq!(bo_phan_kt::sua(&p).await.unwrap(), 0);
+    // có thêm bộ phận Kỹ thuật cũng không giành lại
+    sql("INSERT INTO departments (name, code) VALUES ('Kỹ Thuật', 'TECH')").await;
+    assert_eq!((sua(&p).await.unwrap(), dem("VH").await), (0, 4));
+    // mã bộ phận bị đổi: tự về bộ phận Kỹ thuật duy nhất
+    sql("UPDATE departments SET code = 'VH2' WHERE code = 'VH'").await;
+    assert_eq!((sua(&p).await.unwrap(), dem("TECH").await), (4, 4));
+    // bộ phận mã đang dùng tên gì cũng được
+    sql("UPDATE departments SET name = 'Kỹ thuật điện' WHERE code = 'TECH'").await;
+    assert_eq!(sua(&p).await.unwrap(), 0);
+    assert!(checks::note("kho_cc_dc").is_none());
 }
 
 /// Cách tính theo bộ phận: loại sự kiện chung / riêng, cách tính, hệ số, bảng từ khóa; đọc lại thành cài đặt để tính.
@@ -213,7 +232,7 @@ async fn cach_tinh_theo_bo_phan_luu_va_doc_lai() {
     let Some(p) = pool().await else { return };
     let q = admin();
     let mut tx = p.begin().await.unwrap();
-    du_lieu::luu_danh_muc(&mut tx, &q, &[moi("Chén súp", "BEP", 600), moi("Ly bia", "FB", 900), moi("Ghế", "FB", 600)]).await.unwrap();
+    du_lieu::luu_danh_muc(&mut tx, &q, &[moi("Chén súp", "BEP", 600), moi("Ly bia", "FB", 900), moi("Ghế", "FB", 600)], &["VH".into()]).await.unwrap();
     tx.commit().await.unwrap();
     let (chen, ly, ghe) = (id_cua(&p, "Chén súp").await, id_cua(&p, "Ly bia").await, id_cua(&p, "Ghế").await);
 
@@ -293,7 +312,7 @@ async fn nhom_thiet_bi_dem_kho_kieu_dem_doi_ma() {
     .await
     .unwrap();
     let mut tx = p.begin().await.unwrap();
-    du_lieu::luu_danh_muc(&mut tx, &q, &[moi("Loa full", "KT", 7), moi("Micro", "KT", 10), moi("Đèn par", "KT", 4), moi("Ghế", "FB", 50)]).await.unwrap();
+    du_lieu::luu_danh_muc(&mut tx, &q, &[moi("Loa full", "KT", 7), moi("Micro", "KT", 10), moi("Đèn par", "KT", 4), moi("Ghế", "FB", 50)], &["VH".into()]).await.unwrap();
     tx.commit().await.unwrap();
     let (loa, den, micro) = (id_cua(&p, "Loa full").await, id_cua(&p, "Đèn par").await, id_cua(&p, "Micro").await);
     let ds = nhom::nhom_ds(&p).await.unwrap();
@@ -333,7 +352,7 @@ async fn nhom_thiet_bi_dem_kho_kieu_dem_doi_ma() {
     let mut sua = moi("Loa full", "KT", 99);
     sua.id = loa.to_string();
     let mut tx = p.begin().await.unwrap();
-    assert!(du_lieu::luu_danh_muc(&mut tx, &q, &[sua]).await.unwrap().is_empty());
+    assert!(du_lieu::luu_danh_muc(&mut tx, &q, &[sua], &["VH".into()]).await.unwrap().is_empty());
     tx.commit().await.unwrap();
     let luu: i32 = sqlx::query_scalar("SELECT co_trong_kho FROM ccdc_thiet_bi WHERE an_id = $1").bind(loa).fetch_one(&p).await.unwrap();
     assert_eq!(luu, 7);

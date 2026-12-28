@@ -12,10 +12,12 @@ use crate::api::export::build;
 use crate::components::equipment_table::{ErrorNotice, TableSkeleton};
 use crate::components::nhieu_bang::{ChonNhieuBang, DangDoc, NhieuBang};
 use crate::components::toast::Toasts;
+use crate::components::ui::o_chon_go::OChonGo;
 use crate::components::ui::{err_text, Dialog, DialogActions, ExportButtons, NutAnHien, PhanTrang, CHON};
 use crate::state::UserContext;
 
 const XUAT: &str = "/tool/doi-ma/xuat";
+const O_DAU_MA: &str = "h-9 w-28 rounded-lg border border-ui-line-strong bg-ui-surface px-2.5 font-mono text-sm uppercase text-ui-ink";
 const LAN_MOI_TRANG: i64 = 20;
 const XEM: [(&str, &str); 4] = [("", "Tất cả"), ("doi", "Có thay đổi"), ("loi", "Lỗi"), ("nhac", "Cần xem")];
 
@@ -63,7 +65,11 @@ pub fn DoiMaPage() -> impl IntoView {
     // Nguồn đang mở: "" | "excel" | "sheet"
     let them = RwSignal::new("");
     let (hoi_bo, hoi_doi) = (RwSignal::new(false), RwSignal::new(false));
-    let goi_y = Action::new(move |_: &()| async move { ctx.xong(tool_dm_goi_y(ctx.loc.get_untracked()).await); });
+    // Đầu mã của ID gợi ý: chưa gõ thì theo đầu mã đang dùng nhiều nhất
+    let dau_go = RwSignal::new(None::<String>);
+    let dau_ma = Memo::new(move |_| dau_go.get().unwrap_or_else(|| ctx.bang.with(|b| match b { Some(Ok(t)) => t.dau_ma.clone(), _ => String::new() })));
+    let dau_ma_ds = Memo::new(move |_| ctx.bang.with(|b| match b { Some(Ok(t)) => t.dau_ma_ds.clone(), _ => vec![] }));
+    let goi_y = Action::new(move |_: &()| async move { ctx.xong(tool_dm_goi_y(ctx.loc.get_untracked(), dau_ma.get_untracked()).await); });
     let bo_het = Action::new(move |_: &()| async move { ctx.xong(tool_dm_bo_het().await); });
     let lam_tiep = Action::new(move |_: &()| async move { ctx.xong(tool_dm_lam_tiep().await); });
     let mo_them = move |k: &'static str| them.update(|t| *t = if *t == k { "" } else { k });
@@ -82,7 +88,10 @@ pub fn DoiMaPage() -> impl IntoView {
                 <section class=KHUNG>
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <div class="flex flex-wrap items-center gap-1.5">
-                            <button type="button" class=NUT_CHINH disabled=move || goi_y.pending().get() on:click=move |_| { goi_y.dispatch(()); }>{move || if goi_y.pending().get() { "Đang gợi ý…" } else { "Gợi ý ID" }}</button>
+                            <label class="flex items-center gap-1.5 text-[0.8125rem] font-semibold">"Đầu mã"
+                                <OChonGo nhan="Đầu mã" lop=O_DAU_MA toi_da=12 gia_tri=dau_ma ds=dau_ma_ds on_doi=Callback::new(move |v| dau_go.set(Some(v))) />
+                            </label>
+                            <button type="button" class=NUT_CHINH disabled=move || goi_y.pending().get() || dau_ma.with(|d| d.trim().is_empty()) on:click=move |_| { goi_y.dispatch(()); }>{move || if goi_y.pending().get() { "Đang gợi ý…" } else { "Gợi ý ID" }}</button>
                             <button type="button" class=NUT_PHU aria-expanded=move || (them.get() == "excel").to_string() on:click=move |_| mo_them("excel")>"Đưa file Excel"</button>
                             <button type="button" class=NUT_PHU aria-expanded=move || (them.get() == "sheet").to_string() on:click=move |_| mo_them("sheet")>"Đưa Google Sheet"</button>
                             <button type="button" class=NUT_PHU disabled=move || ctx.dem(|t| t.so_doi) == 0 on:click=move |_| hoi_bo.set(true)>"Bỏ bảng đang soạn"</button>
@@ -128,8 +137,8 @@ fn BoLoc(ctx: Ctx) -> impl IntoView {
                 </button>
             }).collect_view()}
             <input type="search" class=O_NHAP placeholder="Tìm ID, tên, vị trí" aria-label="Tìm" on:change=move |ev| loc.update(|l| (l.tim, l.trang) = (event_target_value(&ev), 1)) />
-            <select class=CHON aria-label="Nhóm thiết bị" on:change=move |ev| loc.update(|l| (l.nhom, l.trang) = (event_target_value(&ev), 1))>
-                <option value="">"Mọi nhóm"</option>
+            <select class=CHON aria-label=crate::giao_dien::ten_cot(crate::giao_dien::NHOM, "Nhóm thiết bị") on:change=move |ev| loc.update(|l| (l.nhom, l.trang) = (event_target_value(&ev), 1))>
+                <option value="">{crate::giao_dien::tat_ca(crate::giao_dien::NHOM, "Mọi nhóm")}</option>
                 {move || nhom.get().into_iter().map(|n| { let c = loc.with_untracked(|l| l.nhom == n); view! { <option value=n.clone() selected=c>{n.clone()}</option> } }).collect_view()}
             </select>
         </div>

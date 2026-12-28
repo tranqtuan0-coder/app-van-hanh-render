@@ -267,9 +267,17 @@ pub fn unreadable_code(message: &str) -> IssueCode {
     if message == crate::server::sheets::BAD_KEY_MESSAGE { IssueCode::KeyError } else { IssueCode::Unreadable }
 }
 
+/// Báo cáo của một lượt không đọc được. Cột đã chọn bị đổi tên thì ghi tên cột thiếu, để nhãn khớp cột báo đúng.
+pub fn khong_doc(message: &str) -> RunReport {
+    match crate::server::ghep_cot::cot_mat(message) {
+        Some(mat) => RunReport::refusal(message, IssueCode::MissingColumn, Some(HeaderReport { expected: mat.len(), missing_required: mat, ..Default::default() })),
+        None => RunReport::refusal(message, unreadable_code(message), None),
+    }
+}
+
 /// The sheet could not be read at all (permission, wrong ID, empty): one whole-source problem, no header.
 pub async fn record_unreadable(pool: &PgPool, src: &SheetSourceRow, auto: bool, commit: bool, message: &str) {
-    let report = RunReport::refusal(message, unreadable_code(message), None);
+    let report = khong_doc(message);
     save_quiet(pool, src.id, &src.kind, RunKind::Sync, auto, commit.then_some(false), &report).await;
 }
 

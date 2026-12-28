@@ -97,7 +97,7 @@ async fn equipment_against_postgres() {
     let f = EquipmentFilter { sort: "type".into(), desc: true, ..Default::default() };
     assert_eq!(equipment::list(&pool, &f).await.unwrap().items[0].code, "T0001");
 
-    // 3. Create: known type ok and logged; unknown/empty type rejected without a new row.
+    // 3. Create: type ok and logged; empty type rejected without a new row.
     let code = equipment::create(&pool, actor, &input("n0001", "AMPLY")).await.unwrap();
     assert_eq!(code, "N0001");
     let stored: Option<String> = sqlx::query_scalar("SELECT type_label FROM equipment WHERE code = 'N0001'")
@@ -112,22 +112,20 @@ async fn equipment_against_postgres() {
     .await
     .unwrap();
     assert_eq!(logged.as_deref(), Some("AMPLY"));
-    for bad in ["KHONG-CO", "ẨN-X", ""] {
-        let err = equipment::create(&pool, actor, &input("N0002", bad)).await.unwrap_err();
-        assert!(matches!(err, ServiceError::Invalid(_)), "type {bad:?}");
-    }
+    let err = equipment::create(&pool, actor, &input("N0002", " ")).await.unwrap_err();
+    assert!(matches!(err, ServiceError::Invalid(_)));
     let n: i64 = sqlx::query_scalar("SELECT count(*) FROM equipment WHERE code = 'N0002'").fetch_one(&pool).await.unwrap();
     assert_eq!(n, 0);
 
-    // 4. Update: type change logged; unknown type rejected; stale version conflicts.
+    // 4. Update: type change logged; same type in another case = nothing to save; stale version conflicts.
     let (id, version): (Uuid, i64) = sqlx::query_as(
         "SELECT id, (extract(epoch from updated_at) * 1000000)::bigint FROM equipment WHERE code = 'N0001'",
     )
     .fetch_one(&pool)
     .await
     .unwrap();
-    let err = equipment::update(&pool, actor, id, version, &input("N0001", "KHONG-CO")).await.unwrap_err();
-    assert!(matches!(err, ServiceError::Invalid(_)));
+    let err = equipment::update(&pool, actor, id, version, &EquipmentInput { name: "Mới n0001".into(), ..input("N0001", "amply") }).await.unwrap_err();
+    assert!(matches!(err, ServiceError::Invalid(_)), "chỉ khác hoa thường thì là loại đã có, không có gì để lưu");
     let still: Option<String> = sqlx::query_scalar("SELECT type_label FROM equipment WHERE id = $1")
         .bind(id)
         .fetch_one(&pool)
@@ -144,6 +142,19 @@ async fn equipment_against_postgres() {
     assert!(summary.contains("loại"), "summary: {summary}");
     let err = equipment::update(&pool, actor, id, version, &input("N0001", "AMPLY")).await.unwrap_err();
     assert!(matches!(err, ServiceError::Conflict(_)));
+
+    // 5. Gõ nhóm mới, loại mới trong form (người dùng 28/12/2026); đã có thì dùng lại đúng cách viết cũ, không đẻ thêm nhóm.
+    let moi = |code: &str, nhom: &str, loai: &str| EquipmentInput { group: nhom.into(), ..input(code, loai) };
+    equipment::create(&pool, actor, &moi("N0003", "Thang  máy", "Tải khách")).await.unwrap();
+    equipment::create(&pool, actor, &moi("N0004", "THANG MÁY", "TẢI KHÁCH")).await.unwrap();
+    let co: Vec<(String, String)> = sqlx::query_as("SELECT g.name, e.type_label FROM equipment e JOIN equipment_groups g ON g.id = e.group_id WHERE e.code IN ('N0003', 'N0004')")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(co, vec![("Thang máy".to_string(), "Tải khách".to_string()); 2]);
+    let loc = equipment::filter_options(&pool).await.unwrap();
+    assert!(loc.groups.contains(&"Thang máy".to_string()) && loc.types.contains(&"Tải khách".to_string()));
+    sqlx::query("DELETE FROM equipment WHERE code IN ('N0003', 'N0004')").execute(&pool).await.unwrap();
 
     // 6. Export honours the type filter.
     let p = ExportParams { type_label: "LOA FULL".into(), ..Default::default() };

@@ -12,13 +12,15 @@ const DOORS: [&str; 7] = ["api", "cot", "pages", "ui", "http", "sync", "bao_cao"
 
 /// Phần còn lại của ứng dụng mà gói Năng Lượng được phép dùng (đường dẫn `crate::<nhóm>::<module>`).
 /// Muốn bám thêm vào module khác phải thêm dòng ở đây, để việc đó là có chủ ý.
-const ALLOWED_OUTWARD: [&str; 29] = [
+const ALLOWED_OUTWARD: [&str; 31] = [
     "server::han_sua", // Người theo dõi sửa dòng của mình tới hết ngày hôm sau
     // Tên thẻ, tên mục do Admin đặt ở Cài đặt giao diện
+    "api::ghep_cot", // cột nào lấy từ file, cột nào app tính
     "giao_dien::ten_muc",
     "api::equipment",      // kết quả một lần lưu (MutationResult)
     "components::modal",   // cửa sổ Thêm ngày / Sửa
     "components::toast",   // báo đã lưu
+    "server::ghep_cot",    // cột người dùng chọn khi thêm nguồn
     "server::ghi_sheet",   // hàng chờ và lệnh ghi lên Google Sheet
     "state::FeaturesContext", // nút theo quyền
     "api::auth",           // người dùng của yêu cầu hiện tại

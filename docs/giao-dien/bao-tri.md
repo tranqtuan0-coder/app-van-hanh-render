@@ -48,7 +48,7 @@ Tổng quan · Danh sách thiết bị · Kế hoạch năm · Lịch bảo trì
 ### Thêm thiết bị / Sửa thiết bị / Ẩn thiết bị (`src/components/equipment_form.rs`, `src/pages/equipment_detail.rs`)
 
 - Thêm: Mã thiết bị (ID) · Tên thiết bị · Nhóm thiết bị · **Loại (mới)** · Vị trí (không bắt buộc) · Mã tài sản (không bắt buộc) · Tần suất bảo trì · Hủy / Thêm thiết bị. Hai ô một hàng.
-- **Loại (B4, đã chốt):** bắt buộc, chọn trong danh sách các Loại đã có; không gõ loại mới trong app. [Suy luận] Loại mới phải thêm trên Google Sheet trước rồi đồng bộ.
+- **Nhóm, Loại:** bắt buộc, chọn cái đã có hoặc gõ cái mới ngay trong form (`ui/o_chon_go.rs`). Gõ khác hoa thường thì dùng lại cách viết đã có. Người dùng 28/12/2026: "code ép cứng phần lọc và phần danh sách các cột nhóm và loại"; thay B4 cũ (chỉ chọn Loại có sẵn). Ô lọc lấy từ dữ liệu thiết bị.
 - **Ghi Sheet (B5, sửa theo E4):** thêm thiết bị trong app thì ghi dòng mới lên sheet Danh sách thiết bị; sửa thiết bị thì chờ Admin duyệt (xem cuối đoạn). Ghi lỗi: vẫn lưu trong app, đánh dấu "chờ ghi sheet", tự ghi lại ở lượt đồng bộ sau. Ẩn thiết bị không ghi sheet. F4 (app chỉ đọc Google Sheet) đã hết đúng từ 23/12/2026: phần ghi ngược đã có ở `src/server/ghi_sheet/` (`read.md` mục 9o). **Cập nhật theo quy tắc ghi ngược (E4, `quan-tri.md` mục 1):** thêm thiết bị thì ghi dòng mới; sửa thiết bị thì chờ Admin duyệt từng dòng rồi mới ghi.
 - Sửa: như Thêm nhưng không có ô ID (có dòng "Thiết bị A0004" ở đầu), nút "Lưu thay đổi".
 - Ẩn: "Ẩn thiết bị này?" · ô thông tin thiết bị (ID, tên, nhóm · loại · vị trí) · câu giải thích từ code · Hủy / Ẩn thiết bị.

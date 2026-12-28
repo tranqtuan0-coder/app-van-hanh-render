@@ -17,8 +17,8 @@ const CLEAR_CLASS: &str = "h-9 whitespace-nowrap bg-transparent px-1 text-[0.812
 pub fn BoLocPlaceholder() -> impl IntoView {
     view! {
         <div class=BLOCK_CLASS>
-            <FilterBoxPlaceholder label="Loại" all_label="Tất cả loại" />
-            <FilterBoxPlaceholder label="Nhóm thiết bị" all_label="Tất cả nhóm" />
+            <FilterBoxPlaceholder label=crate::giao_dien::ten_cot(crate::giao_dien::LOAI, "Loại") all_label=crate::giao_dien::tat_ca(crate::giao_dien::LOAI, "Tất cả loại") />
+            <FilterBoxPlaceholder label=crate::giao_dien::ten_cot(crate::giao_dien::NHOM, "Nhóm thiết bị") all_label=crate::giao_dien::tat_ca(crate::giao_dien::NHOM, "Tất cả nhóm") />
             <button type="button" class=CLEAR_CLASS disabled=true>
                 "Xóa bộ lọc"
             </button>
@@ -52,15 +52,15 @@ pub fn BoLocKeHoach(
     view! {
         <div class=BLOCK_CLASS>
             <FilterBox
-                label="Loại"
-                all_label="Tất cả loại"
+                label=crate::giao_dien::ten_cot(crate::giao_dien::LOAI, "Loại")
+                all_label=crate::giao_dien::tat_ca(crate::giao_dien::LOAI, "Tất cả loại")
                 value=Signal::derive(move || q.get().type_label)
                 options=types
                 on_change=change(|f, v| f.type_label = v)
             />
             <FilterBox
-                label="Nhóm thiết bị"
-                all_label="Tất cả nhóm"
+                label=crate::giao_dien::ten_cot(crate::giao_dien::NHOM, "Nhóm thiết bị")
+                all_label=crate::giao_dien::tat_ca(crate::giao_dien::NHOM, "Tất cả nhóm")
                 value=Signal::derive(move || q.get().group)
                 options=groups
                 on_change=change(|f, v| f.group = v)

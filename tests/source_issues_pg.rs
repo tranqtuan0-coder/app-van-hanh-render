@@ -27,6 +27,7 @@ fn source_row(id: Uuid, kind: &str) -> SheetSourceRow {
         last_check_at: None,
         last_check_ok: None,
         last_check_message: None,
+        ghep_cot: Default::default(),
     }
 }
 

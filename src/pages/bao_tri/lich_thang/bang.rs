@@ -72,7 +72,7 @@ pub fn BangLichThang(
             view! {
                 <tr>
                     <td class=format!("{TD} font-mono text-xs")>
-                        <a href=format!("/equipment/{}", row.code) class="font-semibold text-ui-accent no-underline">
+                        <a href=crate::api::export::link_thiet_bi(&row.code) class="font-semibold text-ui-accent no-underline">
                             {row.code.clone()}
                         </a>
                     </td>
@@ -109,7 +109,7 @@ pub fn BangLichThang(
                 .collect_view();
             view! {
                 <li class="flex flex-col gap-[3px] border-t border-ui-line-soft px-3 py-2.5 first:border-t-0">
-                    <a href=format!("/equipment/{}", row.code) class="flex min-w-0 items-baseline gap-2 no-underline">
+                    <a href=crate::api::export::link_thiet_bi(&row.code) class="flex min-w-0 items-baseline gap-2 no-underline">
                         <span class="font-mono text-[0.8125rem] font-semibold text-ui-accent">{row.code.clone()}</span>
                         <span class="min-w-0 truncate text-[0.9375rem] font-semibold text-ui-ink">{row.name.clone()}</span>
                     </a>
@@ -131,8 +131,8 @@ pub fn BangLichThang(
                         <tr>
                             <th scope="col" class=format!("{TH} w-[8.75rem]")>"ID"</th>
                             <th scope="col" class=format!("{TH} w-[19%]")>"Tên thiết bị"</th>
-                            <th scope="col" class=format!("{TH} w-[10%]")>"Loại"</th>
-                            <th scope="col" class=format!("{TH} w-[6%]")>"Nhóm"</th>
+                            <th scope="col" class=format!("{TH} w-[10%]")>{crate::giao_dien::ten_cot(crate::giao_dien::LOAI, "Loại")}</th>
+                            <th scope="col" class=format!("{TH} w-[6%]")>{crate::giao_dien::ten_cot(crate::giao_dien::NHOM, "Nhóm")}</th>
                             {week_headers}
                         </tr>
                     </thead>

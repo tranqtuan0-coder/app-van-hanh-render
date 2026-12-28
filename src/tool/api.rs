@@ -515,9 +515,9 @@ pub async fn tool_dm_sua(id: String, ma_moi: String, ten_moi: String) -> Result<
 
 /// Điền ID gợi ý cho các dòng theo bộ lọc còn trống ID mới.
 #[server(prefix = "/api/tool")]
-pub async fn tool_dm_goi_y(loc: LocDoi) -> Result<KetQua, ServerFnError> {
+pub async fn tool_dm_goi_y(loc: LocDoi, dau: String) -> Result<KetQua, ServerFnError> {
     let me = crate::api::auth::require_editor().await?;
-    dm::soan::goi_y(pool(), me.id, &loc).await.map_err(loi_db)
+    dm::soan::goi_y(pool(), me.id, &loc, &dau).await.map_err(loi_db)
 }
 
 #[server(prefix = "/api/tool")]

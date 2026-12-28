@@ -39,7 +39,7 @@ pub fn LichTuan(year: i32, month: u32, weeks: Vec<CalendarWeek>, truncated: bool
                 let cells = entries
                     .into_iter()
                     .map(|e| {
-                        let href = format!("/equipment/{}", e.code);
+                        let href = crate::api::export::link_thiet_bi(&e.code);
                         let title = if e.tip.is_empty() { e.name.clone() } else { format!("{} · {}", e.name, e.tip) };
                         view! {
                             <a

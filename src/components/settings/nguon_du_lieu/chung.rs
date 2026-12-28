@@ -108,8 +108,7 @@ pub(super) fn match_label(item: &SheetSourceItem, key_error: bool) -> Option<(bo
         return Some((false, text.to_string()));
     }
     if item.kind == "banquet" {
-        // đọc theo vị trí cột, không theo tên tiêu đề
-        return (item.last_sync_ok == Some(true)).then(|| (true, "Đọc cột C–G".to_string()));
+        return (item.last_sync_ok == Some(true)).then(|| (true, "Đủ cột".to_string()));
     }
     let (expected, matched) = (item.header_expected?, item.header_matched?);
     if item.missing_required.is_empty() {
@@ -306,7 +305,7 @@ pub(super) fn dot_for_mr(s: &SuaChuaSettings) -> Dot {
 
 /// Chấm ô Hồ sơ.
 pub(super) fn dot_for_hoso(s: &HoSoSettings) -> Dot {
-    if s.sheet.trim().is_empty() || s.folder.trim().is_empty() {
+    if s.o.danh_muc.sheet.trim().is_empty() || s.o.folder.trim().is_empty() || s.o.huong_dan.tab.is_empty() {
         Dot::Yellow
     } else {
         Dot::Green
@@ -397,7 +396,7 @@ mod tests {
     }
 
     fn hs_blank() -> HoSoSettings {
-        HoSoSettings { sheet: String::new(), tab: String::new(), folder: String::new(), soon_days: 30, sa_email: None }
+        HoSoSettings { o: Default::default(), sa_email: None }
     }
 
     const BT: [&str; 3] = ["equipment", "maintenance_log", "repair_log"];
@@ -444,9 +443,10 @@ mod tests {
         assert_eq!(dot_for_mr(&mr), Dot::Red);
         let mut hs = hs_blank();
         assert_eq!(dot_for_hoso(&hs), Dot::Yellow);
-        hs.sheet = "a".into();
+        hs.o.danh_muc.sheet = "a".into();
         assert_eq!(dot_for_hoso(&hs), Dot::Yellow);
-        hs.folder = "b".into();
+        hs.o.huong_dan.tab = "T".into();
+        hs.o.folder = "b".into();
         assert_eq!(dot_for_hoso(&hs), Dot::Green);
     }
 
