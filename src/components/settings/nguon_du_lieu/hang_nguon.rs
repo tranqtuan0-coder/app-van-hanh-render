@@ -5,7 +5,7 @@ use crate::components::toast::Toasts;
 use crate::api::du_lieu_chung::KIND as DU_LIEU_CHUNG;
 use crate::api::sheet_sync::SyncPreview;
 use crate::components::sheet_sync_modal::xem_truoc;
-use crate::api::sheet_sources::{set_sheet_source_active, set_sheet_source_interval, test_sheet_source, SheetCheckResult, SheetSourceItem};
+use crate::api::sheet_sources::{set_sheet_source_active, set_sheet_source_interval, set_sheet_source_nhan, test_sheet_source, SheetCheckResult, SheetSourceItem};
 use super::chi_tiet_loi::ChiTietLoi;
 use super::nhan_khop_cot::NhanKhopCot;
 use crate::browser::copy_text;
@@ -30,8 +30,22 @@ pub(super) fn HangNguon(
     keys_failed: bool,
     /// Dữ liệu chung: nguồn Hai chiều
     #[prop(optional)] hai_chieu: bool,
+    /// Nhiều file cùng loại đang bật: hiện nút chọn file nhận dòng mới
+    #[prop(optional)] chon_nhan: bool,
 ) -> impl IntoView {
     let toasts = expect_context::<Toasts>();
+    let id_nhan = StoredValue::new(item.id.clone());
+    let nhan = Action::new(move |_: &()| set_sheet_source_nhan(id_nhan.get_value()));
+    Effect::new(move |_| match nhan.value().get() {
+        Some(Ok(r)) => {
+            toasts.push(r.ok, r.message.clone());
+            if r.ok {
+                on_changed.run(());
+            }
+        }
+        Some(Err(_)) => toasts.push(false, NETWORK_ERROR),
+        None => {}
+    });
     let key_error = share.as_ref().is_some_and(|s| s.key_error);
     let id_for_test = item.id.clone();
     let id_for_toggle = item.id.clone();
@@ -203,6 +217,15 @@ pub(super) fn HangNguon(
                 </div>
                 <div>
                     {badge}
+                    {(chon_nhan && is_active).then(|| if item.nhan_dong_moi {
+                        view! { <p class="mt-1.5 text-xs font-medium text-ui-ok" data-testid="dang-nhan-dong-moi">"✓ Nhận dòng mới"</p> }.into_any()
+                    } else {
+                        view! {
+                            <button type="button" class="mt-1.5 min-h-7 whitespace-nowrap rounded-md border border-ui-line-strong bg-ui-surface px-2 text-xs text-ui-ink hover:bg-ui-chip-soft disabled:opacity-60" data-testid="nhan-dong-moi" disabled=move || nhan.pending().get() on:click=move |_| { nhan.dispatch(()); }>
+                                "Nhận dòng mới"
+                            </button>
+                        }.into_any()
+                    })}
                     {(item.kind == DU_LIEU_CHUNG).then(|| if hai_chieu {
                         view! { <p class="mt-1.5 text-xs text-slate-400" title="Sheet ⇄ app; sửa, xóa trong app chờ duyệt rồi mới ghi lên Sheet">"Hai chiều"</p> }
                     } else {

@@ -14,17 +14,19 @@ Tài liệu này ghi lại giao diện các màn hình Quản trị đã chốt 
 
 - **Quy tắc ghi ngược vào Google Sheet (E4, J7 — quy tắc đầu tiên, áp cho mọi dữ liệu app ghi ngược vào Sheet):**
   - App **chỉ tự ghi đối tượng mới** (thêm dòng cuối Sheet), không ghi đè toàn bộ.
-  - **Sửa hoặc xóa** đối tượng đã có (kể cả xóa lần bảo trì) thì **Admin phải duyệt từng dòng** (ô tích từng dòng) ở màn hình Chờ duyệt ghi Sheet (`NguonDuLieu_DLC_ChoDuyet`) rồi mới ghi lên Sheet.
+  - **Sửa hoặc xóa** đối tượng đã có (kể cả xóa lần bảo trì) thì **Admin phải duyệt từng dòng** (ô tích từng dòng) ở màn hình Chờ duyệt ghi Sheet (`NguonDuLieu_DLC_ChoDuyet`) rồi mới ghi lên Sheet. Ngoại lệ 28/12/2026: việc Admin đã đồng ý ở Tool hỗ trợ thì ghi luôn.
   - Trong lúc chờ duyệt, người dùng app vẫn thấy nội dung đã sửa. Đến lượt đồng bộ từ Sheet lên app thì app vẫn lấy nội dung của Sheet; chỉ khi Admin duyệt ghi lên Sheet thì nội dung mới mới hiện lâu dài.
 > 🔒 **CHỐT code ghi ngược lên Sheet + màn hình Chờ duyệt (Bảo trì, 23/12/2026):** thêm thiết bị / lần bảo trì tự ghi một dòng cuối Sheet; sửa thiết bị, xóa lần bảo trì chờ Admin duyệt từng dòng; chỉ ghi ô có đổi; đọc lại trước khi ghi (Sheet đã đổi thì xung đột: Giữ bản app / Giữ bản Sheet) và sau khi ghi; lỗi thì chờ ghi, lượt đồng bộ sau ghi lại; ẩn thiết bị không ghi; **không thêm cột nào vào Sheet**; Sheet có hai dòng trùng ID thì không nhận cả hai (3a) · `src/server/ghi_sheet/`, `src/api/ghi_sheet.rs`, `src/components/settings/nguon_du_lieu/cho_duyet.rs`, migration `0040`
 
-**Để trống, chờ bổ sung (ghi ngược Sheet):**
-
-- ID bị sửa trên Sheet (1a): không có cột ẩn trên Sheet thì chưa có cách nhận ra đó là thiết bị cũ; hiện coi là thiết bị mới.
-- ~~Sửa một lần bảo trì: app chưa có chức năng sửa.~~ Đã có 26/12/2026.
-- ~~Nhóm "Dữ liệu chung" ở ô lọc: app chưa có phần đó, luôn là 0.~~ Đã có: ô lọc gồm Bảo trì, Dữ liệu chung, Năng Lượng, mỗi nhóm có số dòng (`cho_duyet.rs`).
-- Nhiều nguồn cùng loại đang bật: dòng mới chờ và báo "chưa rõ ghi vào file nào"; chưa có ô chọn nguồn lúc thêm.
-- Lần bảo trì, thiết bị thêm tay trước khi có chức năng này: không tự ghi bù lên Sheet.
+> 🔒 **CHỐT 28/12/2026 (người dùng: "ok/đồng ý", đều phương án a), migration `0083`:**
+>
+> 1. **Ba cột của Bộ phận kỹ thuật ở Sheet MAINTENANCE REQUIRED:** app chỉ ghi khi có người thao tác trong app; chữ gõ trên Sheet giữ nguyên (`sua-chua.md`).
+> 2. **Việc Admin đã đồng ý ở Tool hỗ trợ** (Đổi ID thiết bị, Tên/ID ghi khác nhau, Trả lại như cũ) không chờ duyệt lần nữa, app tự ghi lên Sheet. Ô trên Sheet đã bị sửa khác thì vẫn thành xung đột để Admin chọn. Sửa ở form Sửa thiết bị, sửa và xóa lần bảo trì vẫn chờ duyệt.
+> 3. **Nhiều file cùng loại đang bật** (Danh sách thiết bị, Lịch sử bảo trì, từng loại Năng Lượng): nút **Nhận dòng mới** ở từng file, mỗi loại một file. Chưa chọn thì dòng mới chờ và ô nguồn báo. Sửa thiết bị thì app tìm ID ở từng file và ghi vào file có dòng đó.
+> 4. **ID bị sửa thẳng trên Sheet:** app không thêm ID đó thành thiết bị mới ngay, mà hiện ở khung "ID đổi trên Google Sheet" (màn hình Chờ duyệt): **Đổi ID thiết bị này** hoặc **Thiết bị mới**. App nghi khi: file mất một ID từng thấy, và có ID lạ cùng tên, cùng nhóm. Đổi cả ID lẫn tên trên Sheet thì app không nhận ra, vẫn coi là thiết bị mới.
+> 5. **Dòng thêm tay từ trước:** khung "Chưa có trên Google Sheet" (màn hình Chờ duyệt, thu gọn, bấm Hiện mới đọc Sheet): chọn dòng, bấm Ghi lên Sheet.
+>
+> Điểm tự chọn (Claude): lần đồng bộ đầu của một nguồn mới thì không nghi đổi ID · khung "Chưa có trên Google Sheet" gồm cả thiết bị từng có trên Sheet nay không còn, có nhãn "Từng có trên Sheet"; lần bảo trì lấy từ Sheet mà đã bị xóa trên Sheet thì không liệt kê · mỗi lượt ghi bù tối đa 200 dòng.
 
 **Điểm tự chọn (chờ duyệt, 23/12/2026):**
 

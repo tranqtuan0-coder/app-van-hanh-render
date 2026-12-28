@@ -52,6 +52,7 @@ Gom về `docs/viec-con-lai.md` nhóm B, C, D (người dùng 26/12/2026: "gom v
 
 | Ngày | Việc | Commit (dev `main`) |
 |---|---|---|
+| 28/12/2026 | **Ghi Google Sheet, 6 mục người dùng chốt** (migration 0083; `giao-dien/quan-tri.md` mục 1): ba cột Bộ phận kỹ thuật giữ chữ gõ trên Sheet; việc đã đồng ý ở Tool hỗ trợ không duyệt lại; nút Nhận dòng mới khi nhiều file cùng loại; báo Admin khi ID bị sửa trên Sheet; ghi bù dòng thêm tay từ trước; giữ nhãn "Chờ nhà thầu". 1047 test qua; bấm thử với Google giả, chưa thử Google Sheet thật. RAMDO | `main` |
 | 27/12/2026 | **Báo cáo PowerPoint, phần 2a** (migration 0080): nguồn ngoài Google Sheet, Excel, CSV; ghép nguồn; so sánh chéo (`giao-dien/bao-cao.md`). Google Sheet, Drive thật: chưa thử. 1030 test qua, dựng tốn cao nhất 2.709 MB RAM | `main` |
 | 28/12/2026 | **Chặn khóa Google lọt vào repo, bản build**: thêm mẫu tên file khóa, OAuth, `.env.*` vào `.gitignore`, `.dockerignore`. Lỗi 400 dạng HTML của Google: code đã báo "Google trả lỗi 400", không báo sai tên tab | `main` |
 | 27/12/2026 | **Báo cáo PowerPoint, phần 3** (migration 0082): bước Tinh chỉnh (thêm, kéo, đổi cỡ chữ, ảnh, bảng, biểu đồ; màu từng phần; nhân đôi, ẩn, ghi chú; hoàn tác), trình chiếu, cập nhật số liệu tại chỗ, hỏi khi rời trang chưa lưu (`giao-dien/bao-cao.md`, điểm 19–25). Trễ 200 ms: mở lại báo cáo 1,8 còn 0,6 giây, cập nhật số liệu 5,0 còn 2,4, lưu 2,1 còn 1,7. 1041 test qua. File .pptx đã mở bằng LibreOffice, chưa mở bằng PowerPoint thật. Dựng cao nhất 2,7 GB RAM | `main` |

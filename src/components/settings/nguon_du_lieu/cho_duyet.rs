@@ -7,14 +7,15 @@ use crate::api::equipment::MutationResult;
 use crate::api::ghi_sheet::{sheet_bo_thay_doi, sheet_duyet_ghi, sheet_ghi_lai, ChoDuyetData, ChoDuyetItem, ChoGhi, LoaiViec};
 use crate::components::equipment_table::{ErrorNotice, TableSkeleton};
 use crate::components::toast::Toasts;
+use super::cho_duyet_them::{KhungChuaLen, KhungNghiDoi};
 use super::chung::{kind_label, NETWORK_ERROR};
 
 pub(super) const HREF: &str = "/settings?tab=sources&o=bao-tri&xem=cho-duyet";
 const VE: &str = "/settings?tab=sources&o=bao-tri";
-const TH: &str = "whitespace-nowrap border-b border-ui-line px-2 py-1.5 text-left text-xs font-semibold text-ui-muted";
-const TD: &str = "border-b border-ui-line-soft px-2 py-1.5 align-middle text-[0.8125rem]";
-const NUT: &str = "h-8 whitespace-nowrap rounded-lg border border-ui-line-strong bg-ui-surface px-2.5 text-xs text-ui-ink hover:bg-ui-chip-soft disabled:cursor-not-allowed disabled:opacity-60";
-const NUT_CHINH: &str = "h-9 whitespace-nowrap rounded-lg bg-ui-accent-2 px-4 text-[0.8125rem] font-semibold text-ui-surface disabled:cursor-not-allowed disabled:opacity-60";
+pub(super) const TH: &str = "whitespace-nowrap border-b border-ui-line px-2 py-1.5 text-left text-xs font-semibold text-ui-muted";
+pub(super) const TD: &str = "border-b border-ui-line-soft px-2 py-1.5 align-middle text-[0.8125rem]";
+pub(super) const NUT: &str = "h-8 whitespace-nowrap rounded-lg border border-ui-line-strong bg-ui-surface px-2.5 text-xs text-ui-ink hover:bg-ui-chip-soft disabled:cursor-not-allowed disabled:opacity-60";
+pub(super) const NUT_CHINH: &str = "h-9 whitespace-nowrap rounded-lg bg-ui-accent-2 px-4 text-[0.8125rem] font-semibold text-ui-surface disabled:cursor-not-allowed disabled:opacity-60";
 const NUT_BO: &str = "h-9 whitespace-nowrap rounded-lg border border-ui-line-strong bg-ui-surface px-4 text-[0.8125rem] text-ui-late-ink hover:bg-ui-chip-soft disabled:cursor-not-allowed disabled:opacity-60";
 
 /// `?xem=cho-duyet` trên URL.
@@ -77,6 +78,7 @@ pub(super) fn ChoDuyetPanel(ds: Resource<Result<ChoDuyetData, ServerFnError>>, r
     };
     Effect::new(move |_| bao(lam.value().get()));
     Effect::new(move |_| bao(ghi_lai.value().get()));
+    let tai_lai = Callback::new(move |_: ()| rev.update(|n| *n += 1));
 
     view! {
         <div class="flex flex-col gap-2.5" data-testid="cho-duyet-ghi-sheet">
@@ -84,11 +86,13 @@ pub(super) fn ChoDuyetPanel(ds: Resource<Result<ChoDuyetData, ServerFnError>>, r
                 <a href=VE class="text-[0.8125rem] text-ui-accent no-underline hover:underline">"← Cài đặt dữ liệu"</a>
                 <h2 class="m-0 mt-0.5 text-2xl font-bold text-ui-ink">"Chờ duyệt ghi Sheet"</h2>
             </div>
+            <KhungChuaLen on_xong=tai_lai />
             <Transition fallback=|| view! { <TableSkeleton /> }>
                 {move || Suspend::new(async move {
                     match ds.await {
                         Ok(d) => view! {
                             <DongChoGhi cho_ghi=d.cho_ghi busy=busy on_ghi_lai=Callback::new(move |_| { ghi_lai.dispatch(()); }) />
+                            <KhungNghiDoi ds=d.nghi on_xong=tai_lai />
                             <BangCho items=d.items loc=loc nhom=nhom chon=chon busy=busy on_lam=Callback::new(move |v| { lam.dispatch(v); }) />
                         }
                         .into_any(),
@@ -100,7 +104,7 @@ pub(super) fn ChoDuyetPanel(ds: Resource<Result<ChoDuyetData, ServerFnError>>, r
     }
 }
 
-/// Dòng mới app tự ghi mà chưa ghi được (không cần duyệt).
+/// Dòng app tự ghi mà chưa ghi được (không cần duyệt).
 #[component]
 fn DongChoGhi(cho_ghi: Vec<ChoGhi>, busy: Signal<bool>, on_ghi_lai: Callback<()>) -> impl IntoView {
     (!cho_ghi.is_empty()).then(|| {
@@ -108,7 +112,7 @@ fn DongChoGhi(cho_ghi: Vec<ChoGhi>, busy: Signal<bool>, on_ghi_lai: Callback<()>
             .iter()
             .map(|c| {
                 let loi = if c.loi.is_empty() { String::new() } else { format!(" · {}", c.loi) };
-                view! { <p class="m-0">{format!("{}: {} dòng mới chờ ghi{loi}", kind_label(&c.kind), c.so)}</p> }
+                view! { <p class="m-0">{format!("{}: {} dòng chờ ghi{loi}", kind_label(&c.kind), c.so)}</p> }
             })
             .collect_view();
         view! {
@@ -307,7 +311,7 @@ fn Dong(i: ChoDuyetItem, chon: RwSignal<Vec<String>>, busy: Signal<bool>, on_lam
 #[component]
 pub(super) fn NutChoDuyet(ds: Result<ChoDuyetData, ServerFnError>) -> impl IntoView {
     let d = ds.unwrap_or_default();
-    let so = d.items.len();
+    let so = d.items.len() + d.nghi.len();
     let cho: i64 = d.cho_ghi.iter().map(|c| c.so).sum();
     let loi = d.cho_ghi.iter().any(|c| !c.loi.is_empty());
     view! {

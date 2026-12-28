@@ -192,7 +192,7 @@ pub async fn update_in(tx: &mut sqlx::PgConnection, actor: Uuid, id: Uuid, input
         return Err(SourceError::Invalid("Nguồn của thẻ này không đổi sang loại khác được. Xóa nguồn rồi thêm ở đúng thẻ.".to_string()));
     }
     sqlx::query(
-        "UPDATE sheet_sources SET kind = $2, label = $3, sheet_id = $4, sheet_range = $5, \
+        "UPDATE sheet_sources SET nhan_dong_moi = nhan_dong_moi AND kind = $2, kind = $2, label = $3, sheet_id = $4, sheet_range = $5, \
          header_row = $6, updated_at = now(), \
          sheet_gid = CASE WHEN sheet_id = $4 AND sheet_range = $5 THEN sheet_gid END \
          WHERE id = $1",
@@ -232,6 +232,32 @@ pub async fn set_active(pool: &PgPool, actor: Uuid, id: Uuid, active: bool) -> R
     log(&mut tx, actor, id, "UPDATE", format!("{verb} nguồn Google Sheet {}", before.label), Some(snapshot(&before)), Some(after)).await?;
     tx.commit().await?;
     Ok(before.label)
+}
+
+/// Các file đang được chọn để nhận dòng mới.
+pub async fn nhan_dong_moi(pool: &PgPool) -> Result<Vec<Uuid>, sqlx::Error> {
+    sqlx::query_scalar("SELECT id FROM sheet_sources WHERE nhan_dong_moi").fetch_all(pool).await
+}
+
+/// Chọn file nhận dòng mới của loại đó; file chọn trước đó thôi nhận. Trả về (tên, loại).
+pub async fn set_nhan(pool: &PgPool, actor: Uuid, id: Uuid) -> Result<(String, String), SourceError> {
+    let mut tx = pool.begin().await?;
+    let s = sqlx::query_as::<_, SheetSourceRow>(&format!("{SELECT} WHERE id = $1 FOR UPDATE"))
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or_else(|| SourceError::Invalid("Không tìm thấy nguồn".to_string()))?;
+    if !crate::api::sheet_sources::chon_file_nhan(&s.kind) {
+        return Err(SourceError::Invalid("Loại nguồn này không cần chọn file nhận dòng mới.".to_string()));
+    }
+    if !s.is_active {
+        return Err(SourceError::Invalid("Bật nguồn trước khi chọn nhận dòng mới.".to_string()));
+    }
+    sqlx::query("UPDATE sheet_sources SET nhan_dong_moi = false WHERE kind = $1 AND nhan_dong_moi AND id <> $2").bind(&s.kind).bind(id).execute(&mut *tx).await?;
+    sqlx::query("UPDATE sheet_sources SET nhan_dong_moi = true WHERE id = $1").bind(id).execute(&mut *tx).await?;
+    log(&mut tx, actor, id, "UPDATE", format!("Chọn nguồn Google Sheet {} nhận dòng mới", s.label), None, None).await?;
+    tx.commit().await?;
+    Ok((s.label, s.kind))
 }
 
 pub async fn delete(pool: &PgPool, actor: Uuid, id: Uuid) -> Result<String, SourceError> {

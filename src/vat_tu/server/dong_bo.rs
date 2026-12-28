@@ -153,11 +153,14 @@ pub async fn chay_bang(pool: &PgPool, nguon: Uuid, mut b: Bang, ghi: bool, xac_n
     if cua_minh.len() >= XOA_NHIEU_TU && mat.len() * 2 > cua_minh.len() {
         p.confirm_reason = format!("Thay đổi lớn: sẽ xóa {}/{} lượt đang có (hơn 50 %).", mat.len(), cua_minh.len());
     }
+    // Hoàn tác hẳn rồi mới trả lời: bỏ mặc thì khóa đồng bộ nhả chậm, lượt bấm ngay sau đó gặp "đang bận"
     if !ghi {
+        tx.rollback().await?;
         return Ok(p);
     }
     if !p.confirm_reason.is_empty() && !xac_nhan {
         can_xac_nhan(&mut p);
+        tx.rollback().await?;
         return Ok(p);
     }
     sqlx::query("DELETE FROM vat_tu_phieu WHERE id = ANY($1)").bind(&mat).execute(&mut *tx).await?;

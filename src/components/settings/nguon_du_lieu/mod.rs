@@ -6,6 +6,7 @@ mod admin_goc;
 mod cai_dat;
 mod chi_tiet_loi;
 mod cho_duyet;
+mod cho_duyet_them;
 mod chung;
 mod form_nguon;
 mod them_nhieu_nguon;

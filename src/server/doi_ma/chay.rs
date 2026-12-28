@@ -3,7 +3,7 @@
 //! Dữ liệu có thể nằm ở nhiều database nên không gói được trong một transaction. Thứ tự: ghi lại lần đổi (bảng `doi_ma_lan`,
 //! `xong` = false) cùng lúc với đổi Danh sách thiết bị, rồi mới tới lịch sử, ảnh, mã QR. Mọi bước chạy lại được; trong lúc còn dở
 //! thì đồng bộ và ghi Sheet dừng chờ (`ma_thiet_bi::dang_do`).
-//! Google Sheet: chỉ thêm dòng vào "Chờ duyệt ghi Sheet", Admin duyệt mới ghi (2a, 24/12/2026).
+//! Google Sheet: bấm đồng ý ở đây là đã duyệt, app tự ghi lên Sheet, không chờ duyệt lần nữa (2a, 28/12/2026).
 
 use std::collections::HashSet;
 
@@ -62,7 +62,7 @@ fn chan(b: &Bo) -> String {
     }
 }
 
-/// Nguồn Google Sheet sẽ có dòng chờ duyệt: (kind, id, tên).
+/// Nguồn Google Sheet sẽ được ghi theo: (kind, id, tên).
 async fn nguon(main: &PgPool) -> Result<Vec<(String, Uuid, String)>, sqlx::Error> {
     sqlx::query_as("SELECT kind, id, label FROM sheet_sources WHERE is_active AND kind = ANY($1) ORDER BY kind, label").bind(vec![ghi_sheet::THIET_BI, ghi_sheet::BAO_TRI, ghi_sheet::SUA_CHUA]).fetch_all(main).await
 }
@@ -152,7 +152,7 @@ async fn doi(main: &PgPool, me: &AuthUser, ds: &[Doi], tra_lai_cua: Option<Uuid>
 /// Các bước sau khi đã ghi lại lần đổi. Chạy lại bao nhiêu lần cũng ra một kết quả.
 async fn hoan_tat(main: &PgPool, kho: &[Writer; 3], lan: Uuid, nguoi: Uuid, ds: &[Doi]) -> Result<(), sqlx::Error> {
     let lo = Lo::moi(ds);
-    let buoc = |k| crate::server::tien_do::bao(["Đang đổi Danh sách thiết bị", "Đang đổi lịch sử bảo trì, sửa chữa", "Đang đổi ảnh, mã QR", "Đang ghi thay đổi chờ duyệt"][k], k, 4);
+    let buoc = |k| crate::server::tien_do::bao(["Đang đổi Danh sách thiết bị", "Đang đổi lịch sử bảo trì, sửa chữa", "Đang đổi ảnh, mã QR", "Đang ghi các dòng cần đổi trên Google Sheet"][k], k, 4);
     buoc(0);
     lo.chay(&mut *kho[0].pool.acquire().await?, DOI_THIET_BI).await?;
     buoc(1);
@@ -211,19 +211,37 @@ async fn hoan_tat(main: &PgPool, kho: &[Writer; 3], lan: Uuid, nguoi: Uuid, ds: 
     .execute(&mut *tx)
     .await?;
     sqlx::query("UPDATE doi_ma_lan SET xong = true WHERE id = $1").bind(lan).execute(&mut *tx).await?;
-    tx.commit().await
+    tx.commit().await?;
+    for kind in [ghi_sheet::THIET_BI, ghi_sheet::BAO_TRI, ghi_sheet::SUA_CHUA] {
+        ghi_sheet::ghi_nen(main, kind);
+    }
+    Ok(())
 }
 
-/// Thêm dòng chờ Admin duyệt ghi Sheet cho mỗi thiết bị đổi cột `cot` ("ma" / "ten").
+/// Admin xác nhận một ID mới trên Google Sheet chính là thiết bị cũ (4a, 28/12/2026).
+pub async fn tu_sheet(main: &PgPool, me: &AuthUser, ma_cu: &str, ma_moi: &str) -> Result<KetQua, sqlx::Error> {
+    let _khoa = ghi_sheet::khoa().await;
+    let b = soan::doc(main, me.id).await?;
+    let Some(d) = b.ds.iter().find(|t| t.ma == ma_cu).and_then(|t| kiem::doi_cua(t, ma_moi, "")) else {
+        return Ok(KetQua::loi("Thiết bị này vừa thay đổi. Mở lại trang rồi thử lại."));
+    };
+    // Lịch sử bảo trì, sửa chữa trên Sheet có thể đã ghi ID mới trước: không coi là ID lạ
+    match kiem::loi(&b.ds, std::slice::from_ref(&d), &b.bang, &Default::default()).remove(&d.id) {
+        Some(m) => Ok(KetQua::loi(m)),
+        None => doi(main, me, &[d], None).await,
+    }
+}
+
+/// Thêm việc ghi Sheet (đã duyệt) cho mỗi thiết bị đổi cột `cot` ("ma" / "ten").
 /// Thiết bị chưa ghi lên Sheet lần nào thì thôi: lúc ghi đã lấy ID, tên mới nhất.
 async fn cho_duyet(c: &mut PgConnection, lo: &Lo, nguoi: Uuid, kind: &str, nguon: Option<Uuid>, khoa: &str, cot: &str) -> Result<(), sqlx::Error> {
     let sql = format!(
-        "INSERT INTO sheet_cho_ghi AS c (source_id, kind, viec, ma, khoa, cu, moi, trang_thai, nguoi) \
-         SELECT $6, $7, 'SUA', t.ma_moi, $8, t.{cot}_cu, t.{cot}_moi, 'CHO_DUYET', $9 FROM UNNEST($1::uuid[], $2::text[], $3::text[], $4::text[], $5::text[]) AS t(id, ma_cu, ma_moi, ten_cu, ten_moi) \
+        "INSERT INTO sheet_cho_ghi AS c (source_id, kind, viec, ma, khoa, cu, moi, trang_thai, nguoi, da_duyet_boi) \
+         SELECT $6, $7, 'SUA', t.ma_moi, $8, t.{cot}_cu, t.{cot}_moi, 'CHO_DUYET', $9, $9 FROM UNNEST($1::uuid[], $2::text[], $3::text[], $4::text[], $5::text[]) AS t(id, ma_cu, ma_moi, ten_cu, ten_moi) \
          WHERE t.{cot}_cu <> t.{cot}_moi AND NOT ($7 = 'equipment' AND EXISTS (SELECT 1 FROM sheet_cho_ghi x WHERE x.kind = $7 AND x.viec = 'THEM' AND upper(x.ma) = upper(t.ma_moi) AND x.trang_thai IN ('CHO_GHI', 'XUNG_DOT'))) \
          ON CONFLICT (kind, viec, upper(ma), khoa) WHERE trang_thai IN ('CHO_GHI', 'CHO_DUYET', 'XUNG_DOT') \
          DO UPDATE SET source_id = EXCLUDED.source_id, cu = CASE WHEN c.moi = EXCLUDED.cu THEN c.cu ELSE EXCLUDED.cu END, moi = EXCLUDED.moi, \
-             trang_thai = 'CHO_DUYET', nguoi = EXCLUDED.nguoi, luc = now(), so_ban = NULL, loi = '', tren_sheet = ''"
+             trang_thai = 'CHO_DUYET', nguoi = EXCLUDED.nguoi, da_duyet_boi = EXCLUDED.da_duyet_boi, luc = now(), so_ban = NULL, loi = '', tren_sheet = ''"
     );
     sqlx::query(&sql).bind(&lo.id).bind(&lo.ma_cu).bind(&lo.ma_moi).bind(&lo.ten_cu).bind(&lo.ten_moi).bind(nguon).bind(kind).bind(khoa).bind(nguoi).execute(c).await.map(|_| ())
 }

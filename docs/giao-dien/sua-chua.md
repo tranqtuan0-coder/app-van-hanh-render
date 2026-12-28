@@ -242,6 +242,7 @@ Cách trình bày:
 - Dòng bị sửa tay: nhận theo thời điểm gửi (đến giây), chỉ khi đúng một dòng và một phiếu cùng thời điểm; không chắc thì không đoán.
 - **Vẫn có thể trùng khi:** sửa tay cả thời điểm gửi; hoặc sửa nội dung của dòng không có giờ (chỉ có ngày, hoặc để trống Timestamp). Khi đó app coi là dòng mới và tạo phiếu mới. Hai dòng giống hệt nhau từng chữ chỉ tính là một phiếu.
 - Nội dung sửa tay trên Sheet không cập nhật vào phiếu; lần sau phiếu đổi thì app ghi đè lại các cột đã nhận (như trước).
+> 🔒 **CHỐT 28/12/2026 (người dùng chọn 1a):** ba cột BP TECH XÁC NHẬN, PHẢN HỒI TỪ BP KỸ THUẬT, KẾT QUẢ chỉ ghi khi có người thao tác trong app. Chưa ai thao tác thì chữ gõ trên Sheet giữ nguyên; phiếu nhập từ Sheet cũng vậy. Thao tác bị hoàn lại (mở lại, đã bổ sung) thì app chỉ xóa chữ do app ghi (`sheet_map.rs`: `cua_ky_thuat`, `app_da_ghi`). Điểm tự chọn: hết hạn "Đang theo dõi" mà app tự đóng phiếu thì vẫn ghi, vì trước đó có người đặt hạn.
 
 > 🔒 **CHỐT 7 câu + form một ô (22/12/2026):** quyền theo bộ phận ở máy chủ, Thêm vật tư, Cập nhật nhà thầu, bộ phận kỹ thuật, giao và duyệt, lỗi mới mở lại phiếu cũ, một ô "Tên hạng mục / Thiết bị", không thêm cột Sheet · `src/sua_chua/server/repo.rs`, `src/sua_chua/giao_dien/`, `migrations/0036_bo_phan_ky_thuat.sql`, `migrations_nhom/phieu_yeu_cau/0005`, `0006`, commit `53b4a3b`
 

@@ -21,11 +21,12 @@
 | 27/12 | "Tôi đang thấy bất cập về báo cáo. 1. Không thêm ảnh, không đổi mẫu ảnh bìa slide được. Không có add slide mẫu" | ✓ Chọn ảnh bìa · ✓ Ảnh trước, sau từ phiếu sửa chữa · ✓ Đổi mẫu bìa ngay ở slide bìa · ✓ Chèn ảnh vào slide · ✓ Nút "+ Slide mẫu": xem mẫu, bấm là thêm |
 | 27/12 | "2. Vì là báo cáo nên phải có thêm kế hoạch, không có chỗ để chọn kế hoạch cho kỳ tiếp" | ✓ Slide Kế hoạch kỳ tiếp: chọn việc từ các thẻ, tự gõ thêm · ✓ Có sẵn trong gợi ý báo cáo · ✓ Đổi kỳ thì kế hoạch theo kỳ mới |
 | 28/12 | "phần dưới trang đang trùng nội dung tháng 12 2 lần" | ✓ Chân slide: tên báo cáo đã có kỳ thì không ghi kỳ lần nữa (app và file `.pptx`) · ✓ Test, xem lại trên app thử |
+| 28/12 | "ok/đồng ý" (chốt 6 mục nhóm B, đều phương án a) | ✓ 1. Ba cột xác nhận MAINTENANCE REQUIRED: chỉ ghi khi có người thao tác thật · ✓ 2. Việc đã duyệt trong app không duyệt lần hai ở Chờ duyệt ghi Sheet · ✓ 3. Nhiều file cùng loại: Admin chọn một file nhận dòng mới · ✓ 4. ID thiết bị bị sửa trên Sheet: báo Admin xác nhận "có thể là thiết bị cũ đổi ID" · ✓ 5. Giữ nhãn "Chờ nhà thầu" · ✓ 6. Thiết bị, lần bảo trì thêm tay từ trước: liệt kê cho Admin chọn dòng ghi bù |
 
 | Nhóm | Số việc |
 |---|---|
 | A. Làm được ngay, không cần người dùng | 0 |
-| B. Cần người dùng chốt hoặc gửi thông tin | 9 |
+| B. Cần người dùng chốt hoặc gửi thông tin | 3 |
 | C. Đã có code, chờ thử với dữ liệu, máy thật | 6 |
 | D. Điểm tự chọn đang chạy trong app, chờ duyệt | 12 nhóm |
 
@@ -39,13 +40,7 @@ Không còn việc nào ngoài Sổ yêu cầu bên dưới.
 
 1. **Chỉ số điện tòa nhà:** tên các cột thật trên Sheet. Trang đang ghi "Chờ bổ sung" (`nang-luong.md`, G5).
 2. **Màn ảnh nào còn chưa ưng** (Google Drive: đã làm, xem `quan-tri.md` mục F).
-3. **3 cột Sheet MAINTENANCE REQUIRED** (BP TECH XÁC NHẬN, PHẢN HỒI TỪ BP KỸ THUẬT, KẾT QUẢ). Đề xuất: chỉ ghi khi có người thao tác thật trong app.
-4. **Duyệt ghi Sheet hai lần:** việc đã duyệt trong app có bỏ bước duyệt lần hai ở Chờ duyệt ghi Sheet không. Hiện vẫn duyệt từng dòng (`tool-ho-tro.md`).
-5. **Nhiều file cùng loại đang bật** (ví dụ hai file Danh sách thiết bị): dòng mới ghi vào file nào. Hiện app để chờ và báo "chưa rõ ghi vào file nào".
-6. **ID thiết bị bị sửa thẳng trên Sheet:** app chưa nhận ra thiết bị cũ, coi là thiết bị mới. Cần chốt cách xử lý vì không được thêm cột.
-7. **Tên miền dùng lâu dài** của app, nên có trước khi in tem QR hàng loạt: đổi tên miền thì tem đã in không quét được.
-8. **Nhãn "Chờ nhà thầu"** trên thẻ phiếu sửa chữa. Đề xuất giữ.
-9. **Thiết bị, lần bảo trì thêm tay trước khi có ghi ngược Sheet:** có ghi bù lên Sheet không. Hiện không tự ghi bù.
+3. **Tên miền dùng lâu dài** của app, nên có trước khi in tem QR hàng loạt: đổi tên miền thì tem đã in không quét được.
 
 ## C. Đã có code, chờ thử thật
 

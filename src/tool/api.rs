@@ -564,6 +564,33 @@ pub async fn tool_dm_chay(dau: String) -> Result<KetQua, ServerFnError> {
     crate::api::du_lieu_chung::chay_het(async move { dm::chay::chay(pool(), &me, &dau).await }).await
 }
 
+/// Trả lời "ID đổi trên Google Sheet": `ma_cu` = thiết bị cũ đổi sang ID này, rỗng = thiết bị mới.
+#[server(prefix = "/api/tool")]
+pub async fn tool_dm_tu_sheet(id: String, ma_cu: String) -> Result<KetQua, ServerFnError> {
+    use crate::server::ghi_sheet::nghi_doi_id as nghi;
+    let me = crate::api::auth::require_admin().await?;
+    let Ok(id) = id.parse::<sqlx::types::Uuid>() else { return Ok(KetQua::loi("Dòng không hợp lệ.")) };
+    crate::api::du_lieu_chung::chay_het(async move {
+        let Some((nguon, ma_moi, uv)) = nghi::mot(pool(), id).await? else { return Ok(KetQua::loi("Dòng này đã được trả lời. Danh sách đã tải lại.")) };
+        if !ma_cu.is_empty() {
+            if !uv.contains(&ma_cu) {
+                return Ok(KetQua::loi("Chọn một ID cũ trong danh sách."));
+            }
+            let k = dm::chay::tu_sheet(pool(), &me, &ma_cu, &ma_moi).await?;
+            if k.ok {
+                nghi::xong(pool(), id, me.id, "DOI").await?;
+                return Ok(KetQua { message: format!("Đã đổi ID {ma_cu} thành {ma_moi}."), ..k });
+            }
+            return Ok(k);
+        }
+        nghi::xong(pool(), id, me.id, "MOI").await?;
+        // Thêm luôn bằng một lượt đồng bộ; không chạy được thì lượt sau tự thêm
+        let them = crate::server::sheet_sync::db::run(pool(), me.id, nguon, &crate::server::sheet_sync::db::RunOpts::auto()).await.is_ok_and(|p| p.ok);
+        Ok(KetQua { ok: true, message: if them { format!("Đã thêm thiết bị {ma_moi}.") } else { format!("Đã ghi nhận {ma_moi} là thiết bị mới, lượt đồng bộ tới sẽ thêm.") }, ..Default::default() })
+    })
+    .await
+}
+
 #[server(prefix = "/api/tool")]
 pub async fn tool_dm_lam_tiep() -> Result<KetQua, ServerFnError> {
     let me = crate::api::auth::require_admin().await?;

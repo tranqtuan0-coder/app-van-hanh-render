@@ -91,6 +91,8 @@ struct Raw {
     follow: Option<String>,
     vendor_reply: Option<String>,
     vendor_date: Option<String>,
+    /// Phiếu nhập từ Sheet mà chưa ai ghi kết quả trong app
+    chua_lam: bool,
 }
 
 const TZ: &str = "'Asia/Ho_Chi_Minh'";
@@ -105,7 +107,11 @@ async fn load_rows(main: &PgPool, ids: &[Uuid]) -> Result<Vec<(Uuid, DateTime<Ut
                 to_char(r.confirmed_at AT TIME ZONE {TZ}, 'DD/MM/YYYY HH24:MI') AS confirmed_at, \
                 to_char(r.claimed_at AT TIME ZONE {TZ}, 'DD/MM/YYYY HH24:MI') AS started, to_char(r.done_at AT TIME ZONE {TZ}, 'DD/MM/YYYY HH24:MI') AS ended, \
                 r.reason, to_char(r.parts_eta, 'DD/MM/YYYY') AS eta, CASE WHEN r.status = 'MONITORING' THEN to_char(r.follow_until, 'DD/MM/YYYY') END AS follow, \
-                r.vendor_reply, to_char(r.vendor_date, 'DD/MM/YYYY') AS vendor_date \
+                r.vendor_reply, to_char(r.vendor_date, 'DD/MM/YYYY') AS vendor_date, \
+                (EXISTS (SELECT 1 FROM facility_repair_events v WHERE v.repair_id = r.id AND v.kind = 'IMPORT') \
+                 AND NOT EXISTS (SELECT 1 FROM facility_repair_events v WHERE v.repair_id = r.id AND v.kind IN \
+                     ('DONE', 'CONFIRM', 'NEED_INFO', 'REJECT', 'PARTS', 'VENDOR', 'NOT_DONE', 'SCRAP_PROPOSE', 'SCRAP_APPROVE', 'SCRAP_DENY', \
+                      'MONITOR', 'PENDING', 'APPROVE', 'RETURN', 'PARTS_OK', 'VENDOR_OK', 'REOPEN'))) AS chua_lam \
          FROM facility_repairs r LEFT JOIN repair_categories c ON c.id = r.category_id LEFT JOIN equipment_lookup e ON e.id = r.equipment_id \
          WHERE r.id = ANY($1) ORDER BY r.reported_at, r.id"
     ))
@@ -172,9 +178,9 @@ async fn load_rows(main: &PgPool, ids: &[Uuid]) -> Result<Vec<(Uuid, DateTime<Ut
                 confirm,
                 start_date: r.started.clone().unwrap_or_default(),
                 end_date: if logic::is_closed(&r.status) { r.ended.clone().unwrap_or_default() } else { String::new() },
-                result: logic::result_label(&r.status, r.confirm_status.as_deref()).to_string(),
+                result: if r.chua_lam { String::new() } else { logic::result_label(&r.status, r.confirm_status.as_deref()).to_string() },
                 result_photos: links("RESULT"),
-                tech_reply: reply.join("\n"),
+                tech_reply: if r.chua_lam { String::new() } else { reply.join("\n") },
                 not_done_reason: not_done,
                 status: logic::status_label(&r.status, r.confirm_status.as_deref()).to_string(),
             };

@@ -15,7 +15,7 @@ use super::parse::{
 use crate::api::sheet_sync::{
     SyncChange, SyncColumn, SyncLine, SyncPreview, SyncUnknown, SyncUnsaved, MAX_LIST,
 };
-use crate::server::ghi_sheet;
+use crate::server::ghi_sheet::{self, nghi_doi_id};
 use crate::server::ma_thiet_bi::{self, BangMa};
 use crate::server::import::report::{count, issue_dtos, Issue, Severity};
 use crate::server::import::text::key;
@@ -469,6 +469,22 @@ async fn sync_equipment(
         }
     }
 
+    // ID bị sửa thẳng trên Sheet: chưa thêm thành thiết bị mới, chờ Admin trả lời (4a, 28/12/2026)
+    let nghi: Vec<(String, String, Vec<String>)> = if plan.inserts.is_empty() || plan.not_in_sheet.is_empty() {
+        vec![]
+    } else {
+        let b = nghi_doi_id::da_biet(pool, src, ma, &existing).await?;
+        let v = nghi_doi_id::xet(&b, &existing, &plan.not_in_sheet, &parsed.rows, &plan.inserts);
+        plan.inserts.retain(|i| !v.iter().any(|n| n.0 == *i));
+        v.into_iter()
+            .map(|(i, uv)| {
+                let r = &parsed.rows[i];
+                plan.issues.push(Issue::warning(r.line, format!("{}: có thể là {} đổi ID. Chưa thêm; mở Chờ duyệt ghi Sheet để xác nhận.", r.code, uv.join(" hoặc "))));
+                (r.code.clone(), r.name.clone(), uv)
+            })
+            .collect()
+    };
+
     // Nhóm: so tên không phân biệt hoa thường; chưa có thì tạo.
     let load_groups = |rows: Vec<(Uuid, String)>| -> HashMap<String, Uuid> {
         rows.into_iter().map(|(id, name)| (key(&name), id)).collect()
@@ -662,6 +678,8 @@ async fn sync_equipment(
         )
         .await?;
         save_column_map(&mut mtx, src, &parsed.mapping).await?;
+        let thay: Vec<String> = parsed.rows.iter().map(|r| &r.code).filter(|c| !nghi.iter().any(|n| n.0 == **c)).cloned().collect();
+        nghi_doi_id::luu(&mut mtx, src.id, &thay, &nghi).await?;
         mtx.commit().await?;
         drop(writer);
         // C2 (a): bản sao tra cứu ở database khác cập nhật ngay (lỗi thì chờ, tự thử lại: C3 a)
@@ -677,6 +695,7 @@ async fn sync_equipment(
     } else {
         String::new()
     };
+    let hidden_note = if nghi.is_empty() { hidden_note } else { format!("{hidden_note}, {} ID chờ xác nhận đổi ID", nghi.len()) };
     let message = if commit {
         format!("Đã đồng bộ: thêm {inserted} thiết bị, sửa {updated}, giữ nguyên {}{hidden_note}.", plan.unchanged)
     } else {

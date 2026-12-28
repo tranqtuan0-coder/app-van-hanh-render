@@ -159,7 +159,7 @@ pub async fn trang(main: &PgPool, da_nhan: bool, trang: usize) -> Result<TrangKh
 }
 
 /// Ghi `ma_moi`, `ten_moi` vào từng chỗ, chỉ khi chỗ đó còn đúng chữ cũ. `lan`: lần đổi cần trả lại; `None` = lần đổi mới.
-/// Trả về (số chỗ đã ghi, số dòng chờ duyệt ghi Sheet, các câu báo chỗ không ghi được).
+/// Trả về (số chỗ đã ghi, số dòng sẽ ghi lên Sheet, các câu báo chỗ không ghi được).
 async fn ghi(main: &PgPool, me: &AuthUser, ds: Vec<DaDoi>, lan: Option<Uuid>) -> Result<Result<(usize, usize, Vec<String>), String>, sqlx::Error> {
     if ma_thiet_bi::dang_do(main).await? {
         return Ok(Err(DANG_DOI.into()));
@@ -172,7 +172,7 @@ async fn ghi(main: &PgPool, me: &AuthUser, ds: Vec<DaDoi>, lan: Option<Uuid>) ->
     let mut xong: Vec<DaDoi> = Vec::new();
     let mut bao: Vec<String> = Vec::new();
 
-    // Dữ liệu chung đi qua đường sửa của nó: có lịch sử riêng, ghi lên Google Sheet chờ duyệt
+    // Dữ liệu chung đi qua đường sửa của nó: có lịch sử riêng, ghi lên Google Sheet
     let mut theo: BTreeMap<Uuid, Vec<DaDoi>> = BTreeMap::new();
     for d in dl {
         theo.entry(d.nguon).or_default().push(d);
@@ -198,7 +198,10 @@ async fn ghi(main: &PgPool, me: &AuthUser, ds: Vec<DaDoi>, lan: Option<Uuid>) ->
             Ok(k) => {
                 bao.extend(k.loi);
                 let sau: HashMap<Uuid, String> = sqlx::query_as("SELECT id, ten FROM dlc_muc WHERE id = ANY($1)").bind(&id).fetch_all(&routing::pool_or(NHOM, main)).await?.into_iter().collect();
-                xong.extend(v.into_iter().filter(|d| sau.get(&d.id) == Some(&d.ten_moi)));
+                let da: Vec<DaDoi> = v.into_iter().filter(|d| sau.get(&d.id) == Some(&d.ten_moi)).collect();
+                let khoa: Vec<String> = da.iter().map(|d| dlc::khoa_viec(nguon, "ten", &d.ma_cu)).collect();
+                sqlx::query("UPDATE sheet_cho_ghi SET da_duyet_boi = $1 WHERE kind = $2 AND viec = 'SUA' AND khoa = ANY($3) AND trang_thai = 'CHO_DUYET'").bind(me.id).bind(ghi_sheet::DU_LIEU_CHUNG).bind(&khoa).execute(main).await?;
+                xong.extend(da);
             }
         }
     }
@@ -238,6 +241,9 @@ async fn ghi(main: &PgPool, me: &AuthUser, ds: Vec<DaDoi>, lan: Option<Uuid>) ->
     // Ghi lại lần đổi trước: database kia lưu không được thì trả lại cũng không đụng nhầm (chỉ đổi chỗ còn đúng chữ)
     tx.commit().await?;
     sc.commit().await?;
+    for kind in [ghi_sheet::SUA_CHUA, ghi_sheet::DU_LIEU_CHUNG] {
+        ghi_sheet::ghi_nen(main, kind);
+    }
     bao.sort();
     bao.dedup();
     Ok(Ok((so, cho_sheet, bao)))
@@ -253,7 +259,7 @@ fn ke_dong(d: &DaDoi) -> String {
 }
 
 fn cau_cho(n: usize) -> String {
-    if n == 0 { String::new() } else { format!(" {n} dòng chờ duyệt ghi lên Google Sheet.") }
+    if n == 0 { String::new() } else { format!(" App đang ghi {n} dòng lên Google Sheet.") }
 }
 
 fn cau(dau: String, bao: &[String]) -> String {

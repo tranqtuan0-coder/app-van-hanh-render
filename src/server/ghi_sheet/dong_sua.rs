@@ -33,7 +33,7 @@ fn chu(v: &serde_json::Value, k: &str) -> String {
 }
 
 /// Đưa các dòng có trên Sheet vào Chờ duyệt. Dòng thêm tay trong app không có trên Sheet nên bỏ qua.
-/// Trả về số dòng chờ duyệt. Người gọi đang giữ `super::khoa()`.
+/// Admin đã đồng ý ở Tool hỗ trợ nên không chờ duyệt lần nữa (2a, 28/12/2026). Trả về số dòng sẽ ghi. Người gọi đang giữ `super::khoa()`.
 pub async fn cho_duyet(main: &PgPool, tx: &mut PgConnection, nguoi: Uuid, ds: &[DongSua]) -> Result<usize, sqlx::Error> {
     let nguon: Vec<(Uuid, bool)> = sqlx::query_as("SELECT id, is_active FROM sheet_sources WHERE kind = $1").bind(SUA_CHUA).fetch_all(&mut *tx).await?;
     if nguon.is_empty() || ds.is_empty() {
@@ -79,8 +79,8 @@ pub async fn cho_duyet(main: &PgPool, tx: &mut PgConnection, nguoi: Uuid, ds: &[
         o_dl.push(json!({ "ma_cu": ma_cu, "ma_moi": d.ma_moi, "ten_cu": ten_cu, "ten_moi": d.ten_moi }));
     }
     sqlx::query(
-        "INSERT INTO sheet_cho_ghi (source_id, kind, viec, ma, khoa, cu, moi, du_lieu, trang_thai, nguoi) \
-         SELECT s, $7, 'SUA', ma, khoa, cu, moi, dl, 'CHO_DUYET', $8 FROM UNNEST($1::uuid[], $2::text[], $3::text[], $4::text[], $5::text[], $6::jsonb[]) AS t(s, ma, khoa, cu, moi, dl)",
+        "INSERT INTO sheet_cho_ghi (source_id, kind, viec, ma, khoa, cu, moi, du_lieu, trang_thai, nguoi, da_duyet_boi) \
+         SELECT s, $7, 'SUA', ma, khoa, cu, moi, dl, 'CHO_DUYET', $8, $8 FROM UNNEST($1::uuid[], $2::text[], $3::text[], $4::text[], $5::text[], $6::jsonb[]) AS t(s, ma, khoa, cu, moi, dl)",
     )
     .bind(&o_nguon)
     .bind(&o_ma)

@@ -6,6 +6,8 @@
 //! Không thêm cột nào trên Sheet. Lần sửa chữa thêm tay không ghi lên Sheet (bao-tri.md, chốt 2a 21/12/2026).
 
 pub mod duyet;
+pub mod ghi_bu;
+pub mod nghi_doi_id;
 pub mod ghi;
 pub mod google;
 pub mod hang_cho;
@@ -51,6 +53,9 @@ async fn chay_nang_luong(pool: &PgPool, src: &SheetSourceRow, viec: Vec<hang_cho
     }
 }
 
+/// Nhiều file cùng loại đang bật mà chưa chọn file nhận dòng mới (3a, 28/12/2026).
+pub const CHUA_CHON_FILE: &str = "Có nhiều file cùng loại đang bật. Vào Cài đặt dữ liệu, bấm Nhận dòng mới ở file muốn ghi vào.";
+
 static KHOA: Mutex<()> = Mutex::const_new(());
 
 /// Mỗi lúc chỉ một việc đụng tới Sheet có ghi ngược: lượt đồng bộ (đọc rồi lưu) và lượt ghi không xen vào nhau.
@@ -59,10 +64,11 @@ pub async fn khoa() -> MutexGuard<'static, ()> {
 }
 
 /// Sau khi thêm mới trong app: ghi ngay, chạy nền để người dùng không phải đợi Google. Lỗi thì dòng vẫn ở trạng thái chờ ghi.
-pub fn ghi_nen(pool: &PgPool, kind: &'static str) {
-    let pool = pool.clone();
+pub fn ghi_nen(pool: &PgPool, kind: &str) {
+    let (pool, kind) = (pool.clone(), kind.to_string());
     tokio::spawn(async move {
-        if tokio::time::timeout(Duration::from_secs(90), ghi_dang_cho(&pool, kind)).await.is_err() {
+        // Ghi bù cả trăm dòng khi database ở xa cần vài phút
+        if tokio::time::timeout(Duration::from_secs(300), ghi_dang_cho(&pool, &kind)).await.is_err() {
             tracing::warn!("ghi Sheet ({kind}): quá thời gian chờ, để lượt sau");
         }
     });
@@ -75,6 +81,11 @@ pub async fn ghi_dang_cho(pool: &PgPool, kind: &str) {
         Ok(ds) => {
             for src in &ds {
                 sau_dong_bo(pool, src).await;
+            }
+            if let (THIET_BI, [_, _, ..]) = (kind, ds.as_slice()) {
+                if let Err(e) = duyet::ghi_da_duyet_nhieu_file(pool, &ds).await {
+                    tracing::warn!("ghi Sheet ({kind}), phần đã duyệt: {e}");
+                }
             }
         }
         Err(e) => tracing::warn!("ghi Sheet ({kind}): không đọc được danh sách nguồn: {e}"),
@@ -90,6 +101,9 @@ pub async fn sau_dong_bo(pool: &PgPool, src: &SheetSourceRow) {
         Ok(true) => {}
         Ok(false) => return,
         Err(e) => return tracing::warn!("ghi Sheet «{}»: không đọc được hàng chờ: {e}", src.label),
+    }
+    if let Err(e) = duyet::ghi_da_duyet(pool, src).await {
+        tracing::warn!("ghi Sheet «{}», phần đã duyệt: {e}", src.label);
     }
     if la_nang_luong(&src.kind) {
         let kq = match hang_cho::cua_nguon(pool, src).await {

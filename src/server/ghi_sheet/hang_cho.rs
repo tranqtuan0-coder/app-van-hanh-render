@@ -1,5 +1,7 @@
 //! Hàng chờ ghi lên Sheet (bảng `sheet_cho_ghi`, database chính): thêm việc, đọc, đổi trạng thái.
 
+use std::collections::BTreeMap;
+
 use serde_json::Value;
 use sqlx::types::Uuid;
 use sqlx::{FromRow, PgConnection, PgPool, Postgres, Transaction};
@@ -24,9 +26,9 @@ pub struct Viec {
 }
 
 const COT: &str = "id, source_id, kind, viec, ma, khoa, cu, moi, tren_sheet, du_lieu, so_ban, trang_thai";
-/// Việc của một nguồn: ghi rõ nguồn đó, hoặc chưa ghi nguồn nào mà nguồn đó là nguồn duy nhất đang bật của loại.
-const CUA_NGUON: &str = "kind = $1 AND (source_id = $2 OR (source_id IS NULL AND \
-    (SELECT count(*) FROM sheet_sources s WHERE s.kind = $1 AND s.is_active) = 1))";
+/// Việc của một nguồn: ghi rõ nguồn đó; chưa ghi nguồn nào thì dòng mới vào file nhận dòng mới, sửa và xóa chỉ khi loại đó có đúng một file đang bật.
+const CUA_NGUON: &str = "kind = $1 AND (source_id = $2 OR (source_id IS NULL AND nguon_nhan_dong($1) = $2 AND \
+    (viec = 'THEM' OR (SELECT count(*) FROM sheet_sources s WHERE s.kind = $1 AND s.is_active) = 1)))";
 
 /// Lưu dữ liệu của nhóm và hàng chờ ghi Sheet cùng một lúc (L053). Nhóm ở database chính: một giao dịch, được cả hai hoặc không gì.
 /// Nhóm ở database khác: hàng chờ ghi xong mới lưu dữ liệu, rồi lưu hàng chờ ngay sau đó.
@@ -56,12 +58,24 @@ impl LuuCung {
 
 /// Nguồn sẽ ghi vào khi thêm việc mới. `None` = loại này chưa khai báo nguồn nào, không có gì để ghi.
 async fn nguon_cho_viec_moi(conn: &mut PgConnection, kind: &str) -> Result<Option<Option<Uuid>>, sqlx::Error> {
+    let (co, nhan): (bool, Option<Uuid>) = sqlx::query_as("SELECT EXISTS (SELECT 1 FROM sheet_sources WHERE kind = $1), nguon_nhan_dong($1)").bind(kind).fetch_one(&mut *conn).await?;
+    Ok(co.then_some(nhan))
+}
+
+/// Nguồn của việc sửa, xóa dòng đã có: chỉ chắc khi loại đó có đúng một file đang bật.
+async fn nguon_duy_nhat(conn: &mut PgConnection, kind: &str) -> Result<Option<Option<Uuid>>, sqlx::Error> {
     let ds: Vec<(Uuid, bool)> = sqlx::query_as("SELECT id, is_active FROM sheet_sources WHERE kind = $1").bind(kind).fetch_all(&mut *conn).await?;
-    if ds.is_empty() {
-        return Ok(None);
-    }
     let bat: Vec<Uuid> = ds.iter().filter(|d| d.1).map(|d| d.0).collect();
-    Ok(Some((bat.len() == 1).then(|| bat[0])))
+    Ok((!ds.is_empty()).then(|| (bat.len() == 1).then(|| bat[0])))
+}
+
+/// File mà app đã ghi lần bảo trì này vào.
+async fn noi_da_ghi(conn: &mut PgConnection, van_tay: &str) -> Result<Option<Uuid>, sqlx::Error> {
+    sqlx::query_scalar("SELECT source_id FROM sheet_cho_ghi WHERE kind = $1 AND viec = 'THEM' AND khoa = $2 AND trang_thai = 'DA_GHI' AND source_id IS NOT NULL ORDER BY luc DESC LIMIT 1")
+        .bind(super::BAO_TRI)
+        .bind(van_tay)
+        .fetch_optional(conn)
+        .await
 }
 
 pub struct ViecMoi<'a> {
@@ -83,7 +97,7 @@ pub async fn them(conn: &mut PgConnection, v: ViecMoi<'_>) -> Result<(), sqlx::E
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) \
          ON CONFLICT (kind, viec, upper(ma), khoa) WHERE trang_thai IN ('CHO_GHI', 'CHO_DUYET', 'XUNG_DOT') \
          DO UPDATE SET source_id = EXCLUDED.source_id, cu = EXCLUDED.cu, moi = EXCLUDED.moi, du_lieu = EXCLUDED.du_lieu, \
-             trang_thai = EXCLUDED.trang_thai, nguoi = EXCLUDED.nguoi, luc = now(), so_ban = NULL, loi = '', tren_sheet = ''",
+             trang_thai = EXCLUDED.trang_thai, nguoi = EXCLUDED.nguoi, da_duyet_boi = NULL, luc = now(), so_ban = NULL, loi = '', tren_sheet = ''",
     )
     .bind(v.source_id)
     .bind(v.kind)
@@ -147,7 +161,7 @@ pub async fn sua_thiet_bi(conn: &mut PgConnection, nguoi: Uuid, ma: &str, truong
         ten_o_bao_tri(&mut *conn, nguoi, ma, truoc, sau).await?;
     }
     let kind = super::THIET_BI;
-    let Some(source_id) = nguon_cho_viec_moi(&mut *conn, kind).await? else { return Ok(()) };
+    let Some(source_id) = nguon_duy_nhat(&mut *conn, kind).await? else { return Ok(()) };
     type Cho = (Uuid, String, String, String, String);
     let dang_cho: Vec<Cho> = sqlx::query_as(
         "SELECT id, viec, khoa, cu, moi FROM sheet_cho_ghi \
@@ -200,7 +214,7 @@ pub enum NoiLan {
 }
 
 pub async fn noi_cua_lan(conn: &mut PgConnection, van_tay: &str, tu_sheet: bool, source_id: Option<Uuid>) -> Result<NoiLan, sqlx::Error> {
-    let Some(nguon) = nguon_cho_viec_moi(&mut *conn, super::BAO_TRI).await? else { return Ok(NoiLan::ChiApp) };
+    let Some(nguon) = nguon_duy_nhat(&mut *conn, super::BAO_TRI).await? else { return Ok(NoiLan::ChiApp) };
     let them: Option<(Uuid, String)> = sqlx::query_as(
         "SELECT id, trang_thai FROM sheet_cho_ghi WHERE kind = $1 AND viec = 'THEM' AND khoa = $2 AND trang_thai IN ('CHO_GHI', 'DA_GHI', 'XUNG_DOT') ORDER BY luc DESC LIMIT 1",
     )
@@ -213,7 +227,7 @@ pub async fn noi_cua_lan(conn: &mut PgConnection, van_tay: &str, tu_sheet: bool,
         None if !tu_sheet => NoiLan::ChiApp,
         _ => NoiLan::TrenSheet(match source_id {
             Some(id) if con_nguon(&mut *conn, id).await? => Some(id),
-            _ => nguon,
+            _ => noi_da_ghi(&mut *conn, van_tay).await?.or(nguon),
         }),
     })
 }
@@ -278,7 +292,7 @@ pub async fn xoa_bao_tri(conn: &mut PgConnection, nguoi: Uuid, mut x: LanBaoTriD
     if let Some(cu) = bo_sua_bao_tri(&mut *conn, nguoi, &x.van_tay).await? {
         x.du_lieu = cu;
     }
-    let Some(nguon) = nguon_cho_viec_moi(&mut *conn, kind).await? else { return Ok(false) };
+    let Some(nguon) = nguon_duy_nhat(&mut *conn, kind).await? else { return Ok(false) };
     // Dòng thêm tay chưa kịp ghi: bỏ luôn việc thêm. Đã ghi (hoặc có thể đã ghi) thì phải xóa trên Sheet.
     let bo = sqlx::query(
         "UPDATE sheet_cho_ghi SET trang_thai = 'BO', xong_luc = now(), nguoi_duyet = $3 \
@@ -302,7 +316,7 @@ pub async fn xoa_bao_tri(conn: &mut PgConnection, nguoi: Uuid, mut x: LanBaoTriD
     }
     let source_id = match x.source_id {
         Some(id) if con_nguon(&mut *conn, id).await? => Some(id),
-        _ => nguon,
+        _ => noi_da_ghi(&mut *conn, &x.van_tay).await?.or(nguon),
     };
     them(
         &mut *conn,
@@ -333,9 +347,35 @@ pub async fn con_cho(pool: &PgPool, src: &SheetSourceRow) -> Result<bool, sqlx::
         .await
 }
 
+/// Việc sửa Admin đã đồng ý ở Tool hỗ trợ (2a, 28/12/2026), theo người đồng ý. `nguon` = `None`: việc chưa rõ nằm ở file nào.
+pub async fn da_duyet(pool: &PgPool, kind: &str, nguon: Option<Uuid>) -> Result<BTreeMap<Uuid, Vec<Viec>>, sqlx::Error> {
+    #[derive(FromRow)]
+    struct Dong {
+        #[sqlx(flatten)]
+        v: Viec,
+        da_duyet_boi: Uuid,
+    }
+    let o = if nguon.is_some() { CUA_NGUON } else { "kind = $1 AND $2::uuid IS NULL AND source_id IS NULL" };
+    let ds: Vec<Dong> = sqlx::query_as(&format!("SELECT {COT}, da_duyet_boi FROM sheet_cho_ghi WHERE {o} AND trang_thai = 'CHO_DUYET' AND da_duyet_boi IS NOT NULL ORDER BY luc, id"))
+        .bind(kind)
+        .bind(nguon)
+        .fetch_all(pool)
+        .await?;
+    let mut ra: BTreeMap<Uuid, Vec<Viec>> = BTreeMap::new();
+    for d in ds {
+        ra.entry(d.da_duyet_boi).or_default().push(d.v);
+    }
+    Ok(ra)
+}
+
+/// Các dòng đã ghi xong mà lúc thêm chưa rõ nguồn: ghi lại file vừa ghi vào, để sau này sửa, xóa đúng file.
+pub async fn nho_nguon(pool: &PgPool, ids: &[Uuid], nguon: Uuid) -> Result<(), sqlx::Error> {
+    sqlx::query("UPDATE sheet_cho_ghi SET source_id = $2 WHERE id = ANY($1) AND source_id IS NULL AND trang_thai = 'DA_GHI'").bind(ids).bind(nguon).execute(pool).await.map(|_| ())
+}
+
 /// Việc đang chờ của một nguồn: dòng mới chờ ghi và dòng chờ duyệt.
 pub async fn cua_nguon(pool: &PgPool, src: &SheetSourceRow) -> Result<Vec<Viec>, sqlx::Error> {
-    sqlx::query_as(&format!("SELECT {COT} FROM sheet_cho_ghi WHERE {CUA_NGUON} AND trang_thai IN ('CHO_GHI', 'CHO_DUYET') ORDER BY luc, id"))
+    sqlx::query_as(&format!("SELECT {COT} FROM sheet_cho_ghi WHERE {CUA_NGUON} AND trang_thai IN ('CHO_GHI', 'CHO_DUYET') AND da_duyet_boi IS NULL ORDER BY luc, id"))
         .bind(&src.kind)
         .bind(src.id)
         .fetch_all(pool)

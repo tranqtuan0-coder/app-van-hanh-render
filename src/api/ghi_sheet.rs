@@ -52,6 +52,62 @@ pub struct ChoGhi {
 pub struct ChoDuyetData {
     pub items: Vec<ChoDuyetItem>,
     pub cho_ghi: Vec<ChoGhi>,
+    #[serde(default)]
+    pub nghi: Vec<NghiDoi>,
+}
+
+/// ID lạ trên Sheet, nghi là thiết bị cũ bị sửa ID.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct NghiDoi {
+    pub id: String,
+    pub ma_moi: String,
+    pub ten: String,
+    pub ung_vien: Vec<String>,
+    pub nguon: String,
+}
+
+/// Một dòng có trong app mà không có trên Google Sheet.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ChuaLen {
+    pub khoa: String,
+    pub ma: String,
+    pub noi_dung: String,
+    pub ngay: String,
+    /// Thiết bị từng có trên Sheet, nay không còn
+    pub tung_co: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ChuaLenData {
+    pub tong: usize,
+    pub ds: Vec<ChuaLen>,
+    pub loi: String,
+}
+
+/// Số dòng ghi bù tối đa mỗi lượt.
+pub const GHI_BU_TOI_DA: usize = 200;
+
+#[cfg(feature = "ssr")]
+fn loai_ghi_bu(bao_tri: bool) -> &'static str {
+    if bao_tri { crate::server::ghi_sheet::BAO_TRI } else { crate::server::ghi_sheet::THIET_BI }
+}
+
+/// Thiết bị (`bao_tri` = false) hoặc lần bảo trì chưa có trên Google Sheet. Đọc Sheet lúc gọi.
+#[server]
+pub async fn sheet_chua_len(bao_tri: bool) -> Result<ChuaLenData, ServerFnError> {
+    crate::api::auth::require_admin().await?;
+    crate::server::ghi_sheet::ghi_bu::danh_sach(crate::server::db::pool(), loai_ghi_bu(bao_tri)).await.map_err(|e| {
+        tracing::error!("chưa có trên Sheet: {e}");
+        ServerFnError::new("Lỗi hệ thống, vui lòng thử lại.")
+    })
+}
+
+#[server(input = leptos::server_fn::codec::Json)]
+pub async fn sheet_ghi_bu(bao_tri: bool, khoa: Vec<String>) -> Result<MutationResult, ServerFnError> {
+    let Ok(me) = crate::api::auth::require_admin().await else {
+        return Ok(MutationResult::failure(DENIED));
+    };
+    chay_het(async move { crate::server::ghi_sheet::ghi_bu::ghi(crate::server::db::pool(), me.id, loai_ghi_bu(bao_tri), &khoa).await }).await
 }
 
 #[cfg(feature = "ssr")]

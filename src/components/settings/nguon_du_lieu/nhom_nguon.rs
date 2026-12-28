@@ -1,7 +1,7 @@
 //! Một nhóm nguồn cùng loại: tên + số nguồn + Hướng dẫn cài đặt + Thêm nguồn + các hàng.
 
 use leptos::prelude::*;
-use crate::api::sheet_sources::SheetSourceItem;
+use crate::api::sheet_sources::{chon_file_nhan, SheetSourceItem};
 use super::chung::{OpenGuides, ShareInfo, SUBMIT_CLASS, kind_label};
 use super::form_nguon::FormTarget;
 use super::hang_nguon::HangNguon;
@@ -37,12 +37,15 @@ pub(super) fn NhomNguon(
 
     let in_group: Vec<SheetSourceItem> = items.into_iter().filter(|i| i.kind == kind).collect();
     let count = in_group.len();
+    // Nhiều file cùng loại đang bật: phải chọn một file nhận dòng mới app ghi lên (3a, 28/12/2026)
+    let nhieu = chon_file_nhan(kind) && in_group.iter().filter(|i| i.is_active).count() > 1;
+    let chua_chon = nhieu && !in_group.iter().any(|i| i.is_active && i.nhan_dong_moi);
     let body = if in_group.is_empty() {
         view! { <p class="border-t border-white/10 py-4 text-sm text-slate-500">"Chưa có nguồn"</p> }.into_any()
     } else {
         in_group
             .into_iter()
-            .map(|item| view! { <HangNguon item=item on_edit=on_edit on_delete=on_delete on_sync=on_sync on_changed=on_changed share=share.clone() keys_failed=keys_failed /> })
+            .map(|item| view! { <HangNguon item=item on_edit=on_edit on_delete=on_delete on_sync=on_sync on_changed=on_changed share=share.clone() keys_failed=keys_failed chon_nhan=nhieu /> })
             .collect_view()
             .into_any()
     };
@@ -67,6 +70,9 @@ pub(super) fn NhomNguon(
                 </button>
             </div>
             {move || guide_open.get().then(|| view! { <HuongDan kind=kind /> })}
+            {chua_chon.then(|| view! {
+                <p class="mb-2 rounded-lg bg-ui-warn-bg px-3 py-2 text-xs text-ui-warn-ink" data-testid="chua-chon-file-nhan">"Có nhiều file đang bật. Bấm Nhận dòng mới ở file app sẽ ghi dòng mới vào."</p>
+            })}
             {body}
         </section>
     }

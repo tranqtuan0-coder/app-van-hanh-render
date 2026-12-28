@@ -273,6 +273,21 @@ fn photo_cell(cur: &str, app: &str) -> String {
     keep.into_iter().chain(add).collect::<Vec<_>>().join("\n")
 }
 
+/// Ba cột của Bộ phận kỹ thuật (xác nhận, phản hồi, kết quả): app chỉ ghi khi có người thao tác trong app. App không có gì để ghi
+/// thì giữ chữ người dùng gõ trên Sheet; chỉ làm trống chữ do chính app đã ghi (phiếu mở lại, đã bổ sung thông tin).
+fn cua_ky_thuat(f: Field) -> bool {
+    matches!(f, Field::Confirm | Field::TechReply | Field::Result)
+}
+
+fn app_da_ghi(f: Field, cur: &str) -> bool {
+    let cur = cur.trim();
+    match f {
+        Field::Confirm => ["Đã xác nhận - ", "Cần bổ sung: ", "Từ chối: "].iter().any(|d| cur.starts_with(d)),
+        Field::TechReply => ["Cần mua: ", "Dự kiến có: ", "Nhà thầu: ", "Theo dõi đến: ", "Ghi chú: "].iter().any(|d| cur.starts_with(d)),
+        _ => crate::sua_chua::logic::KET_QUA.contains(&cur),
+    }
+}
+
 /// Nội dung dòng đã có SAU khi cập nhật: chỉ đổi ô thuộc cột đã nhận và khác nội dung, GIỮ NGUYÊN các ô còn lại.
 pub fn overlay_row(existing: &[String], r: &SheetRow, cols: &Columns) -> Vec<String> {
     let mut v: Vec<String> = existing.to_vec();
@@ -283,6 +298,8 @@ pub fn overlay_row(existing: &[String], r: &SheetRow, cols: &Columns) -> Vec<Str
         let new = r.value(*f);
         if matches!(f, Field::RequestPhotos | Field::ResultPhotos) {
             v[*i] = photo_cell(&v[*i], &new);
+        } else if cua_ky_thuat(*f) && new.is_empty() && !app_da_ghi(*f, &v[*i]) {
+            continue;
         } else if !same_cell(*f, &v[*i], &new) {
             v[*i] = new;
         }
@@ -648,6 +665,24 @@ mod tests {
         assert_eq!(v.len(), cols.width);
         assert_eq!(changed_cells(&existing, &v).unwrap()[..3], [None, None, Some("Đang sửa".into())], "chỉ gửi ô đổi");
         assert_eq!(changed_cells(&v, &overlay_row(&v, &r, &cols)), None);
+    }
+
+    /// Mục 1a, 28/12/2026: không ai thao tác trong app thì chữ Bộ phận kỹ thuật gõ trên Sheet giữ nguyên.
+    #[test]
+    fn ba_cot_ky_thuat_chi_ghi_khi_co_thao_tac() {
+        let (cols, _) = plan_headers(&h(&USER_HEADER));
+        let ba = [Field::Confirm, Field::TechReply, Field::Result].map(|f| cols.index[&f]);
+        let trong = SheetRow { confirm: String::new(), tech_reply: String::new(), result: String::new(), ..sample() };
+        let mut cur = new_row(&trong, &cols);
+        for (i, s) in ba.iter().zip(["Anh Tú đã xem", "Chờ mua bóng", "OK"]) {
+            cur[*i] = s.into();
+        }
+        assert_eq!(changed_cells(&cur, &overlay_row(&cur, &trong, &cols)), None);
+        // Có thao tác thì ghi; mở lại phiếu thì xóa đúng chữ app đã ghi
+        let co = SheetRow { confirm: "Cần bổ sung: ảnh".into(), tech_reply: "Cần mua: Bóng x2".into(), result: "Thiếu vật tư".into(), ..sample() };
+        let da_ghi = overlay_row(&cur, &co, &cols);
+        assert_eq!(ba.map(|i| da_ghi[i].as_str()), ["Cần bổ sung: ảnh", "Cần mua: Bóng x2", "Thiếu vật tư"]);
+        assert_eq!(ba.map(|i| overlay_row(&da_ghi, &trong, &cols)[i].clone()), ["", "", ""]);
     }
 
     /// Ô đúng nội dung nhưng khác cách viết: không gửi. Dòng ngắn (Google bỏ ô trống cuối dòng): không gửi chuỗi rỗng.

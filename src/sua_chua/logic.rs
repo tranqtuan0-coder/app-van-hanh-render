@@ -83,6 +83,11 @@ pub fn outsider_label(status: &str, confirm: Option<&str>) -> &'static str {
 
 /// Câu ghi vào cột KẾT QUẢ của Google Sheet (rỗng khi chưa có kết quả). Giữ chữ cũ (S8) dù app hiện tên mới.
 /// Hai kết quả mới ghi đúng tên mới ("Cần bổ sung thông tin": phiếu OPEN + `confirm` NEED_INFO).
+pub const KET_QUA: [&str; 9] = [
+    "Cần bổ sung thông tin", "Hoạt động bình thường", "Thiếu vật tư", "Chờ nhà thầu ngoài", "Không thực hiện",
+    "Đề xuất hủy (không sửa được)", "Đang theo dõi", "Đã hủy (ngưng sử dụng)", "Từ chối",
+];
+
 pub fn result_label(status: &str, confirm: Option<&str>) -> &'static str {
     if status == "OPEN" && confirm == Some("NEED_INFO") {
         return "Cần bổ sung thông tin";

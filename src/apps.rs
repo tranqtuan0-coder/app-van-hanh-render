@@ -606,6 +606,7 @@ pub const FEATURE_FNS: &[(&str, &str)] = &[
     ("tool_dm_nhan", "tool.doi_ma"),
     ("tool_dm_xem", "tool.doi_ma"),
     ("tool_dm_chay", "tool.doi_ma"),
+    ("tool_dm_tu_sheet", "tool.doi_ma"),
     ("tool_dm_lam_tiep", "tool.doi_ma"),
     ("tool_dm_tra_lai", "tool.doi_ma"),
     ("tool_dm_lich_su", "tool.doi_ma"),

@@ -58,7 +58,7 @@ Khi người dùng nói "tạo tool", mặc định tool đó có đủ 3 bướ
 
 > 🔒 **CHỐT (24/12/2026, người dùng: "Chọn a hết"):**
 > 1. **1a:** ID mẫu đủ 4 phần: bộ phận, nhóm, tên, 5 số. Ví dụ `KT-DI-MPD-00001`.
-> 2. **2a:** App nhớ ID cũ: tem QR cũ quét được, dòng Sheet còn ID cũ vẫn về đúng thiết bị. Ghi ID mới lên Sheet là bước riêng, Admin duyệt.
+> 2. **2a:** App nhớ ID cũ: tem QR cũ quét được, dòng Sheet còn ID cũ vẫn về đúng thiết bị. Ghi ID mới lên Sheet: từ 28/12/2026 app tự ghi, không duyệt lần nữa (người dùng chốt 2a, xem `quan-tri.md`).
 > 3. **3a:** Hai ID cũ về cùng một ID mới thì chặn, báo dòng để sửa.
 
 - **Trang** Tool hỗ trợ › Đổi ID thiết bị (`/tool/doi-ma`), chỉ trên máy tính. Gợi ý ID → sửa ngay trên bảng, hoặc xuất Excel ra sửa rồi đưa lại vào (Excel, Google Sheet; cột "ID cũ", "ID mới", "Tên mới"; ô trống = giữ nguyên) → Xem trước → Đồng ý → đổi một lượt. Lịch sử có Trả lại như cũ.
@@ -80,7 +80,7 @@ Khi người dùng nói "tạo tool", mặc định tool đó có đủ 3 bướ
 
 - **Khung** ở trang Đổi ID thiết bị, thu gọn, có số dòng cần xem ở tiêu đề. So Danh sách thiết bị với nơi có giữ tên riêng: Lịch sử sửa chữa, Mã QR, Dữ liệu chung. Nơi khác lấy tên thẳng từ Danh sách.
 - **Đổi theo Danh sách** (Admin): chọn dòng, đổi một lượt, có Trả lại như cũ. **Chấp nhận** (Admin): thôi báo, dữ liệu giữ nguyên, có Báo lại. **Lấy tên này**: điền vào ô Tên mới của bảng đang soạn.
-- **Google Sheet (người dùng, 25/12/2026: "Nếu đã duyệt trên app thì sheet phải được đổi theo app. Nếu không thì 2 dữ liệu sẽ khác nhau"):** Lịch sử sửa chữa và Dữ liệu chung nguồn Hai chiều vào Chờ duyệt ghi Sheet. Admin duyệt từng dòng ở đó thì Sheet đổi theo app; bỏ thì app quay về như Sheet. Dữ liệu chung nguồn Chỉ đọc thì app không đổi, báo sửa trên Sheet. Dòng sửa chữa thêm tay không có trên Sheet nên chỉ đổi trong app.
+- **Google Sheet (người dùng, 25/12/2026: "Nếu đã duyệt trên app thì sheet phải được đổi theo app. Nếu không thì 2 dữ liệu sẽ khác nhau"):** Lịch sử sửa chữa và Dữ liệu chung nguồn Hai chiều đổi theo app. Từ 28/12/2026 (người dùng chốt 2a) bấm đồng ý ở đây là đã duyệt: app tự ghi lên Sheet, không vào Chờ duyệt nữa; Sheet đã bị sửa khác thì hiện ở Chờ duyệt là Xung đột. Dữ liệu chung nguồn Chỉ đọc thì app không đổi, báo sửa trên Sheet. Dòng sửa chữa thêm tay không có trên Sheet nên chỉ đổi trong app.
 - **Điểm tự chọn (Claude), chờ người dùng duyệt:**
   1. Chỉ khác chữ hoa, chữ thường hay khoảng trắng thì coi là giống.
   2. ID lạ chỉ xét ở Lịch sử sửa chữa, và chỉ khi đúng một thiết bị trong Danh sách mang tên đó.

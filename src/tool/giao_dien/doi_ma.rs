@@ -239,7 +239,7 @@ fn XemTruoc(ctx: Ctx, mo: RwSignal<bool>) -> impl IntoView {
                                 {dong("Lịch sử sửa chữa theo ID mới", format!("{} lần", x.sua_chua))}
                                 {dong("Ảnh thiết bị", x.anh.to_string())}
                                 {dong("Mã QR (tem cũ vẫn quét được)", x.qr.to_string())}
-                                {dong("Google Sheet chờ duyệt ghi", if x.sheet.is_empty() { "Không có".into() } else { x.sheet.join(", ") })}
+                                {dong("Google Sheet sẽ ghi theo", if x.sheet.is_empty() { "Không có".into() } else { x.sheet.join(", ") })}
                             </div>
                             {(!khong_chan).then(|| view! { <p class="m-0 rounded-lg bg-ui-late-bg px-3 py-2 text-[0.8125rem] text-ui-late-ink" role="alert">{chan}</p> })}
                             <DialogActions>

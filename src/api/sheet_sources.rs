@@ -80,6 +80,14 @@ pub struct SheetSourceItem {
     pub row_errors: i64,
     #[serde(default)]
     pub row_warnings: i64,
+    /// Nhiều file cùng loại đang bật: file này nhận dòng mới app ghi lên.
+    #[serde(default)]
+    pub nhan_dong_moi: bool,
+}
+
+/// Loại nguồn app có ghi dòng mới mà không gắn sẵn file.
+pub fn chon_file_nhan(kind: &str) -> bool {
+    matches!(kind, "equipment" | "maintenance_log") || kind.starts_with("energy_")
 }
 
 /// Cột bắt buộc/tuỳ chọn của sheet đối chiếu với hàng tiêu đề đọc được (TASK-182).
@@ -223,15 +231,21 @@ pub async fn list_sheet_sources() -> Result<Vec<SheetSourceItem>, ServerFnError>
     use crate::server::{db, sheet_sources};
 
     require_admin().await?;
-    let rows = sheet_sources::list(db::pool()).await.map_err(db_error)?;
-    let infos = crate::server::sync_schedule::info(db::pool()).await.map_err(db_error)?;
-    let mut extras = crate::server::source_issues::summaries(db::pool()).await.map_err(db_error)?;
+    let pool = db::pool();
+    let (rows, infos, mut extras, nhan) = tokio::try_join!(
+        sheet_sources::list(pool),
+        crate::server::sync_schedule::info(pool),
+        crate::server::source_issues::summaries(pool),
+        sheet_sources::nhan_dong_moi(pool)
+    )
+    .map_err(db_error)?;
     Ok(rows
         .into_iter()
         .map(|r| {
             let si = infos.get(&r.id).cloned().unwrap_or_default();
             let ex = extras.remove(&r.id).unwrap_or_default();
             SheetSourceItem {
+            nhan_dong_moi: nhan.contains(&r.id),
             id: r.id.to_string(),
             kind: r.kind,
             label: r.label,
@@ -357,6 +371,31 @@ pub async fn set_sheet_source_active(id: String, active: bool) -> Result<Mutatio
     };
     match sheet_sources::set_active(db::pool(), me.id, id, active).await {
         Ok(label) => Ok(ok_result(if active { format!("Đã bật nguồn {label}") } else { format!("Đã tắt nguồn {label}") })),
+        Err(SourceError::Db(e)) => Err(db_error(e)),
+        Err(e) => Ok(MutationResult::failure(e.to_string())),
+    }
+}
+
+/// Chọn file nhận dòng mới app ghi lên, khi nhiều file cùng loại đang bật.
+#[server]
+pub async fn set_sheet_source_nhan(id: String) -> Result<MutationResult, ServerFnError> {
+    use crate::api::auth::require_admin;
+    use crate::server::sheet_sources::{self, SourceError};
+    use crate::server::db;
+
+    let Ok(me) = require_admin().await else {
+        return Ok(MutationResult::failure(DENIED));
+    };
+    let id = match parse_id(&id) {
+        Ok(v) => v,
+        Err(m) => return Ok(MutationResult::failure(m)),
+    };
+    match sheet_sources::set_nhan(db::pool(), me.id, id).await {
+        Ok((label, kind)) => {
+            // Dòng mới đang chờ vì chưa rõ file: ghi luôn
+            crate::server::ghi_sheet::ghi_nen(db::pool(), &kind);
+            Ok(ok_result(format!("Dòng mới sẽ ghi vào {label}")))
+        }
         Err(SourceError::Db(e)) => Err(db_error(e)),
         Err(e) => Ok(MutationResult::failure(e.to_string())),
     }

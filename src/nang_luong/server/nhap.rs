@@ -35,12 +35,9 @@ fn file(slug: &str) -> Result<&'static FileNangLuong, ServerFnError> {
     FILES.iter().find(|f| f.slug == slug).ok_or_else(|| ServerFnError::new("Trang không hợp lệ."))
 }
 
-/// Nguồn sẽ ghi vào: phải có đúng một nguồn loại này đang bật.
+/// Nguồn nhận ngày mới: file duy nhất đang bật, hoặc file Admin chọn "Nhận dòng mới".
 pub async fn nguon_nhap(pool: &PgPool, f: &FileNangLuong) -> Result<Option<Uuid>, sqlx::Error> {
-    Ok(match hang_cho::nguon_bat(pool, f.kind).await?.as_slice() {
-        [s] => Some(s.id),
-        _ => None,
-    })
+    sqlx::query_scalar("SELECT nguon_nhan_dong($1)").bind(f.kind).fetch_one(pool).await
 }
 
 pub async fn dang_cho(pool: &PgPool, f: &FileNangLuong) -> Result<Vec<DongCho>, sqlx::Error> {
@@ -85,13 +82,13 @@ fn so_go(v: &str) -> Option<String> {
     }
 }
 
-type DongApp = (NaiveDate, String, Vec<Option<f64>>);
+type DongApp = (NaiveDate, String, Vec<Option<f64>>, Uuid);
 
 /// Kiểm và đưa vào hàng chờ. `Ok(true)` = có ngày mới cần ghi ngay.
 pub async fn luu(pool: &PgPool, f: &'static FileNangLuong, nguoi: Uuid, ten_nguoi: &str, n: &NhapNgay) -> Result<(MutationResult, bool), sqlx::Error> {
     let hong = |m: String| Ok((MutationResult::failure(m), false));
     let Some(source) = nguon_nhap(pool, f).await? else {
-        return hong(format!("Cần đúng một nguồn {} đang bật ở Cài đặt › Cài đặt dữ liệu.", f.ten));
+        return hong(format!("Chưa rõ ghi vào file {} nào: cần một nguồn đang bật ở Cài đặt › Cài đặt dữ liệu, nhiều file thì chọn file Nhận dòng mới.", f.ten));
     };
     let Some(ngay) = n.ngay.parse::<NaiveDate>().ok().filter(|d| d.year() >= 2000) else { return hong("Ngày không hợp lệ.".into()) };
     if ngay > today_vn() {
@@ -116,12 +113,15 @@ pub async fn luu(pool: &PgPool, f: &'static FileNangLuong, nguoi: Uuid, ten_nguo
         }
         nhap.insert(o.khoa.clone(), v);
     }
-    let co: Option<DongApp> = sqlx::query_as("SELECT ngay, su_kien, so FROM nang_luong_ngay WHERE source_id = $1 AND loai = $2 AND ngay = $3")
-        .bind(source)
+    // Nhiều file đang bật: ngày đã có thì sửa ở đúng file có ngày đó
+    let bat: Vec<Uuid> = hang_cho::nguon_bat(pool, f.kind).await?.iter().map(|s| s.id).collect();
+    let co: Option<DongApp> = sqlx::query_as("SELECT ngay, su_kien, so, source_id FROM nang_luong_ngay WHERE source_id = ANY($1) AND loai = $2 AND ngay = $3 ORDER BY ghi_luc DESC, source_id LIMIT 1")
+        .bind(&bat)
         .bind(f.kind)
         .bind(ngay)
         .fetch_optional(&routing::pool_or(NHOM, pool))
         .await?;
+    let source = co.as_ref().map_or(source, |d| d.3);
     let ma = ngay.to_string();
     let hien_ngay = ngay_hien(&ma);
     let viec = |v: &str, khoa: &str, cu: String, moi: String, du_lieu: Option<Value>| Viec {
@@ -142,7 +142,7 @@ pub async fn luu(pool: &PgPool, f: &'static FileNangLuong, nguoi: Uuid, ten_nguo
         (false, Some(_)) => return hong(format!("Ngày {hien_ngay} đã có số liệu. Bấm Sửa ở dòng đó.")),
         (true, None) => return hong("Ngày này không còn số liệu trong app. Hãy tải lại trang.".into()),
         (false, None) => vec![viec("THEM", "", String::new(), mo_ta(f, &nhap), Some(json!({ "o": nhap, "nguoi": ten_nguoi })))],
-        (true, Some((_, su_kien, so))) => {
+        (true, Some((_, su_kien, so, _))) => {
             let mut ds = Vec::new();
             for o in &cac_o {
                 let cu = match o.so {
@@ -243,10 +243,10 @@ pub async fn ngay_truoc(loai: String, ngay: String) -> Result<Option<NgayTruoc>,
         return Ok(None);
     }
     let pool = crate::server::db::pool();
-    let Some(source) = nguon_nhap(pool, f).await.map_err(loi_he_thong)? else { return Ok(None) };
+    let bat: Vec<Uuid> = hang_cho::nguon_bat(pool, f.kind).await.map_err(loi_he_thong)?.iter().map(|s| s.id).collect();
     let d: Option<(NaiveDate, Vec<Option<f64>>)> =
-        sqlx::query_as("SELECT ngay, so FROM nang_luong_ngay WHERE source_id = $1 AND loai = $2 AND ngay < $3 ORDER BY ngay DESC LIMIT 1")
-            .bind(source)
+        sqlx::query_as("SELECT ngay, so FROM nang_luong_ngay WHERE source_id = ANY($1) AND loai = $2 AND ngay < $3 ORDER BY ngay DESC, ghi_luc DESC LIMIT 1")
+            .bind(&bat)
             .bind(f.kind)
             .bind(ngay)
             .fetch_optional(&routing::pool_or(NHOM, pool))

@@ -162,6 +162,8 @@ fn nguoi_ghi_chu(by: &str, helper: &str, note: &str) -> String {
         .join(" · ")
 }
 
+pub const KHONG_THAY_ID: &str = "không thấy ID này trên Sheet";
+
 /// Việc của một dòng Sheet sẽ được gửi đi trong lô này.
 enum Gui {
     O { dong: usize, cot: usize, o: O },
@@ -192,8 +194,9 @@ async fn doc<'a>(src: &SheetSourceRow, bang: &impl Bang, kind: Kind, ma: &'a Ban
 /// Lượt tự chạy: ghi các dòng mới đang chờ; dòng chờ duyệt thì chỉ tìm xung đột (hoặc nhận ra Sheet đã có sẵn).
 pub async fn tu_chay(pool: &PgPool, src: &SheetSourceRow, bang: &impl Bang) -> Result<(), sqlx::Error> {
     let viec = hang_cho::cua_nguon(pool, src).await?;
+    let ids: Vec<Uuid> = viec.iter().map(|v| v.id).collect();
     match chay(pool, src, bang, viec, None).await {
-        Ok(_) => Ok(()),
+        Ok(_) => hang_cho::nho_nguon(pool, &ids, src.id).await,
         Err(LoiGhi::Dung(m)) => hang_cho::ghi_loi_cho_ghi(pool, src, &m).await,
         Err(LoiGhi::Db(e)) => Err(e),
     }
@@ -443,7 +446,7 @@ fn phan_ngoai_dau_json(dong: Option<&Value>) -> String {
 fn xet_sua(d: &DaDoc<'_>, v: &Viec) -> KetLuan {
     let dong = match d.dong_cua(&v.ma)[..] {
         [dong] => dong,
-        [] => return KetLuan::Loi("không thấy ID này trên Sheet".into()),
+        [] => return KetLuan::Loi(KHONG_THAY_ID.into()),
         _ => return KetLuan::Loi("Sheet có nhiều dòng trùng ID này, hãy sửa trên Sheet trước".into()),
     };
     let ten = ten_truong(&v.khoa);
