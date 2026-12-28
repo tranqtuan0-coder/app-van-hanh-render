@@ -3,18 +3,11 @@
 use sqlx::types::{Json, Uuid};
 use sqlx::{PgPool, Row};
 
-use crate::api::ghep_cot::{la_cot, CotCan, Ghep};
-use crate::ho_so::api::{CaiDatHoSo, NguonHoSo};
+use crate::api::ghep_cot::Ghep;
+use crate::ho_so::api::CaiDatHoSo;
 use crate::ho_so::logic::parse_folder_input;
-
-/// Một bảng trong Google Sheet: file, tab, hàng tiêu đề (0 = app tự tìm), cách ghép cột (rỗng = theo tên cột quen).
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Nguon {
-    pub sheet_id: String,
-    pub tab: String,
-    pub hang: i32,
-    pub ghep: Ghep,
-}
+use crate::server::ghep_cot::kiem_nguon;
+pub use crate::server::ghep_cot::Nguon;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Settings {
@@ -47,33 +40,13 @@ impl Settings {
     }
 }
 
-pub fn sheet_id(o: &str) -> Result<String, String> {
-    if o.trim().is_empty() { Ok(String::new()) } else { crate::server::sheets::parse_sheet_input(o) }
-}
-
-fn nguon(ten: &str, o: &NguonHoSo, can: &[CotCan]) -> Result<Nguon, String> {
-    let tab: String = o.tab.chars().filter(|c| !c.is_control()).collect::<String>().trim().to_string();
-    if tab.chars().count() > 100 {
-        return Err(format!("{ten}: tên tab không dài quá 100 ký tự."));
-    }
-    let ghep: Ghep = if o.ghep.is_empty() { Ghep::new() } else { serde_json::from_str(&o.ghep).map_err(|_| "Cách ghép cột không hợp lệ.".to_string())? };
-    if !(0..=1000).contains(&o.hang) || (o.hang == 0 && !ghep.is_empty()) {
-        return Err(format!("{ten}: hàng tiêu đề phải là số từ 1 đến 1000."));
-    }
-    let thieu: Vec<&str> = can.iter().filter(|c| c.bat_buoc && !ghep.is_empty() && !ghep.get(&c.khoa).is_some_and(|t| la_cot(t))).map(|c| c.ten.as_str()).collect();
-    if !thieu.is_empty() {
-        return Err(format!("{ten}: chưa chọn cột cho {}.", thieu.join(", ")));
-    }
-    Ok(Nguon { sheet_id: sheet_id(&o.sheet)?, tab, hang: o.hang, ghep })
-}
-
 /// Kiểm và chuẩn hóa dữ liệu form cài đặt (hàm thuần). Thư mục có thể để trống (chỉ xem danh sách, không có file).
 pub fn validate(o: &CaiDatHoSo) -> Result<Settings, String> {
-    let danh_muc = nguon("Danh mục hồ sơ", &o.danh_muc, &crate::ho_so::logic::cot_can())?;
+    let danh_muc = kiem_nguon("Danh mục hồ sơ", &o.danh_muc, &crate::ho_so::logic::cot_can())?;
     if danh_muc.tab.is_empty() {
         return Err("Danh mục hồ sơ: chưa chọn tab.".into());
     }
-    let huong_dan = nguon("Hướng dẫn vận hành", &o.huong_dan, &crate::ho_so::huong_dan::cot_can())?;
+    let huong_dan = kiem_nguon("Hướng dẫn vận hành", &o.huong_dan, &crate::ho_so::huong_dan::cot_can())?;
     let thu_muc = |t: &str| if t.trim().is_empty() { Ok(String::new()) } else { parse_folder_input(t) };
     if !(1..=365).contains(&o.soon_days) {
         return Err("Ngưỡng \"sắp hết hạn\" phải từ 1 đến 365 ngày.".into());
@@ -158,8 +131,10 @@ mod tests {
     const SHEET: &str = "TEST_sheet_id_0123456789abcdefABCDEF";
     const FOLDER: &str = "TEST_folder_id_0123456789abcdef";
 
+    use crate::api::ghep_cot::NguonFile;
+
     fn o(sheet: &str, tab: &str, folder: &str, soon_days: i64) -> CaiDatHoSo {
-        CaiDatHoSo { danh_muc: NguonHoSo { sheet: sheet.into(), tab: tab.into(), ..Default::default() }, folder: folder.into(), soon_days, ..Default::default() }
+        CaiDatHoSo { danh_muc: NguonFile { sheet: sheet.into(), tab: tab.into(), ..Default::default() }, folder: folder.into(), soon_days, ..Default::default() }
     }
 
     #[test]
@@ -181,7 +156,7 @@ mod tests {
     #[test]
     fn ghep_cot_phai_du_cot_bat_buoc() {
         let mut v = o(SHEET, "Tab", "", 60);
-        v.huong_dan = NguonHoSo { sheet: String::new(), tab: "Tài liệu".into(), hang: 2, ghep: r#"{"Tên hướng dẫn":"Tên tài liệu","File":""}"#.into() };
+        v.huong_dan = NguonFile { sheet: String::new(), tab: "Tài liệu".into(), hang: 2, ghep: r#"{"Tên hướng dẫn":"Tên tài liệu","File":""}"#.into() };
         assert_eq!(validate(&v).unwrap_err(), "Hướng dẫn vận hành: chưa chọn cột cho File.");
         v.huong_dan.ghep = r#"{"Tên hướng dẫn":"Tên tài liệu","File":"Đính kèm"}"#.into();
         let s = validate(&v).unwrap();

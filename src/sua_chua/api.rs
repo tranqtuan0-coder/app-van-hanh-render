@@ -5,6 +5,7 @@ use leptos::prelude::*;
 use serde::{Deserialize, Serialize};
 
 pub use super::logic::Allowed;
+use crate::api::ghep_cot::{NguonFile, TabCotXem};
 
 pub const TAB_OPEN: &str = "OPEN";
 pub const TAB_IN_PROGRESS: &str = "IN_PROGRESS";
@@ -371,8 +372,7 @@ pub struct Badge {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SettingsView {
-    pub sheet: String,
-    pub tab: String,
+    pub nguon: NguonFile,
     pub folder: String,
     pub interval_minutes: Option<i32>,
     pub last_sync_at: Option<String>,
@@ -561,9 +561,9 @@ pub async fn suachua_settings_get() -> Result<SettingsView, ServerFnError> {
 
 /// Lưu Google Sheet, thư mục ảnh và chu kỳ tự đồng bộ (phút; None = chỉ ghi khi có thay đổi).
 #[server(prefix = "/api/suachua")]
-pub async fn suachua_settings_save(sheet: String, tab: String, folder: String, interval_minutes: Option<i32>) -> Result<SettingsView, ServerFnError> {
+pub async fn suachua_settings_save(n: NguonFile, folder: String, interval_minutes: Option<i32>) -> Result<SettingsView, ServerFnError> {
     let user = crate::sua_chua::server::auth::admin().await?;
-    crate::sua_chua::server::service::save_settings(&user, &sheet, &tab, &folder, interval_minutes).await
+    crate::sua_chua::server::service::save_settings(&user, &n, &folder, interval_minutes).await
 }
 
 /// Bộ phận kỹ thuật đang chọn (Cài đặt giao diện › MAINTENANCE REQUIRED).
@@ -596,9 +596,19 @@ pub async fn suachua_support_department_save(id: String) -> Result<Outcome, Serv
 
 /// Kiểm tra kết nối Sheet và Drive bằng đúng giá trị đang có trong ô (chưa cần Lưu, không tự lưu).
 #[server(prefix = "/api/suachua")]
-pub async fn suachua_settings_check(sheet: String, tab: String, folder: String) -> Result<Vec<CheckLine>, ServerFnError> {
+pub async fn suachua_settings_check(n: NguonFile, folder: String) -> Result<Vec<CheckLine>, ServerFnError> {
     crate::sua_chua::server::auth::admin().await?;
-    crate::sua_chua::server::service::check_connection(&sheet, &tab, &folder).await
+    crate::sua_chua::server::service::check_connection(&n, &folder).await
+}
+
+/// Các tab và cột của Sheet đang chọn. `n.ghep` rỗng = đề nghị lại từ đầu.
+#[server(prefix = "/api/suachua")]
+pub async fn suachua_doc_cot(n: NguonFile) -> Result<TabCotXem, ServerFnError> {
+    crate::sua_chua::server::auth::admin().await?;
+    {
+        use crate::sua_chua::server::nguon::{can, LOAI};
+        Ok(crate::server::ghep_cot::doc_cot(crate::server::sheets::GoogleApp::SuaChua, LOAI, can(), &n).await)
+    }
 }
 
 /// Kết quả "Kiểm tra dữ liệu" (người dùng chọn 2c, 21/12/2026): `sheet_new` > 0 thì "Đồng bộ app" sáng; `app_pending` > 0

@@ -131,7 +131,7 @@ fn Body(v: HdView, open: RwSignal<Option<Mo>>, loc: Loc) -> impl IntoView {
         {co_nhom.then(|| view! { <div class="hd-groups" role="group" aria-label=crate::giao_dien::ten_cot(crate::giao_dien::NHOM_HUONG_DAN, "Nhóm")><b class="hd-nhan">{crate::giao_dien::ten_cot(crate::giao_dien::NHOM_HUONG_DAN, "Nhóm")}</b>{chips}</div> })}
         <div class="hd-list">
             <div class="hd-cols">
-                <span>"STT"</span><span>"Tên hướng dẫn"</span><span>{crate::giao_dien::ten_cot(crate::giao_dien::NHOM_HUONG_DAN, "Nhóm")}</span><span>{crate::giao_dien::ten_cot(crate::giao_dien::THIET_BI_HUONG_DAN, "Thiết bị")}</span><span>"Phiên bản"</span><span>"Cập nhật"</span><span></span>
+                <span>"STT"</span><span>{crate::giao_dien::cot_hd("Tên hướng dẫn", "Tên hướng dẫn")}</span><span>{crate::giao_dien::ten_cot(crate::giao_dien::NHOM_HUONG_DAN, "Nhóm")}</span><span>{crate::giao_dien::ten_cot(crate::giao_dien::THIET_BI_HUONG_DAN, "Thiết bị")}</span><span>{crate::giao_dien::cot_hd("Phiên bản", "Phiên bản")}</span><span>{crate::giao_dien::cot_hd("Ngày cập nhật", "Cập nhật")}</span><span></span>
             </div>
             {move || {
                 let (g, d, s) = (group.get(), device.get(), q.get());

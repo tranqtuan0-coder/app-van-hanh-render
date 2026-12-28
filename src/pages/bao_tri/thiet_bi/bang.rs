@@ -234,15 +234,15 @@ pub fn BangThietBi(data: EquipmentRows, can_update: bool, on_sua: Callback<Strin
                 <table class="w-full min-w-[47.5rem] border-collapse text-[0.8125rem]">
                     <thead>
                         <tr>
-                            {sort_header("ID", "code", "w-[8.75rem]")}
-                            {sort_header("Tên thiết bị", "name", "w-[28%]")}
+                            {sort_header(crate::giao_dien::cot_tb("ID THIẾT BỊ", "ID"), "code", "w-[8.75rem]")}
+                            {sort_header(crate::giao_dien::cot_tb("TÊN THIẾT BỊ", "Tên thiết bị"), "name", "w-[28%]")}
                             {sort_header(crate::giao_dien::ten_cot(crate::giao_dien::NHOM, "Nhóm"), "group", "w-[14%]")}
                             {sort_header(crate::giao_dien::ten_cot(crate::giao_dien::LOAI, "Loại"), "type", "w-[12%]")}
                             {sort_header(crate::giao_dien::ten_cot(crate::giao_dien::VI_TRI, "Vị trí"), "location", "w-[13%]")}
                             <th class="w-[12%] whitespace-nowrap px-3 py-1.5 text-left text-xs font-semibold text-ui-muted">
-                                "Mã tài sản"
+                                {crate::giao_dien::cot_tb("MODEL", "Mã tài sản")}
                             </th>
-                            {sort_header("Tần suất", "frequency", "w-[11%]")}
+                            {sort_header(crate::giao_dien::ten_cot(crate::giao_dien::TAN_SUAT, "Tần suất"), "frequency", "w-[11%]")}
                             {can_update.then(|| view! { <th class="w-px"></th> })}
                         </tr>
                     </thead>

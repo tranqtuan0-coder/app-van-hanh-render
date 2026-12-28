@@ -87,18 +87,18 @@ pub fn FormVatTu(
     view! {
         <Dialog title=if la_sua { "Sửa vật tư" } else { "Thêm vật tư" } on_close=on_dong>
             <form class="flex flex-col gap-3 p-3 md:p-5" data-testid="form-vat-tu" on:submit=move |ev| { ev.prevent_default(); if !ban.get_untracked() { loi.set(None); luu.dispatch(()); } }>
-                {chu("vt-ten", "Tên *", ten, "", false, "")}
+                {chu("vt-ten", crate::giao_dien::them(crate::giao_dien::cot_vt("TÊN VẬT TƯ", "Tên"), " *"), ten, "", false, "")}
                 <div class="grid grid-cols-2 gap-3">
-                    {chu("vt-ma", if la_sua { "Mã *" } else { "Mã" }, ma, if la_sua { "" } else { "Để trống: tự đặt mã" }, false, "")}
+                    {chu("vt-ma", if la_sua { crate::giao_dien::them(crate::giao_dien::cot_vt("ID HANG", "Mã"), " *") } else { crate::giao_dien::cot_vt("ID HANG", "Mã") }, ma, if la_sua { "" } else { "Để trống: tự đặt mã" }, false, "")}
                     <div>
                         <label for="vt-loai" class=NHAN>"Loại *"</label>
                         <select id="vt-loai" class=O on:change=move |e| loai.set(event_target_value(&e))>
                             {LOAI.map(|(k, t)| view! { <option value=k selected=loai.with_untracked(|l| l == k)>{t}</option> }).collect_view()}
                         </select>
                     </div>
-                    {chu("vt-qc", "Quy cách", quy_cach, "", false, "")}
-                    {chu("vt-nhom", "Nhóm", nhom, "", false, "vt-ds-nhom")}
-                    {chu("vt-dvt", "Đơn vị tính", dvt, "", false, "vt-ds-dvt")}
+                    {chu("vt-qc", crate::giao_dien::cot_vt("QUY CÁCH", "Quy cách"), quy_cach, "", false, "")}
+                    {chu("vt-nhom", crate::giao_dien::cot_vt("NHÓM", "Nhóm"), nhom, "", false, "vt-ds-nhom")}
+                    {chu("vt-dvt", crate::giao_dien::cot_vt("DVT", "Đơn vị tính"), dvt, "", false, "vt-ds-dvt")}
                     {chu("vt-min", "Mức tối thiểu", toi_thieu, "Báo Sắp hết", true, "")}
                     {(!la_sua).then(|| view! {
                         {chu("vt-co", "Số đang có", dang_co, "Để trống: chưa kiểm", true, "")}
@@ -121,7 +121,7 @@ pub fn FormVatTu(
                 </div> })}
                 {goi("vt-ds-nhom", |l| l.nhom)}
                 {goi("vt-ds-dvt", |l| l.dvt)}
-                {chu("vt-ghi-chu", "Ghi chú", ghi_chu, "", false, "")}
+                {chu("vt-ghi-chu", crate::giao_dien::cot_vt("GHI CHÚ", "Ghi chú"), ghi_chu, "", false, "")}
                 {move || anh_cu.get().map(|a| view! {
                     <div>
                         <span class=NHAN>"Ảnh đang có"</span>

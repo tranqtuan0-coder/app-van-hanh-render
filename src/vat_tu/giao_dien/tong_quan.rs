@@ -55,7 +55,7 @@ fn bang_mua(ds: &[VatTu]) -> AnyView {
     view! {
         <div class="max-h-[32rem] overflow-y-auto px-3 pb-2 md:px-5">
             <table class="w-full border-collapse text-sm">
-                <thead class="text-xs text-ui-muted"><tr>{[("Vật tư", "text-left"), ("Còn", "text-right"), ("Mức tối thiểu", "text-right"), ("", "")].map(|(t, c)| view! { <th scope="col" class=format!("border-b border-ui-line px-1.5 py-2 font-semibold {c}")>{t}</th> }).collect_view()}</tr></thead>
+                <thead class="text-xs text-ui-muted"><tr>{[(crate::giao_dien::cot_vt("TÊN VẬT TƯ", "Vật tư"), "text-left"), ("Còn", "text-right"), ("Mức tối thiểu", "text-right"), ("", "")].map(|(t, c)| view! { <th scope="col" class=format!("border-b border-ui-line px-1.5 py-2 font-semibold {c}")>{t}</th> }).collect_view()}</tr></thead>
                 <tbody>{ds.iter().cloned().map(|v| view! {
                     <tr class="border-t border-ui-line-soft">
                         <td class="px-1.5 py-2 [overflow-wrap:anywhere]"><A href=format!("/vat-tu/{}", v.id) attr:class="font-semibold text-ui-accent no-underline">{v.ten.clone()}</A><span class="block text-xs text-ui-muted">{v.ma.clone()}</span></td>

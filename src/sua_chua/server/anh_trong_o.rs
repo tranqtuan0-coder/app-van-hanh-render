@@ -53,14 +53,11 @@ pub fn khac_nhau(truoc: &[Vec<String>], sau: &[Vec<String>], tru: &[(u32, u32)])
 /// Đọc Sheet, chọn các ô có ảnh chưa đặt, ảnh mới trước. Ô có chữ khác link của app thì đánh dấu để ghi link như cũ.
 pub async fn lay(main: &PgPool, g: &Google, s: &store::Settings) -> Result<ViecAnh, SyncError> {
     let loi = super::sync::db_err;
-    let tab = g.resolve_tab(&s.sheet_id, &s.tab_name).await?.title;
-    let rows = g.read(&s.sheet_id, &tab).await?;
-    let (cols, add) = sheet_map::plan_headers(rows.first().map_or(&[][..], |r| r));
-    if let Some(m) = sheet_map::missing_message(&add) {
-        return Err(SyncError::Msg(m));
-    }
+    let tab = g.resolve_tab(&s.nguon.sheet_id, &s.nguon.tab).await?.title;
+    let rows = g.read(&s.nguon.sheet_id, &tab).await?;
+    let cols = super::nguon::nhan_cot(&rows, &s.nguon).map_err(SyncError::Msg)?;
     let data = repo::data(main);
-    let dong = super::sync::match_sheet(&data, rows.get(1..).unwrap_or_default(), &cols).await.map_err(loi)?.rows;
+    let dong = super::sync::match_sheet(&data, &rows, &cols).await.map_err(loi)?.rows;
     type R = (String, String, Vec<Uuid>, Vec<String>, bool);
     // Còn ảnh đang chờ lên Drive thì đợi đủ rồi đặt một lần
     let cho: Vec<R> = sqlx::query_as(

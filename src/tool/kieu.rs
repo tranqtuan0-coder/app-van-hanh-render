@@ -109,6 +109,8 @@ pub struct CotMoi {
 pub struct CauHinh {
     pub chinh: String,
     pub phu: BTreeMap<String, CauHinhPhu>,
+    /// Bảng tổng số lượng → cột số lượng. Bảng không có ở đây = bảng chi tiết, mỗi dòng một món
+    pub loai_bang: BTreeMap<String, usize>,
     pub dich: Dich,
     pub ten_bang_moi: String,
     pub cot_moi: Option<Vec<CotMoi>>,
@@ -122,6 +124,8 @@ pub enum Lenh {
     Chinh(String),
     TieuDe(String, usize),
     BoNguon(String),
+    /// Bảng này là bảng tổng số lượng, số lượng ở cột này; `None` = bảng chi tiết từng món
+    LoaiBang(String, Option<usize>),
     Cap(String, Vec<Cap>),
     Quyet(String, usize, Option<Quyet>),
     /// Cùng món cho mọi dòng gần giống chưa duyệt có lý do này (rỗng = mọi lý do)
@@ -149,6 +153,9 @@ pub struct NguonXem {
     pub tieu_de: usize,
     /// (vị trí, tên); cột không có tên thì "Cột C"
     pub cot: Vec<(usize, String)>,
+    /// Cột app đoán là số lượng
+    #[serde(default)]
+    pub cot_sl: usize,
     pub dau: Vec<Vec<String>>,
     /// 10 dòng đầu, để chọn dòng tiêu đề
     pub dong_dau: Vec<String>,
@@ -171,6 +178,9 @@ pub struct Phien {
     pub nguon: Vec<NguonXem>,
     pub chinh: String,
     pub phu: Vec<PhuXem>,
+    /// Bảng tổng số lượng → cột số lượng
+    #[serde(default)]
+    pub loai_bang: BTreeMap<String, usize>,
     pub dich: Dich,
     pub co_sua_tay: usize,
     pub mau: Vec<(String, String)>,
@@ -223,6 +233,43 @@ pub struct LocSo {
     pub ly_do: String,
     /// Từ 1
     pub trang: usize,
+    /// Đối chiếu số lượng: chỉ xem nhóm này (vị trí trong `SO_LUONG`), và trang từ 1
+    #[serde(default)]
+    pub sl: Option<usize>,
+    #[serde(default)]
+    pub sl_trang: usize,
+}
+
+/// Các nhóm của phần đối chiếu số lượng.
+pub const SO_LUONG: [&str; 4] = ["Đủ", "Thiếu", "Dư", "Chưa ghi số lượng"];
+
+/// Một dòng của bảng tổng số lượng và các món của bảng chi tiết thuộc dòng đó.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct DongSl {
+    pub dong: usize,
+    pub ten: Vec<String>,
+    pub ghi: String,
+    /// Số món đã nhận ra
+    pub co: usize,
+    /// Số món gần giống dòng này, chưa duyệt
+    pub cho: usize,
+    /// Số món trừ số ghi; `None` = ô số lượng trống hoặc không phải số
+    pub lech: Option<f64>,
+    /// ID (hoặc cột riêng nhất) của từng món
+    pub mon: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct SlXem {
+    /// Theo thứ tự `SO_LUONG`
+    pub dem: [usize; 4],
+    pub tong_ghi: f64,
+    pub tong_co: usize,
+    /// Tên cột lấy làm `mon`
+    pub cot_mon: String,
+    /// Số dòng sau khi lọc
+    pub tong: usize,
+    pub dong: Vec<DongSl>,
 }
 
 /// Một dòng ở bước So sánh. `chinh`, `phu` là các ô ở những cột đã khớp, cùng thứ tự; `khac` = ô nào khác nhau.
@@ -251,6 +298,9 @@ pub struct SoXem {
     pub cot: Vec<String>,
     pub dong: Vec<DongSo>,
     pub du: bool,
+    /// Có khi một bên là bảng tổng số lượng, bên kia là bảng chi tiết
+    #[serde(default)]
+    pub sl: Option<SlXem>,
 }
 
 /// Một ô khác nhau ở bước Điền.

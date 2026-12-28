@@ -28,6 +28,7 @@ pub enum IconKind {
     Wrench,
     Box,
     Chart,
+    QuetMa,
 }
 
 impl IconKind {
@@ -60,6 +61,7 @@ impl IconKind {
             IconKind::Wrench => "M14.7 6.3a4 4 0 0 0-5.4 5.2L3 17.8 6.2 21l6.3-6.3a4 4 0 0 0 5.2-5.4l-2.6 2.6-2.4-.6-.6-2.4z",
             IconKind::Energy => "M13 2L4 14h7l-1 8 9-12h-7z",
             IconKind::Box => "M12 3l8 4.5v9L12 21l-8-4.5v-9z M4 7.5l8 4.5 8-4.5 M12 12v9",
+            IconKind::QuetMa => "M4 8V4h4 M16 4h4v4 M20 16v4h-4 M8 20H4v-4 M8 8h3v3H8z M13 8h3v3h-3z M8 13h3v3H8z M13 13h3v3h-3z",
             IconKind::Chart => "M4 20V4 M4 20h16 M8 16v-5 M12 16V7 M16 16v-8",
             IconKind::Banquet => "M5 14a7 7 0 0 1 14 0 M12 7V5 M3 14h18 M2 18h20",
         }

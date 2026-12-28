@@ -48,7 +48,6 @@ fn ChonViec(mau: String, ma: String) -> impl IntoView {
                             Ok(k) => k,
                             Err(e) => return bao(err_text(&e)).into_any(),
                         };
-                        let trong = k.form.is_empty() && k.tu_tao.is_empty() && k.loi.is_empty();
                         view! {
                             <div class="rounded-xl border border-ui-line bg-ui-bg px-4 py-3">
                                 <p class="m-0 break-all text-lg font-bold" data-testid="ma-quet">{k.ma}</p>
@@ -56,13 +55,13 @@ fn ChonViec(mau: String, ma: String) -> impl IntoView {
                                 {(!k.mau.is_empty()).then(|| view! { <p class="m-0 mt-1 text-xs text-ui-muted">{k.mau}</p> })}
                             </div>
                             {(!k.loi.is_empty()).then(|| bao(k.loi))}
-                            {trong.then(|| bao("Tài khoản này chưa có quyền dùng form nào của mã.".into()))}
                             {k.form.into_iter().map(|(ten, href)| view! { <a class=NUT href=href rel="external">{ten}</a> }).collect_view()}
                             {k.tu_tao.into_iter().map(|(id, ten, _)| view! { <a class=NUT href=khoa.with_value(|k| format!("{}&f={id}", duong(&k.0, &k.1))) rel="external" data-testid="mo-form">{ten}</a> }).collect_view()}
                             {(k.can_dang_nhap > 0).then(|| view! {
                                 <p class="m-0 text-center text-sm text-ui-ink-3">{format!("Còn {} form cần đăng nhập", k.can_dang_nhap)}</p>
                                 <a class=NUT_2 href=khoa.with_value(|k| dang_nhap(&k.0, &k.1)) rel="external">"Đăng nhập để thấy thêm"</a>
                             })}
+                            {k.da_dang_nhap.then(|| view! { <a class=NUT_2 href="/quet-ma" rel="external">"Quét mã khác"</a> })}
                             {k.da_dang_nhap.then(|| view! { <a class="text-center text-sm text-ui-ink-3" href="/" rel="external">"Về trang chủ"</a> })}
                         }.into_any()
                     })}

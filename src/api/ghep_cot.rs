@@ -72,6 +72,29 @@ pub struct GhepXem {
     pub mat: Vec<String>,
 }
 
+/// Một tab Google Sheet mà Admin chọn làm nguồn (Hồ sơ, Sửa chữa).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct NguonFile {
+    pub sheet: String,
+    pub tab: String,
+    /// Hàng tiêu đề, đếm từ 1; 0 = app tự tìm
+    pub hang: i32,
+    /// `Ghep` dạng JSON; rỗng = theo tên cột quen
+    pub ghep: String,
+}
+
+/// Các tab của file, hàng tiêu đề và các cột của tab đang chọn.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TabCotXem {
+    pub tabs: Vec<String>,
+    /// Tab đang chọn; rỗng = trong file không có tab đã ghi, phải chọn lại
+    pub tab: String,
+    pub hang: i32,
+    pub xem: GhepXem,
+}
+
 impl GhepXem {
     /// Tên các nội dung bắt buộc chưa chọn cột, và nội dung chọn tính trên app mà chưa đủ số để tính.
     pub fn thieu(&self, g: &Ghep) -> Vec<String> {

@@ -9,6 +9,7 @@ mod khac_ten;
 mod lich_su;
 mod ma_trung;
 pub mod ma_qr;
+pub mod quet_ma;
 mod so_sanh;
 pub mod sua_muc;
 

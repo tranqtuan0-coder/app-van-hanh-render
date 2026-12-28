@@ -20,10 +20,11 @@ use super::{doc, ghi, loi_he_thong, NHOM};
 use crate::server::auth::users::AuthUser;
 use crate::server::databases::routing;
 use crate::server::import::text::{clean, khoa_id, SoId};
+use crate::api::sheet_sources::VAT_TU;
 use crate::api::nhieu_bang::{TabXem, TepXem};
 use crate::server::nhieu_bang;
 use crate::server::sheets::GoogleApp;
-use crate::vat_tu::api::{HaiTen, KetQuaDoc, LOAI, TINH_TRANG};
+use crate::vat_tu::api::{HaiTen, KetQuaDoc, TabVao, LOAI, TINH_TRANG};
 use crate::vat_tu::logic::{doc_so, gon};
 
 const DONG_TOI_DA: usize = 20_000;
@@ -162,16 +163,16 @@ pub fn kieu_bang(tab: &str, luoi: &[Vec<String>]) -> Result<(usize, Cot, &'stati
         .enumerate()
         .map(|(i, d)| (i, cot(d)))
         .find(|(_, c)| c.ma.is_some() && (c.ten.is_some() || c.ngay.is_some()))
-        .ok_or("Không thấy cột mã (ID HANG, Mã vật tư) và cột tên (Tên vật tư, Tên thiết bị) trong 15 dòng đầu.")?;
+        .ok_or("Chọn cột cho Mã vật tư và Tên vật tư.")?;
     let du = c.ngay.is_some() && c.kho.is_some();
     let kieu = if c.so_dem.is_some() {
         if !du || c.ten.is_none() {
-            return Err("Bảng kiểm kê phải có đủ cột tên, số đếm, ngày kiểm kê và vị trí kho.".into());
+            return Err("Bảng kiểm kê cần chọn đủ cột: Tên vật tư, Số đếm, Ngày, Kho.".into());
         }
         "Kiểm kê"
     } else if c.ngay.is_some() && (c.so_nhap.or(c.so_xuat).is_some() || c.so_luong.is_some()) {
         if c.kho.is_none() {
-            return Err("Bảng nhập, xuất phải có cột kho.".into());
+            return Err("Bảng nhập, xuất cần chọn cột Kho.".into());
         }
         let ten_ngay = c.ngay.and_then(|n| luoi[dau].get(n)).map(String::as_str).unwrap_or_default();
         match (c.so_nhap, c.so_xuat) {
@@ -188,7 +189,7 @@ pub fn kieu_bang(tab: &str, luoi: &[Vec<String>]) -> Result<(usize, Cot, &'stati
     } else if c.ten.is_some() {
         "Danh mục"
     } else {
-        return Err("Không thấy cột tên (Tên vật tư, Tên thiết bị) hoặc cột số lượng.".into());
+        return Err("Chọn cột cho Tên vật tư hoặc Số lượng.".into());
     };
     Ok((dau, c, kieu))
 }
@@ -211,15 +212,27 @@ pub fn loai_cua(tab: &str, luoi: &[Vec<String>]) -> &'static str {
 }
 
 pub fn nhan_tab(tab: &str, luoi: &[Vec<String>]) -> TabXem {
+    use crate::server::ghep_cot;
+    let can = ghep_cot::cot_can(VAT_TU);
     match kieu_bang(tab, luoi) {
         Ok((dau, _, kieu)) => TabXem {
             ten: tab.into(),
             kieu: kieu.into(),
             hang: dau + 1,
-            kem: BTreeMap::from([("loai".to_string(), goi_y_loai(tab, &luoi[dau]).to_string())]),
+            kem: BTreeMap::from([
+                ("loai".to_string(), goi_y_loai(tab, &luoi[dau]).to_string()),
+                ("cot".to_string(), serde_json::to_string(&ghep_cot::xem(can, VAT_TU, luoi, dau + 1, &Default::default())).unwrap_or_default()),
+            ]),
             ..Default::default()
         },
-        Err(loi) => TabXem::khong_lay(tab, loi),
+        // Tên cột khác tên quen: người dùng chọn cột
+        Err(_) => {
+            let mut x = crate::server::xem_tab_nguon::nhan_ghep(VAT_TU, &can, tab, luoi);
+            if x.loi.is_empty() {
+                x.kem.insert("loai".into(), goi_y_loai(tab, &luoi[x.hang - 1]).into());
+            }
+            x
+        }
     }
 }
 
@@ -551,24 +564,27 @@ pub async fn nguon_tab(user: &AuthUser, links: &str) -> Result<Vec<TepXem>, Serv
     nguon_voi(crate::server::db::pool(), user.id, crate::api::sheet_sources::VAT_TU, links, nhan).await.map_err(loi_he_thong)
 }
 
-/// `chon`: (link, tên tab, loại của vật tư mới).
-pub async fn doc(user: &AuthUser, chon: &[(String, String, String)], cung: &[String], ghi: bool) -> Result<KetQuaDoc, ServerFnError> {
+pub async fn doc(user: &AuthUser, chon: &[TabVao], cung: &[String], ghi: bool) -> Result<KetQuaDoc, ServerFnError> {
     let hong = |message: String| Ok(KetQuaDoc { message, ..Default::default() });
     if chon.is_empty() || chon.len() > TAB_TOI_DA {
         return hong(format!("Chọn từ 1 đến {TAB_TOI_DA} tab."));
     }
-    if chon.iter().any(|(_, _, l)| !LOAI.iter().any(|x| x.0 == l)) {
+    if chon.iter().any(|t| !LOAI.iter().any(|x| x.0 == t.loai)) {
         return hong("Chọn loại.".into());
     }
-    let nhieu_file = chon.iter().any(|c| c.0 != chon[0].0);
+    let nhieu_file = chon.iter().any(|c| c.link != chon[0].link);
     let (mut ds, mut cac_ten) = (Vec::new(), Vec::new());
-    for (k, (link, tab, loai)) in chon.iter().enumerate() {
+    for (k, TabVao { link, tab, loai, hang, ghep }) in chon.iter().enumerate() {
         crate::server::tien_do::bao(&format!("Đang đọc tab {tab}"), k, chon.len());
         let (file, luoi) = match nhieu_bang::doc(crate::server::db::pool(), KHOA, user.id, link, tab).await {
             Ok(x) => x,
             Err(e) => return hong(e),
         };
         let ten = if nhieu_file { format!("{file} › {tab}") } else { tab.clone() };
+        let luoi = match crate::server::ghep_cot::ap(luoi, VAT_TU, *hang, ghep) {
+            Ok(l) => l,
+            Err(_) => return hong(format!("Tab {ten}: cột đã chọn không còn trong file. Bỏ file rồi đưa lại để chọn cột.")),
+        };
         match phan_tich(tab, loai, &luoi, crate::server::auto_plan::today_vn()) {
             Ok(mut b) => {
                 b.bo.iter_mut().for_each(|x| x.0 = ten.clone());
@@ -669,6 +685,17 @@ mod tests {
         for (tab, dau) in [("NHẬP XUẤT", &["MÃ", "NGÀY", "SL", "KHO"][..]), ("NHẬP", &["MÃ", "NGÀY", "SL"][..]), ("X", &["TÊN VẬT TƯ"][..])] {
             assert!(!nhan_tab(tab, &luoi(&[dau])).loi.is_empty());
         }
+    }
+
+    /// Tên cột đặt kiểu nào cũng lấy được khi người dùng đã chọn cột; cột không chọn thì không đọc nhầm.
+    #[test]
+    fn ten_cot_rieng_thi_chon_cot() {
+        let l = luoi(&[&["Danh sách 2026"], &["Ký hiệu", "Món đồ", "Ghi chú", "ID"], &["B-1", "Ổ cắm", "để tủ 3", "99"]]);
+        let t = nhan_tab("Tổng hợp", &l);
+        assert_eq!((t.loi.as_str(), t.hang, t.kem["loai"].as_str(), t.kem.contains_key("cot")), ("", 2, "VT", true));
+        let ghep: crate::api::ghep_cot::Ghep = [("ID HANG", "Ký hiệu"), ("TÊN VẬT TƯ", "Món đồ"), ("GHI CHÚ", "")].map(|(a, b)| (a.to_string(), b.to_string())).into();
+        let b = phan_tich("Tổng hợp", "VT", &crate::server::ghep_cot::ap(l, VAT_TU, 2, &ghep).unwrap(), nay()).unwrap();
+        assert_eq!((b.muc.len(), b.muc[0].ma.as_str(), b.muc[0].ten.as_str(), b.muc[0].ghi_chu.as_str()), (1, "B-1", "Ổ cắm", ""));
     }
 
     #[test]

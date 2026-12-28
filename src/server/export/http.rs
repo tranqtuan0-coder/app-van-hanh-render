@@ -164,10 +164,12 @@ async fn respond(headers: HeaderMap, dataset: Dataset, mut p: ExportParams) -> R
         _ => return text_error(StatusCode::BAD_REQUEST, "Định dạng không hợp lệ (chọn csv hoặc xlsx)."),
     };
 
-    let (table, base_name) = match build(pool, dataset, &p).await {
+    let (mut table, base_name) = match build(pool, dataset, &p).await {
         Ok(result) => result,
         Err(e) => return error_response(e),
     };
+    use crate::giao_dien::{LOAI, NHOM, TAN_SUAT, VI_TRI};
+    crate::giao_dien::dau_tai_ve(&mut table.headers, &[("ID THIẾT BỊ", "equipment:ID THIẾT BỊ"), ("TÊN THIẾT BỊ", "equipment:TÊN THIẾT BỊ"), ("NHÓM THIẾT BỊ", NHOM), ("LOẠI THIẾT BỊ", LOAI), ("VỊ TRÍ", VI_TRI), ("TẦN SUẤT BẢO TRÌ", TAN_SUAT)]);
     send(pool, user.id, &user.username, dataset.code(), &base_name, table, xlsx, &p).await
 }
 

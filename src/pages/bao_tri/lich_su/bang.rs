@@ -209,8 +209,8 @@ pub fn BangLichSu(data: HistoryPageData, q: PlanQueryHandle, on_edit: Callback<H
                     <thead>
                         <tr>
                             <th scope="col" class=format!("{TH} w-[9%]")>"Ngày"</th>
-                            <th scope="col" class=format!("{TH} w-[8.75rem]")>"ID"</th>
-                            <th scope="col" class=format!("{TH} w-[13%]")>"Tên thiết bị"</th>
+                            <th scope="col" class=format!("{TH} w-[8.75rem]")>{crate::giao_dien::cot_tb("ID THIẾT BỊ", "ID")}</th>
+                            <th scope="col" class=format!("{TH} w-[13%]")>{crate::giao_dien::cot_tb("TÊN THIẾT BỊ", "Tên thiết bị")}</th>
                             <th scope="col" class=format!("{TH} w-[9%]")>{crate::giao_dien::ten_cot(crate::giao_dien::LOAI, "Loại")}</th>
                             <th scope="col" class=format!("{TH} w-[10%]")>{crate::giao_dien::ten_cot(crate::giao_dien::NHOM, "Nhóm")}</th>
                             <th scope="col" class=format!("{TH} w-[8%]")>"Hình thức"</th>

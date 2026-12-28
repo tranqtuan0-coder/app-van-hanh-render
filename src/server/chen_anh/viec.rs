@@ -115,7 +115,7 @@ pub async fn mo_drive(p: &PgPool, me: Uuid, link: &str, de_ghi: bool) -> Result<
 
 /// Google Sheet này có đang là nguồn đồng bộ của app không.
 async fn noi_voi_app(p: &PgPool, id: &str) -> Result<bool, sqlx::Error> {
-    sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM sheet_sources WHERE sheet_id = $1) OR EXISTS (SELECT 1 FROM ho_so_settings WHERE sheet_id = $1) OR EXISTS (SELECT 1 FROM facility_repair_settings WHERE sheet_id = $1)")
+    sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM sheet_sources WHERE sheet_id = $1) OR EXISTS (SELECT 1 FROM ho_so_settings WHERE $1 IN (sheet_id, hd_sheet_id)) OR EXISTS (SELECT 1 FROM facility_repair_settings WHERE sheet_id = $1)")
         .bind(id)
         .fetch_one(p)
         .await

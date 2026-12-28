@@ -217,7 +217,7 @@ pub fn FormSuaChua(
                 </div>
                 <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
                     <label class=LABEL>
-                        <span>"Tên thiết bị"</span>
+                        <span>{crate::giao_dien::cot_tb("TÊN THIẾT BỊ", "Tên thiết bị")}</span>
                         <input
                             type="text"
                             readonly=true
@@ -227,7 +227,7 @@ pub fn FormSuaChua(
                         />
                     </label>
                     <label class=LABEL>
-                        <span>"Vị trí"</span>
+                        <span>{crate::giao_dien::ten_cot(crate::giao_dien::VI_TRI, "Vị trí")}</span>
                         <input type="text" readonly=true tabindex="-1" class=READONLY prop:value=move || location().unwrap_or_default() />
                     </label>
                 </div>

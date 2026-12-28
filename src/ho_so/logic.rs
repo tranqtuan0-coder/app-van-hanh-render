@@ -362,7 +362,14 @@ pub(super) fn can_cua(cot: &[CotHoSo]) -> Vec<CotCan> {
 
 /// Các nội dung app cần của Danh mục hồ sơ, để người dùng ghép cột.
 pub fn cot_can() -> Vec<CotCan> {
-    can_cua(&COT)
+    let mut ds = can_cua(&COT);
+    // Tên chung chung: chỉ để đề nghị sẵn ở phần ghép cột, không tự nhận khi chưa ghép
+    for (khoa, them) in [("Danh mục", &["ten", "ten ho so"][..]), ("Ngày kết thúc", &["hieu luc", "hieu luc den", "het han", "ngay het han"])] {
+        if let Some(c) = ds.iter_mut().find(|c| c.khoa == khoa) {
+            c.khac.extend(them.iter().map(|t| t.to_string()));
+        }
+    }
+    ds
 }
 
 /// Đọc cột theo tên tiêu đề (không phân biệt dấu/hoa thường). Thiếu cột bắt buộc thì báo tên các cột thiếu.

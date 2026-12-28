@@ -78,7 +78,7 @@ pub fn KiemKePage() -> impl IntoView {
                                     {move || mo.get().then(|| view! {
                                         <div class="px-1.5 pb-1.5 md:overflow-x-auto">
                                             <table class="w-full border-collapse text-[0.8125rem] max-md:block md:min-w-[68rem]">
-                                                <thead class="text-xs text-ui-muted max-md:hidden"><tr>{["Ảnh", "Vật tư", "ĐVT", "Đầu tháng", "Nhập", "Xuất", "Theo sổ", "Đếm được", "Lệch", "Tình trạng", "Người kiểm"].map(|t| view! { <th scope="col" class=format!("{DAU_COT} whitespace-nowrap")>{t}</th> }).collect_view()}</tr></thead>
+                                                <thead class="text-xs text-ui-muted max-md:hidden"><tr>{["Ảnh", crate::giao_dien::cot_vt("TÊN VẬT TƯ", "Vật tư"), crate::giao_dien::cot_vt("DVT", "ĐVT"), "Đầu tháng", "Nhập", "Xuất", "Theo sổ", "Đếm được", "Lệch", "Tình trạng", "Người kiểm"].map(|t| view! { <th scope="col" class=format!("{DAU_COT} whitespace-nowrap")>{t}</th> }).collect_view()}</tr></thead>
                                                 <tbody class="max-md:block">{ds.get_value().into_iter().map(|d| view! { <Dong d kho=kho_ghi ghi toasts /> }).collect_view()}</tbody>
                                             </table>
                                         </div>

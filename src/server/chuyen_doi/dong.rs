@@ -105,7 +105,8 @@ fn cham(a: &[O], b: &[O], nang: &[f64], dong: usize) -> UngVien {
 }
 
 /// So từng dòng bảng dữ liệu với bảng cần điền kết quả theo các cặp cột (chính, phụ). Dòng phụ trống hết ở các cột này thì bỏ qua.
-pub fn ghep(chinh: &Bang, phu: &Bang, cot: &[(usize, usize)]) -> Vec<KetQua> {
+/// `nhieu` = một dòng chính nhận nhiều dòng phụ (bảng tổng số lượng và bảng chi tiết).
+pub fn ghep(chinh: &Bang, phu: &Bang, cot: &[(usize, usize)], nhieu: bool) -> Vec<KetQua> {
     let lay = |r: &Vec<String>, j: usize| O::moi(r.get(j).map(String::as_str).unwrap_or_default());
     let a: Vec<Vec<O>> = chinh.iter().map(|r| cot.iter().map(|c| lay(r, c.0)).collect()).collect();
     let b: Vec<Vec<O>> = phu.iter().map(|r| cot.iter().map(|c| lay(r, c.1)).collect()).collect();
@@ -181,6 +182,9 @@ pub fn ghep(chinh: &Bang, phu: &Bang, cot: &[(usize, usize)]) -> Vec<KetQua> {
         });
     }
 
+    if nhieu {
+        return ra;
+    }
     let mut nhan: HashMap<usize, usize> = HashMap::new();
     for k in ra.iter().filter(|k| k.nhom == Nhom::Giong) {
         *nhan.entry(k.chinh.unwrap_or_default()).or_default() += 1;
@@ -214,7 +218,7 @@ mod tests {
     }
 
     fn mot(r: [&str; 3]) -> KetQua {
-        ghep(&chinh(), &b(&[r]), COT).remove(0)
+        ghep(&chinh(), &b(&[r]), COT, false).remove(0)
     }
 
     #[test]
@@ -254,21 +258,28 @@ mod tests {
     #[test]
     fn hai_dong_phu_cung_nhan_mot_dong_chinh() {
         let q = ["Quạt hút mái", "380V", "Cái"];
-        let k = ghep(&chinh(), &b(&[q, q]), COT);
+        let k = ghep(&chinh(), &b(&[q, q]), COT, false);
         assert!(k.iter().all(|k| k.nhom == Nhom::GanGiong && k.ly_do == vec![LyDo::HaiDongCungNhan]));
     }
 
     #[test]
+    fn mot_dong_tong_nhan_nhieu_dong_chi_tiet() {
+        let q = ["Quạt hút mái", "380V", "Cái"];
+        let k = ghep(&chinh(), &b(&[q, q, q]), COT, true);
+        assert!(k.len() == 3 && k.iter().all(|k| k.nhom == Nhom::Giong && k.chinh == Some(4)));
+    }
+
+    #[test]
     fn mon_moi_la_khac_va_dong_trong_bo_qua() {
-        let k = ghep(&chinh(), &b(&[["", " ", ""], ["Máy phun tuyết", "1500w", ""]]), COT);
+        let k = ghep(&chinh(), &b(&[["", " ", ""], ["Máy phun tuyết", "1500w", ""]]), COT, false);
         assert_eq!(k.len(), 1);
         assert_eq!((k[0].phu, k[0].nhom, k[0].chinh), (1, Nhom::Khac, None));
     }
 
     #[test]
     fn bang_trong_khong_loi() {
-        assert!(ghep(&[], &[], COT).is_empty());
-        assert_eq!(ghep(&[], &b(&[["Quạt", "", ""]]), COT)[0].nhom, Nhom::Khac);
-        assert_eq!(ghep(&chinh(), &b(&[["Quạt", "", ""]]), &[]).len(), 0);
+        assert!(ghep(&[], &[], COT, false).is_empty());
+        assert_eq!(ghep(&[], &b(&[["Quạt", "", ""]]), COT, false)[0].nhom, Nhom::Khac);
+        assert_eq!(ghep(&chinh(), &b(&[["Quạt", "", ""]]), &[], false).len(), 0);
     }
 }

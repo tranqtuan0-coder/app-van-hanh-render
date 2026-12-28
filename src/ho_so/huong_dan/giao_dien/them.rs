@@ -147,7 +147,7 @@ fn Form(o: Option<HdOptions>, row: Option<HdRow>, co_nhom: bool, on_close: Callb
 
     let fields = if is_new {
         view! {
-            <label for="hd-ten">"Tên hướng dẫn *"</label>
+            <label for="hd-ten">{crate::giao_dien::them(crate::giao_dien::cot_hd("Tên hướng dẫn", "Tên hướng dẫn"), " *")}</label>
             <input id="hd-ten" class="hd-in" type="text" maxlength="150" prop:value=move || name.get() on:input=move |ev| name.set(event_target_value(&ev)) />
             {co_nhom.then(|| view! {
                 <label>{format!("{} *", crate::giao_dien::ten_cot(crate::giao_dien::NHOM_HUONG_DAN, "Nhóm"))}</label>
@@ -172,13 +172,13 @@ fn Form(o: Option<HdOptions>, row: Option<HdRow>, co_nhom: bool, on_close: Callb
     view! {
         <div class="hd-fg">
             {fields}
-            <label for="hd-pb">"Phiên bản"</label>
+            <label for="hd-pb">{crate::giao_dien::cot_hd("Phiên bản", "Phiên bản")}</label>
             <input id="hd-pb" class="hd-in hd-short" type="text" maxlength="30" placeholder="VD: v1" prop:value=move || version.get() on:input=move |ev| version.set(event_target_value(&ev)) />
             {is_new.then(|| view! {
-                <label for="hd-gc">"Ghi chú"</label>
+                <label for="hd-gc">{crate::giao_dien::cot_hd("Ghi chú", "Ghi chú")}</label>
                 <input id="hd-gc" class="hd-in" type="text" maxlength="300" prop:value=move || note.get() on:input=move |ev| note.set(event_target_value(&ev)) />
             })}
-            <label>"File *"</label>
+            <label>{crate::giao_dien::them(crate::giao_dien::cot_hd("File", "File"), " *")}</label>
             <div class="hd-file">
                 <label class="hd-btn hd-pick">
                     "Chọn file / chụp ảnh"

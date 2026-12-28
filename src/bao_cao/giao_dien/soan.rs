@@ -14,7 +14,7 @@ use super::trinh_chieu::TrinhChieu;
 use super::trang_thai::Soan;
 use crate::bao_cao::api::{baocao_cap_nhat, baocao_luu, baocao_luu_mau, baocao_mo_dau, baocao_nguon, MoDau};
 use crate::bao_cao::ket_hop::KetHop;
-use crate::bao_cao::kieu::{KyBaoCao, SoVoi};
+use crate::bao_cao::kieu::KyBaoCao;
 use crate::components::toast::Toasts;
 use crate::components::ui::{err_text, errors_visible, Dialog, DialogActions, LoadError};
 use crate::state::UserContext;

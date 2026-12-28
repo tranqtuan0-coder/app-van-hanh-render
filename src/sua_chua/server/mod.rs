@@ -4,6 +4,7 @@ pub mod anh_trong_o;
 pub mod auth;
 pub mod google;
 pub mod http;
+pub mod nguon;
 pub mod repo;
 pub mod service;
 pub mod store;

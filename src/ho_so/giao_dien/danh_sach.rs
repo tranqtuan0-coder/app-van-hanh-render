@@ -141,7 +141,7 @@ fn ListBody(v: ListView, add: RwSignal<Option<String>>, loc: Loc) -> impl IntoVi
         </div>
         <div class="hs-list">
             <div class="hs-cols">
-                <span>"STT"</span><span>"Danh mục"</span><span>{crate::giao_dien::ten_cot(crate::giao_dien::LOAI_HO_SO, "Loại")}</span><span>"Tần suất"</span><span>"Hiệu lực đến"</span><span>"Tình trạng"</span><span></span>
+                <span>"STT"</span><span>{crate::giao_dien::cot_hs("Danh mục", "Danh mục")}</span><span>{crate::giao_dien::ten_cot(crate::giao_dien::LOAI_HO_SO, "Loại")}</span><span>{crate::giao_dien::cot_hs("Tần suất", "Tần suất")}</span><span>{crate::giao_dien::cot_hs("Ngày kết thúc", "Ngày kết thúc")}</span><span>"Tình trạng"</span><span></span>
             </div>
             {move || {
                 let items = shown();

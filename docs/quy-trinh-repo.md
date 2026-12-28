@@ -295,6 +295,8 @@ Mọi chỗ nhận dữ liệu từ file hoặc Google Sheet phải:
 
 8. App có tính toán mà file không có cột đó: không từ chối file. Hỏi người dùng chọn "Tính trên app" hoặc "Bỏ qua" (người dùng 28/12/2026: "1 tạo thêm cột trên app để tính toán, 2 bỏ qua phần tính toán này. áp dụng cho toàn app"). Bỏ qua thì phần đó ẩn đi, không hiện số 0.
 9. Bộ lọc đúng chữ trong file (người dùng 28/12/2026: "bộ lọc tôi muốn lọc đúng tên trong file"; "ví dụ file tôi ghi là bộ phận. thì bộ lọc cũng phải ghi là bộ phận"). Các mục để lọc là giá trị có trong file; nhãn bộ lọc và đầu cột trong bảng là tên cột trong file: `giao_dien::ten_cot`, `giao_dien::tat_ca`.
+10. Đầu cột trong bảng, nhãn ô nhập, nhãn trang chi tiết, đầu cột file tải về: ghi theo tên cột trong file (người dùng 28/12/2026: "ảnh minh họa luôn luôn không được cố định tên từng cột"). Dùng `giao_dien::cot_tb`, `cot_vt`, `cot_hs`, `cot_hd`, `dau_tai_ve`.
+11. Tool nhận file một lần (Đổi ID, Đưa dữ liệu vào Vật tư) cũng phải cho chọn cột, không khóa tab vì tên cột.
 
 Không được:
 
@@ -305,8 +307,6 @@ Không được:
 Code dùng lại, không viết riêng: `src/server/ghep_cot.rs` (loại nguồn mới khai nội dung cần ở `cot_can`; nơi đọc Sheet gọi `ap_nguon` ngay sau khi đọc), `src/components/ui/ghep_cot.rs` (bảng chọn cột), `src/components/ui/o_chon_go.rs` (ô vừa chọn vừa gõ).
 
 Kiểm trước khi merge: đổi tên mọi cột trong file thử, thêm nguồn vẫn được; thêm xong đổi tên một cột nữa, app dừng và báo đúng tên.
-
-Chỗ cũ chưa theo quy tắc này: Sheet yêu cầu sửa chữa (`sua_chua/sheet_map.rs`). Đang ở `docs/viec-con-lai.md`.
 
 ## 6. Cách viết hướng dẫn trong docs (bắt buộc)
 

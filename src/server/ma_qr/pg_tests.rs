@@ -118,7 +118,8 @@ async fn quet_va_xem_truoc_khi_in() {
     assert!(q.form[0].1.starts_with("/sua-chua?bao-hong=") && q.form[1].1 == "/maintenance/history?them=TB-2");
     // Mở lại trong 1 phút: không ghi thêm. Không có quyền thì không thấy form
     assert_eq!(quet(&p, Some(&a), &ngan, "TB-2", &["bao_tri"]).await.unwrap().form.len(), 1);
-    assert!(quet(&p, Some(&a), &ngan, "TB-2", &[]).await.unwrap().form.is_empty());
+    let q = quet(&p, Some(&a), &ngan, "TB-2", &[]).await.unwrap();
+    assert!(q.form.is_empty() && q.loi.contains("chưa có quyền") && q.loi.contains("Báo sửa chữa, Ghi bảo trì"), "{}", q.loi);
     let q = quet(&p, Some(&a), &ngan, "TB-50", &["bao_sua"]).await.unwrap();
     assert!(q.loi.contains("Danh sách thiết bị") && q.form.is_empty());
     assert!(!quet(&p, Some(&a), &ngan, "TB-999", &["bao_sua"]).await.unwrap().loi.is_empty());
@@ -405,4 +406,44 @@ async fn thiet_bi_o_database_khac() {
     routing::set(THIET_BI, None);
     let k = k.unwrap();
     assert!(k.dat && k.muc.iter().any(|m| m.chi_tiet.starts_with("5 trên 60 mã")), "{:?}", k.muc);
+}
+
+/// Người dùng 28/12: Admin quét mã thấy "chưa có quyền dùng form", thật ra form tạo xong chưa được gắn vào mẫu.
+#[tokio::test]
+async fn form_tao_xong_quet_la_dung_duoc() {
+    let Some((p, a)) = dung().await else { return };
+    let mau_id = luu(&p, &a, "", "Mẫu", &CauHinh { form: vec![], ..cau_hinh() }, "").await.ma;
+    let ngan: String = sqlx::query_scalar("SELECT ma_ngan FROM qr_mau").fetch_one(&p).await.unwrap();
+    let q = quet(&p, Some(&a), &ngan, "TB-2", &["bao_sua"]).await.unwrap();
+    assert!(q.loi.contains("chưa có form nào") && !q.loi.contains("quyền"), "{}", q.loi);
+
+    // Lưu form là gắn luôn. Chưa chọn đăng nhập thì chỉ người có tài khoản mở được, tài khoản nào cũng vậy
+    let f = luu_form(&p, &a, &mau_id, "", "Kiểm máy", &cau_hinh_form(), "").await.ma;
+    let b = AuthUser { role: Role::Viewer, ..a.clone() };
+    for ai in [&a, &b] {
+        let q = quet(&p, Some(ai), &ngan, "TB-2", &[]).await.unwrap();
+        assert_eq!((q.loi.as_str(), q.tu_tao.len()), ("", 1));
+        assert_eq!(form_gui::mo(&p, Some(ai), &ngan, "TB-2", &f).await.unwrap().loi, "");
+    }
+    assert!(form_gui::mo(&p, None, &ngan, "TB-2", &f).await.unwrap().can_dang_nhap);
+    assert!(quet(&p, None, &ngan, "TB-2", &[]).await.unwrap().tu_tao.is_empty());
+    assert!(mau::doc_lai(&p, &a, &[], &mau_id, GOC).await.unwrap().ok, "vẫn đọc lại nguồn được");
+    // Sửa form không gắn thêm lần nữa
+    assert!(luu_form(&p, &a, &mau_id, &f, "Kiểm máy", &cau_hinh_form(), "").await.ok);
+    assert_eq!(quet(&p, Some(&a), &ngan, "TB-2", &[]).await.unwrap().tu_tao.len(), 1);
+
+    // Form tạo trước bản này, chưa gắn lần nào: migration gắn. Chạy lại không gắn đôi
+    const SUA: &str = include_str!("../../../migrations/0089_gan_form_qr.sql");
+    sqlx::raw_sql("DELETE FROM qr_ban WHERE ban > 1; UPDATE qr_mau SET ban = 1, cau_hinh = cau_hinh - 'form_tt'").execute(&p).await.unwrap();
+    assert!(!quet(&p, Some(&a), &ngan, "TB-2", &[]).await.unwrap().loi.is_empty());
+    for _ in 0..2 {
+        sqlx::raw_sql(SUA).execute(&p).await.unwrap();
+        assert_eq!(quet(&p, Some(&a), &ngan, "TB-2", &[]).await.unwrap().tu_tao.len(), 1);
+    }
+    assert_eq!(sqlx::query_scalar::<_, i64>("SELECT count(*) FROM qr_ban").fetch_one(&p).await.unwrap(), 2);
+
+    // Đã bỏ tick thì để yên
+    assert!(luu(&p, &a, &mau_id, "Mẫu", &CauHinh { form: vec![], ..cau_hinh() }, "").await.ok);
+    sqlx::raw_sql(SUA).execute(&p).await.unwrap();
+    assert!(quet(&p, Some(&a), &ngan, "TB-2", &[]).await.unwrap().tu_tao.is_empty());
 }

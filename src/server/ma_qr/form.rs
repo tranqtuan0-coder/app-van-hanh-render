@@ -216,8 +216,26 @@ pub async fn luu(pool: &PgPool, me: &AuthUser, id: &str, ten: &str, k: DaKiem, t
         (f, ban, if tu_ban.is_empty() { "sua" } else { "khoi_phuc" })
     };
     sqlx::query("INSERT INTO qr_form_ban (form_id, ban, mau_id, ten, cau_hinh, viec, tu_ban, nguoi) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)").bind(form).bind(ban).bind(k.mau).bind(ten).bind(Json(&k.cau_hinh)).bind(viec).bind(tu_ban).bind(&me.username).execute(&mut *tx).await?;
+    if id.is_empty() {
+        gan_vao_mau(&mut tx, k.mau, form, ten, &me.username).await?;
+    }
     tx.commit().await?;
     Ok(KetQua::xong(format!("Đã lưu form “{ten}”, bản {ban}."), form.to_string()))
+}
+
+/// Form mới lưu xong là quét thấy ngay (L068). Chưa chọn đăng nhập thì chỉ người có tài khoản mở được.
+async fn gan_vao_mau(c: &mut sqlx::PgConnection, mau: Uuid, form: Uuid, ten: &str, nguoi: &str) -> Result<(), sqlx::Error> {
+    let gan = FormGan { id: form.to_string(), ten: ten.into(), dang_nhap: None };
+    sqlx::query(
+        "WITH m AS (UPDATE qr_mau SET ban = ban + 1, nguoi = $3, luc = now(), cau_hinh = jsonb_set(cau_hinh, '{form_tt}', coalesce(cau_hinh->'form_tt', '[]') || $2) WHERE id = $1 RETURNING id, ban, ten, cau_hinh) \
+         INSERT INTO qr_ban (mau_id, ban, ten, cau_hinh, viec, nguoi) SELECT id, ban, ten, cau_hinh, 'sua', $3 FROM m",
+    )
+    .bind(mau)
+    .bind(Json(vec![gan]))
+    .bind(nguoi)
+    .execute(c)
+    .await?;
+    Ok(())
 }
 
 /// Xóa chỉ là đánh dấu: dữ liệu đã gửi và các bản vẫn còn.

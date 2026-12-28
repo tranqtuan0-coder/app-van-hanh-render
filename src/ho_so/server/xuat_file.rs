@@ -89,7 +89,21 @@ pub async fn export_handler(Query(q): Query<ExportQuery>, headers: HeaderMap) ->
     if list.problem.is_some() {
         return export::text_error(StatusCode::BAD_GATEWAY, "Chưa đọc được Google Sheet của Hồ sơ, thử lại sau.");
     }
-    let t = table(&list.rows, &q.tinh_trang, &q.loai, &q.tim);
+    let mut t = table(&list.rows, &q.tinh_trang, &q.loai, &q.tim);
+    crate::giao_dien::dau_tai_ve(
+        &mut t.headers,
+        &[
+            ("DANH MỤC", "hoso:Danh mục"),
+            ("LOẠI", crate::giao_dien::LOAI_HO_SO),
+            ("MỨC ĐỘ", "hoso:Mức độ ưu tiên"),
+            ("TẦN SUẤT", "hoso:Tần suất"),
+            ("HIỆU LỰC TỪ", "hoso:Ngày bắt đầu"),
+            ("HIỆU LỰC ĐẾN", "hoso:Ngày kết thúc"),
+            ("TÌNH TRẠNG", "hoso:Tình trạng"),
+            ("ĐƠN GIÁ", "hoso:Đơn giá"),
+            ("GHI CHÚ", "hoso:Ghi chú"),
+        ],
+    );
     let status = list.rows.iter().find(|r| r.status == q.tinh_trang).map(|r| r.label.clone()).unwrap_or_default();
     let log = ExportParams { status, type_label: q.loai.clone(), search: q.tim.clone(), ..Default::default() };
     export::send(crate::server::db::pool(), user.id, &user.username, DATASET_RECORDS, "danh-sach-ho-so", t, xlsx, &log).await

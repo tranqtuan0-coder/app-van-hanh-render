@@ -29,8 +29,8 @@ pub fn ThongTin(
                 <Dong label=crate::giao_dien::ten_cot(crate::giao_dien::NHOM, "Nhóm") value=Some(group_name) />
                 <Dong label=crate::giao_dien::ten_cot(crate::giao_dien::LOAI, "Loại") value=type_label />
                 <Dong label=crate::giao_dien::ten_cot(crate::giao_dien::VI_TRI, "Vị trí") value=location />
-                <Dong label="Mã tài sản" value=model_code />
-                <Dong label="Tần suất" value=Some(frequency_label) />
+                <Dong label=crate::giao_dien::cot_tb("MODEL", "Mã tài sản") value=model_code />
+                <Dong label=crate::giao_dien::ten_cot(crate::giao_dien::TAN_SUAT, "Tần suất") value=Some(frequency_label) />
             </dl>
         </section>
     }

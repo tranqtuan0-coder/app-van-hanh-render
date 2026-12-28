@@ -2,7 +2,7 @@
 //! kiểm tra dữ liệu + "Đồng bộ app" (Sheet → app) / "Đồng bộ sheet" (app → Sheet), và danh sách hạng mục dùng trong form báo sửa (S3: đã bỏ danh mục Khu vực; bảng `repair_areas` giữ nguyên dữ liệu cũ).
 
 use leptos::prelude::*;
-use crate::components::ui::err_text;
+use crate::components::ui::{err_text, KhungNguon};
 use leptos::task::spawn_local;
 
 use super::api::*;
@@ -50,8 +50,8 @@ pub fn SuaChuaSourcePanel(loaded: Resource<Result<SettingsView, ServerFnError>>,
 
 #[component]
 fn Form(v: SettingsView, reload: RwSignal<u32>, note: RwSignal<Option<(bool, String)>>) -> impl IntoView {
-    let sheet = RwSignal::new(v.sheet.clone());
-    let tab = RwSignal::new(v.tab.clone());
+    let nguon = RwSignal::new(v.nguon.clone());
+    let thieu = RwSignal::new(false);
     let folder = RwSignal::new(v.folder.clone());
     let interval = RwSignal::new(v.interval_minutes.map(|m| m.to_string()).unwrap_or_default());
     let busy = RwSignal::new(false);
@@ -62,12 +62,11 @@ fn Form(v: SettingsView, reload: RwSignal<u32>, note: RwSignal<Option<(bool, Str
         note.set(None);
         spawn_local(async move {
             let minutes = interval.get_untracked().parse::<i32>().ok();
-            let r = suachua_settings_save(sheet.get_untracked(), tab.get_untracked(), folder.get_untracked(), minutes).await;
+            let r = suachua_settings_save(nguon.get_untracked(), folder.get_untracked(), minutes).await;
             busy.set(false);
             match r {
                 Ok(s) => {
-                    sheet.set(s.sheet);
-                    tab.set(s.tab);
+                    nguon.set(s.nguon);
                     folder.set(s.folder);
                     note.set(Some((true, "Đã lưu. Bấm “Kiểm tra kết nối” để chắc chắn Sheet và thư mục đã chia sẻ đúng.".into())));
                     reload.update(|n| *n += 1);
@@ -77,8 +76,8 @@ fn Form(v: SettingsView, reload: RwSignal<u32>, note: RwSignal<Option<(bool, Str
         });
     };
     // Lưu chỉ sáng khi có thay đổi so với đã lưu
-    let goc = (v.sheet.clone(), v.tab.clone(), v.folder.clone(), v.interval_minutes.map(|m| m.to_string()).unwrap_or_default());
-    let doi = Memo::new(move |_| (sheet.get(), tab.get(), folder.get(), interval.get()) != goc);
+    let goc = (v.nguon.clone(), v.folder.clone(), v.interval_minutes.map(|m| m.to_string()).unwrap_or_default());
+    let doi = Memo::new(move |_| (nguon.get(), folder.get(), interval.get()) != goc);
     // "Kiểm tra dữ liệu" so theo cấu hình đã lưu: còn thay đổi chưa lưu thì nhắc Lưu, không gọi máy chủ (L031)
     let unsaved = move || {
         let changed = doi.get_untracked();
@@ -92,7 +91,7 @@ fn Form(v: SettingsView, reload: RwSignal<u32>, note: RwSignal<Option<(bool, Str
         note.set(None);
         lines.set(Vec::new());
         spawn_local(async move {
-            let r = suachua_settings_check(sheet.get_untracked(), tab.get_untracked(), folder.get_untracked()).await;
+            let r = suachua_settings_check(nguon.get_untracked(), folder.get_untracked()).await;
             busy.set(false);
             match r {
                 Ok(l) => lines.set(l),
@@ -103,6 +102,13 @@ fn Form(v: SettingsView, reload: RwSignal<u32>, note: RwSignal<Option<(bool, Str
     // "Kiểm tra dữ liệu" (người dùng chọn 2c, 21/12/2026): trước khi bấm, cả "Đồng bộ app" và "Đồng bộ sheet" đều mờ.
     // Kết quả nằm ở trang (không nằm trong Form) để bấm đồng bộ xong (tải lại số liệu) vẫn biết đã kiểm hay chưa.
     let data = expect_context::<DataCheckState>().0;
+    Effect::new(move |cu: Option<()>| {
+        nguon.track();
+        if cu.is_some() {
+            lines.set(Vec::new());
+            data.set(None);
+        }
+    });
     // Sửa ô nào thì kết quả kiểm tra cũ không còn đúng
     let edited = move || {
         lines.set(Vec::new());
@@ -176,7 +182,7 @@ fn Form(v: SettingsView, reload: RwSignal<u32>, note: RwSignal<Option<(bool, Str
     view! {
         <h3 class="text-sm font-semibold text-white">"Sửa chữa: Google Sheet và thư mục ảnh"</h3>
         <p class="mb-4 mt-1 text-sm text-slate-400">
-            "Mọi yêu cầu luôn lưu trong app và được ghi ra Google Sheet bên dưới theo mẫu tiêu đề của bộ phận (cột nhận theo tên tiêu đề, app không tự thêm cột). "
+            "Mọi yêu cầu luôn lưu trong app và được ghi ra Google Sheet bên dưới theo cột đã chọn (app không tự thêm cột). "
             "Dòng mới do người khác nhập vào Sheet (ví dụ Google Form) được nhập vào app, và ảnh lưu trong thư mục Drive riêng này. "
             "Chia sẻ cả Sheet và thư mục cho tài khoản dịch vụ dưới đây với quyền Người chỉnh sửa."
         </p>
@@ -185,15 +191,8 @@ fn Form(v: SettingsView, reload: RwSignal<u32>, note: RwSignal<Option<(bool, Str
                 "Tài khoản dịch vụ: "<span class="select-all font-mono text-cyan-200">{m}</span>
             </p>
         })}
-        <div class="grid gap-4 sm:grid-cols-2">
-            <div class="sm:col-span-2">
-                <label class=LABEL_CLASS for="sc-sheet">"Link hoặc ID Google Sheet"</label>
-                <input id="sc-sheet" class=INPUT_CLASS type="text" autocomplete="off" prop:value=move || sheet.get() on:input=move |ev| { sheet.set(event_target_value(&ev)); edited() } />
-            </div>
-            <div>
-                <label class=LABEL_CLASS for="sc-tab">"Tên tab"</label>
-                <input id="sc-tab" class=INPUT_CLASS type="text" autocomplete="off" prop:value=move || tab.get() on:input=move |ev| { tab.set(event_target_value(&ev)); edited() } />
-            </div>
+        <KhungNguon ten="Yêu cầu sửa chữa" id="sua-chua" doc_cot=|n| Box::pin(suachua_doc_cot(n)) n=nguon thieu=thieu khoa_lai=busy />
+        <div class="mt-4 grid gap-4 sm:grid-cols-2">
             <div>
                 <label class=LABEL_CLASS for="sc-interval">"Tự đồng bộ (đọc Sheet, nhập dòng mới)"</label>
                 <select id="sc-interval" class=INPUT_CLASS prop:value=move || interval.get() on:change=move |ev| { interval.set(event_target_value(&ev)); edited() }>
@@ -207,7 +206,7 @@ fn Form(v: SettingsView, reload: RwSignal<u32>, note: RwSignal<Option<(bool, Str
             </div>
         </div>
         <div class="mt-4 flex flex-wrap gap-3">
-            <button type="button" class=SUBMIT_CLASS disabled=move || busy.get() || !doi.get() on:click=save>{move || if busy.get() { "Đang xử lý…" } else { "Lưu" }}</button>
+            <button type="button" class=SUBMIT_CLASS disabled=move || busy.get() || !doi.get() || thieu.get() on:click=save>{move || if busy.get() { "Đang xử lý…" } else { "Lưu" }}</button>
             <button type="button" class=SECONDARY_CLASS disabled=move || busy.get() on:click=check>"Kiểm tra kết nối"</button>
             <span class="flex flex-wrap items-center gap-2 rounded-xl border border-white/10 p-1">
                 <button type="button" class=SMALL_BTN data-testid="kiem-tra-du-lieu" disabled=move || busy.get() on:click=check_data title="Đọc Sheet và so với dữ liệu trong app (không ghi gì)">"Kiểm tra dữ liệu"</button>

@@ -114,6 +114,34 @@ pub fn ten_cot(khoa: &str, goc: &'static str) -> &'static str {
     dang().cot.get(khoa).map_or(goc, |t| giu(t))
 }
 
+/// Đầu cột, nhãn ô nhập theo tên cột trong file: Danh sách thiết bị, Vật tư, Hồ sơ, Hướng dẫn. `khoa` là tên ở phần ghép cột.
+pub fn cot_tb(khoa: &str, goc: &'static str) -> &'static str {
+    ten_cot(&format!("equipment:{khoa}"), goc)
+}
+pub fn cot_vt(khoa: &str, goc: &'static str) -> &'static str {
+    ten_cot(&format!("vat_tu:{khoa}"), goc)
+}
+pub fn cot_hs(khoa: &str, goc: &'static str) -> &'static str {
+    ten_cot(&format!("hoso:{khoa}"), goc)
+}
+pub fn cot_hd(khoa: &str, goc: &'static str) -> &'static str {
+    ten_cot(&format!("huongdan:{khoa}"), goc)
+}
+
+/// Nhãn kèm phần đuôi: "Tên máy *".
+pub fn them(ten: &str, duoi: &str) -> &'static str {
+    giu(&format!("{ten}{duoi}"))
+}
+
+/// Đầu cột của file Excel / CSV tải về. `doi`: (đầu cột của app, khóa ghép cột).
+pub fn dau_tai_ve(dau: &mut [String], doi: &[(&str, &str)]) {
+    for d in dau {
+        if let Some(t) = doi.iter().find(|x| x.0 == d).and_then(|x| dang().cot.get(x.1).cloned()) {
+            *d = t;
+        }
+    }
+}
+
 /// Mục đầu của ô lọc: "Tất cả bộ phận".
 pub fn tat_ca(khoa: &str, goc: &'static str) -> &'static str {
     dang().cot.get(khoa).map_or(goc, |t| {

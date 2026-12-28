@@ -499,7 +499,9 @@ pub async fn tool_ca_tra_lai(id: String, van_tra: bool) -> Result<KetQua, Server
 
 #[cfg(feature = "ssr")]
 use crate::server::doi_ma as dm;
-use super::kieu_doi_ma::{DongLan, LanDoi, LocDoi, TrangDoi, XemDoi};
+#[cfg(feature = "ssr")]
+use super::kieu_doi_ma::{KEM_COT, KEM_DOAN};
+use super::kieu_doi_ma::{CotDoi, DongLan, LanDoi, LocDoi, TrangDoi, XemDoi};
 
 #[server(prefix = "/api/tool")]
 pub async fn tool_dm_trang(loc: LocDoi) -> Result<TrangDoi, ServerFnError> {
@@ -526,16 +528,16 @@ pub async fn tool_dm_bo_het() -> Result<KetQua, ServerFnError> {
     dm::soan::bo_het(pool(), me.id).await.map_err(loi_db)
 }
 
-/// Các tab của những link, file vừa thêm; chỉ tab có cột ID cũ, ID mới, Tên mới là lấy được.
+/// Các tab của những link, file vừa thêm; tab có dữ liệu là lấy được, người dùng chọn cột.
 #[server(prefix = "/api/tool")]
 pub async fn tool_dm_xem_tab(links: String) -> Result<Vec<TepXem>, ServerFnError> {
     let me = crate::api::auth::require_editor().await?;
     Ok(nb::xem(pool(), cd::nguon::KHOA, me.id, &links, |_, t, l| {
         let mut x = nb::nhan_chung(t, l);
-        match dm::soan::cot_bang(l) {
-            Some((i, ..)) if x.loi.is_empty() => x.hang = i + 1,
-            None if x.loi.is_empty() => x.loi = dm::soan::THIEU_COT.into(),
-            _ => {}
+        if x.loi.is_empty() {
+            let (hang, cot, doan) = dm::soan::doan_cot(l, x.hang - 1);
+            x.hang = hang + 1;
+            x.kem = [(KEM_COT, serde_json::to_string(&cot)), (KEM_DOAN, serde_json::to_string(&doan))].map(|(k, v)| (k.to_string(), v.unwrap_or_default())).into();
         }
         x
     })
@@ -543,10 +545,10 @@ pub async fn tool_dm_xem_tab(links: String) -> Result<Vec<TepXem>, ServerFnError
 }
 
 #[server(prefix = "/api/tool")]
-pub async fn tool_dm_nhan(link: String, tab: String) -> Result<KetQua, ServerFnError> {
+pub async fn tool_dm_nhan(link: String, tab: String, cot: CotDoi) -> Result<KetQua, ServerFnError> {
     let me = crate::api::auth::require_editor().await?;
     match cd::nguon::doc_tab(pool(), me.id, &link, &tab).await {
-        Ok(n) => dm::soan::nhan(pool(), me.id, &n).await.map_err(loi_db),
+        Ok(n) => dm::soan::nhan(pool(), me.id, &n, &cot).await.map_err(loi_db),
         Err(m) => Ok(KetQua::loi(m)),
     }
 }

@@ -12,7 +12,9 @@ use crate::server::databases::lookup::{BAO_TRI, SUA_CHUA, THIET_BI};
 use crate::server::databases::routing;
 use crate::server::ma_thiet_bi::{self, BangMa};
 use crate::tool::kieu::KetQua;
-use crate::tool::kieu_doi_ma::{DongDoi, LocDoi, TrangDoi, MOI_TRANG};
+use crate::server::import::text::khoa_id;
+use crate::server::sheet_sync::parse::norm_header;
+use crate::tool::kieu_doi_ma::{CotDoi, DongDoi, LocDoi, OCot, TrangDoi, MOI_TRANG};
 
 /// Mọi thứ cần để kiểm tra một bảng đang soạn.
 pub struct Bo {
@@ -153,39 +155,61 @@ pub async fn goi_y(main: &PgPool, nguoi: Uuid, l: &LocDoi, dau: &str) -> Result<
     Ok(KetQua { ok: true, message: if moi.is_empty() { "Không còn dòng nào cần gợi ý.".into() } else { format!("Đã gợi ý ID cho {} thiết bị.", moi.len()) }, ..Default::default() })
 }
 
-pub const THIEU_COT: &str = "Bảng phải có cột “ID cũ” và ít nhất một cột “ID mới” hoặc “Tên mới”.";
+const CU: &[&str] = &["id cu", "ma cu"];
+const CU_KHAC: &[&str] = &["id dang dung", "ma dang dung", "id thiet bi", "ma thiet bi", "id", "ma"];
+const MOI: &[&str] = &["id moi", "ma moi"];
+const TEN: &[&str] = &["ten moi"];
 
-/// (dòng tiêu đề, cột ID cũ, cột ID mới, cột tên mới), đếm từ 0.
-pub fn cot_bang(luoi: &[Vec<String>]) -> Option<(usize, usize, Option<usize>, Option<usize>)> {
-    let tim = |r: &[String], ten: &[&str]| r.iter().position(|c| ten.contains(&fold(c.trim()).as_str()));
-    let dau = luoi.iter().take(20).enumerate().find_map(|(i, r)| Some((i, tim(r, &["id cu", "ma cu"])?, tim(r, &["id moi", "ma moi"]), tim(r, &["ten moi"]))));
-    dau.filter(|d| d.2.is_some() || d.3.is_some())
+/// Nhìn các dòng đầu của tab: hàng tiêu đề (đếm từ 0), các cột, cột đoán sẵn. Chỉ là gợi ý, người dùng chọn lại được.
+pub fn doan_cot(luoi: &[Vec<String>], hang: usize) -> (usize, Vec<OCot>, CotDoi) {
+    let vi_tri = |r: &[String], ten: &[&str]| ten.iter().find_map(|t| r.iter().position(|c| fold(&gon(c)) == *t));
+    let hang = luoi.iter().take(20).position(|r| vi_tri(r, CU).is_some() && (vi_tri(r, MOI).is_some() || vi_tri(r, TEN).is_some())).unwrap_or(hang);
+    let r: &[String] = luoi.get(hang).map_or(&[], Vec::as_slice);
+    let cot = r.iter().enumerate().map(|(o, c)| OCot { o, ten: gon(c) }).filter(|c| !c.ten.is_empty()).collect();
+    let o = |ten: &[&str]| vi_tri(r, ten).map(|o| OCot { o, ten: gon(&r[o]) });
+    (hang, cot, CotDoi { cu: o(CU).or_else(|| o(CU_KHAC)), moi: o(MOI), ten: o(TEN) })
 }
 
-/// Bảng 3 cột ID cũ, ID mới, Tên mới đưa vào từ Excel hoặc Google Sheet. Dòng có trong bảng thì thay dòng đang soạn.
-pub async fn nhan(main: &PgPool, nguoi: Uuid, n: &Nguon) -> Result<KetQua, sqlx::Error> {
-    let Some((i, cu, moi, ten)) = cot_bang(&n.luoi) else { return Ok(KetQua::loi(THIEU_COT)) };
+/// Hàng có đúng các tiêu đề đã chọn, đếm từ 0.
+fn hang_cua(luoi: &[Vec<String>], c: &CotDoi) -> Option<usize> {
+    let ds: Vec<&OCot> = [&c.cu, &c.moi, &c.ten].into_iter().flatten().collect();
+    luoi.iter().take(50).position(|r| ds.iter().all(|c| r.get(c.o).is_some_and(|x| norm_header(x) == norm_header(&c.ten))))
+}
+
+/// Bảng ID mới, tên mới đưa vào từ Excel hoặc Google Sheet, đọc theo cột người dùng chọn. Dòng có trong bảng thì thay dòng đang soạn.
+pub async fn nhan(main: &PgPool, nguoi: Uuid, n: &Nguon, c: &CotDoi) -> Result<KetQua, sqlx::Error> {
+    if !c.thieu().is_empty() {
+        return Ok(KetQua::loi(c.thieu()));
+    }
+    let Some(i) = hang_cua(&n.luoi, c) else { return Ok(KetQua::loi("Tiêu đề cột của tab đã đổi. Bỏ file rồi đưa lại để chọn cột.")) };
+    let [cu, moi, ten] = [&c.cu, &c.moi, &c.ten].map(|c| c.as_ref().map(|c| c.o));
     let (b, mut ra) = (doc(main, nguoi).await?, HashMap::<Uuid, (usize, String, String)>::new());
-    let theo: HashMap<String, Uuid> = b.ds.iter().map(|t| (t.ma.to_uppercase(), t.id)).collect();
-    let mut sai = Vec::new();
+    let theo: HashMap<String, &Tb> = b.ds.iter().map(|t| (khoa_id(&t.ma), t)).collect();
+    let (mut sai, mut giong) = (Vec::new(), 0);
     for (k, r) in n.luoi.iter().enumerate().skip(i + 1) {
         let o = |c: Option<usize>| c.and_then(|c| r.get(c)).map(|s| gon(s)).unwrap_or_default();
-        let (ma, ma_moi, ten_moi) = (o(Some(cu)), o(moi).to_uppercase(), o(ten));
+        let (ma, ma_moi, ten_moi) = (o(cu), o(moi).to_uppercase(), o(ten));
         if ma_moi.is_empty() && ten_moi.is_empty() {
             continue;
         }
-        let Some(id) = theo.get(&b.bang.nay(&ma).to_uppercase()) else {
-            sai.push(if ma.is_empty() { format!("dòng {}: thiếu ID cũ", k + 1) } else { format!("dòng {}: không có thiết bị {ma}", k + 1) });
+        let Some(t) = theo.get(&khoa_id(&b.bang.nay(&ma))) else {
+            sai.push(if ma.is_empty() { format!("dòng {}: thiếu ID đang dùng", k + 1) } else { format!("dòng {}: không có thiết bị {ma}", k + 1) });
             continue;
         };
-        if let Some(t) = ra.get(id) {
+        // Giống app thì không phải thay đổi: đưa cả danh sách thiết bị vào chỉ lấy dòng khác
+        let (ma_moi, ten_moi) = (if ma_moi == t.ma.to_uppercase() { String::new() } else { ma_moi }, if ten_moi == t.ten { String::new() } else { ten_moi });
+        if ma_moi.is_empty() && ten_moi.is_empty() {
+            giong += 1;
+            continue;
+        }
+        if let Some(t) = ra.get(&t.id) {
             sai.push(format!("dòng {}: {ma} đã có ở dòng {}", k + 1, t.0));
             continue;
         }
-        ra.insert(*id, (k + 1, ma_moi, ten_moi));
+        ra.insert(t.id, (k + 1, ma_moi, ten_moi));
     }
     if ra.is_empty() && sai.is_empty() {
-        return Ok(KetQua::loi("Bảng này chưa có dòng nào có ID mới hoặc tên mới."));
+        return Ok(KetQua::loi(if giong > 0 { "ID mới, tên mới trong bảng này giống hệt app, không có gì để đổi." } else { "Bảng này chưa có dòng nào có ID mới hoặc tên mới." }));
     }
     let ds: Vec<(Uuid, String, String)> = ra.into_iter().map(|(id, (_, m, t))| (id, m, t)).collect();
     ghi(main, nguoi, &ds).await?;

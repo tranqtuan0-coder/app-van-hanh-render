@@ -12,7 +12,7 @@ const DOORS: [&str; 5] = ["api", "pages", "http", "sync", "bao_cao"];
 
 /// Phần còn lại của ứng dụng mà gói Vật tư được phép dùng (đường dẫn `crate::<nhóm>::<module>`).
 /// Muốn bám thêm vào module khác phải thêm dòng ở đây, để việc đó là có chủ ý.
-const ALLOWED_OUTWARD: [&str; 34] = [
+const ALLOWED_OUTWARD: [&str; 38] = [
     // Nguồn Google Sheet ở Cài đặt dữ liệu, tự đồng bộ
     "api::sheet_sources",
     "api::sheet_sync",
@@ -36,6 +36,10 @@ const ALLOWED_OUTWARD: [&str; 34] = [
     "components::ui",
     "giao_dien::ten_cot", // nhãn bộ lọc theo tên cột trong file
     "giao_dien::tat_ca",
+    "giao_dien::cot_vt", // đầu cột theo tên cột trong file
+    "giao_dien::them",
+    "giao_dien::dau_tai_ve",
+    "api::ghep_cot", // chọn cột của file khi đưa vật tư vào
     "giao_dien::NHOM_VAT_TU",
     "giao_dien::ten_muc", // tên thẻ, tên mục do Admin đặt
     "server::auth",

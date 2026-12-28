@@ -81,7 +81,7 @@ pub fn ma_moi() -> Uuid {
 fn nguon(loai: Loai, ten: String, dia_chi: Value, luoi: Vec<Vec<String>>) -> Result<Nguon, String> {
     let luoi = lam_deu(luoi)?;
     let tieu_de = if loai == Loai::Db { 0 } else { dong_tieu_de(&luoi) };
-    Ok(Nguon { id: ma_moi(), loai, ten, dia_chi, tieu_de, luoi })
+    Ok(Nguon { id: ma_moi(), loai, ten, dia_chi, tieu_de, luoi, ..Default::default() })
 }
 
 /// Các dòng có thể khác số ô.

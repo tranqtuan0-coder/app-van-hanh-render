@@ -182,15 +182,15 @@ fn ItemBody(d: ItemDetail, add: RwSignal<Option<String>>) -> impl IntoView {
             </div>
             <div>
                 <div class="hs-kv">
-                    <b>"Loại · mức độ"</b>
+                    <b>{format!("{} · {}", crate::giao_dien::cot_hs("Loại hồ sơ", "Loại"), crate::giao_dien::cot_hs("Mức độ ưu tiên", "mức độ"))}</b>
                     <span>
                         <span class=format!("hs-ty {}", kind_class(&r.kind))>{r.kind.clone()}</span>
                         " "
                         {(!r.priority.is_empty()).then(|| view! { <span class=format!("hs-pr {}", r.priority_class)>{r.priority.clone()}</span> })}
                     </span>
-                    <b>"Hiệu lực"</b><span>{format!("{validity}{}", if r.freq.is_empty() { String::new() } else { format!(" · tần suất {}", r.freq) })}</span>
-                    <b>"Đơn giá"</b><span>{money}</span>
-                    {(!r.note.is_empty()).then(|| view! { <b>"Ghi chú"</b><span>{r.note.clone()}</span> })}
+                    <b>{crate::giao_dien::cot_hs("Ngày kết thúc", "Ngày kết thúc")}</b><span>{format!("{validity}{}", if r.freq.is_empty() { String::new() } else { format!(" · {} {}", crate::giao_dien::cot_hs("Tần suất", "tần suất"), r.freq) })}</span>
+                    <b>{crate::giao_dien::cot_hs("Đơn giá", "Đơn giá")}</b><span>{money}</span>
+                    {(!r.note.is_empty()).then(|| view! { <b>{crate::giao_dien::cot_hs("Ghi chú", "Ghi chú")}</b><span>{r.note.clone()}</span> })}
                     <b>"Thư mục Drive"</b><span>{d.folder_path.clone()}</span>
                 </div>
                 {d.notice.clone().map(|n| view! { <div class="hs-note warn">{n}</div> })}

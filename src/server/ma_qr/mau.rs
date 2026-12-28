@@ -307,7 +307,10 @@ pub async fn xoa(pool: &PgPool, me: &AuthUser, id: &str) -> Result<KetQua, sqlx:
 /// Đọc lại nguồn, cập nhật danh sách mã. Kiểm không đạt thì giữ danh sách cũ.
 pub async fn doc_lai(pool: &PgPool, me: &AuthUser, quyen: &[String], id: &str, dia_chi: &str) -> Result<KetQua, sqlx::Error> {
     let Some(m) = mot(pool, id, None).await?.filter(|m| !m.da_xoa) else { return Ok(KetQua::loi("Không tìm thấy mẫu này.")) };
-    let k = kiem_mau(pool, me, quyen, &m.id, &m.ten, &m.cau_hinh, dia_chi).await?;
+    let mut ch = m.cau_hinh.clone();
+    // Đọc lại nguồn không lưu cài đặt: form chưa chọn đăng nhập (chỉ người có tài khoản mở được) không cản việc này
+    ch.form_tt.iter_mut().for_each(|g| g.dang_nhap = g.dang_nhap.or(Some(true)));
+    let k = kiem_mau(pool, me, quyen, &m.id, &m.ten, &ch, dia_chi).await?;
     if !k.kq.dat {
         let sai: Vec<String> = k.kq.muc.iter().filter(|m| !m.ok).map(|m| format!("{}: {}", m.ten, m.chi_tiet)).collect();
         return Ok(KetQua::loi(format!("Giữ danh sách cũ. {}", sai.join(" "))));

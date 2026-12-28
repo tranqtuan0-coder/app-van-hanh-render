@@ -474,6 +474,7 @@ pub const FEATURE_FNS: &[(&str, &str)] = &[
     ("suachua_settings_get", "suachua.settings"),
     ("suachua_settings_save", "suachua.settings"),
     ("suachua_settings_check", "suachua.settings"),
+    ("suachua_doc_cot", "suachua.settings"),
     ("suachua_tech_department_get", "suachua.settings"),
     ("suachua_tech_department_save", "suachua.settings"),
     ("suachua_support_department_get", "suachua.settings"),

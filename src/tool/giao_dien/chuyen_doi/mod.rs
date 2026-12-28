@@ -38,28 +38,88 @@ type KetTai<T> = Resource<Result<Option<T>, ServerFnError>>;
 /// Dữ liệu của trang, tạo ở thân trang (máy chủ và trình duyệt khớp nhau khi hydrate).
 #[derive(Clone, Copy)]
 struct Ctx {
-    phien: Resource<Result<Phien, ServerFnError>>,
     /// Mã bản nháp; rỗng khi chưa tải xong
     id: RwSignal<String>,
     /// Bảng dữ liệu đang xem ở bước 2, 3, 4
     phu: RwSignal<String>,
-    khop: KetTai<KhopXem>,
+    /// Cách khớp cột đang hiện, kèm bảng dữ liệu của nó
+    bang_khop: Bang<(String, KhopXem)>,
     loc: RwSignal<LocSo>,
-    so: KetTai<SoXem>,
     /// Bước 4: trang của bảng "chỉ có ở bảng dữ liệu"
     trang_them: RwSignal<usize>,
-    them: KetTai<SoXem>,
     /// Bước 4: chỉ hiện ô sẽ đổi; trang
     loc_ke: RwSignal<(bool, usize)>,
-    ke: KetTai<KeXem>,
     moi: RwSignal<u32>,
     lam: Action<Lenh, ()>,
+    /// Số việc đang gửi
+    cho: RwSignal<u32>,
+    /// Kết quả so sánh, dòng để thêm, phần sẽ điền đang hiện. Tải lại thì chỉ đổi chỗ khác, bảng không dựng lại.
+    bang_so: Bang<SoHien>,
+    bang_them: Bang<SoHien>,
+    bang_ke: Bang<KeXem>,
+    /// Bảng nào đang mở (Ẩn / Hiện): giữ nguyên khi dữ liệu tải lại
+    mo_so: RwSignal<bool>,
+    mo_sl: RwSignal<bool>,
+    mo_them: RwSignal<bool>,
+    mo_o: RwSignal<bool>,
+}
+
+type Bang<T> = RwSignal<Option<Result<T, String>>>;
+
+/// Đang xem gì: đổi thì dựng bảng mới từ đầu, giống thì chỉ cập nhật dòng.
+#[derive(Clone, Default, PartialEq)]
+struct DangXem {
+    phu: String,
+    nhom: NhomXem,
+    ly_do: String,
+    trang: usize,
+}
+
+/// Kết quả so sánh kèm phần đang xem lúc tải.
+#[derive(Clone, Default, PartialEq)]
+struct SoHien {
+    xem: DangXem,
+    s: SoXem,
 }
 
 impl Ctx {
     fn lenh(&self, l: Lenh) {
+        // Đổi ngay trên màn hình, máy chủ lưu sau
+        let sua = |b: Bang<SoHien>, phu: &str, f: &dyn Fn(&mut SoXem)| b.update(|b| if let Some(Ok(b)) = b { if b.xem.phu == phu { f(&mut b.s) } });
+        match &l {
+            Lenh::Quyet(phu, d, q) => sua(self.bang_so, phu, &|s| s.dong.iter_mut().filter(|x| x.dong_phu == Some(*d)).for_each(|x| if !matches!((x.quyet, *q), (_, Some(Quyet::Cung(n))) if x.dong_chinh != Some(n)) { x.quyet = *q })),
+            Lenh::Them(phu, d, co) => for b in [self.bang_so, self.bang_them] {
+                sua(b, phu, &|s| s.dong.iter_mut().filter(|x| d.is_none() || x.dong_phu == *d).for_each(|x| x.them = *co));
+            },
+            // Nguồn, cách khớp cột đổi: số dòng cũ không còn đúng
+            Lenh::Chinh(_) | Lenh::TieuDe(..) | Lenh::BoNguon(_) | Lenh::Cap(..) | Lenh::DungMau(..) | Lenh::LoaiBang(..) => {
+                self.bang_so.set(None);
+                self.bang_them.set(None);
+            }
+            _ => {}
+        }
+        self.cho.update(|c| *c += 1);
         self.lam.dispatch(l);
     }
+}
+
+/// Các việc không đổi nguồn, cách khớp cột: chỉ tải lại phần kết quả.
+fn viec_nho(l: &Lenh) -> bool {
+    matches!(l, Lenh::Quyet(..) | Lenh::QuyetHet(..) | Lenh::Them(..) | Lenh::SuaTay(..))
+}
+
+/// Đưa kết quả vừa tải lên màn hình. Còn việc đang gửi thì chờ lượt sau, không trả nút vừa bấm về như cũ.
+fn dua_len<T: Clone + PartialEq + Send + Sync + 'static, U: Clone + PartialEq + Send + Sync + 'static>(tai: KetTai<T>, bang: Bang<U>, cho: RwSignal<u32>, doi: impl Fn(T) -> U + 'static) {
+    Effect::new(move |_| {
+        let moi = match tai.get() {
+            Some(Ok(Some(t))) if cho.get_untracked() == 0 => Ok(doi(t)),
+            Some(Err(e)) => Err(err_text(&e)),
+            _ => return,
+        };
+        if bang.with_untracked(|b| b.as_ref() != Some(&moi)) {
+            bang.set(Some(moi));
+        }
+    });
 }
 
 /// Tên bảng, kèm loại nguồn.
@@ -104,34 +164,61 @@ pub fn ChuyenDoiPage() -> impl IntoView {
         |(k, _)| async move { match k { Some((i, p)) => tool_cd_khop(i, p).await, None => Ok(None) } },
     );
     let loc = RwSignal::new(LocSo { nhom: NhomXem::GanGiong, trang: 1, ..Default::default() });
+    // Tăng khi chỉ phần kết quả đổi
+    let moi_so = RwSignal::new(0u32);
     let so = Resource::new(
-        move || (o_buoc(3), loc.get(), moi.get()),
+        move || (o_buoc(3), loc.get(), (moi.get(), moi_so.get())),
         |(k, l, _)| async move { match k { Some((phien, phu)) => tool_cd_so(LocSo { phien, phu, ..l }).await, None => Ok(None) } },
     );
     let trang_them = RwSignal::new(1usize);
     let them = Resource::new(
-        move || (o_buoc(4), trang_them.get(), moi.get()),
-        |(k, trang, _)| async move { match k { Some((phien, phu)) => tool_cd_so(LocSo { phien, phu, nhom: NhomXem::ChiPhu, ly_do: String::new(), trang }).await, None => Ok(None) } },
+        move || (o_buoc(4), trang_them.get(), (moi.get(), moi_so.get())),
+        |(k, trang, _)| async move { match k { Some((phien, phu)) => tool_cd_so(LocSo { phien, phu, nhom: NhomXem::ChiPhu, trang, ..Default::default() }).await, None => Ok(None) } },
     );
     // Bước 4 mở được cả khi chỉ có bảng cần điền kết quả (đổi một nguồn thành bảng mới hoặc file)
     let o_4 = move || (!o_lich_su.get() && buoc.get() == 4 && id.with(|i| !i.is_empty())).then(|| id.get());
     let loc_ke = RwSignal::new((true, 1usize));
     let ke = Resource::new(
-        move || (o_4(), loc_ke.get(), moi.get()),
+        move || (o_4(), loc_ke.get(), (moi.get(), moi_so.get())),
         |(k, (doi, trang), _)| async move { match k { Some(i) => tool_cd_ke(i, doi, trang).await, None => Ok(None) } },
     );
+    let cho = RwSignal::new(0u32);
+    let (bang_so, bang_them, bang_ke) = (RwSignal::new(None), RwSignal::new(None), RwSignal::new(None));
+    let bang_khop = RwSignal::new(None);
+    dua_len(khop, bang_khop, cho, move |k| (phu.get_untracked(), k));
+    // Không dựng các bước trong `Suspend`: lúc tải lại, nút cũ vẫn trên màn hình mà dữ liệu của nó đã hủy, bấm vào là treo trang (L067)
+    let hien = RwSignal::new(None::<Result<Phien, String>>);
+    Effect::new(move |_| {
+        if let Some(p) = phien.get() {
+            let p = Some(p.map_err(|e| err_text(&e)));
+            if hien.with_untracked(|h| *h != p) {
+                hien.set(p);
+            }
+        }
+    });
+    dua_len(so, bang_so, cho, move |s| SoHien { xem: loc.with_untracked(|l| DangXem { phu: phu.get_untracked(), nhom: l.nhom, ly_do: l.ly_do.clone(), trang: l.trang }), s });
+    dua_len(them, bang_them, cho, move |s| SoHien { xem: DangXem { phu: phu.get_untracked(), nhom: NhomXem::ChiPhu, ly_do: String::new(), trang: trang_them.get_untracked() }, s });
+    dua_len(ke, bang_ke, cho, |k| k);
+    // Bảng dài thu gọn khi mở trang; mở rồi thì giữ nguyên
+    let (mo_so, mo_sl, mo_them, mo_o) = (RwSignal::new(false), RwSignal::new(false), RwSignal::new(false), RwSignal::new(false));
     let lam = Action::new(move |l: &Lenh| {
         let l = l.clone();
+        let nho = viec_nho(&l);
         async move {
             match tool_cd_lam(id.get_untracked(), l).await {
                 Ok(k) if k.ok && k.message.is_empty() => {}
                 Ok(k) => toasts.push(k.ok, k.message),
                 Err(e) => toasts.push(false, err_text(&e)),
             }
-            moi.update(|m| *m += 1);
+            cho.update(|c| *c = c.saturating_sub(1));
+            if !nho {
+                moi.update(|m| *m += 1);
+            } else if cho.get_untracked() == 0 {
+                moi_so.update(|m| *m += 1);
+            }
         }
     });
-    let ctx = Ctx { phien, id, phu, khop, loc, so, trang_them, them, loc_ke, ke, moi, lam };
+    let ctx = Ctx { id, phu, bang_khop, loc, trang_them, loc_ke, moi, lam, cho, bang_so, bang_them, bang_ke, mo_so, mo_sl, mo_them, mo_o };
     let hoi_lai = RwSignal::new(false);
 
     // Chỉ có một bảng thì không có gì để so: bước 2, 3 mờ đi
@@ -164,28 +251,28 @@ pub fn ChuyenDoiPage() -> impl IntoView {
                     <Show when=move || buoc.get() == 1><GioiThieu /></Show>
                     <nav class="flex flex-wrap items-center gap-1.5" aria-label="Các bước">{(1..=4).map(the).collect_view()}</nav>
                     {move || view! { <HuongDanBuoc buoc=buoc.get() /> }}
-                    <Transition fallback=|| view! { <TableSkeleton /> }>
-                        {move || { let b = buoc.get(); Suspend::new(async move {
-                            match ctx.phien.await {
-                                Ok(p) => match b {
-                                    1 => view! { <nguon::ChonNguon p=p ctx=ctx /> }.into_any(),
-                                    _ if p.chinh.is_empty() => thieu("Chưa chọn bảng cần điền kết quả. Về bước 1, bấm “Chọn làm bảng cần điền kết quả”."),
-                                    4 => view! { <dien::Dien p=p ctx=ctx /> }.into_any(),
-                                    _ if p.phu.is_empty() => thieu("Cần ít nhất một bảng dữ liệu để so sánh. Về bước 1 thêm nguồn, hoặc sang bước 4 nếu chỉ muốn chuyển bảng này sang Database hoặc file."),
-                                    2 => view! { <khop::KhopCot p=p ctx=ctx /> }.into_any(),
-                                    _ => view! { <so::SoSanh p=p ctx=ctx /> }.into_any(),
-                                },
-                                Err(e) => view! { <ErrorNotice title="Không tải được." message=err_text(&e) /> }.into_any(),
-                            }
-                        }) }}
-                    </Transition>
+                    {move || {
+                        let b = buoc.get();
+                        match hien.get() {
+                            None => view! { <TableSkeleton /> }.into_any(),
+                            Some(Ok(p)) => match b {
+                                1 => view! { <nguon::ChonNguon p=p ctx=ctx /> }.into_any(),
+                                _ if p.chinh.is_empty() => thieu("Chưa chọn bảng cần điền kết quả. Về bước 1, bấm “Chọn làm bảng cần điền kết quả”."),
+                                4 => view! { <dien::Dien p=p ctx=ctx /> }.into_any(),
+                                _ if p.phu.is_empty() => thieu("Cần ít nhất một bảng dữ liệu để so sánh. Về bước 1 thêm nguồn, hoặc sang bước 4 nếu chỉ muốn chuyển bảng này sang Database hoặc file."),
+                                2 => view! { <khop::KhopCot p=p ctx=ctx /> }.into_any(),
+                                _ => view! { <so::SoSanh p=p ctx=ctx /> }.into_any(),
+                            },
+                            Some(Err(e)) => view! { <ErrorNotice title="Không tải được." message=e /> }.into_any(),
+                        }
+                    }}
                 }>
                     <lich_su::LichSu lan=lan />
                 </Show>
             </div>
             {move || hoi_lai.get().then(|| view! {
                 <Hoi tieu_de="Làm lại từ đầu?" nut="Làm lại từ đầu" on_close=Callback::new(move |_| hoi_lai.set(false))
-                    on_ok=Callback::new(move |_| { hoi_lai.set(false); lam_moi.set(true); moi.update(|m| *m += 1); })>
+                    on_ok=Callback::new(move |_| { hoi_lai.set(false); lam_moi.set(true); hien.set(None); moi.update(|m| *m += 1); })>
                     <p class="m-0 text-sm">"Bỏ các nguồn và lựa chọn đang làm. Bảng gốc và lịch sử giữ nguyên."</p>
                 </Hoi>
             })}
@@ -226,7 +313,7 @@ fn ChonPhu(p: Phien, ctx: Ctx) -> impl IntoView {
                 view! {
                     <button type="button" aria-pressed=move || ctx.phu.with(|c| *c == id).to_string()
                         class=move || format!("{NUT_LOC} {}", if ctx.phu.with(|c| *c == id2) { "border-ui-accent-2 bg-ui-accent-2 text-ui-surface" } else { "border-ui-line-strong bg-ui-surface text-ui-ink" })
-                        on:click=move |_| { ctx.loc.update(|l| { l.trang = 1; l.ly_do.clear(); }); ctx.trang_them.set(1); ctx.phu.set(id3.clone()); }>
+                        on:click=move |_| { ctx.loc.update(|l| { l.trang = 1; l.ly_do.clear(); l.sl = None; l.sl_trang = 1; }); ctx.trang_them.set(1); ctx.phu.set(id3.clone()); }>
                         {ten(&x.id)}
                     </button>
                 }

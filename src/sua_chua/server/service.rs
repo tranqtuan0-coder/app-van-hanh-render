@@ -2,6 +2,8 @@
 
 use leptos::prelude::ServerFnError;
 
+use crate::api::ghep_cot::NguonFile;
+use crate::server::ghep_cot::{kiem_nguon, Nguon};
 use super::repo::{self, Actor, RepairError};
 use super::{google, store, sync};
 use crate::sua_chua::api::*;
@@ -176,8 +178,7 @@ pub async fn settings_view() -> Result<SettingsView, ServerFnError> {
     .map_err(db_error)?;
     let next = sync::secs_until_next(p).await.map(|secs| chrono::Utc::now() + chrono::Duration::milliseconds((secs.max(0.0) * 1000.0) as i64));
     Ok(SettingsView {
-        sheet: s.sheet_id.clone(),
-        tab: s.tab_name.clone(),
+        nguon: s.nguon.gui(),
         folder: s.folder_id.clone(),
         interval_minutes: s.interval_minutes,
         last_sync_at: vn(s.last_sync_at),
@@ -195,20 +196,16 @@ pub async fn settings_view() -> Result<SettingsView, ServerFnError> {
     })
 }
 
-pub async fn save_settings(u: &AuthUser, sheet: &str, tab: &str, folder: &str, interval: Option<i32>) -> Result<SettingsView, ServerFnError> {
-    let sheet_id = logic::sheet_id_from_input(sheet).map_err(ServerFnError::new)?;
+pub async fn save_settings(u: &AuthUser, n: &NguonFile, folder: &str, interval: Option<i32>) -> Result<SettingsView, ServerFnError> {
+    let n = nguon_tu_o(n).map_err(ServerFnError::new)?;
     let folder_id = logic::folder_id_from_input(folder).map_err(ServerFnError::new)?;
-    let tab = tab.trim();
-    if tab.chars().count() > 100 {
-        return Err(ServerFnError::new("Tên tab dài quá 100 ký tự."));
-    }
-    if !sheet_id.is_empty() && tab.is_empty() {
-        return Err(ServerFnError::new("Nhập tên tab của Google Sheet."));
+    if !n.sheet_id.is_empty() && n.tab.is_empty() {
+        return Err(ServerFnError::new("Chọn tab của Google Sheet."));
     }
     let interval = crate::server::sync_schedule::validate_interval(interval).map_err(ServerFnError::new)?;
     let p = pool();
-    store::save(p, u.id, &sheet_id, tab, &folder_id, interval).await.map_err(db_error)?;
-    repo::audit(p, u.id, format!("Cài đặt Google của Sửa chữa: Sheet {} · tab “{}” · thư mục ảnh {} · tự đồng bộ {}", if sheet_id.is_empty() { "chưa đặt" } else { "đã đặt" }, tab, if folder_id.is_empty() { "chưa đặt" } else { "đã đặt" }, interval.map_or("tắt".to_string(), |m| format!("{m} phút"))))
+    store::save(p, u.id, &n, &folder_id, interval).await.map_err(db_error)?;
+    repo::audit(p, u.id, format!("Cài đặt Google của Sửa chữa: Sheet {} · tab “{}” · thư mục ảnh {} · tự đồng bộ {}", if n.sheet_id.is_empty() { "chưa đặt" } else { "đã đặt" }, n.tab, if folder_id.is_empty() { "chưa đặt" } else { "đã đặt" }, interval.map_or("tắt".to_string(), |m| format!("{m} phút"))))
         .await
         .map_err(db_error)?;
     crate::server::sync_schedule::wake();
@@ -233,27 +230,35 @@ fn line(level: &str, text: String) -> CheckLine {
     CheckLine { level: level.to_string(), text }
 }
 
-/// Giá trị đang có trong ba ô của trang Cài đặt, đã tách ID (`Err` = link sai định dạng).
+fn nguon_tu_o(n: &NguonFile) -> Result<Nguon, String> {
+    logic::sheet_id_from_input(&n.sheet)?;
+    if n.hang > 50 {
+        return Err("Hàng tiêu đề phải là số từ 1 đến 50.".into());
+    }
+    kiem_nguon("Google Sheet", n, &super::nguon::can())
+}
+
+/// Giá trị đang có trong các ô của trang Cài đặt (`Err` = câu báo).
 pub struct CheckInput {
-    sheet: Result<String, String>,
-    tab: String,
+    nguon: Result<Nguon, String>,
     folder: Result<String, String>,
 }
 
 impl CheckInput {
-    pub fn new(sheet: &str, tab: &str, folder: &str) -> Self {
-        Self { sheet: logic::sheet_id_from_input(sheet), tab: tab.trim().to_string(), folder: logic::folder_id_from_input(folder) }
+    pub fn new(n: &NguonFile, folder: &str) -> Self {
+        Self { nguon: nguon_tu_o(n), folder: logic::folder_id_from_input(folder) }
     }
 
     /// Khác cấu hình đã lưu (so theo ID: dán link của đúng Sheet đang lưu thì không tính là khác).
     pub fn differs(&self, s: &store::Settings) -> bool {
-        self.sheet.as_deref() != Ok(s.sheet_id.as_str()) || self.tab != s.tab_name.trim() || self.folder.as_deref() != Ok(s.folder_id.as_str())
+        let cu = Nguon { tab: s.nguon.tab.trim().to_string(), hang: s.nguon.hang.max(1), ..s.nguon.clone() };
+        self.nguon.clone().map(|n| Nguon { hang: n.hang.max(1), ..n }) != Ok(cu) || self.folder.as_deref() != Ok(s.folder_id.as_str())
     }
 }
 
 /// "Kiểm tra kết nối": kiểm đúng cái đang ghi trong ô, không đọc cấu hình đã lưu để kiểm và không tự lưu (L031).
-pub async fn check_connection(sheet: &str, tab: &str, folder: &str) -> Result<Vec<CheckLine>, ServerFnError> {
-    let i = CheckInput::new(sheet, tab, folder);
+pub async fn check_connection(n: &NguonFile, folder: &str) -> Result<Vec<CheckLine>, ServerFnError> {
+    let i = CheckInput::new(n, folder);
     let unsaved = i.differs(&store::load(pool()).await.map_err(db_error)?);
     let sa = crate::server::sheets::service_account_email(crate::server::sheets::GoogleApp::SuaChua);
     let mut out = match google::Google::connect().await {
@@ -263,7 +268,7 @@ pub async fn check_connection(sheet: &str, tab: &str, folder: &str) -> Result<Ve
             out
         }
         // Chưa có khóa Google: vẫn báo link sai định dạng nếu có
-        Err(e) => std::iter::once(e.message(sa.as_deref())).chain(i.sheet.err()).chain(i.folder.err()).map(|m| line("err", m)).collect(),
+        Err(e) => std::iter::once(e.message(sa.as_deref())).chain(i.nguon.err()).chain(i.folder.err()).map(|m| line("err", m)).collect(),
     };
     if unsaved {
         out.push(line("warn", "Đây là thông tin đang nhập, chưa lưu. Bấm Lưu để app dùng.".to_string()));
@@ -273,26 +278,23 @@ pub async fn check_connection(sheet: &str, tab: &str, folder: &str) -> Result<Ve
 
 pub async fn check_lines(g: &google::Google, i: &CheckInput, sa: Option<&str>) -> Vec<CheckLine> {
     let mut out = Vec::new();
-    let tab_name = i.tab.as_str();
-    match &i.sheet {
+    match &i.nguon {
         Err(m) => out.push(line("err", m.clone())),
-        Ok(id) if id.is_empty() => out.push(line("warn", "Chưa đặt Google Sheet và tên tab: dữ liệu chỉ lưu trong app.".to_string())),
-        Ok(_) if tab_name.is_empty() => out.push(line("err", "Nhập tên tab của Google Sheet.".to_string())),
-        Ok(sheet_id) => match g.resolve_tab(sheet_id, tab_name).await {
+        Ok(n) if n.sheet_id.is_empty() => out.push(line("warn", "Chưa đặt Google Sheet và tab: dữ liệu chỉ lưu trong app.".to_string())),
+        Ok(n) if n.tab.is_empty() => out.push(line("err", "Chọn tab của Google Sheet.".to_string())),
+        Ok(n) => match g.resolve_tab(&n.sheet_id, &n.tab).await {
             Err(e) => out.push(line("err", e.message(sa))),
-            Ok(tab) => match g.read(sheet_id, &tab.title).await {
+            Ok(tab) => match g.read(&n.sheet_id, &tab.title).await {
                 Err(e) => out.push(line("err", e.message(sa))),
                 Ok(rows) => {
-                    let header = rows.first().cloned().unwrap_or_default();
-                    let (cols, add) = crate::sua_chua::sheet_map::plan_headers(&header);
-                    if tab.title != tab_name {
-                        out.push(line("warn", format!("Tên tab trong Cài đặt là “{}” nhưng tab thật là “{}”: app dùng tab thật. Nên sửa Cài đặt cho khớp.", tab_name, tab.title)));
+                    if tab.title != n.tab {
+                        out.push(line("warn", format!("Tên tab trong Cài đặt là “{}” nhưng tab thật là “{}”: app dùng tab thật. Nên sửa Cài đặt cho khớp.", n.tab, tab.title)));
                     }
-                    out.push(line("ok", format!("Đọc được tab “{}” ({} dòng dữ liệu).", tab.title, rows.len().saturating_sub(1))));
-                    match crate::sua_chua::sheet_map::missing_message(&add) {
-                        None if cols.index.contains_key(&crate::sua_chua::sheet_map::Field::Code) => out.push(line("ok", "Đủ các cột tiêu đề.".to_string())),
-                        None => out.push(line("ok", "Đủ các cột cần dùng. Sheet không có cột MÃ YÊU CẦU: app nhận dòng theo thời điểm gửi, người yêu cầu, hạng mục và mô tả.".to_string())),
-                        Some(m) => out.push(line("err", m)),
+                    out.push(line("ok", format!("Đọc được tab “{}” ({} dòng dữ liệu).", tab.title, rows.len().saturating_sub(n.hang.max(1) as usize))));
+                    match super::nguon::nhan_cot(&rows, n) {
+                        Ok(cols) if cols.index.contains_key(&crate::sua_chua::sheet_map::Field::Code) => out.push(line("ok", "Đủ các cột cần dùng.".to_string())),
+                        Ok(_) => out.push(line("ok", "Đủ các cột cần dùng. Không có cột MÃ YÊU CẦU: app nhận dòng theo thời điểm gửi, người yêu cầu, hạng mục và mô tả.".to_string())),
+                        Err(m) => out.push(line("err", m)),
                     }
                 }
             },

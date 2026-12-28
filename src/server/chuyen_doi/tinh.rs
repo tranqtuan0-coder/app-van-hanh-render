@@ -1,14 +1,18 @@
 //! Từ các nguồn đã đọc và lựa chọn của người dùng, tính ra ô nào sẽ đổi. Không đọc, không ghi gì.
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use sqlx::types::Uuid;
 
 use super::chu::{so, O};
 use super::cot::{self, DU_CAN_CU};
 use super::dong::{self, LyDo, Nhom};
+use crate::components::ui::text_fold::fold;
+use crate::server::import::text::khoa_id;
 use crate::server::sheets::column_letter;
-use crate::tool::kieu::{Cach, Cap, CapXem, CauHinh, CauHinhPhu, CotMoi, Dich, DongSo, KhopXem, Loai, LocSo, NhomXem, OKhac, Quyet, SoXem, MOI_TRANG};
+use crate::tool::kieu::{Cach, Cap, CapXem, CauHinh, CauHinhPhu, CotMoi, Dich, DongSl, DongSo, KhopXem, Loai, LocSo, NhomXem, OKhac, Quyet, SlXem, SoXem, MOI_TRANG};
 
 /// Một nguồn đã đọc. `luoi` gồm cả các dòng trước tiêu đề; mọi dòng cùng số ô.
 #[derive(Debug, Clone, Default)]
@@ -19,6 +23,61 @@ pub struct Nguon {
     pub dia_chi: serde_json::Value,
     pub tieu_de: usize,
     pub luoi: Vec<Vec<String>>,
+    /// ID cũ của thiết bị (`khoa_id`) → ID đang dùng: đổi ID rồi thì bảng còn ghi ID cũ vẫn so được
+    pub nay: Arc<HashMap<String, String>>,
+}
+
+/// Hai bảng đếm giống nhau hay một bên là bảng tổng số lượng. Số kèm theo = cột số lượng của bảng tổng.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Kieu {
+    Mot,
+    ChinhTong(usize),
+    PhuTong(usize),
+}
+
+pub fn kieu(ch: &CauHinh, phu: &str) -> Kieu {
+    match (ch.loai_bang.get(&ch.chinh), ch.loai_bang.get(phu)) {
+        (Some(c), None) => Kieu::ChinhTong(*c),
+        (None, Some(c)) => Kieu::PhuTong(*c),
+        _ => Kieu::Mot,
+    }
+}
+
+/// Các cặp cột đem so. Số lượng của bảng tổng không so với từng món, trừ khi người dùng chọn lấy cột đó sang.
+pub fn cap_so(ch: &CauHinhPhu, k: Kieu) -> Vec<Cap> {
+    let bo = |c: &Cap| match k {
+        Kieu::Mot => false,
+        Kieu::ChinhTong(j) => c.chinh == j,
+        Kieu::PhuTong(j) => c.phu == j,
+    };
+    ch.cap.iter().flatten().filter(|c| !bo(c) || (c.cach == Cach::LayPhu && !c.nhan_dang)).cloned().collect()
+}
+
+fn dao(cap: &[Cap]) -> Vec<Cap> {
+    cap.iter().map(|c| Cap { chinh: c.phu, phu: c.chinh, ..c.clone() }).collect()
+}
+
+const TEN_SL: &[&str] = &["so luong", "sl", "s.l", "so luong ton", "tong so luong", "tong sl", "ton", "quantity", "qty"];
+
+/// Cột có vẻ là số lượng, chỉ để đặt sẵn; người dùng chọn lại được.
+pub fn doan_so_luong(n: &Nguon) -> usize {
+    let theo_ten = (0..n.rong()).find(|&j| TEN_SL.contains(&fold(&n.ten_cot(j)).trim()));
+    theo_ten
+        .or_else(|| {
+            let b = n.bang(&n.dong());
+            (0..n.rong()).find(|&j| cot::la_so_luong(&b, j))
+        })
+        .unwrap_or(0)
+}
+
+/// Cột riêng nhất của bảng chi tiết (thường là ID), để gọi tên từng món. Cột toàn số (STT) chỉ dùng khi không còn cột nào.
+fn cot_rieng(n: &Nguon) -> usize {
+    let b = n.bang(&n.dong());
+    let khac = |j: usize| {
+        let co: HashSet<&str> = b.iter().map(|r| r[j].trim()).filter(|s| !s.is_empty()).collect();
+        (co.iter().any(|s| so(s).is_none()), co.len())
+    };
+    cot::cot_dung_duoc(&b).into_iter().rev().max_by_key(|&j| khac(j)).unwrap_or(0)
 }
 
 impl Nguon {
@@ -41,8 +100,23 @@ impl Nguon {
         (self.tieu_de + 1..self.luoi.len()).filter(|&i| self.luoi[i].iter().filter(|c| !c.is_empty()).count() >= can.max(1)).collect()
     }
 
+    /// ID đang dùng nếu ô ghi ID cũ của một thiết bị. ID cũ chỉ gồm số thì thôi: dễ nhầm với số lượng, STT.
+    fn id_nay<'a>(&'a self, s: &'a str) -> Cow<'a, str> {
+        if self.nay.is_empty() || s.is_empty() || so(s).is_some() {
+            return Cow::Borrowed(s);
+        }
+        self.nay.get(&khoa_id(s)).map_or(Cow::Borrowed(s), |x| Cow::Borrowed(x.as_str()))
+    }
+
+    /// `cu` là ID cũ của chính thiết bị đang mang ID `moi`.
+    fn la_id_cu(&self, cu: &str, moi: &str) -> bool {
+        let nay = self.id_nay(cu);
+        khoa_id(&nay) != khoa_id(cu) && khoa_id(&nay) == khoa_id(moi)
+    }
+
+    /// Các dòng để so: ID cũ đã đưa về ID đang dùng.
     fn bang(&self, dong: &[usize]) -> Vec<Vec<String>> {
-        dong.iter().map(|&i| self.luoi[i].clone()).collect()
+        dong.iter().map(|&i| self.luoi[i].iter().map(|c| self.id_nay(c).into_owned()).collect()).collect()
     }
 }
 
@@ -67,7 +141,7 @@ fn cot_nhan_dang(cap: &[Cap]) -> Vec<(usize, usize)> {
     cap.iter().filter(|c| c.nhan_dang).map(|c| (c.chinh, c.phu)).collect()
 }
 
-pub fn xem_khop(chinh: &Nguon, phu: &Nguon, cap: &[Cap]) -> KhopXem {
+pub fn xem_khop(chinh: &Nguon, phu: &Nguon, cap: &[Cap], k: Kieu) -> KhopXem {
     let (a, b) = (chinh.bang(&chinh.dong()), phu.bang(&phu.dong()));
     let diem = cot::moi_diem(&a, &b);
     let ra = cap
@@ -81,19 +155,30 @@ pub fn xem_khop(chinh: &Nguon, phu: &Nguon, cap: &[Cap]) -> KhopXem {
             CapXem { cap: c.clone(), trung: (d * 100.0).round() as u32, chua_ro: nhi >= d - 0.1, vi_du: vi_du.join(" · ") }
         })
         .collect();
-    let rieng = cot::nhan_ra_rieng(&a, &cot_nhan_dang(cap).iter().map(|c| c.0).collect::<Vec<_>>());
+    let so = cot_nhan_dang(&cap_so(&CauHinhPhu { cap: Some(cap.to_vec()), ..Default::default() }, k));
+    // Bên nào là bảng tổng thì từng dòng của bên đó phải phân biệt được; bảng chi tiết lặp tên là bình thường
+    let rieng = if matches!(k, Kieu::PhuTong(_)) { cot::nhan_ra_rieng(&b, &so.iter().map(|c| c.1).collect::<Vec<_>>()) } else { cot::nhan_ra_rieng(&a, &so.iter().map(|c| c.0).collect::<Vec<_>>()) };
     KhopXem { cap: ra, nhan_ra: (rieng * 100.0).round() as u32, du: rieng >= DU_CAN_CU }
 }
 
 /// Kết quả so một bảng dữ liệu với bảng cần điền kết quả, số dòng là vị trí thật. `None` = các cột nhận dạng chưa đủ căn cứ.
-pub fn so_sanh(chinh: &Nguon, phu: &Nguon, cap: &[Cap]) -> Option<Vec<dong::KetQua>> {
+/// Bảng dữ liệu là bảng tổng thì `phu` trong kết quả là dòng bảng cần điền (từng món), `chinh` là dòng tổng của món đó.
+fn so_sanh(chinh: &Nguon, phu: &Nguon, cap: &[Cap], k: Kieu) -> Option<Vec<dong::KetQua>> {
+    match k {
+        Kieu::Mot => so_mot_chieu(chinh, phu, cap, false),
+        Kieu::ChinhTong(_) => so_mot_chieu(chinh, phu, cap, true),
+        Kieu::PhuTong(_) => so_mot_chieu(phu, chinh, &dao(cap), true),
+    }
+}
+
+fn so_mot_chieu(chinh: &Nguon, phu: &Nguon, cap: &[Cap], nhieu: bool) -> Option<Vec<dong::KetQua>> {
     let (da, db) = (chinh.dong(), phu.dong());
     let (a, b) = (chinh.bang(&da), phu.bang(&db));
     let nd = cot_nhan_dang(cap);
     if cot::nhan_ra_rieng(&a, &nd.iter().map(|c| c.0).collect::<Vec<_>>()) < DU_CAN_CU {
         return None;
     }
-    let mut kq = dong::ghep(&a, &b, &nd);
+    let mut kq = dong::ghep(&a, &b, &nd, nhieu);
     for k in &mut kq {
         k.phu = db[k.phu];
         k.chinh = k.chinh.map(|n| da[n]);
@@ -129,10 +214,68 @@ fn cot_ten(n: &Nguon, cot: &[usize]) -> usize {
     cot.iter().copied().rev().max_by_key(|&j| dai(j)).unwrap_or(0)
 }
 
-pub fn xem_so(chinh: &Nguon, phu: &Nguon, ch: &CauHinhPhu, l: &LocSo) -> SoXem {
-    let cap = ch.cap.clone().unwrap_or_default();
-    let Some(kq) = so_sanh(chinh, phu, &cap) else { return SoXem::default() };
-    let nd = cot_nhan_dang(&cap);
+pub fn xem_so(chinh: &Nguon, phu: &Nguon, ch: &CauHinhPhu, k: Kieu, l: &LocSo) -> SoXem {
+    let cap = cap_so(ch, k);
+    let c = match k {
+        Kieu::Mot => return xem_so_chieu(chinh, phu, ch, &cap, None, l),
+        Kieu::ChinhTong(c) => return xem_so_chieu(chinh, phu, ch, &cap, Some(c), l),
+        Kieu::PhuTong(c) => c,
+    };
+    // Từng món nằm ở bảng cần điền: so theo chiều ngược lại rồi đổi chỗ hai bên khi hiện
+    let nhom = match l.nhom {
+        NhomXem::ChiPhu => NhomXem::ChiChinh,
+        NhomXem::ChiChinh => NhomXem::ChiPhu,
+        n => n,
+    };
+    let mut x = xem_so_chieu(phu, chinh, ch, &dao(&cap), Some(c), &LocSo { nhom, ..l.clone() });
+    x.dem.swap(2, 3);
+    x.dong.iter_mut().for_each(|d| std::mem::swap(&mut d.chinh, &mut d.phu));
+    x
+}
+
+/// Đối chiếu số lượng: mỗi dòng tổng có bao nhiêu món ở bảng chi tiết.
+fn xem_sl(tong: &Nguon, mon: &Nguon, cot_ten: &[usize], cot_sl: usize, kq: &[dong::KetQua], ch: &CauHinhPhu, l: &LocSo) -> SlXem {
+    let (mut co, mut cho): (HashMap<usize, Vec<usize>>, HashMap<usize, usize>) = Default::default();
+    for k in kq {
+        match (dong_chot(k, ch.quyet.get(&k.phu)), k.chinh) {
+            (Ok(Some(n)), _) => co.entry(n).or_default().push(k.phu),
+            (Err(()), Some(n)) => *cho.entry(n).or_default() += 1,
+            _ => {}
+        }
+    }
+    let cot_mon = cot_rieng(mon);
+    let mut x = SlXem { cot_mon: mon.ten_cot(cot_mon), ..Default::default() };
+    let mut dong = Vec::new();
+    for d in tong.dong() {
+        let ds = co.get(&d).map_or(&[][..], Vec::as_slice);
+        let ghi = tong.o(d, cot_sl);
+        let lech = so(ghi).map(|g| ds.len() as f64 - g);
+        let nhom = match lech {
+            None => 3,
+            Some(l) if l < 0.0 => 1,
+            Some(l) if l > 0.0 => 2,
+            Some(_) => 0,
+        };
+        x.dem[nhom] += 1;
+        x.tong_ghi += so(ghi).unwrap_or_default();
+        x.tong_co += ds.len();
+        if l.sl.is_none_or(|n| n == nhom) {
+            dong.push((d, ds, ghi, lech));
+        }
+    }
+    x.tong = dong.len();
+    x.dong = dong
+        .into_iter()
+        .skip(l.sl_trang.max(1).saturating_sub(1).saturating_mul(MOI_TRANG))
+        .take(MOI_TRANG)
+        .map(|(d, ds, ghi, lech)| DongSl { dong: d, ten: cot_ten.iter().map(|&j| tong.o(d, j).to_string()).collect(), ghi: ghi.into(), co: ds.len(), cho: cho.get(&d).copied().unwrap_or_default(), lech, mon: ds.iter().map(|&m| mon.o(m, cot_mon).to_string()).collect() })
+        .collect();
+    x
+}
+
+fn xem_so_chieu(chinh: &Nguon, phu: &Nguon, ch: &CauHinhPhu, cap: &[Cap], tong_sl: Option<usize>, l: &LocSo) -> SoXem {
+    let Some(kq) = so_mot_chieu(chinh, phu, cap, tong_sl.is_some()) else { return SoXem::default() };
+    let nd = cot_nhan_dang(cap);
     let ten = |k: usize| chinh.ten_cot(nd[k].0);
     let la_phu = |k: &dong::KetQua| ch.quyet.get(&k.phu).map_or(k.nhom == Nhom::Khac, |q| *q == Quyet::Khac);
     let co: HashSet<usize> = kq.iter().filter_map(|k| match dong_chot(k, ch.quyet.get(&k.phu)) { Ok(n) => n, Err(()) => k.chinh }).collect();
@@ -144,7 +287,7 @@ pub fn xem_so(chinh: &Nguon, phu: &Nguon, ch: &CauHinhPhu, l: &LocSo) -> SoXem {
     ly_do.sort();
 
     // Cột nhận dạng trước, cột chỉ báo lệch sau
-    let mut xep = cap.clone();
+    let mut xep = cap.to_vec();
     xep.sort_by_key(|c| !c.nhan_dang);
     let ngu = |n: &Nguon, d: usize, j: &dyn Fn(&Cap) -> usize| xep.iter().map(|c| n.o(d, j(c)).to_string()).collect::<Vec<_>>();
     let ct = cot_ten(chinh, &nd.iter().map(|c| c.0).collect::<Vec<_>>());
@@ -187,15 +330,16 @@ pub fn xem_so(chinh: &Nguon, phu: &Nguon, ch: &CauHinhPhu, l: &LocSo) -> SoXem {
         (loc.len(), dong)
     };
     let cot = xep.iter().map(|c| { let (a, b) = (chinh.ten_cot(c.chinh), phu.ten_cot(c.phu)); if a == b { a } else { format!("{a} / {b}") } }).collect();
-    SoXem { dem, chua_duyet, ly_do, tong, cot, dong, du: true }
+    let sl = tong_sl.map(|c| xem_sl(chinh, phu, &nd.iter().map(|c| c.0).collect::<Vec<_>>(), c, &kq, ch, l));
+    SoXem { dem, chua_duyet, ly_do, tong, cot, dong, du: true, sl }
 }
 
 /// Các dòng gần giống chưa duyệt có lý do này (rỗng = mọi lý do): (dòng phụ, dòng chính).
-pub fn chua_duyet(chinh: &Nguon, phu: &Nguon, ch: &CauHinhPhu, ly_do: &str) -> Vec<(usize, usize)> {
-    let cap = ch.cap.clone().unwrap_or_default();
+pub fn chua_duyet(chinh: &Nguon, phu: &Nguon, ch: &CauHinhPhu, k: Kieu, ly_do: &str) -> Vec<(usize, usize)> {
+    let cap = cap_so(ch, k);
     let nd = cot_nhan_dang(&cap);
-    let ten = |k: usize| chinh.ten_cot(nd[k].0);
-    so_sanh(chinh, phu, &cap)
+    let ten = |i: usize| if matches!(k, Kieu::PhuTong(_)) { phu.ten_cot(nd[i].1) } else { chinh.ten_cot(nd[i].0) };
+    so_sanh(chinh, phu, &cap, k)
         .unwrap_or_default()
         .iter()
         .filter(|k| k.nhom == Nhom::GanGiong && !ch.quyet.contains_key(&k.phu) && (ly_do.is_empty() || k.ly_do.iter().any(|x| ten_ly_do(x, &ten) == ly_do)))
@@ -204,8 +348,12 @@ pub fn chua_duyet(chinh: &Nguon, phu: &Nguon, ch: &CauHinhPhu, ly_do: &str) -> V
 }
 
 /// Mọi dòng chỉ có ở bảng dữ liệu.
-pub fn chi_o_phu(chinh: &Nguon, phu: &Nguon, ch: &CauHinhPhu) -> Vec<usize> {
-    let kq = so_sanh(chinh, phu, ch.cap.as_deref().unwrap_or_default()).unwrap_or_default();
+/// Bảng dữ liệu là bảng tổng thì không có: một dòng tổng không phải một món để thêm.
+pub fn chi_o_phu(chinh: &Nguon, phu: &Nguon, ch: &CauHinhPhu, k: Kieu) -> Vec<usize> {
+    if matches!(k, Kieu::PhuTong(_)) {
+        return vec![];
+    }
+    let kq = so_sanh(chinh, phu, &cap_so(ch, k), k).unwrap_or_default();
     kq.iter().filter(|k| dong_chot(k, ch.quyet.get(&k.phu)) == Ok(None)).map(|k| k.phu).collect()
 }
 
@@ -252,13 +400,15 @@ pub fn ke_hoach(nguon: &[Nguon], ch: &CauHinh) -> Ke {
     let tay: HashMap<(usize, usize), &String> = ch.sua_tay.iter().map(|(d, c, s)| ((*d, *c), s)).collect();
     // Nội dung mới của bảng cần điền kết quả: (dòng, cột) → (nội dung, lấy từ đâu)
     let mut moi: HashMap<(usize, usize), (String, String)> = HashMap::new();
-    let mut ghep: Vec<(&Nguon, &CauHinhPhu, Vec<Cap>, Vec<(usize, usize)>)> = Vec::new();
+    let mut ghep: Vec<(&Nguon, &CauHinhPhu, Vec<Cap>, Vec<(usize, usize)>, Kieu)> = Vec::new();
     let mut them: Vec<Doi> = Vec::new();
     let mut nhan_chinh: Vec<usize> = Vec::new();
     for phu in nguon.iter().filter(|n| n.id != chinh.id) {
         let c = ch.phu.get(&phu.id.to_string()).unwrap_or(&khong);
-        let cap = c.cap.clone().unwrap_or_default();
-        let Some(kq) = so_sanh(chinh, phu, &cap) else {
+        let loai = kieu(ch, &phu.id.to_string());
+        let nguoc = matches!(loai, Kieu::PhuTong(_));
+        let cap = cap_so(c, loai);
+        let Some(kq) = so_sanh(chinh, phu, &cap, loai) else {
             ke.chua_so.push(phu.ten.clone());
             continue;
         };
@@ -273,10 +423,10 @@ pub fn ke_hoach(nguon: &[Nguon], ch: &CauHinh) -> Ke {
                     ke.chua_duyet += 1;
                     continue;
                 }
-                Ok(Some(n)) if n < chinh.luoi.len() => n,
+                Ok(Some(n)) if n < if nguoc { phu.luoi.len() } else { chinh.luoi.len() } => n,
                 Ok(Some(_)) => continue,
                 Ok(None) => {
-                    if c.them.contains(&k.phu) {
+                    if !nguoc && c.them.contains(&k.phu) {
                         let mut r = vec![String::new(); chinh.rong()];
                         cap.iter().for_each(|x| r[x.chinh] = phu.o(k.phu, x.phu).to_string());
                         them.push(Doi { nguon: chinh.id, dong: chinh.luoi.len() + them.len(), cot: None, ten_dong: phu.o(k.phu, ct).into(), ten_cot: "Cả dòng".into(), truoc: String::new(), sau: "Thêm mới".into(), ca_dong: r, do_dau: format!("Lấy từ {}", phu.ten), khoa: vec![] });
@@ -284,14 +434,24 @@ pub fn ke_hoach(nguon: &[Nguon], ch: &CauHinh) -> Ke {
                     continue;
                 }
             };
-            cung.push((n, k.phu));
+            cung.push(if nguoc { (k.phu, n) } else { (n, k.phu) });
+        }
+        // Dòng tổng có nhiều món: chỉ lấy ô mà mọi món đều ghi như nhau
+        let mut mon: HashMap<usize, Vec<usize>> = HashMap::new();
+        if matches!(loai, Kieu::ChinhTong(_)) {
+            cung.iter().for_each(|&(n, p)| mon.entry(n).or_default().push(p));
+        }
+        for &(n, p) in &cung {
             for (i, x) in cap.iter().enumerate() {
-                let y = phu.o(k.phu, x.phu);
+                let y = phu.o(p, x.phu);
+                if mon.get(&n).is_some_and(|ds| ds.iter().any(|&q| !(y.is_empty() && phu.o(q, x.phu).is_empty()) && !nhu_nhau(y, phu.o(q, x.phu)))) {
+                    continue;
+                }
                 let nay = moi.get(&(n, x.chinh)).map_or(chinh.o(n, x.chinh), |m| m.0.as_str());
                 let lay = !y.is_empty() && match x.cach {
                     Cach::GiuChinh => false,
                     Cach::OTrong => nay.is_empty(),
-                    Cach::LayPhu => !nhu_nhau(nay, y),
+                    Cach::LayPhu => !nhu_nhau(nay, y) && !chinh.la_id_cu(y, nay),
                 };
                 if lay {
                     moi.insert((n, x.chinh), (y.to_string(), format!("Lấy từ {}", phu.ten)));
@@ -300,7 +460,7 @@ pub fn ke_hoach(nguon: &[Nguon], ch: &CauHinh) -> Ke {
             }
         }
         ke.cot.extend(cap.iter().cloned().zip(dem).map(|(x, d)| (phu.id, x, d)));
-        ghep.push((phu, c, cap, cung));
+        ghep.push((phu, c, cap, cung, loai));
     }
     for ((d, c), s) in &tay {
         moi.insert((*d, *c), (s.trim().to_string(), "Sửa tay".into()));
@@ -316,18 +476,26 @@ pub fn ke_hoach(nguon: &[Nguon], ch: &CauHinh) -> Ke {
     for ((d, c), (s, tu)) in o_moi {
         ke.doi.push(Doi { nguon: chinh.id, dong: *d, cot: Some(*c), ten_dong: chinh.o(*d, ct).into(), ten_cot: chinh.ten_cot(*c), truoc: chinh.o(*d, *c).into(), sau: s.clone(), ca_dong: vec![], do_dau: tu.clone(), khoa: khoa(chinh, *d, &nhan_chinh) });
     }
-    for (phu, c, cap, cung) in &ghep {
+    for (phu, c, cap, cung, loai) in &ghep {
+        let mut da: HashSet<(usize, usize)> = HashSet::new();
+        let mut da_xem: HashSet<(usize, usize, &str)> = HashSet::new();
+        let mut theo_tong: HashMap<usize, Vec<usize>> = HashMap::new();
+        if matches!(loai, Kieu::PhuTong(_)) {
+            cung.iter().for_each(|&(n, p)| theo_tong.entry(p).or_default().push(n));
+        }
         let nd: Vec<usize> = cot_nhan_dang(cap).iter().map(|x| x.1).collect();
         for &(n, p) in cung {
             for x in cap {
                 let (a, y, z) = (chinh.o(n, x.chinh), phu.o(p, x.phu), cuoi(n, x.chinh));
                 let sua_tay = tay.contains_key(&(n, x.chinh));
                 let lech = if sua_tay { z != y } else { !nhu_nhau(z, y) };
-                let theo = c.sua_theo && lech && !z.is_empty();
-                if theo {
+                // Nhiều món chung một dòng tổng mà ghi khác nhau thì không biết sửa dòng tổng theo món nào
+                let mot_y = theo_tong.get(&p).is_none_or(|ds| ds.iter().all(|&m| nhu_nhau(z, cuoi(m, x.chinh))));
+                let theo = c.sua_theo && lech && !z.is_empty() && mot_y && !chinh.la_id_cu(z, y);
+                if theo && da.insert((p, x.phu)) {
                     ke.doi.push(Doi { nguon: phu.id, dong: p, cot: Some(x.phu), ten_dong: chinh.o(n, ct).into(), ten_cot: phu.ten_cot(x.phu), truoc: y.into(), sau: z.into(), ca_dong: vec![], do_dau: "Sửa theo kết quả".into(), khoa: khoa(phu, p, &nd) });
                 }
-                if sua_tay || !nhu_nhau(a, y) {
+                if (sua_tay || !nhu_nhau(a, y)) && (*loai == Kieu::Mot || da_xem.insert((n, x.chinh, y))) {
                     ke.o.push(OKhac { dong: n, cot: x.chinh, ten_dong: chinh.o(n, ct).into(), ten_cot: chinh.ten_cot(x.chinh), ten_phu: phu.ten.clone(), chinh: a.into(), phu: y.into(), se_thanh: z.into(), sua_tay, phu_theo: theo });
                 }
             }
@@ -501,7 +669,7 @@ mod tests {
         assert_eq!(sau_khi_doi(&chinh(), k.doi.iter()).len(), 6);
         // Khác món thì thành dòng chỉ có ở bảng dữ liệu
         c.phu.values_mut().next().unwrap().quyet.insert(2, Quyet::Khac);
-        assert_eq!(chi_o_phu(&chinh(), &phu(), c.phu.values().next().unwrap()), vec![2, 6]);
+        assert_eq!(chi_o_phu(&chinh(), &phu(), c.phu.values().next().unwrap(), Kieu::Mot), vec![2, 6]);
     }
 
     #[test]
@@ -521,11 +689,11 @@ mod tests {
     #[test]
     fn ba_nhom_va_dong_ten_khu_khong_tinh() {
         let c = cau(Cach::GiuChinh);
-        let x = xem_so(&chinh(), &phu(), c.phu.values().next().unwrap(), &LocSo::default());
+        let x = xem_so(&chinh(), &phu(), c.phu.values().next().unwrap(), Kieu::Mot, &LocSo::default());
         assert_eq!((x.dem, x.chua_duyet, x.tong), ([1, 2, 1, 1], 2, 2));
         assert_eq!(x.dong[0].khac, vec![true, false, true]);
-        assert_eq!(chua_duyet(&chinh(), &phu(), c.phu.values().next().unwrap(), "").len(), 2);
-        assert_eq!(xem_so(&chinh(), &phu(), &CauHinhPhu::default(), &LocSo::default()), SoXem::default());
+        assert_eq!(chua_duyet(&chinh(), &phu(), c.phu.values().next().unwrap(), Kieu::Mot, "").len(), 2);
+        assert_eq!(xem_so(&chinh(), &phu(), &CauHinhPhu::default(), Kieu::Mot, &LocSo::default()), SoXem::default());
     }
 
     #[test]
@@ -541,5 +709,69 @@ mod tests {
         assert_eq!(hoi(&ch), "");
         ch.cot_moi = Some(vec![CotMoi { ten: "A".into(), tao: true, ..Default::default() }, CotMoi { ten: " a".into(), tao: true, ..Default::default() }]);
         assert_eq!(hoi(&ch), "Có hai cột trùng tên.");
+    }
+
+    #[test]
+    fn dien_giua_bang_tong_va_bang_chi_tiet() {
+        let ch = |a: &Nguon, b: &Nguon, cap, t: &Nguon, sua_theo| CauHinh { chinh: a.id.to_string(), loai_bang: [(t.id.to_string(), 2)].into(), phu: [(b.id.to_string(), CauHinhPhu { cap: Some(cap), sua_theo, them: [4, 7].into(), ..Default::default() })].into(), ..Default::default() };
+        let c = |chinh, phu, nhan_dang, cach| Cap { chinh, phu, nhan_dang, cach };
+        // Danh sách là bảng cần điền: mỗi món nhận mã tài sản của dòng tổng, dòng tổng không thành món mới
+        let (a, b) = (mon(), tong());
+        let k = ke_hoach(&[a.clone(), b.clone()], &ch(&a, &b, vec![c(2, 1, true, Cach::GiuChinh), c(3, 0, false, Cach::OTrong)], &b, false));
+        assert_eq!(k.doi.iter().map(|d| (d.dong, d.cot, d.sau.as_str())).collect::<Vec<_>>(), [(1, Some(3), "TS-A"), (2, Some(3), "TS-A"), (3, Some(3), "TS-A"), (4, Some(3), "TS-B"), (5, Some(3), "TS-C"), (6, Some(3), "TS-C")]);
+        // Bảng tổng là bảng cần điền: ba món ba ID khác nhau thì không tự lấy ID nào
+        let mut a = tong();
+        a.luoi[1][0].clear();
+        a.luoi[2][0].clear();
+        let mut c2 = ch(&a, &mon(), vec![c(1, 2, true, Cach::GiuChinh), c(0, 1, false, Cach::OTrong)], &a, false);
+        c2.phu.values_mut().for_each(|p| p.them.clear());
+        let k = ke_hoach(&[a.clone(), mon()], &c2);
+        assert_eq!(k.doi.iter().map(|d| (d.dong, d.sau.as_str())).collect::<Vec<_>>(), [(2, "B-01")], "bơm chỉ nhận ra một món nên lấy được");
+        // Sửa dòng tổng theo món: các món ghi khác nhau thì để yên
+        let (mut a, b) = (mon(), tong());
+        (1..=3).for_each(|d| a.luoi[d][3] = format!("X{d}"));
+        a.luoi[4][3] = "TS-B2".into();
+        let k = ke_hoach(&[a.clone(), b.clone()], &ch(&a, &b, vec![c(2, 1, true, Cach::GiuChinh), c(3, 0, false, Cach::GiuChinh)], &b, true));
+        assert_eq!(k.doi.iter().filter(|d| d.cot == Some(0)).map(|d| (d.dong, d.sau.as_str())).collect::<Vec<_>>(), [(2, "TS-B2")]);
+    }
+
+    #[test]
+    fn doi_id_roi_van_so_duoc() {
+        let mut a = n(1, "Danh sách", 0, &[&["ID", "Vị trí", "Tầng"], &["KT-001", "", "1"], &["KT-002", "", "2"]]);
+        let mut b = n(2, "Bảng cũ", 0, &[&["Mã", "Nơi đặt"], &["cu 01", "Kho"], &["CU02", "Sảnh"]]);
+        let nay = Arc::new(HashMap::from([(khoa_id("CU01"), "KT-001".to_string()), (khoa_id("CU02"), "KT-002".to_string())]));
+        let cap = vec![Cap { chinh: 0, phu: 0, nhan_dang: true, cach: Cach::LayPhu }, Cap { chinh: 1, phu: 1, nhan_dang: false, cach: Cach::OTrong }];
+        let ch = CauHinh { chinh: a.id.to_string(), phu: [(b.id.to_string(), CauHinhPhu { cap: Some(cap), sua_theo: true, ..Default::default() })].into(), ..Default::default() };
+        assert!(ke_hoach(&[a.clone(), b.clone()], &ch).doi.is_empty(), "không có bảng ID cũ thì không nhận ra");
+        (a.nay, b.nay) = (nay.clone(), nay);
+        let k = ke_hoach(&[a.clone(), b.clone()], &ch);
+        let doi: Vec<_> = k.doi.iter().map(|d| (d.nguon == b.id, d.dong, d.cot, d.sau.as_str())).collect();
+        assert_eq!(doi, [(false, 1, Some(1), "Kho"), (false, 2, Some(1), "Sảnh"), (true, 1, Some(0), "KT-001"), (true, 2, Some(0), "KT-002")], "không ghi ID cũ đè ID mới; bảng cũ được sửa theo ID mới");
+    }
+
+    /// Bảng tài sản ghi 3 quạt, 2 bơm, 1 tủ; danh sách có từng món một ID.
+    fn tong() -> Nguon {
+        n(1, "Tài sản", 0, &[&["Mã tài sản", "Tên tài sản", "Số lượng"], &["TS-A", "Quạt hút mái", "3"], &["TS-B", "Máy bơm nước", "2"], &["TS-C", "Tủ điện tổng", "1"], &["TS-D", "Loa kéo di động", ""]])
+    }
+    fn mon() -> Nguon {
+        n(2, "Thiết bị", 0, &[&["STT", "ID", "Tên thiết bị", "Mã tài sản"], &["1", "Q-01", "Quạt hút mái", ""], &["2", "Q-02", "QUAT HUT MAI", ""], &["3", "Q-03", "Quạt hút mái", ""], &["4", "B-01", "Máy bơm nước", ""], &["5", "T-01", "Tủ điện tổng", ""], &["6", "T-02", "Tủ điện tổng", ""], &["7", "M-01", "Máy phun tuyết", ""]])
+    }
+
+    #[test]
+    fn doi_chieu_so_luong_hai_chieu_nhu_nhau() {
+        let nd = |chinh, phu| Some(vec![Cap { chinh, phu, nhan_dang: true, cach: Cach::GiuChinh }]);
+        let thu = |chinh: &Nguon, phu: &Nguon, cap, k| {
+            let c = CauHinhPhu { cap, ..Default::default() };
+            let kh = xem_khop(chinh, phu, c.cap.as_deref().unwrap(), k);
+            assert!(kh.du, "từng dòng của bảng tổng phân biệt được: {kh:?}");
+            let x = xem_so(chinh, phu, &c, k, &LocSo { nhom: NhomXem::Giong, ..Default::default() });
+            let s = x.sl.clone().expect("có phần đối chiếu số lượng");
+            assert_eq!((s.dem, s.tong_ghi, s.tong_co, s.cot_mon.as_str()), ([1, 1, 1, 1], 6.0, 6, "ID"), "quạt đủ, bơm thiếu, tủ dư, loa chưa ghi: {:?}", s.dong);
+            x
+        };
+        let x = thu(&tong(), &mon(), nd(1, 2), Kieu::ChinhTong(2));
+        assert_eq!(x.dem, [6, 0, 1, 1]);
+        let x = thu(&mon(), &tong(), nd(2, 1), Kieu::PhuTong(2));
+        assert_eq!(x.dem, [6, 0, 1, 1], "loa chỉ có ở bảng tổng, máy phun tuyết chỉ có ở danh sách");
     }
 }

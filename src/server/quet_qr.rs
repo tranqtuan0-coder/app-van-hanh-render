@@ -55,7 +55,7 @@ pub async fn quet(pool: &PgPool, me: Option<&AuthUser>, mau: &str, ma: &str, duo
             .execute(pool)
             .await?;
     }
-    let co_san = !form.is_empty();
+    let ten_co_san: Vec<&str> = FORM.iter().filter(|f| form.iter().any(|x| x == f.0)).map(|f| f.1).collect();
     let tb: Option<(Uuid, String)> = sqlx::query_as("SELECT id, code FROM equipment WHERE deleted_at IS NULL AND upper(code) = ANY($1)").bind(if moi_ma.len() > 1 { moi_ma } else { vec![ma.to_uppercase()] }).fetch_optional(&routing::pool_or(THIET_BI, pool)).await?;
     let form: Vec<(String, String)> = FORM
         .iter()
@@ -69,7 +69,13 @@ pub async fn quet(pool: &PgPool, me: Option<&AuthUser>, mau: &str, ma: &str, duo
             Some((f.1.to_string(), href))
         })
         .collect();
-    let loi = if co_san && tb.is_none() && tu_tao.is_empty() { "Mã này không có trong Danh sách thiết bị nên chưa mở được form.".to_string() } else { String::new() };
+    // Không có form nào để hiện thì nói đúng lý do, không gom hết vào "chưa có quyền" (L068)
+    let loi = match () {
+        _ if !form.is_empty() || !tu_tao.is_empty() => String::new(),
+        _ if ten_co_san.is_empty() => format!("Mẫu “{ten_mau}” chưa có form nào. Admin, Người quản trị mở Tool hỗ trợ › Tạo mã QR code trên máy tính, tạo form hoặc chọn form cho mẫu."),
+        _ if tb.is_none() => "Mã này không có trong Danh sách thiết bị nên chưa mở được form.".to_string(),
+        _ => format!("Tài khoản này chưa có quyền dùng: {}. Nhờ Admin mở quyền ở Cài đặt.", ten_co_san.join(", ")),
+    };
     let can_dang_nhap = if me.is_some() { 0 } else { tong - tu_tao.len() };
     Ok(Quet { loi, mau: ten_mau, ma, ten, form, tu_tao, da_dang_nhap: me.is_some(), can_dang_nhap, tat: false })
 }

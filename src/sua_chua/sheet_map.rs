@@ -93,6 +93,8 @@ pub struct Columns {
     pub index: HashMap<Field, usize>,
     /// Số cột của hàng tiêu đề (sau khi thêm cột còn thiếu)
     pub width: usize,
+    /// Hàng tiêu đề, đếm từ 1
+    pub hang: usize,
 }
 
 /// Nhận cột theo tiêu đề. Trả về cột đã nhận và danh sách (chỉ số cột, tiêu đề) bắt buộc còn THIẾU ở hàng tiêu đề.
@@ -129,14 +131,17 @@ pub fn plan_headers(header: &[String]) -> (Columns, Vec<(usize, String)>) {
             width += 1;
         }
     }
-    (Columns { index, width: width.max(header.len()) }, add)
+    (Columns { index, width: width.max(header.len()), hang: 1 }, add)
 }
+
+/// Bốn nội dung phải có cột: thiếu thì không nhận ra dòng nào là yêu cầu nào. Các cột khác không chọn thì app bỏ qua.
+pub const BAT_BUOC: [Field; 4] = [Field::Timestamp, Field::Requester, Field::TargetLocation, Field::Description];
 
 /// Câu báo khi Sheet thiếu cột (None = đủ cột). App không tự thêm cột vào Sheet của người dùng.
 pub fn missing_message(add: &[(usize, String)]) -> Option<String> {
     (!add.is_empty()).then(|| {
         let names = add.iter().map(|(_, t)| t.as_str()).collect::<Vec<_>>().join(", ");
-        format!("Sheet thiếu {} cột: {names}. App không tự thêm cột nên chưa đồng bộ; yêu cầu vẫn lưu trong app.", add.len())
+        format!("Sheet thiếu {} cột: {names}. App không tự thêm cột nên chưa đồng bộ; yêu cầu vẫn lưu trong app. Cột có tên khác thì vào Cài đặt dữ liệu, bấm Đọc tab và cột rồi chọn cột.", add.len())
     })
 }
 

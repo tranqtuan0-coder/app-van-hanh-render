@@ -293,6 +293,17 @@ pub struct HaiTen {
     pub ten: Vec<String>,
 }
 
+/// Một tab đưa vào Vật tư: loại của vật tư mới, hàng tiêu đề và cột người dùng đã chọn.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TabVao {
+    pub link: String,
+    pub tab: String,
+    pub loai: String,
+    pub hang: i32,
+    pub ghep: crate::api::ghep_cot::Ghep,
+}
+
 /// Đưa dữ liệu từ Google Sheet, Excel: xem trước hoặc đã ghi xong.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct KetQuaDoc {
@@ -448,9 +459,9 @@ pub async fn vattu_xem_tab(links: String) -> Result<Vec<crate::api::nhieu_bang::
 }
 
 /// Đọc các tab đã chọn ở mọi file, gộp lại rồi xem trước hoặc ghi (`ghi`).
-/// `chon`: (link, tên tab, loại của vật tư mới). `cung`: các mã hai tên mà Admin xác nhận là cùng một món.
+/// `cung`: các mã hai tên mà Admin xác nhận là cùng một món.
 #[server(prefix = "/api/vattu", input = server_fn::codec::Json)]
-pub async fn vattu_doc_sheet(chon: Vec<(String, String, String)>, cung: Vec<String>, ghi: bool) -> Result<KetQuaDoc, ServerFnError> {
+pub async fn vattu_doc_sheet(chon: Vec<TabVao>, cung: Vec<String>, ghi: bool) -> Result<KetQuaDoc, ServerFnError> {
     let user = crate::api::auth::require_admin().await?;
     server::nhap_sheet::doc(&user, &chon, &cung, ghi).await
 }

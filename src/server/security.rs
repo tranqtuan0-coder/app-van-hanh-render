@@ -196,7 +196,7 @@ pub fn apply_headers(headers: &mut HeaderMap, cfg: &SecurityConfig, policy: Cach
     set(
         headers,
         "permissions-policy",
-        "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+        "camera=(self), microphone=(), geolocation=(), payment=(), usb=()",
     );
     set(headers, "cross-origin-opener-policy", "same-origin");
     set(headers, "cross-origin-resource-policy", "same-origin");

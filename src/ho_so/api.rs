@@ -3,6 +3,8 @@
 use leptos::prelude::*;
 use serde::{Deserialize, Serialize};
 
+use crate::api::ghep_cot::{NguonFile, TabCotXem};
+
 // Trang Hướng dẫn vận hành: kiểu dữ liệu và hàm server ở `huong_dan/api.rs`.
 pub use super::huong_dan::api::*;
 
@@ -163,23 +165,11 @@ pub struct AddOptions {
 }
 
 /// Form cài đặt nguồn (chỉ ADMIN).
-/// Một bảng trong Google Sheet mà Admin chọn làm nguồn.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct NguonHoSo {
-    pub sheet: String,
-    pub tab: String,
-    /// Hàng tiêu đề, đếm từ 1; 0 = app tự tìm
-    pub hang: i32,
-    /// Cách ghép cột dạng JSON (`api::ghep_cot::Ghep`); rỗng = theo tên cột quen
-    pub ghep: String,
-}
-
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct CaiDatHoSo {
-    pub danh_muc: NguonHoSo,
-    pub huong_dan: NguonHoSo,
+    pub danh_muc: NguonFile,
+    pub huong_dan: NguonFile,
     pub folder: String,
     pub hd_folder: String,
     pub soon_days: i64,
@@ -190,16 +180,6 @@ pub struct SettingsView {
     pub o: CaiDatHoSo,
     /// Email Service Account để chia sẻ Sheet và thư mục.
     pub sa_email: Option<String>,
-}
-
-/// Các tab của file, hàng tiêu đề và các cột của tab đang chọn.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct CotHoSoXem {
-    pub tabs: Vec<String>,
-    /// Tab đang chọn; rỗng = trong file không có tab đã ghi, phải chọn lại
-    pub tab: String,
-    pub hang: i32,
-    pub xem: crate::api::ghep_cot::GhepXem,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -376,7 +356,10 @@ pub async fn hoso_check(o: CaiDatHoSo) -> Result<Vec<CheckLine>, ServerFnError> 
 
 /// Các tab và cột của một nguồn đang chọn. `n.ghep` rỗng = đề nghị lại từ đầu.
 #[server(prefix = "/api/hoso")]
-pub async fn hoso_doc_cot(huong_dan: bool, n: NguonHoSo) -> Result<CotHoSoXem, ServerFnError> {
+pub async fn hoso_doc_cot(huong_dan: bool, n: NguonFile) -> Result<TabCotXem, ServerFnError> {
     crate::ho_so::server::auth::admin().await?;
-    Ok(crate::ho_so::server::nguon::doc_cot(huong_dan, &n).await)
+    Ok({
+        use crate::ho_so::server::nguon::{can, LOAI};
+        crate::server::ghep_cot::doc_cot(crate::server::sheets::GoogleApp::HoSo, LOAI, can(huong_dan), &n).await
+    })
 }

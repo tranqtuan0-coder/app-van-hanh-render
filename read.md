@@ -1357,5 +1357,25 @@ Ghi mọi lỗi từ lúc build đến lúc deploy tính năng. Quy tắc ghi: `
 - **Hồ sơ (cùng ngày):** tab "HUONG DAN VAN HANH", tên cột và thư mục Drive của Hướng dẫn vận hành viết cứng, Cài đặt không có chỗ chọn. Sửa: migration 0087, `ho_so/server/nguon.rs`, `ho_so/settings.rs`; chưa chọn lại thì app tự nhận cột như trước.
 - **Cột tính toán (cùng ngày):** 4 file Năng Lượng không có cột tiêu thụ, tổng, tiền thì bị từ chối. Sửa: `nang_luong/server/tinh.rs`, chọn "Tính trên app" hoặc "Bỏ qua" cho từng cột.
 - **Nhãn bộ lọc (cùng ngày):** bộ lọc ghi tên của app dù cột trong file tên khác. Sửa: `server/giao_dien.rs::ten_cot` gom tên cột từ cách ghép của mọi nguồn, nhúng vào trang; `giao_dien::ten_cot`, `tat_ca`.
-- **Còn lại:** Sheet yêu cầu sửa chữa vẫn nhận cột theo tên (`viec-con-lai.md`).
+- **Sheet yêu cầu sửa chữa (cùng ngày):** migration 0088, `sua_chua/server/nguon.rs`; khung chọn nguồn dùng chung `ui/khung_nguon.rs`.
 - **Phòng lại:** loại nguồn mới khai nội dung cần ở `ghep_cot::cot_can`, không so tên cột ở nơi khác.
+
+### L068. Admin quét mã QR báo "chưa có quyền dùng form nào": Đã sửa, chờ người dùng xác nhận
+- **Ngày ghi:** 28/12/2026. Người dùng: "Tôi là admin mà còn không có quyền dùng form của mình thì các tài khoản khác làm sao dùng???"
+- **Nguyên nhân (đọc code):** Admin luôn qua mọi kiểm tra quyền (`apps::evaluate`), nên câu này chỉ hiện khi mẫu không có form nào đang gắn. Lưu form xong app chuyển sang Sửa mẫu và phải lưu mẫu lần nữa thì form mới được gắn; rời trang trước đó thì form không bao giờ hiện khi quét. `pages/quet_qr.rs` lại gom mọi trường hợp không có form vào một câu "chưa có quyền".
+- **Cách sửa:** `form::luu` gắn form mới vào mẫu trong cùng một lần ghi, chưa chọn đăng nhập thì chỉ người có tài khoản mở được; `migrations/0089` gắn các form chưa gắn lần nào; `server/quet_qr.rs` báo riêng từng lý do.
+- **Phòng lại:** câu báo "không có quyền" chỉ dùng khi đã xét quyền và thấy thiếu, và phải nói thiếu quyền gì. Việc cần hai lần lưu ở hai trang thì gộp thành một.
+
+### L067. Chuyển đổi dữ liệu: bấm "Cùng món" thì trang tải lại, bảng thu lại: Đã sửa, chờ người dùng xác nhận
+- **Ngày ghi:** 28/12/2026. Người dùng: "mối lần chọn cùng món thì lại load lại trang, mỗi lần load lại trang lại ẩn đi. gây khó chịu."
+- **Nguyên nhân (đọc code):** mọi lệnh tăng một tín hiệu `moi`, tín hiệu này tải lại cả bản nháp, `Suspend` dựng lại cả bước nên Ẩn / Hiện và chỗ cuộn về ban đầu.
+- **Cách sửa:** `Ctx::lenh` đổi ngay dòng vừa bấm rồi lưu; lệnh nhỏ (`viec_nho`) chỉ tải lại phần kết quả; bảng dùng `<For>` theo khóa dòng, không nằm trong `Suspend`; trạng thái Ẩn / Hiện để ở `Ctx`.
+- **Tìm thêm khi thử trình duyệt:** bấm nút ở bước 2 đúng lúc đang tải lại thì cả trang treo. `Suspend` chạy lại là hủy ngay `StoredValue`, tín hiệu của lần trước, nhưng nút cũ vẫn trên màn hình tới khi tải xong. Các bước nay dựng từ tín hiệu (`hien`, `bang_khop`), không nằm trong `Suspend`.
+- **Phòng lại:** bảng có nút ở từng dòng thì không để dữ liệu của bảng trong `Suspend`; bấm nút phải giữ chỗ cuộn.
+
+### L066. Đổi ID thiết bị khóa tab, đòi cột "ID cũ", "ID mới": Đã sửa, chờ người dùng xác nhận
+- **Ngày ghi:** 28/12/2026. Người dùng: "DỔI ID CŨNG KHÔNG DÙNG ĐƯỢC"; "ảnh minh họa luôn luôn không được cố định tên từng cột".
+- **Triệu chứng:** đưa Google Sheet "DANH SÁCH THIẾT BỊ" vào, tab không tick được: "Bảng phải có cột “ID cũ” và ít nhất một cột “ID mới” hoặc “Tên mới”".
+- **Nguyên nhân (đọc code):** `doi_ma/soan.rs::cot_bang` chỉ nhận ba tên cột viết trong code. Vật tư › Đưa dữ liệu từ Google Sheet, Excel cũng vậy. L065 chỉ sửa nguồn đồng bộ, chưa soát tool nhận file một lần.
+- **Cách sửa:** Đổi ID: `doan_cot` chỉ gợi ý, người dùng chọn ba cột (`CotDoi`). Vật tư: ghép cột như nguồn đồng bộ. Đầu cột, nhãn ô nhập, file tải về ghi theo tên cột trong file (`giao_dien::cot_tb`, `cot_vt`, `cot_hs`, `cot_hd`).
+- **Phòng lại:** quy tắc 10, 11 ở `docs/quy-trinh-repo.md` 5.3.

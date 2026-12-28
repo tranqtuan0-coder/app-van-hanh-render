@@ -95,7 +95,9 @@ pub async fn export_handler(Query(q): Query<Hoi>, headers: HeaderMap) -> Respons
             Ok::<_, sqlx::Error>((bang_phieu(&ky, &ds), "vat-tu-nhap-xuat", format!("Nhập, xuất · {ky}")))
         } else {
             let l = Loc { tim: q.tim, loai: q.loai, nhom: q.nhom, kho: q.kho, muc: q.muc, trang: 1 };
-            Ok((bang_danh_sach(&doc::loc(doc::tat_ca(&p, None).await?, &l)), "vat-tu", "Danh sách vật tư".to_string()))
+            let mut b = bang_danh_sach(&doc::loc(doc::tat_ca(&p, None).await?, &l));
+            crate::giao_dien::dau_tai_ve(&mut b.headers, &[("Mã", "vat_tu:ID HANG"), ("Tên vật tư", "vat_tu:TÊN VẬT TƯ"), ("Quy cách", "vat_tu:QUY CÁCH"), ("Nhóm", crate::giao_dien::NHOM_VAT_TU), ("Đơn vị tính", "vat_tu:DVT"), ("Ghi chú", "vat_tu:GHI CHÚ")]);
+            Ok((b, "vat-tu", "Danh sách vật tư".to_string()))
         }
     };
     let (bang, ten, status) = match doc.await {

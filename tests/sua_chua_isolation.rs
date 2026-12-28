@@ -12,7 +12,7 @@ const DOORS: [&str; 6] = ["api", "pages", "ui", "http", "sync", "bao_cao"];
 
 /// Phần còn lại của ứng dụng mà gói Sửa chữa được phép dùng (đường dẫn `crate::<nhóm>::<module>`).
 /// Muốn bám thêm vào module khác phải thêm dòng ở đây, để việc đó là có chủ ý.
-const ALLOWED_OUTWARD: [&str; 29] = [
+const ALLOWED_OUTWARD: [&str; 31] = [
     // Tên thẻ, tên mục do Admin đặt ở Cài đặt giao diện
     "components::nav",
     "apps::FEATURES", // chỉ trong test: mỗi kết quả phải có một quyền trong danh mục
@@ -39,6 +39,8 @@ const ALLOWED_OUTWARD: [&str; 29] = [
     "state::feature_visible",
     "state::FeaturesContext",
     "state::UserContext",
+    "api::ghep_cot", // nguồn, hàng tiêu đề, cột do Admin chọn (dùng chung mọi nguồn)
+    "server::ghep_cot",
     "sua_chua::api",
     "sua_chua::logic",
     "sua_chua::sheet_map",
@@ -187,7 +189,7 @@ fn every_server_function_checks_its_role() {
     // `suachua_result`: `repo.rs` kiểm ai giữ phiếu và quyền của từng kết quả (test `giao_phieu_va_duyet_ket_qua`, `quyen_tung_ket_qua`)
     const WORKER: &[&str] = &["suachua_release"];
     const ADMIN: &[&str] = &[
-        "suachua_scrap_decide", "suachua_settings_get", "suachua_settings_save", "suachua_settings_check", "suachua_check_data", "suachua_sync_app", "suachua_sync_sheet", "suachua_anh_trong_o", "suachua_category_save", "suachua_tech_department_get", "suachua_tech_department_save",
+        "suachua_scrap_decide", "suachua_settings_get", "suachua_settings_save", "suachua_settings_check", "suachua_doc_cot", "suachua_check_data", "suachua_sync_app", "suachua_sync_sheet", "suachua_anh_trong_o", "suachua_category_save", "suachua_tech_department_get", "suachua_tech_department_save",
         "suachua_support_department_get", "suachua_support_department_save",
     ];
     let text = fs::read_to_string(root().join("src/sua_chua/api.rs")).unwrap();

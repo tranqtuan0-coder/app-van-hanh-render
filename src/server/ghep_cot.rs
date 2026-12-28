@@ -9,7 +9,7 @@ use super::import::text::{clean, khoa_id};
 use super::sheet_sources::SheetSourceRow;
 use super::sheet_sync::parse::{expected_headers, norm_header, parse_date, Kind, NOT_EQUIPMENT_HEADERS};
 use super::sheets::{column_letter, SheetError};
-use crate::api::ghep_cot::{la_cot, la_tinh, CachTinh, CotCan, Ghep, GhepXem, TINH};
+use crate::api::ghep_cot::{la_cot, la_tinh, CachTinh, CotCan, Ghep, GhepXem, NguonFile, TabCotXem, TINH};
 use crate::api::sheet_sources::VAT_TU;
 use crate::components::ui::text_fold::fold;
 use crate::nang_luong::cot::{self as nl, CachSo, FileNangLuong};
@@ -337,6 +337,86 @@ pub async fn doc(pool: &PgPool, id: Option<Uuid>, input: &crate::api::sheet_sour
         Ok(l) if l.len() < hang => loi(format!("Sheet không có dòng {hang} để làm hàng tiêu đề.")),
         Ok(l) => Ok(xem(can, &c.kind, &l, hang, &luu)),
         Err(e) => loi(sheets::user_message(&e, &c.sheet_id, &c.sheet_range, sheets::service_account_email(app).as_deref())),
+    }
+}
+
+/// Nguồn là một tab do Admin chọn, đã kiểm (Hồ sơ, Sửa chữa).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Nguon {
+    pub sheet_id: String,
+    pub tab: String,
+    pub hang: i32,
+    pub ghep: Ghep,
+}
+
+impl Nguon {
+    pub fn gui(&self) -> NguonFile {
+        NguonFile { sheet: self.sheet_id.clone(), tab: self.tab.clone(), hang: self.hang, ghep: if self.ghep.is_empty() { String::new() } else { serde_json::to_string(&self.ghep).unwrap_or_default() } }
+    }
+}
+
+pub fn sheet_id(o: &str) -> Result<String, String> {
+    if o.trim().is_empty() { Ok(String::new()) } else { super::sheets::parse_sheet_input(o) }
+}
+
+/// Kiểm ô nhập của một nguồn. `ten` đứng đầu câu báo.
+pub fn kiem_nguon(ten: &str, o: &NguonFile, can: &[CotCan]) -> Result<Nguon, String> {
+    let tab: String = o.tab.chars().filter(|c| !c.is_control()).collect::<String>().trim().to_string();
+    if tab.chars().count() > 100 {
+        return Err(format!("{ten}: tên tab không dài quá 100 ký tự."));
+    }
+    let ghep: Ghep = if o.ghep.is_empty() { Ghep::new() } else { serde_json::from_str(&o.ghep).map_err(|_| "Cách ghép cột không hợp lệ.".to_string())? };
+    if !(0..=1000).contains(&o.hang) || (o.hang == 0 && !ghep.is_empty()) {
+        return Err(format!("{ten}: hàng tiêu đề phải là số từ 1 đến 1000."));
+    }
+    let thieu: Vec<&str> = can.iter().filter(|c| c.bat_buoc && !ghep.is_empty() && !ghep.get(&c.khoa).is_some_and(|t| la_cot(t))).map(|c| c.ten.as_str()).collect();
+    if !thieu.is_empty() {
+        return Err(format!("{ten}: chưa chọn cột cho {}.", thieu.join(", ")));
+    }
+    Ok(Nguon { sheet_id: sheet_id(&o.sheet)?, tab, hang: o.hang, ghep })
+}
+
+/// Số dòng đầu của tab dùng để tìm hàng tiêu đề
+const DAU: usize = 20;
+
+/// (hàng tiêu đề, cách ghép đề nghị). `hang` = 0: tự tìm.
+pub fn de_nghi(can: Vec<CotCan>, kind: &str, luoi: &[Vec<String>], hang: i32, luu: &Ghep) -> (i32, GhepXem) {
+    let hang = if hang > 0 { hang as usize } else { tim_hang(&can, kind, &luoi[..luoi.len().min(DAU)], 1) };
+    if luoi.len() < hang {
+        let loi = if luoi.is_empty() { "Tab đang trống.".into() } else { format!("Tab không có dòng {hang}.") };
+        return (hang as i32, GhepXem { loi, ..Default::default() });
+    }
+    (hang as i32, xem(can, kind, luoi, hang, luu))
+}
+
+/// Các tab của file và cột của tab đang chọn; lỗi nằm trong `xem.loi`.
+pub async fn doc_cot(app: super::sheets::GoogleApp, kind: &str, can: Vec<CotCan>, n: &NguonFile) -> TabCotXem {
+    use super::sheets;
+    let hong = |tabs: Vec<String>, loi: String| TabCotXem { tabs, xem: GhepXem { loi, ..Default::default() }, ..Default::default() };
+    let id = match sheet_id(&n.sheet) {
+        Ok(id) if id.is_empty() => return hong(vec![], "Chưa có link Google Sheet.".into()),
+        Ok(id) => id,
+        Err(m) => return hong(vec![], m),
+    };
+    let email = sheets::service_account_email(app);
+    let so_dong = match sheets::tabs(app, &id).await {
+        Ok(t) => t,
+        Err(e) => return hong(vec![], sheets::user_message(&e, &id, "", email.as_deref())),
+    };
+    let tabs: Vec<String> = so_dong.iter().map(|t| t.0.clone()).collect();
+    let tab = match tabs.iter().find(|t| **t == n.tab).or_else(|| tabs.iter().find(|t| !n.tab.trim().is_empty() && gon(t) == gon(&n.tab))) {
+        Some(t) => t.clone(),
+        None if tabs.len() == 1 => tabs[0].clone(),
+        None => return hong(tabs, String::new()),
+    };
+    let co = so_dong.iter().find(|t| t.0 == tab).map_or(0, |t| t.1).max(1);
+    let vung = format!("'{}'!1:{}", tab.replace('\'', "''"), co.min(n.hang.max(DAU as i32) as usize + 60));
+    match sheets::fetch_values(app, &id, &vung).await {
+        Ok(luoi) => {
+            let (hang, xem) = de_nghi(can, kind, &luoi, n.hang, &serde_json::from_str(&n.ghep).unwrap_or_default());
+            TabCotXem { tabs, tab, hang, xem }
+        }
+        Err(e) => TabCotXem { tab: tab.clone(), ..hong(tabs, sheets::user_message(&e, &id, &tab, email.as_deref())) },
     }
 }
 

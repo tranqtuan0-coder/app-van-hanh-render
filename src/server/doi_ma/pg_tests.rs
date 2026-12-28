@@ -45,7 +45,7 @@ async fn doi_id_roi_tra_lai() {
         "INSERT INTO equipment_groups (name) VALUES ('Điện');
          INSERT INTO equipment (code, name, group_id, type_label, frequency_label) SELECT m, t, id, 'X', 'Chưa đặt' FROM equipment_groups, (VALUES ('A1', 'Bơm số 1'), ('A2', 'Bơm số 2'), ('A3', 'Máy phát điện')) v(m, t);
          INSERT INTO anh_thiet_bi (ma, du_lieu) VALUES ('A1', '\\x00');
-         INSERT INTO qr_mau (id, ma_ngan, ten, cau_hinh, nguoi) VALUES (gen_random_uuid(), 'abc', 'Tem', '{\"form\": [\"thiet_bi\"]}', 'quan');
+         INSERT INTO qr_mau (id, ma_ngan, ten, cau_hinh, nguoi) VALUES (gen_random_uuid(), 'abc', 'Tem', '{\"form\": [\"bao_sua\"]}', 'quan');
          INSERT INTO qr_ma (mau_id, ma, ten, stt) SELECT id, 'A1', 'Bơm số 1', 1 FROM qr_mau;",
     )
     .execute(&p)
@@ -72,10 +72,28 @@ async fn doi_id_roi_tra_lai() {
 
     // Bảng từ Excel: dòng tiêu đề không nằm đầu, ID lạ và ID lặp thì báo dòng
     let r = [["Danh sách", "", ""], ["ID cũ", "Tên mới", "ID MỚI"], ["a2", "", ""], ["A1", "Bơm tầng 1", "B1"], ["Z9", "", "B2"], ["A1", "", "B3"]];
-    let n = Nguon { id: Uuid::nil(), loai: Loai::Excel, ten: "x".into(), dia_chi: serde_json::json!({}), tieu_de: 0, luoi: r.iter().map(|r| r.iter().map(|c| c.to_string()).collect()).collect() };
+    let n = Nguon { id: Uuid::nil(), loai: Loai::Excel, ten: "x".into(), dia_chi: serde_json::json!({}), tieu_de: 0, luoi: r.iter().map(|r| r.iter().map(|c| c.to_string()).collect()).collect(), ..Default::default() };
     soan::bo_het(&p, me.id).await.unwrap();
-    let k = soan::nhan(&p, me.id, &n).await.unwrap();
+    let (hang, _, c) = soan::doan_cot(&n.luoi, 0);
+    assert_eq!((hang, c.thieu()), (1, ""), "tên cột quen thì chọn sẵn");
+    let k = soan::nhan(&p, me.id, &n, &c).await.unwrap();
     assert_eq!((k.ok, k.message.as_str()), (true, "Đã nhận 1 thiết bị. Bỏ qua 2 dòng: dòng 5: không có thiết bị Z9; dòng 6: A1 đã có ở dòng 4."));
+
+    // File đặt tên cột kiểu khác: người dùng tự chọn cột, ID viết khác khoảng trắng vẫn nhận, dòng giống app thì bỏ qua
+    let c = |o: usize, ten: &str| Some(OCot { o, ten: ten.into() });
+    let r = [["Mã tài sản", "ID THIẾT BỊ", "Tên máy"], ["K1", " a 1 ", "Bơm tầng 1"], ["", "A2", "Bơm số 2"]];
+    let rieng = Nguon { luoi: r.iter().map(|r| r.iter().map(|c| c.to_string()).collect()).collect(), ..n.clone() };
+    let (hang, cot, doan) = soan::doan_cot(&rieng.luoi, 0);
+    assert_eq!((hang, cot.len(), &doan), (0, 3, &CotDoi { cu: c(1, "ID THIẾT BỊ"), ..Default::default() }));
+    assert!(!soan::nhan(&p, me.id, &rieng, &doan).await.unwrap().ok, "chưa chọn cột ID mới, Tên mới");
+    let chon = CotDoi { moi: c(0, "mã tài sản"), ten: c(2, "Tên máy"), ..doan };
+    let k = soan::nhan(&p, me.id, &rieng, &chon).await.unwrap();
+    assert_eq!((k.ok, k.message.as_str()), (true, "Đã nhận 1 thiết bị."));
+    let t = soan::trang(&p, me.id, &l).await.unwrap();
+    assert_eq!((t.dong[0].ma_moi.as_str(), t.dong[0].ten_moi.as_str(), t.so_doi), ("K1", "Bơm tầng 1", 1));
+    assert!(!soan::nhan(&p, me.id, &rieng, &CotDoi { moi: c(0, "Cột khác"), ..chon }).await.unwrap().ok, "file đổi tiêu đề sau khi chọn");
+    soan::bo_het(&p, me.id).await.unwrap();
+    soan::nhan(&p, me.id, &n, &soan::doan_cot(&n.luoi, 0).2).await.unwrap();
 
     // Bảng đổi sau khi xem thì phải xem lại
     let x = chay::xem(&p, me.id).await.unwrap();
@@ -92,8 +110,8 @@ async fn doi_id_roi_tra_lai() {
     // Tem in trước khi đổi (ghi A1) và tem mới đều ra thiết bị
     let mau: String = sqlx::query_scalar("SELECT ma_ngan FROM qr_mau").fetch_one(&p).await.unwrap();
     for ma in ["A1", "a1", "B1"] {
-        let q = quet(&p, Some(&me), &mau, ma, &[]).await.unwrap();
-        assert_eq!((q.loi.as_str(), q.ma.as_str()), ("", "B1"), "{ma}");
+        let q = quet(&p, Some(&me), &mau, ma, &["bao_sua"]).await.unwrap();
+        assert_eq!((q.loi.as_str(), q.ma.as_str(), q.form.len()), ("", "B1", 1), "{ma}");
     }
     assert_ne!(quet(&p, Some(&me), &mau, "A9", &[]).await.unwrap().loi, "");
 

@@ -1,6 +1,8 @@
 //! Tool hỗ trợ › Đổi ID thiết bị (`/tool/doi-ma`): soạn bảng ID mới, tên mới (gợi ý, Excel, Google Sheet, sửa tay), xem trước,
 //! đổi một lượt, lịch sử, trả lại như cũ. Phần đã chốt: `docs/giao-dien/tool-ho-tro.md` mục 4.
 
+use std::collections::BTreeMap;
+
 use leptos::prelude::*;
 
 use super::super::api::*;
@@ -9,6 +11,7 @@ use super::super::kieu_doi_ma::*;
 use super::chuyen_doi::{Hoi, TaiKhoanGoogle, BANG, DO, H2, NHAN, O_NHAP, VANG, XAM, XANH};
 use super::{KHUNG, NUT_CHINH, NUT_LOC, NUT_PHU, TD, TH};
 use crate::api::export::build;
+use crate::api::nhieu_bang::TabChon;
 use crate::components::equipment_table::{ErrorNotice, TableSkeleton};
 use crate::components::nhieu_bang::{ChonNhieuBang, DangDoc, NhieuBang};
 use crate::components::toast::Toasts;
@@ -187,16 +190,54 @@ fn BangSoan(ctx: Ctx) -> impl IntoView {
     }
 }
 
-const COT_CAN: &str = "Bảng có cột “ID cũ” và cột “ID mới” hoặc “Tên mới”. Ô trống thì giữ nguyên.";
+const COT_CAN: &str = "Tick tab rồi chọn cột. Ô trống thì giữ nguyên.";
+
+fn doc_kem<T: serde::de::DeserializeOwned + Default>(t: &TabChon, khoa: &str) -> T {
+    t.tab.kem.get(khoa).and_then(|j| leptos::serde_json::from_str(j).ok()).unwrap_or_default()
+}
 
 /// Đưa bảng ID từ nhiều tab của nhiều Google Sheet hoặc nhiều file vào bảng đang soạn.
 #[component]
 fn NhanBang(sheet: bool, ctx: Ctx, xong: Callback<()>) -> impl IntoView {
     let n = NhieuBang::default();
+    // Cột đã chọn của từng tab; chưa đụng tới thì theo cột app đoán
+    let cot = RwSignal::new(BTreeMap::<(String, String), CotDoi>::new());
+    let cot_cua = move |t: &TabChon| cot.with(|c| c.get(&(t.link.clone(), t.tab.ten.clone())).cloned()).unwrap_or_else(|| doc_kem(t, KEM_DOAN));
+    let chon_cot = Callback::new(move |t: TabChon| {
+        let t = StoredValue::new(t);
+        let ds: Vec<OCot> = t.with_value(|t| doc_kem(t, KEM_COT));
+        let o = |ten: &'static str, lay: fn(&mut CotDoi) -> &mut Option<OCot>| {
+            let ds2 = ds.clone();
+            let dang = untrack(|| t.with_value(cot_cua));
+            let dang = lay(&mut { dang }).as_ref().map(|c| c.o);
+            view! {
+                <label class="flex min-w-0 flex-col gap-1 text-xs font-semibold">{ten}
+                    <select class=format!("{CHON} w-full font-normal") aria-label=format!("Cột {ten} của tab {}", t.with_value(|t| t.tab.ten.clone())) disabled=move || n.ban.get()
+                        on:change=move |e| {
+                            let v = event_target_value(&e).parse::<usize>().ok().and_then(|o| ds2.iter().find(|c| c.o == o).cloned());
+                            let mut c = untrack(|| t.with_value(cot_cua));
+                            *lay(&mut c) = v;
+                            cot.update(|m| { m.insert(t.with_value(|t| (t.link.clone(), t.tab.ten.clone())), c); });
+                        }>
+                        <option value="" selected=dang.is_none()>"Chọn cột"</option>
+                        {ds.iter().map(|c| view! { <option value=c.o.to_string() selected=dang == Some(c.o)>{c.ten.clone()}</option> }).collect_view()}
+                    </select>
+                </label>
+            }
+        };
+        view! {
+            <div class="flex w-full flex-col gap-1.5 pl-6" data-testid="chon-cot-doi">
+                <div class="grid grid-cols-3 gap-2">{o("ID đang dùng", |c| &mut c.cu)}{o("ID mới", |c| &mut c.moi)}{o("Tên mới", |c| &mut c.ten)}</div>
+                {move || Some(t.with_value(cot_cua).thieu()).filter(|m| !m.is_empty()).map(|m| view! { <p class="m-0 text-xs font-semibold text-ui-count-2-ink" role="status">{m}</p> })}
+            </div>
+        }.into_any()
+    });
+    let du = move || n.so_chon() > 0 && n.da_chon().iter().all(|t| cot_cua(t).thieu().is_empty());
     let nhan = move |_| {
         leptos::task::spawn_local(async move {
             let (duoc, hong) = n.lam_tung_tab(true, |t| async move {
-                match tool_dm_nhan(t.link, t.tab.ten).await {
+                let cot = untrack(|| cot_cua(&t));
+                match tool_dm_nhan(t.link, t.tab.ten, cot).await {
                     Ok(k) if k.ok => Ok(k.message),
                     Ok(k) => Err(k.message),
                     Err(e) => Err(err_text(&e)),
@@ -214,9 +255,9 @@ fn NhanBang(sheet: bool, ctx: Ctx, xong: Callback<()>) -> impl IntoView {
         <div class=KHUNG data-testid=if sheet { "doi-ma-sheet" } else { "doi-ma-excel" }>
             <p class="m-0 text-[0.8125rem]">{COT_CAN}</p>
             {sheet.then(|| view! { <TaiKhoanGoogle /> })}
-            <ChonNhieuBang n=n sheet=sheet excel=!sheet doc=Callback::new(|l| Box::pin(tool_dm_xem_tab(l)) as DangDoc) />
+            <ChonNhieuBang n=n sheet=sheet excel=!sheet doc=Callback::new(|l| Box::pin(tool_dm_xem_tab(l)) as DangDoc) kem=chon_cot />
             <Show when=move || n.tep.with(|t| !t.is_empty())>
-                <div><button type="button" class=NUT_CHINH data-testid="nhan-tab" disabled=move || n.ban.get() || n.so_chon() == 0 on:click=nhan>{move || if n.ban.get() { "Đang đọc…".to_string() } else { format!("Đưa {} tab vào bảng", n.so_chon()) }}</button></div>
+                <div><button type="button" class=NUT_CHINH data-testid="nhan-tab" disabled=move || n.ban.get() || !du() on:click=nhan>{move || if n.ban.get() { "Đang đọc…".to_string() } else { format!("Đưa {} tab vào bảng", n.so_chon()) }}</button></div>
             </Show>
         </div>
     }

@@ -145,7 +145,7 @@ pub fn FormBaoTri(
                     </span>
                 </div>
                 <label class=LABEL>
-                    <span>"Tên thiết bị"</span>
+                    <span>{crate::giao_dien::cot_tb("TÊN THIẾT BỊ", "Tên thiết bị")}</span>
                     <input
                         type="text"
                         readonly=true

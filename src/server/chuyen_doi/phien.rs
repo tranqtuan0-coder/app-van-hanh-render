@@ -1,14 +1,16 @@
 //! Bản nháp đang làm của một người, và mọi lệnh sửa bản nháp. Mỗi người chỉ thấy và sửa được bản nháp của mình.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use sqlx::types::{Json, Uuid};
 use sqlx::{PgConnection, PgPool};
 
 use super::nguon::{self, khong_ghi, NGUON_TOI_DA, O_PHIEN};
-use super::tinh::{self, Nguon};
-use crate::tool::kieu::{Cach, Cap, CauHinh, KeXem, KetQua, KhopXem, Lenh, LocSo, Loai, NguonXem, PhuXem, Phien, Quyet, SoXem, MOI_TRANG};
+use super::tinh::{self, kieu, Kieu, Nguon};
+use crate::server::import::text::khoa_id;
+use crate::tool::kieu::{Cach, Cap, CauHinh, CauHinhPhu, KeXem, KetQua, KhopXem, Lenh, LocSo, Loai, NguonXem, PhuXem, Phien, Quyet, SoXem, MOI_TRANG};
 
 /// Số ô người dùng tự sửa tối đa trong một lần.
 const SUA_TAY_TOI_DA: usize = 2_000;
@@ -25,15 +27,19 @@ type HangNguon = (Uuid, String, String, Json<serde_json::Value>, i32, Json<Vec<V
 
 pub async fn cac_nguon(c: &mut PgConnection, phien: Uuid) -> Result<Vec<Nguon>, sqlx::Error> {
     let r: Vec<HangNguon> = sqlx::query_as("SELECT id, loai, ten, dia_chi, tieu_de, luoi FROM cd_nguon WHERE phien_id = $1 ORDER BY doc_luc, id").bind(phien).fetch_all(c).await?;
-    Ok(r.into_iter().map(|(id, loai, ten, d, t, l)| Nguon { id, loai: Loai::doc(&loai), ten, dia_chi: d.0, tieu_de: t.max(0) as usize, luoi: l.0 }).collect())
+    Ok(r.into_iter().map(|(id, loai, ten, d, t, l)| Nguon { id, loai: Loai::doc(&loai), ten, dia_chi: d.0, tieu_de: t.max(0) as usize, luoi: l.0, ..Default::default() }).collect())
 }
 
 /// Bản nháp `id` của chính người này. Khóa dòng để hai lệnh liền nhau không đè lên nhau.
 pub async fn mo(c: &mut PgConnection, me: Uuid, id: &str) -> Result<Option<Mo>, sqlx::Error> {
     let Ok(id) = Uuid::parse_str(id) else { return Ok(None) };
-    let r: Option<(Json<CauHinh>, i32)> = sqlx::query_as("SELECT cau_hinh, phien_ban FROM cd_phien WHERE id = $1 AND nguoi_id = $2 AND trang_thai = 'nhap' FOR UPDATE").bind(id).bind(me).fetch_optional(&mut *c).await?;
-    let Some((ch, phien_ban)) = r else { return Ok(None) };
-    Ok(Some(Mo { id, ch: ch.0, phien_ban, nguon: cac_nguon(c, id).await? }))
+    type Hang = (Json<CauHinh>, i32, Option<Json<HashMap<String, String>>>);
+    let r: Option<Hang> = sqlx::query_as("SELECT cau_hinh, phien_ban, (SELECT jsonb_object_agg(ma, nay) FROM ma_thiet_bi WHERE ma <> upper(nay)) FROM cd_phien WHERE id = $1 AND nguoi_id = $2 AND trang_thai = 'nhap' FOR UPDATE").bind(id).bind(me).fetch_optional(&mut *c).await?;
+    let Some((ch, phien_ban, nay)) = r else { return Ok(None) };
+    let nay = Arc::new(nay.map(|n| n.0).unwrap_or_default().into_iter().map(|(cu, nay)| (khoa_id(&cu), nay)).collect::<HashMap<_, _>>());
+    let mut nguon = cac_nguon(c, id).await?;
+    nguon.iter_mut().for_each(|n| n.nay = nay.clone());
+    Ok(Some(Mo { id, ch: ch.0, phien_ban, nguon }))
 }
 
 async fn cat(c: &mut PgConnection, id: Uuid, ch: &CauHinh) -> Result<(), sqlx::Error> {
@@ -69,6 +75,7 @@ pub async fn xem(pool: &PgPool, me: Uuid) -> Result<Phien, sqlx::Error> {
         phu: m.nguon.iter().filter(|n| !m.ch.chinh.is_empty() && n.id.to_string() != m.ch.chinh).map(phu).collect(),
         nguon: m.nguon.iter().map(|n| xem_nguon(n, khong_ghi(n, &cho))).collect(),
         chinh: m.ch.chinh,
+        loai_bang: m.ch.loai_bang,
         dich: m.ch.dich,
         co_sua_tay: m.ch.sua_tay.len(),
         mau: mau.into_iter().map(|x| (x.0.to_string(), x.1)).collect(),
@@ -91,6 +98,7 @@ fn xem_nguon(n: &Nguon, khong_ghi: String) -> NguonXem {
         so_dong: dong.len(),
         tieu_de: n.tieu_de,
         cot: (0..n.rong()).map(|j| (j, n.ten_cot(j))).collect(),
+        cot_sl: tinh::doan_so_luong(n),
         dau: dong.iter().take(5).map(|&i| n.luoi[i].iter().map(|c| cat(c)).collect()).collect(),
         dong_dau: n.luoi.iter().take(10).map(|r| cat(&r.iter().filter(|c| !c.is_empty()).cloned().collect::<Vec<_>>().join(" · "))).collect(),
         khong_ghi,
@@ -163,14 +171,15 @@ pub async fn lam(pool: &PgPool, me: Uuid, phien: &str, lenh: Lenh) -> Result<Ket
                 return khong_thay();
             }
             if ch.chinh != id {
-                *ch = CauHinh { chinh: id, ..Default::default() };
+                *ch = CauHinh { chinh: id, loai_bang: std::mem::take(&mut ch.loai_bang), ..Default::default() };
             }
         }
         Lenh::TieuDe(id, dong) => {
             let Some(n) = tim(&m.nguon, &id).filter(|n| n.loai != Loai::Db && dong + 1 < n.luoi.len()) else { return khong_thay() };
             sqlx::query("UPDATE cd_nguon SET tieu_de = $2 WHERE id = $1").bind(n.id).bind(dong as i32).execute(&mut *tx).await?;
+            ch.loai_bang.remove(&id);
             if ch.chinh == id {
-                *ch = CauHinh { chinh: id, ..Default::default() };
+                *ch = CauHinh { chinh: id, loai_bang: std::mem::take(&mut ch.loai_bang), ..Default::default() };
             } else {
                 ch.phu.remove(&id);
             }
@@ -178,10 +187,35 @@ pub async fn lam(pool: &PgPool, me: Uuid, phien: &str, lenh: Lenh) -> Result<Ket
         Lenh::BoNguon(id) => {
             let Some(n) = tim(&m.nguon, &id) else { return khong_thay() };
             sqlx::query("DELETE FROM cd_nguon WHERE id = $1").bind(n.id).execute(&mut *tx).await?;
+            ch.loai_bang.remove(&id);
             if ch.chinh == id {
-                *ch = CauHinh::default();
+                *ch = CauHinh { loai_bang: std::mem::take(&mut ch.loai_bang), ..Default::default() };
             } else {
                 ch.phu.remove(&id);
+            }
+        }
+        Lenh::LoaiBang(id, cot) => {
+            if tim(&m.nguon, &id).is_none_or(|n| cot.is_some_and(|c| c >= n.rong())) {
+                return khong_thay();
+            }
+            // Đổi loại bảng thì dòng được duyệt là dòng của bảng khác: duyệt lại từ đầu
+            if ch.loai_bang.contains_key(&id) != cot.is_some() {
+                let la_chinh = ch.chinh == id;
+                ch.phu.iter_mut().filter(|(k, _)| la_chinh || **k == id).for_each(|(_, p)| {
+                    p.quyet.clear();
+                    p.them.clear();
+                });
+            }
+            match cot {
+                Some(c) => ch.loai_bang.insert(id, c),
+                None => ch.loai_bang.remove(&id),
+            };
+            // Cặp cột app tự ghép với cột số lượng (VD: STT với SL) không còn nghĩa
+            let k: Vec<_> = ch.phu.keys().map(|p| (p.clone(), tinh::kieu(ch, p))).collect();
+            for (p, k) in k {
+                if let Some(c) = ch.phu.get_mut(&p).filter(|c| c.cap.is_some()) {
+                    c.cap = Some(tinh::cap_so(c, k));
+                }
             }
         }
         Lenh::Cap(id, cap) => {
@@ -206,6 +240,7 @@ pub async fn lam(pool: &PgPool, me: Uuid, phien: &str, lenh: Lenh) -> Result<Ket
         }
         Lenh::Quyet(id, dong, q) => {
             let (Some(a), Some(b)) = (tim(&m.nguon, &ch.chinh), tim(&m.nguon, &id).filter(|_| id != ch.chinh)) else { return khong_thay() };
+            let (a, b) = if matches!(kieu(ch, &id), Kieu::PhuTong(_)) { (b, a) } else { (a, b) };
             if dong >= b.luoi.len() || matches!(q, Some(Quyet::Cung(n)) if n <= a.tieu_de || n >= a.luoi.len()) {
                 return khong_thay();
             }
@@ -218,18 +253,23 @@ pub async fn lam(pool: &PgPool, me: Uuid, phien: &str, lenh: Lenh) -> Result<Ket
         }
         Lenh::QuyetHet(id, ly_do) => {
             let (Some(a), Some(b)) = (tim(&m.nguon, &ch.chinh), tim(&m.nguon, &id).filter(|_| id != ch.chinh)) else { return khong_thay() };
+            let k = kieu(ch, &id);
             let p = ch.phu.entry(id).or_default();
-            let het = tinh::chua_duyet(a, b, p, &ly_do);
+            let het = tinh::chua_duyet(a, b, p, k, &ly_do);
             bao = format!("Đã duyệt {} dòng là cùng món.", het.len());
             p.quyet.extend(het.into_iter().map(|(d, n)| (d, Quyet::Cung(n))));
         }
         Lenh::Them(id, dong, co) => {
             let (Some(a), Some(b)) = (tim(&m.nguon, &ch.chinh), tim(&m.nguon, &id).filter(|_| id != ch.chinh)) else { return khong_thay() };
+            let k = kieu(ch, &id);
+            if matches!(k, Kieu::PhuTong(_)) {
+                return Ok(KetQua::loi("Bảng dữ liệu là bảng tổng số lượng: một dòng tổng không phải một món để thêm."));
+            }
             let p = ch.phu.entry(id).or_default();
             let ds = match dong {
                 Some(d) if d < b.luoi.len() => vec![d],
                 Some(_) => return khong_thay(),
-                None => tinh::chi_o_phu(a, b, p),
+                None => tinh::chi_o_phu(a, b, p, k),
             };
             if co { p.them.extend(ds) } else { ds.iter().for_each(|d| { p.them.remove(d); }) }
         }
@@ -313,11 +353,12 @@ pub async fn khop(pool: &PgPool, me: Uuid, phien: &str, phu: String) -> Result<O
     let mut tx = pool.begin().await?;
     let Some(mut m) = mo(&mut tx, me, phien).await? else { return Ok(None) };
     let (Some(a), Some(b)) = (tim(&m.nguon, &m.ch.chinh).cloned(), tim(&m.nguon, &phu).filter(|_| phu != m.ch.chinh).cloned()) else { return Ok(None) };
+    let k = kieu(&m.ch, &phu);
     let co = m.ch.phu.get(&phu).and_then(|p| p.cap.clone());
     let moi = co.is_none();
     let (cap, xem) = tinh_nang(move || {
-        let cap = co.unwrap_or_else(|| tinh::de_xuat(&a, &b));
-        let x = tinh::xem_khop(&a, &b, &cap);
+        let cap = co.unwrap_or_else(|| tinh::cap_so(&CauHinhPhu { cap: Some(tinh::de_xuat(&a, &b)), ..Default::default() }, k));
+        let x = tinh::xem_khop(&a, &b, &cap, k);
         (cap, x)
     })
     .await?;
@@ -336,7 +377,7 @@ pub async fn so(pool: &PgPool, me: Uuid, l: LocSo) -> Result<Option<SoXem>, sqlx
     drop(c);
     tinh_nang(move || {
         let (a, b) = (tim(&m.nguon, &m.ch.chinh)?, tim(&m.nguon, &l.phu)?);
-        Some(tinh::xem_so(a, b, m.ch.phu.get(&l.phu)?, &l))
+        Some(tinh::xem_so(a, b, m.ch.phu.get(&l.phu)?, kieu(&m.ch, &l.phu), &l))
     })
     .await
 }

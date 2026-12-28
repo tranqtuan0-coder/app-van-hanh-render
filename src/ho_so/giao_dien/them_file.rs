@@ -167,7 +167,7 @@ fn AddForm(o: AddOptions, init: String, on_close: Callback<()>, on_saved: Callba
     };
 
     let picker = view! {
-        <label>"File *"</label>
+        <label>{crate::giao_dien::them(crate::giao_dien::cot_hs("File", "File"), " *")}</label>
         <div class="hs-file">
             <label class="hs-btn hs-chon">
                 "Chọn file / chụp ảnh"
@@ -190,18 +190,18 @@ fn AddForm(o: AddOptions, init: String, on_close: Callback<()>, on_saved: Callba
     let dates = view! {
         <div class="hs-doi">
             <div class="hs-o">
-                <label for="hs-bat-dau">"Ngày bắt đầu *"</label>
+                <label for="hs-bat-dau">{crate::giao_dien::them(crate::giao_dien::cot_hs("Ngày bắt đầu", "Ngày bắt đầu"), " *")}</label>
                 <div class="hs-ngay"><DateInput value=start id="hs-bat-dau" /></div>
             </div>
             <div class="hs-o">
-                <label for="hs-ket-thuc">"Ngày kết thúc *"</label>
+                <label for="hs-ket-thuc">{crate::giao_dien::them(crate::giao_dien::cot_hs("Ngày kết thúc", "Ngày kết thúc"), " *")}</label>
                 <div class="hs-ngay"><DateInput value=end id="hs-ket-thuc" /></div>
             </div>
         </div>
     };
     let price_box = move || view! {
         <div class="hs-o">
-            <label for="hs-gia">"Đơn giá"</label>
+            <label for="hs-gia">{crate::giao_dien::cot_hs("Đơn giá", "Đơn giá")}</label>
             <input id="hs-gia" class="hs-in short" type="text" inputmode="numeric" placeholder="3.200.000" prop:value=move || price.get() on:input=move |ev| price.set(event_target_value(&ev)) />
         </div>
     };
@@ -241,21 +241,21 @@ fn AddForm(o: AddOptions, init: String, on_close: Callback<()>, on_saved: Callba
                 let prios = o.priorities.clone();
                 let freqs = o.freqs.clone();
                 view! {
-                    <label>"Loại hồ sơ *"</label>
+                    <label>{crate::giao_dien::them(crate::giao_dien::cot_hs("Loại hồ sơ", "Loại hồ sơ"), " *")}</label>
                     <select class="hs-sel" prop:value=move || new_kind.get() on:change=move |ev| new_kind.set(event_target_value(&ev))>
                         {kinds.into_iter().map(|k| view! { <option value=k.clone()>{k.clone()}</option> }).collect_view()}
                     </select>
                     {(!prios.is_empty()).then(move || view! {
-                        <label>"Mức độ ưu tiên"</label>
+                        <label>{crate::giao_dien::cot_hs("Mức độ ưu tiên", "Mức độ ưu tiên")}</label>
                         <select class="hs-sel" prop:value=move || new_prio.get() on:change=move |ev| new_prio.set(event_target_value(&ev))>
                             {prios.into_iter().map(|p| view! { <option value=p.label.clone()>{p.label.clone()}</option> }).collect_view()}
                         </select>
                     })}
-                    <label>"Tên hạng mục *"</label>
+                    <label>{crate::giao_dien::them(crate::giao_dien::cot_hs("Danh mục", "Tên hạng mục"), " *")}</label>
                     <input class="hs-in" type="text" maxlength="100" placeholder="VD: Hệ thống PCCC" prop:value=move || new_name.get() on:input=move |ev| new_name.set(event_target_value(&ev)) />
                     <div class="hs-doi">
                         <div class="hs-o">
-                            <label for="hs-tan-suat">"Tần suất"</label>
+                            <label for="hs-tan-suat">{crate::giao_dien::cot_hs("Tần suất", "Tần suất")}</label>
                             <div>
                                 <input id="hs-tan-suat" class="hs-in short" type="text" list="hs-freqs" placeholder="VD: 1 năm" prop:value=move || new_freq.get() on:input=move |ev| new_freq.set(event_target_value(&ev)) />
                                 <datalist id="hs-freqs">{freqs.into_iter().map(|f| view! { <option value=f.clone()></option> }).collect_view()}</datalist>
@@ -269,7 +269,7 @@ fn AddForm(o: AddOptions, init: String, on_close: Callback<()>, on_saved: Callba
             {dates}
             {move || (tab.get() == "renew").then(price_box)}
             {move || (tab.get() == "new").then(|| view! {
-                <label>"Ghi chú"</label>
+                <label>{crate::giao_dien::cot_hs("Ghi chú", "Ghi chú")}</label>
                 <input class="hs-in" type="text" prop:value=move || new_note.get() on:input=move |ev| new_note.set(event_target_value(&ev)) />
             })}
             {picker}

@@ -159,7 +159,7 @@ pub fn BangSuaChua(data: RepairPageData, q: PlanQueryHandle, on_edit: Callback<R
                     <thead>
                         <tr>
                             <th scope="col" class=format!("{TH} w-[9%]")>"Ngày ghi nhận"</th>
-                            <th scope="col" class=format!("{TH} w-[8.75rem]")>"ID"</th>
+                            <th scope="col" class=format!("{TH} w-[8.75rem]")>{crate::giao_dien::cot_tb("ID THIẾT BỊ", "ID")}</th>
                             <th scope="col" class=format!("{TH} {device_width}")>"Thiết bị / sự cố"</th>
                             <th scope="col" class=format!("{TH} w-[8%]")>{crate::giao_dien::ten_cot(crate::giao_dien::LOAI, "Loại")}</th>
                             <th scope="col" class=format!("{TH} w-[8%]")>{crate::giao_dien::ten_cot(crate::giao_dien::NHOM, "Nhóm")}</th>

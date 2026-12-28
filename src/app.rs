@@ -122,6 +122,7 @@ pub fn App() -> impl IntoView {
 
                 // Mọi trang còn lại nằm trong AppLayout (dock + thanh trên)
                 <ParentRoute path=path!("") view=AppLayout>
+                    <Route path=path!("/quet-ma") view=crate::tool::pages::QuetMaPage/>
                     <Route path=path!("/bao-tri/tong-quan") view=crate::pages::bao_tri::tong_quan::TongQuanPage/>
                     // Đường dẫn cũ của Tổng quan Bảo trì (T16): chuyển sang đường dẫn mới
                     <Route path=path!("/dashboard") view=|| view! { <leptos_router::components::Redirect path="/bao-tri/tong-quan" /> }/>

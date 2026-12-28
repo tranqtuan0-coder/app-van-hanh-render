@@ -58,8 +58,9 @@ pub fn nguyen(a: AnhGoc) -> Picked {
     }
 }
 
+/// Ảnh vẽ lên khung canvas, thu nhỏ còn cạnh dài `canh` px.
 #[cfg(feature = "hydrate")]
-async fn ve(file: &web_sys::Blob, canh: f64) -> Result<web_sys::HtmlCanvasElement, String> {
+pub async fn ve(file: &web_sys::Blob, canh: f64) -> Result<web_sys::HtmlCanvasElement, String> {
     use wasm_bindgen::JsCast;
     use wasm_bindgen_futures::JsFuture;
 

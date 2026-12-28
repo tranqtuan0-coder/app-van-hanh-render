@@ -22,6 +22,7 @@ use sqlx::types::Uuid;
 use sqlx::{FromRow, PgPool};
 
 use super::google::{GErr, Google};
+use super::nguon::nhan_cot;
 use super::{anh_trong_o, repo, store};
 use crate::server::gui_drive;
 use crate::sua_chua::logic;
@@ -365,12 +366,13 @@ async fn save_keys(data: &PgPool, keys: &[(String, String)]) -> Result<Vec<(Uuid
     .await
 }
 
-/// Dò dòng của từng phiếu và các dòng mới: theo cột MÃ YÊU CẦU nếu có, không thì theo nội dung.
+/// Dò dòng của từng phiếu và các dòng mới: theo cột MÃ YÊU CẦU nếu có, không thì theo nội dung. `rows` là cả tab.
 pub(super) async fn match_sheet(data: &PgPool, rows: &[Vec<String>], cols: &sheet_map::Columns) -> Result<sheet_map::Matched, sqlx::Error> {
+    let (duoi, dau) = (rows.get(cols.hang..).unwrap_or_default(), cols.hang + 1);
     if cols.index.contains_key(&Field::Code) {
-        return Ok(sheet_map::Matched { rows: sheet_map::code_rows(rows, 2, cols), new: sheet_map::find_imports(rows, 2, cols), learned: Vec::new() });
+        return Ok(sheet_map::Matched { rows: sheet_map::code_rows(duoi, dau, cols), new: sheet_map::find_imports(duoi, dau, cols), learned: Vec::new() });
     }
-    Ok(sheet_map::match_rows(rows, 2, cols, &load_known(data).await?))
+    Ok(sheet_map::match_rows(duoi, dau, cols, &load_known(data).await?))
 }
 
 /// Chiều đồng bộ: `nhap` = Sheet → app (nhập dòng mới), `ghi` = app → Sheet (ghi yêu cầu có thay đổi, tải ảnh lên Drive).
@@ -388,19 +390,14 @@ impl Chieu {
 
 async fn sheet_stage(pool: &PgPool, g: &Google, s: &store::Settings, actor: Option<Uuid>, rep: &mut Report, chieu: Chieu) -> Result<(), SyncError> {
     // Tên tab người dùng nhập có thể lệch hoa/thường hay dấu cách: dùng tên THẬT trong file cho mọi lệnh đọc/ghi
-    let tab_info = g.resolve_tab(&s.sheet_id, &s.tab_name).await?;
+    let tab_info = g.resolve_tab(&s.nguon.sheet_id, &s.nguon.tab).await?;
     let tab = &tab_info.title;
-    let rows = g.read(&s.sheet_id, tab).await?;
-    let header: Vec<String> = rows.first().cloned().unwrap_or_default();
-    let (cols, add) = sheet_map::plan_headers(&header);
+    let rows = g.read(&s.nguon.sheet_id, tab).await?;
     // 1. Thiếu cột: dừng trước khi đọc/ghi dòng nào, không tự thêm cột
-    if let Some(m) = sheet_map::missing_message(&add) {
-        return Err(SyncError::Msg(m));
-    }
+    let cols = nhan_cot(&rows, &s.nguon).map_err(SyncError::Msg)?;
     let mut writes: Vec<(String, Vec<Vec<Option<String>>>)> = Vec::new();
-    let data: &[Vec<String>] = if rows.len() > 1 { &rows[1..] } else { &[] };
     let group_pool = repo::data(pool);
-    let sheet_map::Matched { rows: mut code_rows, new, learned: mut keys } = match_sheet(&group_pool, data, &cols).await.map_err(db_err)?;
+    let sheet_map::Matched { rows: mut code_rows, new, learned: mut keys } = match_sheet(&group_pool, &rows, &cols).await.map_err(db_err)?;
 
     // 2. Nhập dòng mới do người khác nhập
     let code_col = cols.index.get(&Field::Code).copied();
@@ -410,7 +407,7 @@ async fn sheet_stage(pool: &PgPool, g: &Google, s: &store::Settings, actor: Opti
             if let Some(c) = code_col {
                 writes.push((format!("{}!{}{}", sheet_map::quote_tab(tab), sheet_map::col_letter(c), imp.row1), vec![vec![Some(code.clone())]]));
             }
-            keys.push((code.clone(), sheet_map::row_key(&data[imp.row1 - 2], &cols)));
+            keys.push((code.clone(), sheet_map::row_key(&rows[imp.row1 - 1], &cols)));
             code_rows.insert(code, imp.row1);
             rep.imported += 1;
         }
@@ -434,12 +431,12 @@ async fn sheet_stage(pool: &PgPool, g: &Google, s: &store::Settings, actor: Opti
     for (id, updated_at, row) in &loaded {
         match code_rows.get(&row.code) {
             Some(row1) => {
-                let existing = data.get(row1 - 2).cloned().unwrap_or_default();
+                let existing = rows.get(row1 - 1).cloned().unwrap_or_default();
                 let mut new = sheet_map::overlay_row(&existing, row, &cols);
                 if sheet_map::changed_cells(&existing, &new).is_some() {
                     // Có ô sắp ghi mới đọc dạng công thức, một lần cho cả lượt
                     if formulas.is_none() {
-                        formulas = Some(g.read_formulas(&s.sheet_id, tab).await?);
+                        formulas = Some(g.read_formulas(&s.nguon.sheet_id, tab).await?);
                     }
                     let f = formulas.as_ref().and_then(|f| f.get(row1 - 1)).map_or(&[][..], |r| r);
                     rep.kept += sheet_map::keep_formulas(&existing, &mut new, f);
@@ -466,8 +463,8 @@ async fn sheet_stage(pool: &PgPool, g: &Google, s: &store::Settings, actor: Opti
             d.1 = after;
         }
     }
-    g.write(&s.sheet_id, &writes).await?;
-    g.append(&s.sheet_id, tab, &appends).await?;
+    g.write(&s.nguon.sheet_id, &writes).await?;
+    g.append(&s.nguon.sheet_id, tab, &appends).await?;
 
     // Chỉ bỏ cờ "cần ghi" nếu yêu cầu không đổi thêm kể từ lúc đọc (đổi thêm thì lần sau ghi lại)
     for (id, at) in done {
@@ -575,15 +572,10 @@ pub async fn kiem_tra_with(pool: &PgPool, g: &Google) -> Result<KiemTra, SyncErr
     let data = repo::data(pool);
     let mut out = KiemTra::default();
     if s.sheet_configured() {
-        let tab_info = g.resolve_tab(&s.sheet_id, &s.tab_name).await?;
-        let rows = g.read(&s.sheet_id, &tab_info.title).await?;
-        let header: Vec<String> = rows.first().cloned().unwrap_or_default();
-        let (cols, add) = sheet_map::plan_headers(&header);
-        if let Some(m) = sheet_map::missing_message(&add) {
-            return Err(SyncError::Msg(m));
-        }
-        let body: &[Vec<String>] = if rows.len() > 1 { &rows[1..] } else { &[] };
-        out.sheet_moi = match_sheet(&data, body, &cols).await.map_err(db_err)?.new.len();
+        let tab_info = g.resolve_tab(&s.nguon.sheet_id, &s.nguon.tab).await?;
+        let rows = g.read(&s.nguon.sheet_id, &tab_info.title).await?;
+        let cols = nhan_cot(&rows, &s.nguon).map_err(SyncError::Msg)?;
+        out.sheet_moi = match_sheet(&data, &rows, &cols).await.map_err(db_err)?.new.len();
         out.app_chua_ghi = sqlx::query_scalar("SELECT count(*) FROM facility_repairs WHERE sheet_dirty").fetch_one(&data).await.map_err(db_err)?;
     }
     if s.folder_configured() {

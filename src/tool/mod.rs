@@ -12,6 +12,7 @@
 
 pub mod api;
 pub mod ghep_anh;
+pub mod doc_qr;
 pub mod kieu;
 pub mod kieu_chen_anh;
 pub mod kieu_doi_ma;
@@ -21,7 +22,7 @@ pub mod quet;
 mod giao_dien;
 
 pub mod pages {
-    pub use super::giao_dien::{chen_anh::ChenAnhPage, chuyen_doi::ChuyenDoiPage, doi_ma::DoiMaPage, ma_qr::{LichSuMaQrPage, MaQrPage}, DuLieuChungPage};
+    pub use super::giao_dien::{chen_anh::ChenAnhPage, chuyen_doi::ChuyenDoiPage, doi_ma::DoiMaPage, ma_qr::{LichSuMaQrPage, MaQrPage}, quet_ma::QuetMaPage, DuLieuChungPage};
 }
 
 pub mod ui {

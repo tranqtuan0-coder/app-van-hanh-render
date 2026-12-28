@@ -73,7 +73,7 @@ fn than(c: ChiTiet, ghi: bool, kiem: bool, sua: bool, mo: RwSignal<Option<Mo>>, 
             <button type="button" class=lop on:click=move |_| mo.set(Some(Mo::Phieu(sv.with_value(|c| MoPhieu { viec, vat_tu: Some(c.vat_tu.clone()), kho: if c.vat_tu.kho.len() == 1 { c.vat_tu.kho[0].kho_id.clone() } else { String::new() }, sua: None }))))>{ten}</button>
         }
     };
-    let thong_tin = [("Loại", ten_loai(&v.loai).to_string()), ("Quy cách", v.quy_cach.clone()), ("Nhóm", v.nhom.clone()), ("Đơn vị tính", v.dvt.clone()), ("Mức tối thiểu", v.toi_thieu.map(viet_so).unwrap_or_default()), ("Cách tính tồn", ten_cach(&v.cach_dung).to_string()), ("Ghi chú", v.ghi_chu.clone())];
+    let thong_tin = [("Loại", ten_loai(&v.loai).to_string()), (crate::giao_dien::cot_vt("QUY CÁCH", "Quy cách"), v.quy_cach.clone()), (crate::giao_dien::cot_vt("NHÓM", "Nhóm"), v.nhom.clone()), (crate::giao_dien::cot_vt("DVT", "Đơn vị tính"), v.dvt.clone()), ("Mức tối thiểu", v.toi_thieu.map(viet_so).unwrap_or_default()), ("Cách tính tồn", ten_cach(&v.cach_dung).to_string()), (crate::giao_dien::cot_vt("GHI CHÚ", "Ghi chú"), v.ghi_chu.clone())];
     let con = match v.con {
         Some(n) => format!("Còn {} {}", viet_so(n), v.dvt).trim_end().to_string(),
         None => "Chưa kiểm kê".into(),
@@ -144,7 +144,7 @@ pub fn BangPhieu(ds: Vec<Phieu>, co_ten: bool, on_sua: Callback<Phieu>, on_xoa: 
     let anh = |p: &Phieu| (!p.anh.is_empty()).then(|| view! { <DaiAnh anh=anh_phieu(p) co="size-9" /> });
     let mut dau = vec!["Lúc", "Việc", "Số lượng", "Kho", "Dùng cho", "Ảnh", "Người làm", ""];
     if co_ten {
-        dau.insert(2, "Vật tư");
+        dau.insert(2, crate::giao_dien::cot_vt("TÊN VẬT TƯ", "Vật tư"));
     }
     view! {
         <div class="hidden overflow-x-auto px-1.5 pb-1.5 md:block" tabindex="0" role="region" aria-label="Các lần nhập, xuất, kiểm kê">

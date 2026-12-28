@@ -296,7 +296,7 @@ pub(super) fn dot_for_sheets(items: &[SheetSourceItem], kinds: &[&str], required
 pub(super) fn dot_for_mr(s: &SuaChuaSettings) -> Dot {
     if s.last_sync_ok == Some(false) {
         Dot::Red
-    } else if s.sheet.trim().is_empty() || s.last_sync_at.is_none() {
+    } else if s.nguon.sheet.trim().is_empty() || s.last_sync_at.is_none() {
         Dot::Yellow
     } else {
         Dot::Green
@@ -379,8 +379,7 @@ mod tests {
             anh_trong_o: false,
             anh_tin: None,
             anh_cho: 0,
-            sheet: String::new(),
-            tab: String::new(),
+            nguon: Default::default(),
             folder: String::new(),
             interval_minutes: None,
             last_sync_at: None,
@@ -434,7 +433,7 @@ mod tests {
     fn dot_mr_and_hoso() {
         let mut mr = mr_blank();
         assert_eq!(dot_for_mr(&mr), Dot::Yellow);
-        mr.sheet = "abc".into();
+        mr.nguon.sheet = "abc".into();
         assert_eq!(dot_for_mr(&mr), Dot::Yellow);
         mr.last_sync_at = Some("x".into());
         mr.last_sync_ok = Some(true);

@@ -10,19 +10,16 @@ use crate::components::ui::{NutAnHien, PhanTrang, StatTile};
 #[component]
 pub(super) fn Dien(p: Phien, ctx: Ctx) -> impl IntoView {
     let p = StoredValue::new(p);
-    let (mo_them, mo_o) = (RwSignal::new(false), RwSignal::new(false));
+    let tt = Memo::new(move |_| ctx.bang_ke.with(|b| match b { None => 0, Some(Err(_)) => 1, _ => 2 }));
+    let k = Memo::new(move |truoc: Option<&KeXem>| ctx.bang_ke.with(|b| match b { Some(Ok(k)) => Some(k.clone()), _ => None }).or_else(|| truoc.cloned()).unwrap_or_default());
     view! {
         <div class="flex flex-col gap-3" data-testid="buoc-4">
             <NoiGhi p=p.get_value() ctx=ctx />
-            <Transition fallback=|| view! { <TableSkeleton /> }>
-                {move || Suspend::new(async move {
-                    match ctx.ke.await {
-                        Ok(Some(k)) => view! { <Ke k=k p=p.get_value() ctx=ctx mo_them=mo_them mo_o=mo_o /> }.into_any(),
-                        Ok(None) => view! { <TableSkeleton /> }.into_any(),
-                        Err(e) => view! { <ErrorNotice title="Không tính được phần sẽ điền." message=err_text(&e) /> }.into_any(),
-                    }
-                })}
-            </Transition>
+            {move || match tt.get() {
+                0 => view! { <TableSkeleton /> }.into_any(),
+                1 => view! { <ErrorNotice title="Không tính được phần sẽ điền." message=ctx.bang_ke.with(|b| match b { Some(Err(m)) => m.clone(), _ => String::new() }) /> }.into_any(),
+                _ => view! { <Ke k=k p=p.get_value() ctx=ctx /> }.into_any(),
+            }}
         </div>
     }
 }
@@ -54,53 +51,64 @@ fn NoiGhi(p: Phien, ctx: Ctx) -> impl IntoView {
     }
 }
 
+/// Mỗi phần chỉ dựng lại khi đúng dữ liệu của phần đó đổi.
 #[component]
-fn Ke(k: KeXem, p: Phien, ctx: Ctx, mo_them: RwSignal<bool>, mo_o: RwSignal<bool>) -> impl IntoView {
+fn Ke(k: Memo<KeXem>, p: Phien, ctx: Ctx) -> impl IntoView {
     let co_phu = !p.phu.is_empty();
     let cot_goc = p.nguon.iter().find(|n| n.id == p.chinh).map_or(0, |n| n.cot.len());
-    let sua_phu: usize = k.sua_phu.iter().map(|x| x.1).sum();
-    let dau = if k.dich == Dich::BangMoi { ("Dòng của bảng mới", k.dong_moi) } else { ("Thêm dòng", k.them) };
-    let o_so = [dau, ("Sửa ô bảng cần điền", k.sua_chinh), ("Sửa ô bảng dữ liệu", sua_phu), ("Chưa duyệt, bỏ qua", k.chua_duyet)].map(|(t, n)| view! { <StatTile label=t value=n as i64 /> }).collect_view();
-    let pp = StoredValue::new(p.clone());
+    let pp = StoredValue::new(p);
+    let bang_moi = Memo::new(move |_| k.with(|k| (k.dich == Dich::BangMoi).then(|| (k.ten_bang_moi.clone(), k.cot_moi.clone()))));
+    let cot = Memo::new(move |_| k.with(|k| k.cot.iter().filter(|c| c.1.chinh < cot_goc).cloned().collect::<Vec<_>>()));
+    let sua_phu = Memo::new(move |_| k.with(|k| k.sua_phu.clone()));
+    let o_so = move || k.with(|k| {
+        let dau = if k.dich == Dich::BangMoi { ("Dòng của bảng mới", k.dong_moi) } else { ("Thêm dòng", k.them) };
+        [dau, ("Sửa ô bảng cần điền", k.sua_chinh), ("Sửa ô bảng dữ liệu", k.sua_phu.iter().map(|x| x.1).sum()), ("Chưa duyệt, bỏ qua", k.chua_duyet)].map(|(t, n)| view! { <StatTile label=t value=n as i64 /> }).collect_view()
+    });
     view! {
-        {(k.dich == Dich::BangMoi).then(|| view! { <BangMoi ten=k.ten_bang_moi.clone() cot=k.cot_moi.clone() ctx=ctx /> })}
+        {move || bang_moi.get().map(|(ten, cot)| view! { <BangMoi ten=ten cot=cot ctx=ctx /> })}
         {co_phu.then(|| view! {
-            <CachDien cot=k.cot.iter().filter(|c| c.1.chinh < cot_goc).cloned().collect() p=p.clone() ctx=ctx />
-            <LayThem p=p.clone() ctx=ctx />
-            <SuaTheo p=p.clone() dem=k.sua_phu.clone() ctx=ctx />
-            <section class=KHUNG>
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div class="flex items-center gap-2"><h2 class=H2>"Dòng chỉ có ở bảng dữ liệu: thêm vào kết quả"</h2><NutAnHien mo=mo_them /></div>
-                    <div class="flex gap-1.5">
-                        <button type="button" class=NUT_PHU data-testid="them-het" on:click=move |_| ctx.lenh(Lenh::Them(ctx.phu.get_untracked(), None, true))>"Chọn hết"</button>
-                        <button type="button" class=NUT_PHU on:click=move |_| ctx.lenh(Lenh::Them(ctx.phu.get_untracked(), None, false))>"Bỏ chọn hết"</button>
-                    </div>
-                </div>
-                <ChonPhu p=p.clone() ctx=ctx />
-                <Show when=move || mo_them.get()>
-                    <Transition fallback=|| view! { <TableSkeleton /> }>
-                        {move || Suspend::new(async move {
-                            match ctx.them.await {
-                                Ok(Some(s)) => {
-                                    let tong = s.tong.div_ceil(MOI_TRANG) as i64;
-                                    view! {
-                                        <BangDong s=s nhom=NhomXem::ChiPhu p=pp.get_value() ctx=ctx />
-                                        <PhanTrang trang=ctx.trang_them.get_untracked() as i64 tong=tong on_toi=Callback::new(move |t: i64| ctx.trang_them.set(t.max(1) as usize)) />
-                                    }.into_any()
-                                }
-                                Ok(None) => ().into_any(),
-                                Err(e) => view! { <ErrorNotice title="Không tải được." message=err_text(&e) /> }.into_any(),
-                            }
-                        })}
-                    </Transition>
-                </Show>
-            </section>
+            {move || view! { <CachDien cot=cot.get() p=pp.get_value() ctx=ctx /> }}
+            <LayThem p=pp.get_value() ctx=ctx />
+            {move || view! { <SuaTheo p=pp.get_value() dem=sua_phu.get() ctx=ctx /> }}
+            <ThemDong p=pp.get_value() ctx=ctx />
         })}
         <section class=KHUNG>
             <h2 class=H2>"Xem mẫu"</h2>
             <div class="grid grid-cols-4 gap-3" data-testid="so-ke">{o_so}</div>
-            {co_phu.then(|| view! { <OKhacNhau k=k.clone() ctx=ctx mo=mo_o /> })}
-            <Chay k=k.clone() ctx=ctx />
+            {co_phu.then(|| view! { <OKhacNhau k=k ctx=ctx /> })}
+            {move || view! { <Chay k=k.get() ctx=ctx /> }}
+        </section>
+    }
+}
+
+/// Dòng chỉ có ở bảng dữ liệu, tick để thêm vào kết quả.
+#[component]
+fn ThemDong(p: Phien, ctx: Ctx) -> impl IntoView {
+    let pp = StoredValue::new(p.clone());
+    let tt = Memo::new(move |_| ctx.bang_them.with(|b| match b { None => 0, Some(Err(_)) => 1, _ => 2 }));
+    let b = Memo::new(move |truoc: Option<&SoHien>| ctx.bang_them.with(|b| match b { Some(Ok(b)) => Some(b.clone()), _ => None }).or_else(|| truoc.cloned()).unwrap_or_default());
+    let xem = Memo::new(move |_| b.with(|b| b.xem.clone()));
+    let tong = Memo::new(move |_| b.with(|b| b.s.tong.div_ceil(MOI_TRANG) as i64));
+    view! {
+        <section class=KHUNG>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2"><h2 class=H2>"Dòng chỉ có ở bảng dữ liệu: thêm vào kết quả"</h2><NutAnHien mo=ctx.mo_them /></div>
+                <div class="flex gap-1.5">
+                    <button type="button" class=NUT_PHU data-testid="them-het" on:click=move |_| ctx.lenh(Lenh::Them(ctx.phu.get_untracked(), None, true))>"Chọn hết"</button>
+                    <button type="button" class=NUT_PHU on:click=move |_| ctx.lenh(Lenh::Them(ctx.phu.get_untracked(), None, false))>"Bỏ chọn hết"</button>
+                </div>
+            </div>
+            <ChonPhu p=p ctx=ctx />
+            <Show when=move || ctx.mo_them.get()>
+                {move || match tt.get() {
+                    0 => view! { <TableSkeleton /> }.into_any(),
+                    1 => view! { <ErrorNotice title="Không tải được." message=ctx.bang_them.with(|b| match b { Some(Err(m)) => m.clone(), _ => String::new() }) /> }.into_any(),
+                    _ => view! {
+                        {move || view! { <BangDong b=b xem=xem.get() p=pp.get_value() ctx=ctx /> }}
+                        {move || view! { <PhanTrang trang=ctx.trang_them.get() as i64 tong=tong.get() on_toi=Callback::new(move |t: i64| ctx.trang_them.set(t.max(1) as usize)) /> }}
+                    }.into_any(),
+                }}
+            </Show>
         </section>
     }
 }
@@ -222,34 +230,37 @@ fn SuaTheo(p: Phien, dem: Vec<(String, usize)>, ctx: Ctx) -> impl IntoView {
 }
 
 #[component]
-fn OKhacNhau(k: KeXem, ctx: Ctx, mo: RwSignal<bool>) -> impl IntoView {
-    let (chi_doi, trang) = ctx.loc_ke.get_untracked();
-    let o = StoredValue::new(k.o);
-    let tong = k.tong_o;
+fn OKhacNhau(k: Memo<KeXem>, ctx: Ctx) -> impl IntoView {
+    let mo = ctx.mo_o;
+    let tong = Memo::new(move |_| k.with(|k| k.tong_o));
+    let mot_o = move |x: OKhac| {
+        let (d, c) = (x.dong, x.cot);
+        let x = StoredValue::new(x);
+        // Đổi giá trị thì ô đứng yên, chỉ chữ và nút trong dòng đổi
+        let nay = Memo::new(move |_| k.with(|k| k.o.iter().find(|o| (o.dong, o.cot) == (d, c)).cloned()).unwrap_or_else(|| x.get_value()));
+        let x = x.get_value();
+        view! { <tr>
+            <td class=TD>{x.ten_dong}</td><td class=TD>{x.ten_cot.clone()}</td>
+            <td class=TD>{o_chu(&x.chinh)}</td>
+            <td class=TD>{o_chu(&x.phu)}<div class="text-xs text-ui-muted">{x.ten_phu}</div></td>
+            <td class=TD><div class="flex items-center gap-1.5">
+                <input type="text" class=move || format!("{O_NHAP} w-56 {}", if nay.with(|x| x.se_thanh != x.chinh) { "border-ui-accent-2!" } else { "" }) aria-label=format!("Sẽ thành, cột {}", x.ten_cot) maxlength="2000" prop:value=move || nay.with(|x| x.se_thanh.clone()) on:change=move |ev| ctx.lenh(Lenh::SuaTay(d, c, Some(event_target_value(&ev)))) />
+                {move || nay.with(|x| x.sua_tay).then(|| view! { <button type="button" class=format!("{NHAN} {VANG} cursor-pointer border-0") title="Bỏ phần sửa tay" on:click=move |_| ctx.lenh(Lenh::SuaTay(d, c, None))>"Sửa tay ✕"</button> })}
+            </div></td>
+            <td class=TD>{move || if nay.with(|x| x.phu_theo) { view! { <span class=format!("{NHAN} {XANH}")>"Sửa theo"</span> }.into_any() } else { view! { <span class="text-ui-muted">"Giữ nguyên"</span> }.into_any() }}</td>
+        </tr> }
+    };
     view! {
         <div class="flex flex-wrap items-center gap-3">
-            <b class="text-[0.8125rem]">{format!("Từng ô ({tong})")}</b><NutAnHien mo=mo />
-            <label class="inline-flex items-center gap-1.5 text-[0.8125rem]"><input type="checkbox" class="size-4 accent-ui-accent-2" prop:checked=!chi_doi on:change=move |ev| ctx.loc_ke.set((!event_target_checked(&ev), 1)) />"Hiện cả ô khác nhau nhưng giữ nguyên"</label>
+            <b class="text-[0.8125rem]">{move || format!("Từng ô ({})", tong.get())}</b><NutAnHien mo=mo />
+            <label class="inline-flex items-center gap-1.5 text-[0.8125rem]"><input type="checkbox" class="size-4 accent-ui-accent-2" prop:checked=move || !ctx.loc_ke.get().0 on:change=move |ev| ctx.loc_ke.set((!event_target_checked(&ev), 1)) />"Hiện cả ô khác nhau nhưng giữ nguyên"</label>
         </div>
         <Show when=move || mo.get()>
-            <div class="bang-cuon overflow-x-auto"><table class=BANG data-testid="bang-o">
+            {move || { ctx.loc_ke.track(); view! { <div class="bang-cuon overflow-x-auto"><table class=BANG data-testid="bang-o">
                 {dau_bang(["Dòng", "Cột", "Đang có", "Bảng dữ liệu có", "Sẽ thành (bấm để sửa)", "Bảng dữ liệu"].map(String::from).to_vec())}
-                <tbody>{o.get_value().into_iter().map(|x| {
-                    let (d, c) = (x.dong, x.cot);
-                    let doi = x.se_thanh != x.chinh;
-                    view! { <tr>
-                        <td class=TD>{x.ten_dong}</td><td class=TD>{x.ten_cot.clone()}</td>
-                        <td class=TD>{o_chu(&x.chinh)}</td>
-                        <td class=TD>{o_chu(&x.phu)}<div class="text-xs text-ui-muted">{x.ten_phu}</div></td>
-                        <td class=TD><div class="flex items-center gap-1.5">
-                            <input type="text" class=format!("{O_NHAP} w-56 {}", if doi { "border-ui-accent-2!" } else { "" }) aria-label=format!("Sẽ thành, cột {}", x.ten_cot) maxlength="2000" prop:value=x.se_thanh on:change=move |ev| ctx.lenh(Lenh::SuaTay(d, c, Some(event_target_value(&ev)))) />
-                            {x.sua_tay.then(|| view! { <button type="button" class=format!("{NHAN} {VANG} cursor-pointer border-0") title="Bỏ phần sửa tay" on:click=move |_| ctx.lenh(Lenh::SuaTay(d, c, None))>"Sửa tay ✕"</button> })}
-                        </div></td>
-                        <td class=TD>{if x.phu_theo { view! { <span class=format!("{NHAN} {XANH}")>"Sửa theo"</span> }.into_any() } else { view! { <span class="text-ui-muted">"Giữ nguyên"</span> }.into_any() }}</td>
-                    </tr> }
-                }).collect_view()}</tbody>
-            </table></div>
-            <PhanTrang trang=trang as i64 tong=tong.div_ceil(MOI_TRANG) as i64 on_toi=Callback::new(move |t: i64| ctx.loc_ke.update(|l| l.1 = t.max(1) as usize)) />
+                <tbody><For each=move || k.with(|k| k.o.clone()) key=|x| (x.dong, x.cot, x.chinh.clone(), x.phu.clone(), x.ten_phu.clone()) children=mot_o /></tbody>
+            </table></div> } }}
+            {move || view! { <PhanTrang trang=ctx.loc_ke.get().1 as i64 tong=tong.get().div_ceil(MOI_TRANG) as i64 on_toi=Callback::new(move |t: i64| ctx.loc_ke.update(|l| l.1 = t.max(1) as usize)) /> }}
         </Show>
     }
 }

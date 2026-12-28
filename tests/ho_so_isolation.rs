@@ -12,10 +12,14 @@ const DOORS: [&str; 6] = ["api", "pages", "ui", "http", "sync", "bao_cao"];
 
 /// Phần còn lại của ứng dụng mà gói Hồ sơ kỹ thuật được phép dùng (đường dẫn `crate::<nhóm>::<module>`).
 /// Muốn bám thêm vào module khác phải thêm dòng ở đây, để việc đó là có chủ ý.
-const ALLOWED_OUTWARD: [&str; 30] = [
+const ALLOWED_OUTWARD: [&str; 34] = [
     // Tên thẻ, tên mục do Admin đặt ở Cài đặt giao diện
     "giao_dien::ten_cot", // nhãn bộ lọc theo tên cột trong file
     "giao_dien::tat_ca",
+    "giao_dien::cot_hs", // đầu cột theo tên cột trong file
+    "giao_dien::cot_hd",
+    "giao_dien::them",
+    "giao_dien::dau_tai_ve",
     "giao_dien::LOAI_HO_SO",
     "giao_dien::NHOM_HUONG_DAN",
     "giao_dien::THIET_BI_HUONG_DAN",

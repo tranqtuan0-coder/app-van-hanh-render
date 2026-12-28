@@ -65,9 +65,9 @@ async fn tim(pool: &PgPool, me: Option<&AuthUser>, mau: &str, ma: &str, form: &s
     .bind(mau)
     .fetch_optional(pool)
     .await?;
-    let gan = r.as_ref().and_then(|r| r.6.form_tt.iter().find(|g| g.id == r.0.to_string()).and_then(|g| g.dang_nhap));
+    let gan = r.as_ref().and_then(|r| r.6.form_tt.iter().find(|g| g.id == r.0.to_string()).map(|g| g.dang_nhap));
     // Chưa đăng nhập: form không mở cho người ngoài và form không tồn tại trả lời như nhau
-    if me.is_none() && gan != Some(false) {
+    if me.is_none() && gan != Some(Some(false)) {
         return loi("Cần đăng nhập để mở form này.", true);
     }
     let (Some((form, ban, ten_form, nguoi, ch, mid, cm, ban_mau, tat)), Some(_)) = (r, gan) else { return loi("Form này không còn dùng cho mã vừa quét.", false) };

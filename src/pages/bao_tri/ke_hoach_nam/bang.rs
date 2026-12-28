@@ -131,8 +131,8 @@ pub fn BangKeHoachNam(data: AnnualPageData, q: PlanQueryHandle) -> impl IntoView
                 <table class="w-full min-w-[60rem] table-fixed border-separate border-spacing-0 text-[0.8125rem] [&_tbody_tr:last-child_td]:border-b-0">
                     <thead>
                         <tr>
-                            <th scope="col" class=format!("{TH} w-[8.75rem]")>"ID"</th>
-                            <th scope="col" class=format!("{TH} w-[19%]")>"Tên thiết bị"</th>
+                            <th scope="col" class=format!("{TH} w-[8.75rem]")>{crate::giao_dien::cot_tb("ID THIẾT BỊ", "ID")}</th>
+                            <th scope="col" class=format!("{TH} w-[19%]")>{crate::giao_dien::cot_tb("TÊN THIẾT BỊ", "Tên thiết bị")}</th>
                             <th scope="col" class=format!("{TH} w-[10%]")>{crate::giao_dien::ten_cot(crate::giao_dien::LOAI, "Loại")}</th>
                             <th scope="col" class=format!("{TH} w-[6%]")>{crate::giao_dien::ten_cot(crate::giao_dien::NHOM, "Nhóm")}</th>
                             <th scope="col" class=format!("{TH} w-[7.6%]")>"Gần nhất"</th>

@@ -4,6 +4,8 @@ use leptos::prelude::*;
 
 use super::chung::{CauLoi, HoiXoa, NUT_CHINH, NUT_NHO, NUT_PHU, O};
 use crate::api::nhieu_bang::TabChon;
+use crate::api::ghep_cot::{Ghep, GhepXem};
+use crate::components::ui::OGhepCot;
 use crate::components::nhieu_bang::{ChonNhieuBang, DangDoc, NhieuBang};
 use crate::components::toast::Toasts;
 use crate::components::ui::{err_text, Dialog, DialogActions, DialogSize, NutAnHien};
@@ -87,8 +89,11 @@ pub fn TuSheet(on_dong: Callback<()>, on_doi: Callback<()>) -> impl IntoView {
     let can_doc = RwSignal::new(false);
     let cung = RwSignal::new(std::collections::BTreeSet::<String>::new());
     let loai_cua = move |t: &TabChon| loai.with(|l| l.get(&(t.link.clone(), t.tab.ten.clone())).or(t.tab.kem.get("loai")).cloned()).unwrap_or_default();
+    let ghep = RwSignal::new(std::collections::BTreeMap::<(String, String), Ghep>::new());
+    let cot_cua = |t: &TabChon| t.tab.kem.get("cot").and_then(|c| leptos::serde_json::from_str::<GhepXem>(c).ok());
+    let ghep_cua = move |t: &TabChon| ghep.with(|m| m.get(&(t.link.clone(), t.tab.ten.clone())).cloned()).or_else(|| cot_cua(t).map(|x| x.ghep)).unwrap_or_default();
     let doc = Action::new(move |ghi: &bool| {
-        let cac_tab = untrack(|| n.da_chon().into_iter().map(|t| { let l = loai_cua(&t); (t.link, t.tab.ten, l) }).collect());
+        let cac_tab = untrack(|| n.da_chon().into_iter().map(|t| { let (loai, ghep) = (loai_cua(&t), ghep_cua(&t)); TabVao { link: t.link, tab: t.tab.ten, loai, hang: t.tab.hang as i32, ghep } }).collect());
         vattu_doc_sheet(cac_tab, cung.with_untracked(|c| c.iter().cloned().collect()), *ghi)
     });
     let ban = doc.pending();
@@ -117,7 +122,11 @@ pub fn TuSheet(on_dong: Callback<()>, on_doi: Callback<()>) -> impl IntoView {
     let chon_loai = Callback::new(move |t: TabChon| {
         let dang = untrack(|| loai_cua(&t));
         let nhan = format!("Loại của vật tư mới ở tab {}", t.ten());
-        view! { <select class="h-9 rounded-lg border border-ui-line-strong bg-ui-surface px-2 text-xs" aria-label=nhan disabled=move || ban.get() on:change=move |e| { loai.update(|l| { l.insert((t.link.clone(), t.tab.ten.clone()), event_target_value(&e)); }); doi.run(()); }>{LOAI.map(|(k, t)| view! { <option value=k selected=dang == k>{t}</option> }).collect_view()}</select> }.into_any()
+        let cot = cot_cua(&t).map(|x| {
+            let (t, khoa) = (StoredValue::new(t.clone()), (t.link.clone(), t.tab.ten.clone()));
+            view! { <OGhepCot xem=x ghep=Signal::derive(move || t.with_value(ghep_cua)) khoa_lai=ban on_doi=Callback::new(move |g| { ghep.update(|m| { m.insert(khoa.clone(), g); }); doi.run(()); }) /> }
+        });
+        view! { <select class="h-9 rounded-lg border border-ui-line-strong bg-ui-surface px-2 text-xs" aria-label=nhan disabled=move || ban.get() on:change=move |e| { loai.update(|l| { l.insert((t.link.clone(), t.tab.ten.clone()), event_target_value(&e)); }); doi.run(()); }>{LOAI.map(|(k, t)| view! { <option value=k selected=dang == k>{t}</option> }).collect_view()}</select> {cot} }.into_any()
     });
     let ket_qua = move || {
         let k = kq.get()?;

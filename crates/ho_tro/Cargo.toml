@@ -17,7 +17,7 @@ leptos_axum = { version = "0.8.0", optional = true }
 leptos_meta = { version = "0.8.0" }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "time", "signal", "sync"], optional = true }
 wasm-bindgen = { version = "0.2.106", optional = true }
-web-sys = { version = "0.3", features = ["File", "FileList", "HtmlInputElement", "Blob", "Document", "Element", "DomRect", "HtmlElement", "Window", "Node", "Request", "RequestInit", "Response", "Headers", "HtmlCanvasElement", "CanvasRenderingContext2d", "ImageBitmap", "Url", "Selection", "Storage", "Location", "MediaQueryList", "MutationObserver", "MutationObserverInit", "NodeList", "CssStyleDeclaration"], optional = true }
+web-sys = { version = "0.3", features = ["File", "FileList", "HtmlInputElement", "Blob", "Document", "Element", "DomRect", "HtmlElement", "Window", "Node", "Request", "RequestInit", "Response", "Headers", "HtmlCanvasElement", "CanvasRenderingContext2d", "ImageBitmap", "Url", "Selection", "Storage", "Location", "MediaQueryList", "MutationObserver", "MutationObserverInit", "NodeList", "CssStyleDeclaration", "Navigator", "MediaDevices", "MediaStream", "MediaStreamConstraints", "MediaStreamTrack", "HtmlMediaElement", "HtmlVideoElement", "ImageData"], optional = true }
 wasm-bindgen-futures = { version = "0.4", optional = true }
 js-sys = { version = "0.3", optional = true }
 sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-webpki", "postgres", "migrate", "macros", "chrono", "uuid", "json"], optional = true }
@@ -31,7 +31,8 @@ sha2 = { version = "0.10", optional = true }
 hex = { version = "0.4", optional = true }
 # Tạo mã QR code: tạo mã, đọc lại để kiểm, ảnh PNG, chữ trên tem, nén PDF và ZIP. Đều viết bằng Rust, không gọi dịch vụ ngoài
 qrcode = { version = "0.15", default-features = false, features = ["std"], optional = true }
-rqrr = { version = "0.11", default-features = false, optional = true }
+# Đọc mã QR: máy chủ kiểm tem, trình duyệt đọc camera (Quét mã QR)
+rqrr = { version = "0.11", default-features = false }
 png = { version = "0.18", optional = true }
 ttf-parser = { version = "0.25", optional = true }
 flate2 = { version = "1", optional = true }
@@ -66,7 +67,6 @@ ssr = [
     "dep:sha2",
     "dep:hex",
     "dep:qrcode",
-    "dep:rqrr",
     "dep:png",
     "dep:ttf-parser",
     "dep:flate2",

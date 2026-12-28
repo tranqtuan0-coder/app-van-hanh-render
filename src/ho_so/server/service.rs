@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use super::google::{GErr, Google, Grid};
 use super::hang_cho::TrenDrive;
-use super::store::{self, Nguon, Settings};
+use super::store::{self, Settings};
 use crate::ho_so::api::*;
 use crate::ho_so::logic::*;
 use crate::server::auth::users::AuthUser;
@@ -940,9 +940,8 @@ pub async fn add_options() -> Result<AddOptions, ServerFnError> {
 }
 
 fn view_of(s: &Settings) -> SettingsView {
-    let n = |n: &Nguon| NguonHoSo { sheet: n.sheet_id.clone(), tab: n.tab.clone(), hang: n.hang, ghep: if n.ghep.is_empty() { String::new() } else { serde_json::to_string(&n.ghep).unwrap_or_default() } };
     SettingsView {
-        o: CaiDatHoSo { danh_muc: n(&s.danh_muc), huong_dan: n(&s.huong_dan), folder: s.folder_id.clone(), hd_folder: s.hd_folder_id.clone(), soon_days: s.soon_days },
+        o: CaiDatHoSo { danh_muc: s.danh_muc.gui(), huong_dan: s.huong_dan.gui(), folder: s.folder_id.clone(), hd_folder: s.hd_folder_id.clone(), soon_days: s.soon_days },
         sa_email: sa_email(),
     }
 }
@@ -1015,6 +1014,8 @@ async fn check_huong_dan(g: &Google, s: &Settings) -> Vec<CheckLine> {
 pub(in crate::ho_so) mod tests {
     use super::super::fake::{self, Shared};
     use super::*;
+    use crate::api::ghep_cot::NguonFile;
+    use crate::ho_so::server::store::Nguon;
     use serde_json::{json, Value};
 
     fn d(y: i32, m: u32, dd: u32) -> Ymd {
@@ -1249,7 +1250,7 @@ pub(in crate::ho_so) mod tests {
     #[test]
     fn check_uses_what_is_typed_not_what_is_saved() {
         let saved = Settings { soon_days: 60, ..Default::default() };
-        let o = |sheet: &str, tab: &str| CaiDatHoSo { danh_muc: NguonHoSo { sheet: sheet.into(), tab: tab.into(), ..Default::default() }, ..Default::default() };
+        let o = |sheet: &str, tab: &str| CaiDatHoSo { danh_muc: NguonFile { sheet: sheet.into(), tab: tab.into(), ..Default::default() }, ..Default::default() };
         let id = "1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789";
         let s = check_input(&o(&format!("https://docs.google.com/spreadsheets/d/{id}/edit#gid=0"), " Hồ sơ "), &saved).unwrap();
         assert_eq!((s.danh_muc.sheet_id.as_str(), s.danh_muc.tab.as_str(), s.soon_days), (id, "Hồ sơ", 60));

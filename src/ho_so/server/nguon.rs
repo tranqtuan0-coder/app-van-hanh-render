@@ -2,17 +2,13 @@
 
 use super::google::{GErr, Google, Grid};
 use super::service::sa_email;
-use super::store::{self, Nguon};
-use crate::api::ghep_cot::{CotCan, Ghep, GhepXem};
-use crate::ho_so::api::{CotHoSoXem, NguonHoSo};
+use crate::api::ghep_cot::CotCan;
 use crate::ho_so::logic::{Cell, CHO_CHON};
-use crate::server::ghep_cot::{self, O};
-use crate::server::sheets::{self, GoogleApp};
+use crate::server::ghep_cot::{self, Nguon, O};
+use crate::server::sheets;
 
 /// Tên loại nguồn khi dùng phần ghép cột chung
-const LOAI: &str = "hoso";
-/// Số dòng đầu của tab dùng để tìm hàng tiêu đề
-const DAU: usize = 20;
+pub const LOAI: &str = "hoso";
 
 impl O for Cell {
     fn doc(&self) -> String {
@@ -46,52 +42,18 @@ pub fn can(huong_dan: bool) -> Vec<CotCan> {
     if huong_dan { crate::ho_so::huong_dan::cot_can() } else { crate::ho_so::logic::cot_can() }
 }
 
-/// (hàng tiêu đề, cách ghép đề nghị). `hang` = 0: tự tìm.
-pub fn de_nghi(can: Vec<CotCan>, rows: &[Vec<Cell>], hang: i32, luu: &Ghep) -> (i32, GhepXem) {
-    let luoi: Vec<Vec<String>> = rows.iter().take(hang.max(0) as usize + 60).map(|r| r.iter().map(|c| c.text.clone()).collect()).collect();
-    let hang = if hang > 0 { hang as usize } else { ghep_cot::tim_hang(&can, LOAI, &luoi[..luoi.len().min(DAU)], 1) };
-    if luoi.len() < hang {
-        let loi = if luoi.is_empty() { "Tab đang trống.".into() } else { format!("Tab không có dòng {hang}.") };
-        return (hang as i32, GhepXem { loi, ..Default::default() });
-    }
-    (hang as i32, ghep_cot::xem(can, LOAI, &luoi, hang, luu))
-}
-
-/// Các tab của file và cột của tab đang chọn; lỗi nằm trong `xem.loi`.
-pub async fn doc_cot(huong_dan: bool, n: &NguonHoSo) -> CotHoSoXem {
-    let hong = |tabs: Vec<String>, loi: String| CotHoSoXem { tabs, xem: GhepXem { loi, ..Default::default() }, ..Default::default() };
-    let id = match store::sheet_id(&n.sheet) {
-        Ok(id) if id.is_empty() => return hong(vec![], "Chưa có link Google Sheet.".into()),
-        Ok(id) => id,
-        Err(m) => return hong(vec![], m),
-    };
-    let email = sa_email();
-    let tabs: Vec<String> = match sheets::tabs(GoogleApp::HoSo, &id).await {
-        Ok(t) => t.into_iter().map(|t| t.0).collect(),
-        Err(e) => return hong(vec![], sheets::user_message(&e, &id, "", email.as_deref())),
-    };
-    let tab = match tabs.iter().find(|t| **t == n.tab) {
-        Some(t) => t.clone(),
-        None if tabs.len() == 1 => tabs[0].clone(),
-        None => return hong(tabs, String::new()),
-    };
-    let doc = async { Google::connect().await?.grid(&id, &tab).await };
-    match doc.await {
-        Ok(grid) => {
-            let (hang, xem) = de_nghi(can(huong_dan), &grid.rows, n.hang, &serde_json::from_str(&n.ghep).unwrap_or_default());
-            CotHoSoXem { tabs, tab, hang, xem }
-        }
-        Err(e) => CotHoSoXem { tab, ..hong(tabs, e.message(email.as_deref())) },
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::api::ghep_cot::{Ghep, GhepXem};
     use crate::ho_so::logic::parse_table_ghep;
 
     fn luoi(r: &[&[&str]]) -> Vec<Vec<Cell>> {
         r.iter().map(|r| r.iter().map(|t| Cell::tu(t.to_string())).collect()).collect()
+    }
+
+    fn de_nghi(can: Vec<CotCan>, l: &[Vec<Cell>], hang: i32, luu: &Ghep) -> (i32, GhepXem) {
+        ghep_cot::de_nghi(can, LOAI, &l.iter().map(|r| r.iter().map(O::doc).collect()).collect::<Vec<Vec<String>>>(), hang, luu)
     }
 
     /// File của người dùng đặt tên cột khác hẳn, lại có một cột trùng tên quen mà không được chọn.
@@ -104,6 +66,17 @@ mod tests {
         let t = parse_table_ghep(&ghep_cot::ap(l, LOAI, 2, &ghep).unwrap(), 2).unwrap();
         assert_eq!((t.rows[0].name.as_str(), t.rows[0].kind.as_str(), t.cols.file, t.rows[0].row), ("Hệ thống gaz", "Kiểm định", 4, 3));
         assert_eq!(t.rows[0].end.unwrap().vn(), "01/02/2027");
+    }
+
+    /// Tiêu đề đúng như file danh mục người dùng gửi 28/12/2026, chưa có dòng nào: app đề nghị đủ cột.
+    #[test]
+    fn file_danh_muc_cua_nguoi_dung() {
+        let l = luoi(&[&["STT", "Tên", "Loại", "Phiên bản", "Ngày cập nhật", "Hiệu lực", "file"]]);
+        let (hang, x) = de_nghi(can(false), &l, 0, &Ghep::new());
+        assert_eq!((hang, x.ghep.get("Danh mục").map(String::as_str), x.ghep["Loại hồ sơ"].as_str(), x.ghep["File"].as_str()), (1, Some("Tên"), "Loại", "file"));
+        assert_eq!(x.ghep["Ngày kết thúc"], "Hiệu lực");
+        assert!(x.thieu(&x.ghep).is_empty());
+        assert!(parse_table_ghep(&ghep_cot::ap(l, LOAI, 1, &x.ghep).unwrap(), 1).unwrap().rows.is_empty());
     }
 
     #[test]

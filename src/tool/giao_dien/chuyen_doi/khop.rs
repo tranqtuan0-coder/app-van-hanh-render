@@ -10,22 +10,17 @@ pub(super) fn KhopCot(p: Phien, ctx: Ctx) -> impl IntoView {
     view! {
         <div class="flex flex-col gap-3" data-testid="buoc-2">
             <ChonPhu p=p.get_value() ctx=ctx />
-            <Transition fallback=|| view! { <TableSkeleton /> }>
-                {move || Suspend::new(async move {
-                    match ctx.khop.await {
-                        Ok(Some(k)) => view! { <Bang k=k p=p.get_value() ctx=ctx /> }.into_any(),
-                        Ok(None) => view! { <TableSkeleton /> }.into_any(),
-                        Err(e) => view! { <ErrorNotice title="Không khớp được cột." message=err_text(&e) /> }.into_any(),
-                    }
-                })}
-            </Transition>
+            {move || match ctx.bang_khop.get() {
+                None => view! { <TableSkeleton /> }.into_any(),
+                Some(Ok((phu, k))) => view! { <Bang k=k phu=phu p=p.get_value() ctx=ctx /> }.into_any(),
+                Some(Err(e)) => view! { <ErrorNotice title="Không khớp được cột." message=e /> }.into_any(),
+            }}
         </div>
     }
 }
 
 #[component]
-fn Bang(k: KhopXem, p: Phien, ctx: Ctx) -> impl IntoView {
-    let phu = ctx.phu.get_untracked();
+fn Bang(k: KhopXem, phu: String, p: Phien, ctx: Ctx) -> impl IntoView {
     let tim = |id: &str| p.nguon.iter().find(|n| n.id == id).cloned().unwrap_or_default();
     let (a, b) = (tim(&p.chinh), tim(&phu));
     let cap = StoredValue::new(k.cap.iter().map(|c| c.cap.clone()).collect::<Vec<_>>());
@@ -71,6 +66,11 @@ fn Bang(k: KhopXem, p: Phien, ctx: Ctx) -> impl IntoView {
     }).collect_view();
     let (nut_mau, ten_mau) = (RwSignal::new(false), RwSignal::new(String::new()));
     let mau = p.mau.clone();
+    let loai_bang = view! {
+        <div class="grid grid-cols-2 gap-3" data-testid="loai-bang">
+            {[&a, &b].map(|n| view! { <LoaiBang n=n.clone() sl=p.loai_bang.get(&n.id).copied() ctx=ctx /> }).collect_view()}
+        </div>
+    };
     view! {
         <section class=KHUNG>
             <div class="flex flex-wrap items-center justify-between gap-2">
@@ -86,6 +86,7 @@ fn Bang(k: KhopXem, p: Phien, ctx: Ctx) -> impl IntoView {
                     <button type="button" class=NUT_PHU data-testid="them-cap" disabled=moi.is_none() on:click=move |_| if let Some((x, y)) = moi { sua(&|v| v.push(Cap { chinh: x, phu: y, ..Default::default() })) }>"+ Thêm cặp cột"</button>
                 </div>
             </div>
+            {loai_bang}
             <Show when=move || nut_mau.get()>
                 <form class="flex flex-wrap items-center gap-1.5" on:submit=move |ev| { ev.prevent_default(); ctx.lenh(Lenh::LuuMau(phu.get_value(), ten_mau.get_untracked())); nut_mau.set(false); }>
                     <input type="text" class=O_NHAP aria-label="Tên mẫu" placeholder="Tên mẫu" maxlength="100" prop:value=move || ten_mau.get() on:input=move |ev| ten_mau.set(event_target_value(&ev)) />
@@ -108,5 +109,31 @@ fn Bang(k: KhopXem, p: Phien, ctx: Ctx) -> impl IntoView {
             </p>
         </section>
         {du.then(|| tiep(3))}
+    }
+}
+
+/// Bảng này ghi từng món hay ghi tổng số lượng.
+#[component]
+fn LoaiBang(n: NguonXem, sl: Option<usize>, ctx: Ctx) -> impl IntoView {
+    let n = StoredValue::new(n);
+    let nut = move |tong: bool| {
+        let nay = sl.is_some() == tong;
+        view! {
+            <button type="button" aria-pressed=nay.to_string() class=format!("{NUT_LOC} {}", if nay { "border-ui-accent-2 bg-ui-accent-2 font-semibold text-ui-surface" } else { "border-ui-line-strong bg-ui-surface text-ui-ink" })
+                on:click=move |_| if !nay { n.with_value(|n| ctx.lenh(Lenh::LoaiBang(n.id.clone(), tong.then_some(n.cot_sl)))) }>{if tong { "Tổng số lượng" } else { "Chi tiết từng món" }}</button>
+        }
+    };
+    view! {
+        <div class="flex flex-wrap items-center gap-1.5 text-[0.8125rem]" role="group" aria-label=n.with_value(|n| format!("Loại bảng {}", n.ten))>
+            <b class="w-full font-semibold">{n.with_value(|n| n.ten.clone())}</b>
+            {nut(false)}{nut(true)}
+            {sl.map(|c| view! {
+                <label class="inline-flex items-center gap-1.5">"Cột số lượng"
+                    <select class=CHON on:change=move |ev| if let Ok(j) = event_target_value(&ev).parse() { ctx.lenh(Lenh::LoaiBang(n.with_value(|n| n.id.clone()), Some(j))) }>
+                        {n.with_value(|n| n.cot.iter().map(|(j, t)| view! { <option value=j.to_string() selected=*j == c>{t.clone()}</option> }).collect_view())}
+                    </select>
+                </label>
+            })}
+        </div>
     }
 }

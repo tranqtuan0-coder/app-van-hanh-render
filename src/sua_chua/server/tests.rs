@@ -10,6 +10,8 @@ use sqlx::PgPool;
 use super::google::Google;
 use super::repo::{self, Actor};
 use super::{fake, store, sync};
+use crate::api::ghep_cot::{Ghep, NguonFile};
+use crate::server::ghep_cot::Nguon;
 use crate::sua_chua::api::*;
 
 async fn fresh_pool() -> Option<PgPool> {
@@ -742,7 +744,7 @@ async fn anh_len_drive_bang_tai_khoan_nguoi_gui() {
         f.may_het = true;
         f.add_folder("ROOTFOLDER01", "Ảnh sửa chữa", None);
     }
-    store::save(p, w.boss.id, "", "", "ROOTFOLDER01", None).await.unwrap();
+    store::save(p, w.boss.id, &nguon("", ""), "ROOTFOLDER01", None).await.unwrap();
     // bar gửi trước, chưa kết nối; bep gửi sau, đã kết nối
     for a in [&w.bar, &w.bep] {
         let (_, phieu) = repo::report(p, a, &input(w.cat_building, None, "Cửa", "cửa thoát hiểm", "WEEKLY")).await.unwrap();
@@ -792,7 +794,7 @@ async fn sheet_sync_end_to_end() {
         f.rows.push(form);
         f.add_folder("ROOTFOLDER01", "Ảnh sửa chữa", None);
     }
-    store::save(p, w.boss.id, sheet_id, "Phiếu SC", "ROOTFOLDER01", Some(15)).await.unwrap();
+    store::save(p, w.boss.id, &nguon(sheet_id, "Phiếu SC"), "ROOTFOLDER01", Some(15)).await.unwrap();
 
     // Yêu cầu trong app: có ký tự đầu "=" (không được thành công thức)
     let (_, a) = repo::report(p, &w.bep, &ReportInput { description: "=HYPERLINK(\"http://x\",\"bấm\")".into(), ..input(w.cat_equipment, Some(w.tu_dong), "", "", "URGENT") }).await.unwrap();
@@ -912,7 +914,7 @@ async fn thieu_cot_thi_khong_dung_vao_sheet() {
     let mut form = vec![String::new(); 16];
     form[3] = "Bàn inox - Bếp nóng".into();
     fk.lock().unwrap().rows.extend([header.clone(), form.clone()]);
-    store::save(p, w.boss.id, "1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789", "Phiếu SC", "", Some(15)).await.unwrap();
+    store::save(p, w.boss.id, &nguon("1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789", "Phiếu SC"), "", Some(15)).await.unwrap();
     repo::report(p, &w.bar, &input(w.cat_building, None, "Cửa", "cửa thoát hiểm trái", "WEEKLY")).await.unwrap();
     for chieu in [sync::Chieu::CA_HAI, sync::Chieu::APP, sync::Chieu::SHEET] {
         let m = sync::run_with_dir(p, &g, chieu).await.err().expect("phải dừng").message();
@@ -937,7 +939,7 @@ async fn sheet_khong_co_cot_ma_nhan_dong_theo_noi_dung() {
     (form[0], form[1], form[2], form[3], form[4]) = ("10/12/2026 9:00:05".into(), "Bếp".into(), "Lan".into(), "Bàn inox - Bếp nóng".into(), "Gãy chân bàn".into());
     form[15] = "ghi chú của tôi".into();
     fk.lock().unwrap().rows.extend([user_header(), form]);
-    store::save(p, w.boss.id, "1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789", "Phiếu SC", "", Some(15)).await.unwrap();
+    store::save(p, w.boss.id, &nguon("1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789", "Phiếu SC"), "", Some(15)).await.unwrap();
     let (_, b) = repo::report(p, &w.bar, &input(w.cat_building, None, "Cửa", "cửa thoát hiểm trái", "WEEKLY")).await.unwrap();
     assert_eq!(sync::kiem_tra_with(p, &g).await.unwrap().sheet_moi, 1);
     let counts = |r: &sync::Report| (r.imported, r.appended, r.updated);
@@ -999,7 +1001,7 @@ async fn ghi_sheet_chi_doi_o_co_thay_doi() {
         f.rows.extend([user_header(), form.clone(), form2.clone()]);
         f.add_folder("ROOTFOLDER01", "Ảnh sửa chữa", None);
     }
-    store::save(p, w.boss.id, "1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789", "Phiếu SC", "ROOTFOLDER01", Some(15)).await.unwrap();
+    store::save(p, w.boss.id, &nguon("1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789", "Phiếu SC"), "ROOTFOLDER01", Some(15)).await.unwrap();
     let run = || async { sync::run_with(p, &g).await.unwrap_or_else(|e| panic!("{}", e.message())) };
     let sent = || std::mem::take(&mut fk.lock().unwrap().sent);
     assert_eq!(run().await.imported, 2);
@@ -1056,6 +1058,57 @@ async fn ghi_sheet_chi_doi_o_co_thay_doi() {
     assert_eq!(sqlx::query_scalar::<_, i64>("SELECT count(*) FROM facility_repairs WHERE sheet_dirty").fetch_one(p).await.unwrap(), 0);
 }
 
+fn nguon(sheet: &str, tab: &str) -> Nguon {
+    Nguon { sheet_id: sheet.into(), tab: tab.into(), ..Default::default() }
+}
+
+/// File có dòng tên bảng phía trên, tên cột khác hẳn, chỉ có vài cột: đọc và ghi đúng cột đã chọn (28/12/2026: không ép cứng tên cột).
+#[tokio::test]
+async fn sheet_theo_cot_da_chon() {
+    let Some(w) = world().await else { return };
+    let p = &w.pool;
+    let (base, fk) = fake::start("Báo hỏng").await;
+    let g = Google::with_bases(&base, &base);
+    let r = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+    {
+        let mut f = fk.lock().unwrap();
+        f.rows.push(r(&["Theo dõi hư hỏng 2026"]));
+        f.rows.push(r(&["Ghi chú riêng", "Lúc báo", "Ai báo", "Kết quả", "Hỏng gì", "Chi tiết", "Tình hình"]));
+        f.rows.push(r(&["của tôi", "05/12/2026 08:05:10", "Lan", "cột này không chọn", "Tủ mát", "không lạnh", ""]));
+    }
+    let ghep: Ghep = [("Timestamp", "Lúc báo"), ("NGƯỜI YÊU CẦU", "ai  báo"), ("HẠNG MỤC SỬA CHỮA YÊU CẦU - VỊ TRÍ", "Hỏng gì"), ("MÔ TẢ CHI TIẾT TÌNH TRẠNG TTB/CCDC", "Chi tiết"), ("KẾT QUẢ", ""), ("TRẠNG THÁI", "Tình hình")]
+        .map(|(a, b)| (a.to_string(), b.to_string()))
+        .into();
+    let n = Nguon { hang: 2, ghep, ..nguon("1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789", "Báo hỏng") };
+    store::save(p, w.boss.id, &n, "", Some(15)).await.unwrap();
+    assert_eq!(sync::kiem_tra_with(p, &g).await.map_err(|e| e.message()).unwrap().sheet_moi, 1);
+    repo::report(p, &w.bar, &input(w.cat_building, None, "Cửa", "cửa thoát hiểm trái", "WEEKLY")).await.unwrap();
+
+    let rep = sync::run_with(p, &g).await.unwrap_or_else(|e| panic!("{}", e.message()));
+    assert_eq!((rep.imported, rep.appended), (1, 1), "{rep:?}");
+    let (ai, ten, tt): (String, String, String) = sqlx::query_as("SELECT requester_name, target_name, status FROM facility_repairs WHERE import_fingerprint IS NOT NULL").fetch_one(p).await.unwrap();
+    assert_eq!((ai.as_str(), ten.as_str(), tt.as_str()), ("Lan", "Tủ mát", "OPEN"), "cột Kết quả không chọn thì không đọc");
+    {
+        let f = fk.lock().unwrap();
+        assert_eq!((f.rows.len(), f.cell(1, 0).as_str(), f.cell(2, 1).as_str()), (4, "Theo dõi hư hỏng 2026", "Lúc báo"), "không đụng dòng tên bảng, hàng tiêu đề");
+        assert_eq!((f.cell(4, 4).as_str(), f.cell(4, 6).as_str(), f.cell(4, 0).as_str(), f.cell(4, 3).as_str()), ("Cửa - cửa thoát hiểm trái", "Mới", "", ""));
+    }
+    // Lượt sau: nhận lại đúng dòng 3, ghi trạng thái vào cột đã chọn, không nhập trùng
+    sqlx::query("UPDATE facility_repairs SET sheet_dirty = true").execute(p).await.unwrap();
+    let rep = sync::run_with(p, &g).await.unwrap_or_else(|e| panic!("{}", e.message()));
+    assert_eq!((rep.imported, rep.appended), (0, 0), "{rep:?}");
+    {
+        let f = fk.lock().unwrap();
+        assert_eq!((f.rows.len(), f.cell(3, 6).as_str(), f.cell(3, 0).as_str(), f.cell(3, 3).as_str()), (4, "Mới", "của tôi", "cột này không chọn"));
+    }
+    // Đổi tên cột đã chọn: dừng, chỉ rõ cột, không ghi gì
+    let ghi = { let mut f = fk.lock().unwrap(); f.rows[1][5] = "Diễn giải".into(); f.writes };
+    sqlx::query("UPDATE facility_repairs SET sheet_dirty = true").execute(p).await.unwrap();
+    let loi = sync::run_with(p, &g).await.err().expect("phải lỗi").message();
+    assert!(loi.contains("MÔ TẢ CHI TIẾT") && loi.contains("chọn lại cột"), "{loi}");
+    assert_eq!(fk.lock().unwrap().writes, ghi);
+}
+
 /// Tab thật "MAINTENANCE REQUIRED - VVK" nhưng Cài đặt gõ khác hoa/thường.
 #[tokio::test]
 async fn tab_name_is_resolved() {
@@ -1072,13 +1125,13 @@ async fn tab_name_is_resolved() {
     repo::report(p, &w.bar, &input(w.cat_building, None, "Cửa", "cửa thoát hiểm trái", "WEEKLY")).await.unwrap();
 
     // Tên tab sai hẳn: báo kèm danh sách tab thật, không ghi gì
-    store::save(p, w.boss.id, sheet_id, "Tab không có", "", Some(15)).await.unwrap();
+    store::save(p, w.boss.id, &nguon(sheet_id, "Tab không có"), "", Some(15)).await.unwrap();
     let err = sync::run_with(p, &g).await.err().expect("phải lỗi").message();
     assert!(err.contains("Không thấy tab “Tab không có”") && err.contains("“MAINTENANCE REQUIRED - VVK”"), "{err}");
     assert_eq!(fk.lock().unwrap().writes, 0);
 
     // Chỉ khác hoa/thường + dấu cách thừa: vẫn chạy, dùng tên thật
-    store::save(p, w.boss.id, sheet_id, "  maintenance  required - vvk ", "", Some(15)).await.unwrap();
+    store::save(p, w.boss.id, &nguon(sheet_id, "  maintenance  required - vvk "), "", Some(15)).await.unwrap();
     let rep = sync::run_with(p, &g).await.unwrap_or_else(|e| panic!("{}", e.message()));
     assert_eq!(rep.appended, 1, "{rep:?}");
     let f = fk.lock().unwrap();
@@ -1097,7 +1150,7 @@ async fn schedule_and_settings() {
     assert!(store::load(p).await.unwrap().last_attempt_at.is_none(), "chưa cấu hình thì không thử");
 
     let sheet_id = "1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789";
-    store::save(p, w.boss.id, sheet_id, "Phiếu SC", "", None).await.unwrap();
+    store::save(p, w.boss.id, &nguon(sheet_id, "Phiếu SC"), "", None).await.unwrap();
     // Đã cấu hình nhưng chưa có yêu cầu nào cần ghi và không đặt chu kỳ: vẫn không có việc
     sqlx::query("UPDATE facility_repairs SET sheet_dirty = false").execute(p).await.unwrap();
     assert_eq!(sync::secs_until_next(p).await, None);
@@ -1116,14 +1169,14 @@ async fn schedule_and_settings() {
     sync::tick(p).await;
     assert_eq!(store::load(p).await.unwrap().last_attempt_at, attempt, "đang chờ thử lại thì không gọi tiếp");
     // Đặt chu kỳ: tới hạn tính từ lần thử gần nhất
-    store::save(p, w.boss.id, sheet_id, "Phiếu SC", "", Some(15)).await.unwrap();
+    store::save(p, w.boss.id, &nguon(sheet_id, "Phiếu SC"), "", Some(15)).await.unwrap();
     sqlx::query("UPDATE facility_repairs SET sheet_dirty = false").execute(p).await.unwrap();
     store::record(p, true, "ok", true).await.unwrap();
     let w2 = sync::secs_until_next(p).await.unwrap();
     assert!(w2 > 14.0 * 60.0 && w2 <= 15.0 * 60.0, "{w2}");
     // Ràng buộc database chặn dữ liệu sai
-    assert!(store::save(p, w.boss.id, "ngắn", "t", "", None).await.is_err());
-    assert!(store::save(p, w.boss.id, sheet_id, "t", "", Some(2)).await.is_err());
+    assert!(store::save(p, w.boss.id, &nguon("ngắn", "t"), "", None).await.is_err());
+    assert!(store::save(p, w.boss.id, &nguon(sheet_id, "t"), "", Some(2)).await.is_err());
     // Quản lý hạng mục/khu vực
     assert!(err(repo::save_category(p, &w.boss, &hang_muc("", "thiết bị điện", true, true)).await).contains("Đã có"), "tên trùng không phân biệt hoa thường");
     repo::save_category(p, &w.boss, &hang_muc("", "Âm thanh", false, true)).await.unwrap();
@@ -1139,6 +1192,7 @@ async fn schedule_and_settings() {
 #[tokio::test]
 async fn kiem_tra_ket_noi_theo_o_dang_nhap() {
     use super::service::{check_lines, CheckInput};
+    let o = |sheet: &str, tab: &str| NguonFile { sheet: sheet.into(), tab: tab.into(), ..Default::default() };
     let (base, fk) = fake::start("Phiếu SC").await;
     fk.lock().unwrap().rows.push(full_header());
     fk.lock().unwrap().add_folder("ROOTFOLDER01", "Ảnh sửa chữa", None);
@@ -1146,20 +1200,20 @@ async fn kiem_tra_ket_noi_theo_o_dang_nhap() {
     let texts = |l: Vec<CheckLine>| l.into_iter().map(|c| format!("{}:{}", c.level, c.text)).collect::<Vec<_>>().join("\n");
     let sheet = "https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789/edit#gid=0";
     let folder = "https://drive.google.com/drive/folders/ROOTFOLDER01?usp=sharing";
-    let i = CheckInput::new(sheet, " Phiếu SC ", folder);
+    let i = CheckInput::new(&o(sheet, " Phiếu SC "), folder);
     let t = texts(check_lines(&g, &i, None).await);
     assert!(t.contains("ok:Đọc được tab “Phiếu SC”") && t.contains("ok:Thư mục ảnh “Ảnh sửa chữa”") && !t.contains("Chưa đặt"), "{t}");
     assert!(!t.contains("Tên tab trong Cài đặt"), "dấu cách thừa không báo lệch tên: {t}");
-    let t = texts(check_lines(&g, &CheckInput::new("", "", ""), None).await);
+    let t = texts(check_lines(&g, &CheckInput::new(&o("", ""), ""), None).await);
     assert!(t.contains("warn:Chưa đặt Google Sheet") && t.contains("warn:Chưa đặt thư mục"), "{t}");
-    let t = texts(check_lines(&g, &CheckInput::new("abc", "x", "a/b"), None).await);
+    let t = texts(check_lines(&g, &CheckInput::new(&o("abc", "x"), "a/b"), None).await);
     assert!(t.contains("err:Link hoặc ID Google Sheet không đúng.") && t.contains("err:Link hoặc ID thư mục Google Drive không đúng."), "{t}");
-    let t = texts(check_lines(&g, &CheckInput::new(sheet, " ", folder), None).await);
-    assert!(t.contains("err:Nhập tên tab") && !t.contains("Chưa đặt Google Sheet"), "{t}");
+    let t = texts(check_lines(&g, &CheckInput::new(&o(sheet, " "), folder), None).await);
+    assert!(t.contains("err:Chọn tab của Google Sheet.") && !t.contains("Chưa đặt Google Sheet"), "{t}");
     // So với cấu hình đã lưu theo ID
-    let mut saved = store::Settings { sheet_id: "1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789".into(), tab_name: "Phiếu SC".into(), folder_id: "ROOTFOLDER01".into(), interval_minutes: None, last_attempt_at: None, last_sync_at: None, last_sync_ok: None, last_sync_message: None, last_sync_auto: false, ..Default::default() };
+    let mut saved = store::Settings { nguon: nguon("1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789", "Phiếu SC"), folder_id: "ROOTFOLDER01".into(), interval_minutes: None, last_attempt_at: None, last_sync_at: None, last_sync_ok: None, last_sync_message: None, last_sync_auto: false, ..Default::default() };
     assert!(!i.differs(&saved));
-    saved.sheet_id.clear();
+    saved.nguon.sheet_id.clear();
     assert!(i.differs(&saved));
 }
 
@@ -1320,7 +1374,7 @@ async fn kiem_tra_du_lieu_va_dong_bo_hai_chieu_rieng() {
         f.rows.push(form);
         f.add_folder("ROOTFOLDER01", "Ảnh sửa chữa", None);
     }
-    store::save(p, w.boss.id, "1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789", "Phiếu SC", "ROOTFOLDER01", None).await.unwrap();
+    store::save(p, w.boss.id, &nguon("1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789", "Phiếu SC"), "ROOTFOLDER01", None).await.unwrap();
     let (_, a) = repo::report(p, &w.bep, &input(w.cat_equipment, Some(w.tu_dong), "", "", "URGENT")).await.unwrap();
     let t = repo::photo_target(p, &w.bep, &a, "REQUEST").await.unwrap();
     repo::photo_insert(p, &w.bep, &t, "REQUEST", "SC-x_bao_1.jpg", "image/jpeg", &[0xFF, 0xD8, 0xFF, 9, 9]).await.unwrap();
@@ -1443,7 +1497,7 @@ async fn anh_trong_o_sheet() {
         f.rows.extend([user_header(), dong("10/12/2026 9:00:05", "Gãy chân", ""), dong("10/12/2026 10:00:05", "Gỉ", "https://vi-du/rieng")]);
         f.add_folder("ROOTFOLDER01", "Ảnh sửa chữa", None);
     }
-    store::save(p, w.boss.id, "1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789", "Phiếu SC", "ROOTFOLDER01", Some(15)).await.unwrap();
+    store::save(p, w.boss.id, &nguon("1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789", "Phiếu SC"), "ROOTFOLDER01", Some(15)).await.unwrap();
     let run = || async { sync::run_with(p, &g).await.unwrap_or_else(|e| panic!("{}", e.message())) };
     let o = |d: usize| fk.lock().unwrap().cell(d, 7);
     run().await;
@@ -1531,7 +1585,7 @@ async fn anh_trong_o_loi_thi_ghi_link() {
         f.rows.push(user_header());
         f.add_folder("ROOTFOLDER01", "Ảnh sửa chữa", None);
     }
-    store::save(p, w.boss.id, "1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789", "Phiếu SC", "ROOTFOLDER01", Some(15)).await.unwrap();
+    store::save(p, w.boss.id, &nguon("1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789", "Phiếu SC"), "ROOTFOLDER01", Some(15)).await.unwrap();
     anh_trong_o::dat(p, w.boss.id, Some(true), false).await.unwrap();
     let (_, id) = repo::report(p, &w.bep, &input(w.cat_equipment, Some(w.tu_dong), "", "", "URGENT")).await.unwrap();
     anh_luc_bao(p, &w.bep, &id, 9).await;

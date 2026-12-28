@@ -31,7 +31,7 @@ async fn nguoi(p: &PgPool, ten: &str, vai: &str) -> AuthUser {
 
 fn bang(loai: Loai, ten: &str, r: &[[&str; 3]]) -> Nguon {
     let luoi = r.iter().map(|x| x.iter().map(|s| s.to_string()).collect()).collect();
-    Nguon { id: nguon::ma_moi(), loai, ten: ten.into(), dia_chi: json!({ "file": "x.xlsx" }), tieu_de: 0, luoi }
+    Nguon { id: nguon::ma_moi(), loai, ten: ten.into(), dia_chi: json!({ "file": "x.xlsx" }), tieu_de: 0, luoi, ..Default::default() }
 }
 
 const CHINH: [[&str; 3]; 5] = [["TÊN THIẾT BỊ", "QUY CÁCH", "SL"], ["Quạt hút mái", "380V", "2"], ["Máy bơm nước", "KT-15", "4"], ["Tủ điện tổng", "", "1"], ["Đèn pha sân khấu", "LED 200W", "8"]];
@@ -172,4 +172,46 @@ async fn sua_tay_va_mau_khop_cot() {
     assert!(lam(Lenh::SuaTay(1, 2, Some("5".into()))).await.unwrap().ok);
     let k = phien::ke(&p, a.id, &ph, true, 1).await.unwrap().unwrap();
     assert!(k.o.iter().any(|o| (o.dong, o.cot, o.se_thanh.as_str(), o.sua_tay) == (1, 2, "5", true)), "{:?}", k.o);
+}
+
+/// Chọn loại bảng rồi duyệt: đổi loại thì phần đã duyệt làm lại; dòng tổng không thêm thành món; ID cũ vẫn so được.
+#[tokio::test]
+async fn bang_tong_so_luong_va_bang_chi_tiet() {
+    let Some((p, a, _)) = dung().await else { return };
+    let ph = phien::dang_lam(&p, a.id, true).await.unwrap().id;
+    let ds = bang(Loai::Excel, "Danh sách", &[["ID", "Tên thiết bị", "Mã tài sản"], ["KT-01", "Quạt hút mái", ""], ["KT-02", "Quạt hút mái lớn", ""], ["KT-03", "Máy bơm nước", ""]]);
+    let ts = bang(Loai::Excel, "Tài sản", &[["Tên tài sản", "Số lượng", "Mã"], ["Quạt hút mái", "2", "TS-A"], ["Máy bơm nước", "3", "TS-B"], ["Tủ điện tổng", "1", "TS-C"]]);
+    let (di, ti) = (ds.id.to_string(), ts.id.to_string());
+    for n in [ds, ts] {
+        assert!(phien::them_nguon(&p, a.id, &ph, n).await.unwrap().ok);
+    }
+    let lam = |l| phien::lam(&p, a.id, &ph, l);
+    let cap = vec![Cap { chinh: 1, phu: 0, nhan_dang: true, cach: Cach::GiuChinh }, Cap { chinh: 2, phu: 2, nhan_dang: false, cach: Cach::OTrong }, Cap { chinh: 0, phu: 1, nhan_dang: true, cach: Cach::GiuChinh }];
+    for l in [Lenh::Chinh(di.clone()), Lenh::Cap(ti.clone(), cap), Lenh::Quyet(ti.clone(), 3, Some(Quyet::Khac)), Lenh::LoaiBang(ti.clone(), Some(1))] {
+        let r = lam(l).await.unwrap();
+        assert!(r.ok, "{}", r.message);
+    }
+    let x = phien::xem(&p, a.id).await.unwrap();
+    assert_eq!((x.loai_bang.get(&ti), x.nguon.iter().find(|n| n.id == ti).unwrap().cot_sl), (Some(&1), 1), "đoán đúng cột Số lượng");
+    assert_eq!(phien::khop(&p, a.id, &ph, ti.clone()).await.unwrap().unwrap().cap.iter().map(|c| c.cap.phu).collect::<Vec<_>>(), [0, 2], "bỏ cặp ID với Số lượng");
+    assert!(!lam(Lenh::LoaiBang(ti.clone(), Some(9))).await.unwrap().ok, "cột không có");
+    assert!(!lam(Lenh::Them(ti.clone(), None, true)).await.unwrap().ok);
+    let xem = || async { phien::so(&p, a.id, LocSo { phien: ph.clone(), phu: ti.clone(), ..Default::default() }).await.unwrap().unwrap() };
+    let s = xem().await;
+    assert_eq!((s.dem, s.chua_duyet), ([2, 1, 1, 0], 1), "quyết định cũ đã bỏ");
+    assert_eq!(s.sl.as_ref().unwrap().dem, [0, 3, 0, 0]);
+    assert_eq!(s.dong[0].dong_phu, Some(2), "dòng đang duyệt là món trong danh sách");
+    assert!(lam(Lenh::Quyet(ti.clone(), 2, s.dong[0].dong_chinh.map(Quyet::Cung))).await.unwrap().ok);
+    let l = xem().await.sl.unwrap();
+    assert_eq!((l.dem, l.dong[0].mon.clone()), ([1, 2, 0, 0], vec!["KT-01".to_string(), "KT-02".into()]));
+    let k = phien::ke(&p, a.id, &ph, true, 1).await.unwrap().unwrap();
+    assert_eq!((k.sua_chinh, k.them, k.o.iter().map(|o| o.se_thanh.as_str()).collect::<Vec<_>>()), (3, 0, vec!["TS-A", "TS-A", "TS-B"]));
+    // Đổi ID xong: bảng còn ghi ID cũ vẫn về đúng món
+    sqlx::query("INSERT INTO ma_thiet_bi (ma, thiet_bi_id, nay, goc) VALUES ('CU-1', gen_random_uuid(), 'KT-01', 'CU-1')").execute(&p).await.unwrap();
+    let cu = bang(Loai::Excel, "Bảng cũ", &[["Mã máy", "Vị trí", ""], ["cu-1", "Kho", ""], ["CU-9", "Sảnh", ""]]);
+    let ci = cu.id.to_string();
+    assert!(phien::them_nguon(&p, a.id, &ph, cu).await.unwrap().ok);
+    assert!(lam(Lenh::Cap(ci.clone(), vec![Cap { chinh: 0, phu: 0, nhan_dang: true, cach: Cach::GiuChinh }])).await.unwrap().ok);
+    let s = phien::so(&p, a.id, LocSo { phien: ph.clone(), phu: ci, nhom: NhomXem::Giong, ..Default::default() }).await.unwrap().unwrap();
+    assert_eq!((s.dem[0], s.dong[0].dong_chinh), (1, Some(1)));
 }

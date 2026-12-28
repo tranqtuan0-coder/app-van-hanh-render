@@ -145,7 +145,7 @@ pub fn FormThietBi(
                         .then(|| {
                             view! {
                                 <label class="block">
-                                    <span class=LABEL>"Mã thiết bị (ID)"</span>
+                                    <span class=LABEL>{crate::giao_dien::cot_tb("ID THIẾT BỊ", "Mã thiết bị (ID)")}</span>
                                     <input
                                         class=FIELD
                                         type="text"
@@ -157,7 +157,7 @@ pub fn FormThietBi(
                             }
                         })}
                     <label class=if editing { "block sm:col-span-2" } else { "block" }>
-                        <span class=LABEL>"Tên thiết bị"</span>
+                        <span class=LABEL>{crate::giao_dien::cot_tb("TÊN THIẾT BỊ", "Tên thiết bị")}</span>
                         <input
                             class=FIELD
                             type="text"
@@ -178,7 +178,7 @@ pub fn FormThietBi(
                 </div>
                 <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
                     <label class="block">
-                        <span class=LABEL>"Vị trí (không bắt buộc)"</span>
+                        <span class=LABEL>{crate::giao_dien::them(crate::giao_dien::ten_cot(crate::giao_dien::VI_TRI, "Vị trí"), " (không bắt buộc)")}</span>
                         <input
                             class=FIELD
                             type="text"
@@ -187,7 +187,7 @@ pub fn FormThietBi(
                         />
                     </label>
                     <label class="block">
-                        <span class=LABEL>"Mã tài sản (không bắt buộc)"</span>
+                        <span class=LABEL>{crate::giao_dien::them(crate::giao_dien::cot_tb("MODEL", "Mã tài sản"), " (không bắt buộc)")}</span>
                         <input
                             class=FIELD
                             type="text"
@@ -197,7 +197,7 @@ pub fn FormThietBi(
                     </label>
                 </div>
                 <label class="block">
-                    <span class=LABEL>"Tần suất bảo trì"</span>
+                    <span class=LABEL>{crate::giao_dien::ten_cot(crate::giao_dien::TAN_SUAT, "Tần suất bảo trì")}</span>
                     <select class=FIELD on:change=move |ev| frequency.set(event_target_value(&ev))>
                         {frequency_options}
                     </select>

@@ -122,3 +122,41 @@ pub struct LanKhac {
     /// Vài dòng đầu, chữ để đọc
     pub ke: Vec<String>,
 }
+
+/// Một cột đã chọn: vị trí đếm từ 0 và tiêu đề, để biết file có đổi cột sau khi xem không.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct OCot {
+    pub o: usize,
+    pub ten: String,
+}
+
+/// Người dùng chọn cột nào của tab là nội dung nào; tên cột trong file đặt sao cũng được.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CotDoi {
+    /// ID đang dùng
+    pub cu: Option<OCot>,
+    pub moi: Option<OCot>,
+    pub ten: Option<OCot>,
+}
+
+impl CotDoi {
+    /// Còn thiếu gì; rỗng = đủ để đưa vào bảng.
+    pub fn thieu(&self) -> &'static str {
+        let ds: Vec<usize> = [&self.cu, &self.moi, &self.ten].into_iter().flatten().map(|c| c.o).collect();
+        if self.cu.is_none() {
+            "Chọn cột ID đang dùng."
+        } else if ds.len() == 1 {
+            "Chọn cột ID mới hoặc Tên mới. File chưa có hai cột này thì bấm Gợi ý ID, hoặc gõ ngay trong bảng bên dưới."
+        } else if ds.iter().enumerate().any(|(i, c)| ds[..i].contains(c)) {
+            "Mỗi nội dung chọn một cột khác nhau."
+        } else {
+            ""
+        }
+    }
+}
+
+/// Khóa trong `TabXem::kem`: các cột của tab và cột app đoán sẵn (JSON).
+pub const KEM_COT: &str = "cot";
+pub const KEM_DOAN: &str = "doan";

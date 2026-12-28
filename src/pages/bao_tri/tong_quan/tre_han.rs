@@ -56,8 +56,8 @@ pub fn LateList(late: i64, rows: Vec<LateRow>) -> impl IntoView {
                 <table class="w-full min-w-[20rem] border-collapse text-sm">
                     <thead>
                         <tr class="text-left text-xs font-semibold text-ui-muted">
-                            <th class="w-[14%] border-b border-ui-line-soft px-3.5 py-[0.6875rem] font-semibold">"Mã"</th>
-                            <th class="w-[56%] border-b border-ui-line-soft px-3.5 py-[0.6875rem] font-semibold">"Thiết bị"</th>
+                            <th class="w-[14%] border-b border-ui-line-soft px-3.5 py-[0.6875rem] font-semibold">{crate::giao_dien::cot_tb("ID THIẾT BỊ", "Mã")}</th>
+                            <th class="w-[56%] border-b border-ui-line-soft px-3.5 py-[0.6875rem] font-semibold">{crate::giao_dien::cot_tb("TÊN THIẾT BỊ", "Thiết bị")}</th>
                             <th class="w-[24%] border-b border-ui-line-soft px-3.5 py-[0.6875rem] font-semibold">"Trễ"</th>
                         </tr>
                     </thead>

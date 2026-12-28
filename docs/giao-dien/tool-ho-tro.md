@@ -61,7 +61,7 @@ Khi người dùng nói "tạo tool", mặc định tool đó có đủ 3 bướ
 > 2. **2a:** App nhớ ID cũ: tem QR cũ quét được, dòng Sheet còn ID cũ vẫn về đúng thiết bị. Ghi ID mới lên Sheet: từ 28/12/2026 app tự ghi, không duyệt lần nữa (người dùng chốt 2a, xem `quan-tri.md`).
 > 3. **3a:** Hai ID cũ về cùng một ID mới thì chặn, báo dòng để sửa.
 
-- **Trang** Tool hỗ trợ › Đổi ID thiết bị (`/tool/doi-ma`), chỉ trên máy tính. Gợi ý ID → sửa ngay trên bảng, hoặc xuất Excel ra sửa rồi đưa lại vào (Excel, Google Sheet; cột "ID cũ", "ID mới", "Tên mới"; ô trống = giữ nguyên) → Xem trước → Đồng ý → đổi một lượt. Lịch sử có Trả lại như cũ.
+- **Trang** Tool hỗ trợ › Đổi ID thiết bị (`/tool/doi-ma`), chỉ trên máy tính. Gợi ý ID → sửa ngay trên bảng, hoặc xuất Excel ra sửa rồi đưa lại vào (Excel, Google Sheet; người dùng chọn cột nào là ID đang dùng, ID mới, Tên mới, tên cột đặt sao cũng được (28/12/2026); ô trống = giữ nguyên) → Xem trước → Đồng ý → đổi một lượt. Lịch sử có Trả lại như cũ.
 - **Đổi ở đâu:** danh sách thiết bị, lịch sử bảo trì, lịch sử sửa chữa, ảnh, mã QR, dòng đang chờ ghi Sheet. Phiếu MAINTENANCE REQUIRED đọc danh sách thiết bị nên theo ID mới; Sheet của MAINTENANCE REQUIRED giữ nguyên ID, tên cũ (người dùng, 25/12/2026: "Main không làm"; câu trả lời ngắn, Claude hiểu "Main" là Sheet MAINTENANCE REQUIRED, còn cột tên ở Sheet Lịch sử bảo trì thì làm, `dc1031c`). Sheet Danh sách thiết bị, Lịch sử bảo trì, Lịch sử sửa chữa đổi ID theo khi Admin duyệt. Đổi tên (ở đây hoặc ở form Sửa thiết bị) thì cột tên ở Sheet Lịch sử bảo trì cũng đổi theo khi duyệt; ô trống và ô công thức giữ nguyên (điểm tự chọn).
 - **Quyền:** `tool.doi_ma` soạn bảng (Biên tập trở lên, lúc đầu chỉ Admin có); bấm đổi, Làm tiếp, Trả lại chỉ Admin.
 - **Điểm tự chọn (Claude), chờ người dùng duyệt:**
@@ -305,3 +305,28 @@ Form tự tạo đợt 1, đợt 2: hai mục dưới.
 
 **Đã có code (23/12/2026):** phần lõi so sánh `src/server/chuyen_doi/{chu,cot,dong}.rs`, 18 bài kiểm. Chạy trên dữ liệu thật: 476 dòng Giống đúng cả, Khác đúng cả, Gần giống 34 đúng và 7 không có thật (luật trùng tên đưa thêm 1 dòng vào chờ duyệt). 12.000 dòng so 12.000 dòng dưới 1 giây (máy thử, bản tối ưu). Phần còn lại (đọc nguồn, bản nháp, ghi, lịch sử, giao diện) đã có code và merge cùng ngày.
 
+
+## Chuyển đổi dữ liệu: bảng tổng số lượng và bảng chi tiết (28/12/2026)
+
+> Người dùng: "một bên là bảng chi tiết, một bên là bảng số lưởng tổng. thêm phần chọ loại này để khi so sánh kết qua đúng. ví vụ tài sản ghi 11, thì bên danh sách ghi được 11 món, 11id khác nhau. đây cũng là yếu tố để thay đổi id làm sao mà vãn có thể hiểu được".
+
+- **Bước 2 Khớp cột:** mỗi bảng chọn **Chi tiết từng món** (mặc định) hoặc **Tổng số lượng**, kèm cột số lượng. Hai bảng cùng loại thì so một dòng với một dòng như trước.
+- **Bước 3 So sánh:** một dòng tổng nhận nhiều món. Khung **Đối chiếu số lượng**: Đủ, Thiếu, Dư, Chưa ghi số lượng; từng dòng có số ghi, số món có, các món (cột riêng nhất của bảng chi tiết, thường là ID). Món gần giống chưa duyệt không tính, ghi "chờ duyệt".
+- **Bước 4 Điền** (điểm tự chọn):
+  - Bảng cần điền là bảng chi tiết: mọi món nhận ô của dòng tổng (VD Mã tài sản). Dòng tổng không thêm thành món.
+  - Bảng cần điền là bảng tổng: chỉ lấy ô mà mọi món đều ghi như nhau; 11 món 11 ID khác nhau thì không lấy ID nào.
+  - Cột số lượng không so với từng món, trừ khi chọn "Lấy bảng dữ liệu" cho cột đó.
+- Đổi loại bảng thì các dòng đã duyệt phải duyệt lại.
+- **Đổi ID xong vẫn so được:** ô ghi ID cũ được hiểu là ID đang dùng (bảng `ma_thiet_bi`), không ghi ID cũ đè lên ID mới. ID cũ chỉ gồm chữ số thì bỏ qua vì dễ nhầm với số lượng, STT.
+
+## Quét mã QR trong app (28/12/2026)
+
+Người dùng: "app thiếu mục quét mã qr, để vào thằng form trên mã". `src/tool/giao_dien/quet_ma.rs`, `src/tool/doc_qr.rs`, đường dẫn `/quet-ma`.
+
+- **Chỗ mở:** điện thoại: nút **Quét mã** ở đầu mọi trang; máy tính: **Quét mã QR** ở cuối menu trái. Mọi tài khoản đều có; form nào mở được thì theo quyền như khi quét bằng camera của máy.
+- **Quét được tem của app:** mã có một form thì vào thẳng form; nhiều form thì hiện danh sách để chọn. Tem in ở địa chỉ cũ của app vẫn dùng được.
+- **Mã không phải của app, mã đang tắt, mẫu chưa có form:** báo lý do ngay dưới khung, camera vẫn mở để quét mã khác.
+- **Không mở được camera** (bị chặn, trình duyệt trong Zalo, app chạy bằng `http`): nút **Chụp hoặc chọn ảnh có mã**.
+- Ảnh đọc trên máy người dùng, không gửi đi. Rời trang là tắt camera.
+
+**Form tạo xong là dùng được (L068):** lưu form mới là gắn vào mẫu luôn. Chưa chọn đăng nhập thì chỉ người có tài khoản mở được; "Không cần đăng nhập" vẫn phải tự chọn ở Sửa mẫu như đã chốt 24/12.
