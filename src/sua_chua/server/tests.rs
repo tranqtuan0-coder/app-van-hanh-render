@@ -411,6 +411,9 @@ async fn photos_rules() {
     let d = repo::detail(p, &w.bep, &id).await.unwrap().unwrap();
     assert_eq!(d.photos.len(), 5);
     assert!(d.photos.iter().all(|x| x.pending));
+    let l = repo::list(p, &w.bep, &tab_filter("IN_PROGRESS")).await.unwrap();
+    let dong = l.items.iter().find(|i| i.id == id).unwrap();
+    assert_eq!((dong.photos, &dong.anh), (5, &d.photos.iter().map(|x| x.id.clone()).collect::<Vec<_>>()), "danh sách có mã từng ảnh, ảnh gửi trước đứng trước");
     // Xem ảnh: người cùng bộ phận được, bộ phận khác không
     let pid = &d.photos[0].id;
     assert!(repo::photo_get(p, &w.bep, pid).await.unwrap().unwrap().data.is_some());

@@ -3,6 +3,7 @@
 use leptos::prelude::*;
 use crate::sua_chua::api::*;
 use crate::sua_chua::logic;
+use crate::components::anh::{AnhDong, AnhMuc, XemNhanh};
 use crate::components::toast::Toasts;
 use super::chung::{GHOST_BTN, PRIMARY_BTN, PhanHoi, age_border, age_label, dash, priority_pill, run_action, status_pill};
 use super::thao_tac::CardAction;
@@ -19,6 +20,7 @@ pub(super) fn RepairRow(
     busy: RwSignal<bool>,
     changed: Callback<()>,
     toasts: Toasts,
+    xem: XemNhanh,
 ) -> impl IntoView {
     let id = item.id.clone();
     let a = item.allowed;
@@ -84,9 +86,15 @@ pub(super) fn RepairRow(
         Some(t) => format!("Đóng {t}"),
         None => format!("Báo {}", item.reported_at),
     };
+    let ten = format!("{} · {}", item.code, item.target);
+    let anh: Vec<AnhMuc> = item.anh.iter().map(|a| AnhMuc { url: format!("/sua-chua/anh/{a}"), ten: ten.clone(), nhan: None }).collect();
+    let dau = StoredValue::new(anh.first().map(|a| (a.url.clone(), a.ten.clone())));
     view! {
-        <div class=format!("the-noi rounded-2xl border border-white/10 bg-slate-900/60 p-3.5 sm:p-4 {}", age_border(item.age_level))>
+        <div class=format!("the-noi rounded-2xl border border-white/10 bg-slate-900/60 p-3.5 sm:p-4 {}", age_border(item.age_level))
+            on:mouseenter=move |e| xem.vao(dau, &e) on:mousemove=move |e| xem.di(&e) on:mouseleave=move |_| xem.ra()>
             <div class="flex flex-wrap items-start justify-between gap-3">
+                <div class="flex min-w-0 flex-1 gap-3">
+                <AnhDong anh xem lop="relative min-h-20 w-20 self-stretch sm:w-36" />
                 <div class="min-w-0 flex-1">
                     <div class="flex flex-wrap items-center gap-2">
                         <span class=priority_pill(&item.priority)>{logic::priority_label(&item.priority)}</span>
@@ -104,9 +112,9 @@ pub(super) fn RepairRow(
                     {item.reply.clone().map(|r| view! { <PhanHoi reply=r /> })}
                     <p class="mt-1.5 text-xs text-slate-500">
                         {dash(&item.department)} " · " {dash(&item.requester)} " · " {when} " · " {format!("{} {}", item.quantity, item.unit)}
-                        {(item.photos > 0).then(|| format!(" · 📷 {}", item.photos))}
                     </p>
                     {by.map(|b| view! { <p class="text-xs text-emerald-300/80">{b}</p> })}
+                </div>
                 </div>
                 // Điện thoại: hàng nút rộng hết chiều ngang dưới nội dung, nút chính rộng gấp đôi
                 <div class="flex w-full gap-2 sm:w-auto sm:shrink-0">

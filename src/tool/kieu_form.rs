@@ -209,6 +209,8 @@ pub struct OMo {
     pub dong: Vec<Vec<String>>,
     /// Vì sao không đọc được dữ liệu; rỗng = đọc được
     pub loi: String,
+    /// Đang đọc nguồn, trang lấy sau (`quet_du_lieu_form`)
+    pub cho: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

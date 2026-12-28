@@ -1,7 +1,7 @@
 //! "Hướng dẫn cài đặt" của một nhóm nguồn: 6 bước + lưu ý riêng. Email để chia sẻ ghi ở dòng nguồn, không ghi ở đây.
 
 use leptos::prelude::*;
-use crate::api::sheet_sources::{la_the, VAT_TU};
+use crate::api::sheet_sources::{la_the, VAT_TU, VT_KIEM_KE, VT_NHAP_XUAT};
 use crate::nang_luong::cot::la_nang_luong;
 
 /// Cột tiêu đề cho từng loại: (tên tiêu đề, bắt buộc). Khớp `server::sheet_sync::parse` (test bên dưới so sánh).
@@ -77,7 +77,7 @@ fn notes_for(kind: &str) -> &'static [&'static str] {
             "Ngày không hợp lệ thì dòng đó không được đồng bộ. Thiếu tổng thì vẫn đồng bộ, Tổng quan không tính ngày đó.",
             "Dòng đã xóa khỏi Sheet thì lần đồng bộ sau cũng xóa khỏi ứng dụng.",
         ],
-        VAT_TU => &[
+        VAT_TU | VT_KIEM_KE | VT_NHAP_XUAT => &[
             "Mã chưa có thì thêm vật tư mới. Mã đã có thì chỉ điền ô còn trống, không đè số liệu đã sửa trong app, không xóa vật tư.",
             "Lượt nhập, xuất, kiểm kê lấy đúng như Sheet: dòng xóa khỏi Sheet thì lần đồng bộ sau cũng xóa khỏi app. Lượt nhập trong app không bị đụng tới.",
             "Dòng thiếu mã, số lượng, kho, ngày hoặc một mã có hai tên thì không đưa vào, xem lý do ở \"Chi tiết lỗi\".",
@@ -96,6 +96,7 @@ fn notes_for(kind: &str) -> &'static [&'static str] {
 /// Bước 2: (quyền cần cấp, đuôi giải thích). Lịch Banquet chỉ đọc nên cấp Người xem; các nhóm khác còn ghi lại vào sheet.
 fn share_step(kind: &str) -> (&'static str, Option<&'static str>) {
     match kind {
+        VT_KIEM_KE | VT_NHAP_XUAT => ("Người xem", None),
         k if k == "banquet" || la_the(k) => ("Người xem", None),
         _ => ("Người chỉnh sửa", Some(" (ứng dụng đọc và ghi vào sheet)")),
     }
@@ -105,14 +106,18 @@ fn share_step(kind: &str) -> (&'static str, Option<&'static str>) {
 #[component]
 pub(super) fn HuongDan(kind: &'static str) -> impl IntoView {
     let columns = columns_for(kind);
-    let step1 = if kind == VAT_TU {
+    let vat_tu = match kind {
+        VAT_TU => Some(("Mã · Tên", "Quy cách · Nhóm · Đơn vị tính · Ghi chú")),
+        VT_KIEM_KE => Some(("Mã · Tên · Số đếm · Ngày · Kho", "Tình trạng · Người · Ghi chú")),
+        VT_NHAP_XUAT => Some(("Mã · Ngày · Kho · SL nhập, SL xuất (hoặc Số lượng, tên tab có chữ Nhập, Xuất)", "Dùng cho · Người · Ghi chú")),
+        _ => None,
+    };
+    let step1 = if let Some((can, them)) = vat_tu {
         view! {
             <span>
-                "Mỗi tab một bảng, có một hàng tiêu đề. App tự nhận loại bảng theo cột:"
-                <span class="mt-1 block"><b class="text-white">"Danh mục: "</b>"Mã (ID HANG, Mã vật tư) · Tên (Tên vật tư, Tên thiết bị)"</span>
-                <span class="mt-1 block"><b class="text-white">"Kiểm kê: "</b>"Mã · Tên · SL kiểm kê · Ngày kiểm kê · Vị trí kho"</span>
-                <span class="mt-1 block"><b class="text-white">"Nhập, xuất: "</b>"Mã · Ngày · Kho · SL nhập, SL xuất (hoặc Số lượng, tên tab có chữ Nhập, Xuất)"</span>
-                <span class="mt-1 block"><b class="text-white">"Không bắt buộc: "</b>"Quy cách · Nhóm · ĐVT · Tình trạng · Dùng cho · Ghi chú · Người"</span>
+                "Mỗi tab có một hàng tiêu đề. Tên cột khác cũng được, chọn cột khi thêm nguồn."
+                <span class="mt-1 block"><b class="text-white">"Bắt buộc: "</b>{can}</span>
+                <span class="mt-1 block"><b class="text-white">"Không bắt buộc: "</b>{them}</span>
             </span>
         }
         .into_any()

@@ -72,11 +72,20 @@ fn khung(file: usize, data: DuLieu) -> impl IntoView {
                     <ExportButtons query=xuat feature="nangluong.export" path="/nang-luong/xuat" />
                     <Transition fallback=|| ()>
                         {move || Suspend::new(async move {
-                            let hom_nay = data.await.ok().flatten().filter(|d| d.nhap).map(|d| (d.hom_nay, d.tu_lich, d.thieu.o));
                             let duoc = matches!(features.0.await, Ok(k) if k.iter().any(|k| k == "nangluong.nhap"));
-                            hom_nay.filter(|_| duoc).map(|(hom_nay, tu, bo_o)| view! {
+                            let d = data.await.ok().flatten().filter(|_| duoc)?;
+                            if !d.nhap {
+                                let admin = matches!(user.0.await, Ok(Some(u)) if u.is_admin());
+                                return Some(if admin {
+                                    view! { <a href="/settings?tab=sources&o=nang-luong" data-testid="noi-nguon" class="inline-flex h-9 items-center whitespace-nowrap rounded-lg bg-ui-warn-bg px-4 text-sm font-semibold text-ui-warn-ink no-underline">{format!("{} · Cài đặt", d.vi_sao)}</a> }.into_any()
+                                } else {
+                                    view! { <span data-testid="chua-nhap-duoc" class="rounded-lg bg-ui-warn-bg px-3 py-1.5 text-sm text-ui-warn-ink">{d.vi_sao}</span> }.into_any()
+                                });
+                            }
+                            let (hom_nay, tu, bo_o) = (d.hom_nay, d.tu_lich, d.thieu.o);
+                            Some(view! {
                                 <button type="button" data-testid="them-ngay" class="h-9 whitespace-nowrap rounded-lg bg-ui-accent-2 px-4 text-sm font-semibold text-ui-surface" on:click=move |_| cua_so.set(Some(Mo { sua: None, hom_nay: hom_nay.clone(), tu_lich: tu.clone(), bo_o: bo_o.clone() }))>"+ Thêm ngày"</button>
-                            })
+                            }.into_any())
                         })}
                     </Transition>
                 </div>

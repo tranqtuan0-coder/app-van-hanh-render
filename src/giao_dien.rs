@@ -6,6 +6,7 @@
 use std::collections::{BTreeMap, HashSet};
 use std::sync::{Arc, LazyLock, Mutex, RwLock};
 
+use leptos::prelude::*;
 use serde::{Deserialize, Serialize};
 
 pub const TEN_DAI: usize = 40;
@@ -68,6 +69,25 @@ pub fn dang() -> Arc<GiaoDien> {
 
 pub fn dat(g: GiaoDien) {
     *DANG.write().unwrap_or_else(|e| e.into_inner()) = Arc::new(g);
+}
+
+static LAN: LazyLock<ArcRwSignal<u32>> = LazyLock::new(|| ArcRwSignal::new(0));
+
+/// Menu, logo, tên app gọi hàm này trong khối tự vẽ lại: Admin lưu giao diện thì đổi ngay, không tải lại trang.
+pub fn theo_doi() {
+    if cfg!(feature = "hydrate") {
+        LAN.track();
+    }
+}
+
+/// Trình duyệt: vừa lưu giao diện mới. Màu nằm trong thẻ `<style id="mau-rieng">` ở đầu trang.
+pub fn dat_moi(g: GiaoDien) {
+    #[cfg(feature = "hydrate")]
+    if let Some(s) = document().get_element_by_id("mau-rieng") {
+        s.set_text_content(Some(&g.css()));
+    }
+    dat(g);
+    LAN.update(|l| *l += 1);
 }
 
 /// Giữ một bản của mỗi tên đã dùng để trả về `&'static str` như các hằng tên trong code. Số tên chỉ tăng khi Admin đổi tên.

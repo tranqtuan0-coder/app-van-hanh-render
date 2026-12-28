@@ -35,6 +35,8 @@ pub(super) fn kind_label(kind: &str) -> &'static str {
         "banquet" => "Lịch Banquet",
         crate::api::du_lieu_chung::KIND => "Dữ liệu chung",
         crate::api::sheet_sources::VAT_TU => crate::components::nav::card_name("vattu"),
+        crate::api::sheet_sources::VT_KIEM_KE => "Kiểm kê",
+        crate::api::sheet_sources::VT_NHAP_XUAT => "Nhập, xuất",
         k if crate::the_tu_tao::la_khoa(k) => crate::components::nav::card_name(crate::giao_dien::giu(k)),
         k => crate::nang_luong::cot::theo_kind(k).map_or("Khác", |f| f.ten),
     }

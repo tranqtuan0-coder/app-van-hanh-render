@@ -1,5 +1,5 @@
-//! Tên app, logo, màu chung; tên, màu, thứ tự, tên mục của từng thẻ. Sửa xong bấm Lưu một lần, trang tải lại để mọi chỗ
-//! nhận tên và màu mới. Công tắc Bật của từng thẻ thì lưu ngay như ở phần quyền.
+//! Tên app, logo, màu chung; tên, màu, thứ tự, tên mục của từng thẻ. Sửa xong bấm Lưu một lần, menu, logo, màu đổi ngay
+//! tại chỗ (`giao_dien::dat_moi`), không tải lại trang. Công tắc Bật của từng thẻ thì lưu ngay như ở phần quyền.
 
 use leptos::prelude::*;
 
@@ -7,13 +7,12 @@ use super::chung::{Actions, ScopeData, Switch};
 use super::thu_tu::dept_summary;
 use crate::api::apps::{set_app_enabled, AppAdminItem};
 use crate::api::giao_dien::{giao_dien_logo, giao_dien_luu};
-use crate::browser::hard_navigate;
 use crate::components::anh::nen::chon_png;
 use crate::components::app_header::Logo;
 use crate::components::nav::{card_name_goc, card_order, card_keys, muc_cua};
 use crate::components::toast::Toasts;
 use crate::components::ui::{err_text, Dialog, DialogActions};
-use crate::giao_dien::{dang, mau_goc, GiaoDien, MAU_GOC, TEN_DAI};
+use crate::giao_dien::{dang, dat_moi, mau_goc, theo_doi, GiaoDien, MAU_GOC, TEN_DAI};
 use crate::home::config::APP_NAME;
 
 const O: &str = "h-10 min-w-0 rounded-lg border border-ui-line-strong bg-ui-surface px-2.5 text-sm text-ui-ink";
@@ -21,7 +20,6 @@ const O_MAU: &str = "h-9 w-11 shrink-0 cursor-pointer rounded-lg border border-u
 const NUT: &str = "inline-flex h-10 cursor-pointer items-center whitespace-nowrap rounded-[10px] border border-ui-line-strong bg-ui-surface px-3 text-sm font-semibold text-ui-ink disabled:cursor-not-allowed disabled:text-ui-faint";
 const NUT_CHINH: &str = "h-10 cursor-pointer whitespace-nowrap rounded-[10px] border-0 bg-ui-accent-2 px-4 text-sm font-semibold text-ui-surface disabled:cursor-not-allowed disabled:bg-ui-chip disabled:text-ui-faint";
 const MUI_TEN: &str = "size-9 shrink-0 cursor-pointer rounded-lg border border-ui-line-strong bg-ui-surface text-sm text-ui-ink disabled:cursor-not-allowed disabled:text-ui-faint";
-const TRANG: &str = "/settings?tab=apps";
 const LOGO_CANH: f64 = 256.0;
 
 /// Đặt hoặc bỏ một giá trị (rỗng = bỏ, về mặc định).
@@ -51,28 +49,39 @@ pub(super) fn GiaoDienChung(
     actions: Actions,
 ) -> impl IntoView {
     let toasts = expect_context::<Toasts>();
-    let goc = StoredValue::new(GiaoDien { logo: 0, the_moi: Vec::new(), cot: Default::default(), ..(*dang()).clone() });
-    let nhap = RwSignal::new(goc.get_value());
+    let goc = RwSignal::new(GiaoDien { logo: 0, the_moi: Vec::new(), cot: Default::default(), ..(*dang()).clone() });
+    let nhap = RwSignal::new(goc.get_untracked());
     let ban = RwSignal::new(false);
     let hoi = RwSignal::new(None::<Vec<(String, String)>>);
     let sach = move || nhap.get().sach();
-    let doi = Memo::new(move |_| sach().map_or(true, |s| goc.with_value(|g| *g != s)));
+    let doi = Memo::new(move |_| sach().map_or(true, |s| goc.with(|g| *g != s)));
     let xong = move |r: Result<(), ServerFnError>| match r {
-        Ok(()) => hard_navigate(TRANG),
-        Err(e) => {
-            toasts.push(false, err_text(&e));
-            let _ = ban.try_set(false);
+        Ok(()) => {
+            toasts.push(true, "Đã lưu giao diện.");
+            actions.on_changed.run(());
         }
+        Err(e) => toasts.push(false, err_text(&e)),
     };
     let luu = move || {
         ban.set(true);
-        let moi = nhap.get_untracked();
-        leptos::task::spawn_local(async move { xong(giao_dien_luu(moi).await) });
+        let gui = nhap.get_untracked();
+        leptos::task::spawn_local(async move {
+            let r = giao_dien_luu(gui.clone()).await;
+            if let (Ok(()), Ok(moi)) = (&r, gui.sach()) {
+                let cu = dang();
+                dat_moi(GiaoDien { logo: cu.logo, the_moi: cu.the_moi.clone(), cot: cu.cot.clone(), ..moi.clone() });
+                let _ = goc.try_set(moi.clone());
+                let _ = nhap.try_set(moi);
+                let _ = hoi.try_set(None);
+            }
+            xong(r);
+            let _ = ban.try_set(false);
+        });
     };
     let bam_luu = move |_| match untrack(sach) {
         Err(m) => toasts.push(false, m),
         Ok(moi) => {
-            let ds = goc.with_value(|g| doi_ten(g, &moi));
+            let ds = goc.with_untracked(|g| doi_ten(g, &moi));
             if ds.is_empty() {
                 luu();
             } else {
@@ -82,7 +91,10 @@ pub(super) fn GiaoDienChung(
     };
     let gui_logo = move |anh: String| {
         ban.set(true);
-        leptos::task::spawn_local(async move { xong(giao_dien_logo(anh).await) });
+        leptos::task::spawn_local(async move {
+            xong(giao_dien_logo(anh).await.map(|logo| dat_moi(GiaoDien { logo, ..(*dang()).clone() })));
+            let _ = ban.try_set(false);
+        });
     };
     let chon_logo = move |ev: leptos::ev::Event| {
         leptos::task::spawn_local(async move {
@@ -93,7 +105,10 @@ pub(super) fn GiaoDienChung(
             }
         });
     };
-    let co_logo = dang().logo != 0;
+    let co_logo = move || {
+        theo_doi();
+        dang().logo != 0
+    };
     let thu_tu = Memo::new(move |_| xep(&nhap.with(|g| g.thu_tu.clone())));
 
     view! {
@@ -130,7 +145,7 @@ pub(super) fn GiaoDienChung(
                         "Đổi logo"
                         <input type="file" accept="image/png,image/jpeg,image/webp" class="hidden" data-testid="chon-logo" on:change=chon_logo />
                     </label>
-                    {co_logo.then(|| view! {
+                    {move || co_logo().then(|| view! {
                         <button type="button" class=NUT disabled=move || ban.get() on:click=move |_| gui_logo(String::new())>"Bỏ logo"</button>
                     })}
                 </div>
@@ -139,16 +154,15 @@ pub(super) fn GiaoDienChung(
 
         <section class="rounded-xl border border-ui-line bg-ui-surface px-4 py-3" data-testid="cac-the">
             <h2 class="m-0 mb-1 text-base font-bold">"Các thẻ"</h2>
-            {move || {
-                let ds = thu_tu.get();
-                let cuoi = ds.len() - 1;
-                ds.into_iter().enumerate().map(|(i, k)| view! { <DongThe khoa=k i=i cuoi=cuoi nhap=nhap list=list scope=scope actions=actions /> }).collect_view()
-            }}
+            // `For` theo khóa thẻ: bấm ▲▼ thì dời dòng, khung "Đổi tên" đang mở còn nguyên
+            <For each=move || thu_tu.get() key=|k| *k let:k>
+                <DongThe khoa=k thu_tu=thu_tu nhap=nhap list=list scope=scope actions=actions />
+            </For>
         </section>
 
         <div class="flex flex-wrap items-center gap-2">
             <button type="button" class=NUT_CHINH data-testid="luu-giao-dien" disabled=move || ban.get() || !doi.get() on:click=bam_luu>"Lưu"</button>
-            <button type="button" class=NUT disabled=move || ban.get() || !doi.get() on:click=move |_| nhap.set(goc.get_value())>"Hủy thay đổi"</button>
+            <button type="button" class=NUT disabled=move || ban.get() || !doi.get() on:click=move |_| nhap.set(goc.get_untracked())>"Hủy thay đổi"</button>
             <button
                 type="button"
                 class=format!("{NUT} md:ml-auto")
@@ -178,14 +192,14 @@ pub(super) fn GiaoDienChung(
 #[component]
 fn DongThe(
     khoa: &'static str,
-    i: usize,
-    cuoi: usize,
+    thu_tu: Memo<Vec<&'static str>>,
     nhap: RwSignal<GiaoDien>,
     list: Resource<Result<Vec<AppAdminItem>, ServerFnError>>,
     scope: Resource<ScopeData>,
     actions: Actions,
 ) -> impl IntoView {
     let mo = RwSignal::new(false);
+    let i = Memo::new(move |_| thu_tu.with(|t| t.iter().position(|k| *k == khoa).unwrap_or(0)));
     let ban = RwSignal::new(false);
     let goc = card_name_goc(khoa);
     let muc = muc_cua(khoa);
@@ -196,7 +210,9 @@ fn DongThe(
     let chuyen = move |len: bool| {
         nhap.update(|g| {
             let mut ds: Vec<String> = xep(&g.thu_tu).into_iter().map(String::from).collect();
-            ds.swap(i, if len { i - 1 } else { i + 1 });
+            let i = ds.iter().position(|k| k == khoa).unwrap_or(0);
+            let toi = if len { i.saturating_sub(1) } else { (i + 1).min(ds.len() - 1) };
+            ds.swap(i, toi);
             // Đúng thứ tự gốc thì không lưu gì
             g.thu_tu = if ds == card_keys() { Vec::new() } else { ds };
         });
@@ -205,8 +221,8 @@ fn DongThe(
         <div class="border-t border-ui-line-soft py-2.5 first-of-type:border-t-0" data-testid=format!("the-{khoa}")>
             <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
                 <div class="flex shrink-0 gap-1">
-                    <button type="button" class=MUI_TEN aria-label=format!("Đưa {goc} lên") disabled={i == 0} on:click=move |_| chuyen(true)>"▲"</button>
-                    <button type="button" class=MUI_TEN aria-label=format!("Đưa {goc} xuống") disabled={i == cuoi} on:click=move |_| chuyen(false)>"▼"</button>
+                    <button type="button" class=MUI_TEN aria-label=format!("Đưa {goc} lên") disabled=move || i.get() == 0 on:click=move |_| chuyen(true)>"▲"</button>
+                    <button type="button" class=MUI_TEN aria-label=format!("Đưa {goc} xuống") disabled=move || i.get() + 1 == thu_tu.with(Vec::len) on:click=move |_| chuyen(false)>"▼"</button>
                 </div>
                 <input
                     class=format!("{O} flex-1 basis-40 font-semibold md:max-w-72")

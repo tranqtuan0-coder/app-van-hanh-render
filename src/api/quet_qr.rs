@@ -42,10 +42,19 @@ pub async fn quet_qr(mau: String, ma: String) -> Result<Quet, ServerFnError> {
             }
         }
     }
-    let k = crate::server::quet_qr::quet(crate::server::db::pool(), me.as_ref(), &mau, &ma, &duoc).await.map_err(|e| {
+    let pool = crate::server::db::pool();
+    let (k, lan) = crate::server::quet_qr::tim(pool, me.as_ref(), &mau, &ma, &duoc).await.map_err(|e| {
         leptos::logging::error!("quét mã QR: {e}");
         ServerFnError::new("Không đọc được dữ liệu. Thử lại sau.")
     })?;
+    // Ghi lịch sử quét sau, người quét không phải chờ
+    if let Some(l) = lan {
+        tokio::spawn(async move {
+            if let Err(e) = crate::server::quet_qr::ghi(pool, &l).await {
+                tracing::error!("ghi lịch sử quét mã QR: {e}");
+            }
+        });
+    }
     if me.is_none() && k.tu_tao.is_empty() && !k.tat {
         leptos_axum::redirect(&dang_nhap(&mau, &ma));
         return Ok(Quet { loi: "Cần đăng nhập để dùng mã này.".into(), ..Default::default() });

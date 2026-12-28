@@ -4,7 +4,7 @@ use leptos::prelude::*;
 
 use super::chung::*;
 use super::form_phieu::{FormPhieu, MoPhieu};
-use crate::components::anh::{AnhMuc, DaiAnh};
+use crate::components::anh::{AnhDong, AnhMuc, KhungXemNhanh, XemNhanh};
 use crate::components::format::fmt_int;
 use crate::components::toast::Toasts;
 use crate::components::ui::{err_text, errors_visible, giu_loc, loc_dau, LoadError, NutAnHien, CHON};
@@ -31,6 +31,7 @@ pub fn KiemKePage() -> impl IntoView {
         },
     );
     let mo = RwSignal::new(false);
+    let xem = XemNhanh::new();
     let them = RwSignal::new(None::<MoPhieu>);
     let toasts = expect_context::<Toasts>();
     view! {
@@ -79,7 +80,7 @@ pub fn KiemKePage() -> impl IntoView {
                                         <div class="px-1.5 pb-1.5 md:overflow-x-auto">
                                             <table class="w-full border-collapse text-[0.8125rem] max-md:block md:min-w-[68rem]">
                                                 <thead class="text-xs text-ui-muted max-md:hidden"><tr>{["Ảnh", crate::giao_dien::cot_vt("TÊN VẬT TƯ", "Vật tư"), crate::giao_dien::cot_vt("DVT", "ĐVT"), "Đầu tháng", "Nhập", "Xuất", "Theo sổ", "Đếm được", "Lệch", "Tình trạng", "Người kiểm"].map(|t| view! { <th scope="col" class=format!("{DAU_COT} whitespace-nowrap")>{t}</th> }).collect_view()}</tr></thead>
-                                                <tbody class="max-md:block">{ds.get_value().into_iter().map(|d| view! { <Dong d kho=kho_ghi ghi toasts /> }).collect_view()}</tbody>
+                                                <tbody class="max-md:block">{ds.get_value().into_iter().map(|d| view! { <Dong d kho=kho_ghi ghi toasts xem /> }).collect_view()}</tbody>
                                             </table>
                                         </div>
                                     })}
@@ -90,6 +91,7 @@ pub fn KiemKePage() -> impl IntoView {
                     .into_any()
                 })}
             </Transition>
+            <KhungXemNhanh xem />
             {move || them.get().map(|m| view! { <FormPhieu mo=m on_dong=Callback::new(move |_| them.set(None)) on_xong=Callback::new(move |_| { them.set(None); mo.set(true); moi.update(|n| *n += 1); }) /> })}
         </div>
     }
@@ -97,7 +99,7 @@ pub fn KiemKePage() -> impl IntoView {
 
 /// Lưu xong chỉ đổi dòng này, để số đang gõ ở dòng khác không mất. Điện thoại: mỗi dòng thành một thẻ.
 #[component]
-fn Dong(d: RwSignal<DongKiem>, kho: StoredValue<String>, ghi: bool, toasts: Toasts) -> impl IntoView {
+fn Dong(d: RwSignal<DongKiem>, kho: StoredValue<String>, ghi: bool, toasts: Toasts, xem: XemNhanh) -> impl IntoView {
     let so = RwSignal::new(String::new());
     let tt = RwSignal::new(d.with_untracked(|d| d.tinh_trang.clone()));
     let sua = RwSignal::new(false);
@@ -170,11 +172,13 @@ fn Dong(d: RwSignal<DongKiem>, kho: StoredValue<String>, ghi: bool, toasts: Toas
         d.with(|d| d.tinh_trang.clone()).into_any()
     };
     const O_KIEM: &str = "md:px-2.5 md:py-2 max-md:flex max-md:items-center max-md:justify-between max-md:gap-3 max-md:before:text-xs max-md:before:text-ui-muted max-md:before:content-[attr(data-nhan)]";
-    let anh = v.anh.as_ref().map(|a| view! { <DaiAnh anh=vec![AnhMuc { url: anh_url(a), ten: v.ten.clone(), nhan: None }] co="h-9 w-12" /> });
+    let anh: Vec<AnhMuc> = v.anh.iter().map(|a| AnhMuc { url: anh_url(a), ten: v.ten.clone(), nhan: None }).collect();
+    let dau = StoredValue::new(anh.first().map(|a| (a.url.clone(), a.ten.clone())));
     view! {
         <tr class="border-t border-ui-line-soft max-md:flex max-md:flex-col max-md:gap-1.5 max-md:px-2.5 max-md:py-3" data-testid="dong-kiem">
-            <td class="md:px-2.5 md:py-1.5 max-md:empty:hidden">{anh}</td>
-            <td class="md:min-w-44 md:px-2.5 md:py-2 [overflow-wrap:anywhere]"><b class="font-semibold">{v.ten.clone()}</b><span class="block text-xs text-ui-muted">{format!("{} · {}", v.ma, ten_cach(&v.cach))}</span></td>
+            // Rê vào ảnh hoặc tên mới hiện ảnh lớn, để không che ô đang gõ số
+            <td class="max-md:empty:hidden md:relative md:w-16 md:min-w-16 md:p-0" on:mouseenter=move |e| xem.vao(dau, &e) on:mousemove=move |e| xem.di(&e) on:mouseleave=move |_| xem.ra()><AnhDong anh xem lop="max-md:relative max-md:h-14 max-md:w-20 md:absolute md:inset-x-1 md:inset-y-0.5" /></td>
+            <td class="md:min-w-44 md:px-2.5 md:py-2 [overflow-wrap:anywhere]" on:mouseenter=move |e| xem.vao(dau, &e) on:mousemove=move |e| xem.di(&e) on:mouseleave=move |_| xem.ra()><b class="font-semibold">{v.ten.clone()}</b><span class="block text-xs text-ui-muted">{format!("{} · {}", v.ma, ten_cach(&v.cach))}</span></td>
             <td class="px-2.5 py-2 max-md:hidden">{v.dvt.clone()}</td>
             <td class=format!("{O_KIEM} tabular-nums") data-nhan="Đầu tháng">{v.truoc.map(viet_so)}</td>
             <td class=format!("{O_KIEM} tabular-nums") data-nhan="Nhập">{viet_so(v.nhap)}</td>

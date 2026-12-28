@@ -1379,3 +1379,35 @@ Ghi mọi lỗi từ lúc build đến lúc deploy tính năng. Quy tắc ghi: `
 - **Nguyên nhân (đọc code):** `doi_ma/soan.rs::cot_bang` chỉ nhận ba tên cột viết trong code. Vật tư › Đưa dữ liệu từ Google Sheet, Excel cũng vậy. L065 chỉ sửa nguồn đồng bộ, chưa soát tool nhận file một lần.
 - **Cách sửa:** Đổi ID: `doan_cot` chỉ gợi ý, người dùng chọn ba cột (`CotDoi`). Vật tư: ghép cột như nguồn đồng bộ. Đầu cột, nhãn ô nhập, file tải về ghi theo tên cột trong file (`giao_dien::cot_tb`, `cot_vt`, `cot_hs`, `cot_hd`).
 - **Phòng lại:** quy tắc 10, 11 ở `docs/quy-trinh-repo.md` 5.3.
+
+### L069 — Nút "+ Thêm ngày" của Năng Lượng biến mất, trang không nói lý do
+
+- **Ngày ghi:** 29/12/2026. Người dùng: "rồi tự xóa chỗ thêm dữ liệu hay sao???"
+- **Triệu chứng:** trang Nước thủy cục ghi "Chưa có số liệu", không có nút thêm ngày.
+- **Nguyên nhân (đọc code):** câu "Chưa có số liệu" chỉ hiện khi `sheet_sources` không có dòng nào loại này; nút chỉ hiện khi có nguồn nhận dòng mới. Vì sao máy người dùng không còn nguồn: chưa xác minh.
+- **Cách sửa:** `nang_luong/server/nhap.rs::vi_sao_khong_nhap` trả lý do, trang hiện ở chỗ nút.
+- **Phòng lại:** `docs/giao-dien/tieu-chuan-thiet-ke.md`, mục 29/12/2026.
+
+### L070 — Cài đặt giao diện: bấm Lưu tải lại cả trang, chọn ứng dụng nhảy lên đầu
+
+- **Ngày ghi:** 29/12/2026. Người dùng: "vụ tải lại trang với tự đông chuyển lên đầu ở phần cài đặt có sửa luôn chưa"
+- **Triệu chứng (đo bằng trình duyệt):** chọn ứng dụng ở phần quyền thì vị trí cuộn từ 2151 về 0; bấm ▲▼ thì khung "Đổi tên" đang mở bị đóng; Lưu và đổi logo tải lại cả trang.
+- **Nguyên nhân:** link đổi `?o=` để mặc định nên bộ định tuyến cuộn lên đầu; danh sách thẻ dựng lại toàn bộ mỗi lần đổi thứ tự; lưu xong gọi `hard_navigate` vì menu, logo đọc `giao_dien::dang()` chỉ một lần.
+- **Cách sửa:** link và `navigate` trong cùng trang dùng `scroll=false`; danh sách dùng `<For>` theo khóa; lưu xong gọi `giao_dien::dat_moi`, menu, logo, tên app gọi `giao_dien::theo_doi()` nên đổi tại chỗ.
+- **Phòng lại:** `docs/giao-dien/tieu-chuan-thiet-ke.md`, mục 29/12/2026.
+
+### L071 — Cài đặt giao diện › Quyền: bấm công tắc lần thứ hai thì treo
+
+- **Ngày ghi:** 29/12/2026. Kiểm thử trình duyệt phát hiện, không phải người dùng báo; có trong bản trước đó.
+- **Triệu chứng:** bấm một công tắc, đợi lưu xong rồi bấm lại: trang không phản hồi, console ghi "it has already been disposed".
+- **Nguyên nhân:** một lần lưu nạp lại nhiều `Resource`; khối `Suspend` đọc hai `Resource` bằng `.await` nên chạy chồng nhau, bản dựng cũ (tín hiệu đã hủy) còn nằm trên trang.
+- **Cách sửa:** `cai_dat_ung_dung/mod.rs` đọc bằng `.get()` trong khối tự vẽ lại, không dùng `Suspend`.
+- **Phòng lại:** khối đọc từ hai `Resource` trở lên mà có nút bấm bên trong thì đọc bằng `.get()`.
+
+### L072 — Quét mã QR đến lúc hiện form rất chậm
+
+- **Ngày ghi:** 29/12/2026. Người dùng: "Phần quét mã đi đến form rất chậm. Kiểm tra chậm là do đâu"
+- **Triệu chứng (đo với database trễ 200 ms mỗi vòng):** trang chọn việc 2,7 đến 3,7 giây, trang form 3,8 đến 5,9 giây lần đầu; quét trong app thì cộng cả hai.
+- **Nguyên nhân:** (1) `quet_qr::quet` và `form_gui::tim` hỏi database từng câu nối tiếp, mỗi câu tốn 2 đến 3 vòng (kiểm kết nối, chuẩn bị câu, chạy câu); câu ghi lịch sử quét cũng bắt người quét chờ. (2) Quét trong app xong thì `hard_navigate`: tải lại cả app rồi hỏi lại từ đầu. (3) `form_gui::mo` đọc hết bảng nguồn, Google Sheet xong mới trả form.
+- **Cách sửa:** các câu chạy cùng lúc (`quet_qr::tim_ma`, `try_join!`), ghi lịch sử sau khi trả lời; chuyển trang tại chỗ bằng `use_navigate`; ô lấy từ nguồn để `cho`, form hiện ngay rồi gọi `quet_du_lieu_form`.
+- **Phòng lại:** trang mở từ điện thoại không chờ Google Sheet; câu hỏi database không phụ thuộc nhau thì chạy cùng lúc.

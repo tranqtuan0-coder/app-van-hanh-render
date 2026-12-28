@@ -8,7 +8,7 @@ use super::icons::{Icon, IconKind};
 use super::nav::{active_section, CHI_MAY_TINH, order_sections, effective_tab, settings_href, sub_item_active, sub_item_exact, sub_items, sub_items_for, sections, SETTINGS_SECTION};
 use crate::api::auth::logout;
 use crate::browser::hard_navigate;
-use crate::giao_dien::ten_app;
+use crate::giao_dien::{ten_app, theo_doi};
 use crate::state::{app_disabled, app_has_feature, app_visible, nav_item_visible, AppsContext, FeaturesContext, UserContext};
 
 /// Shared page frame after login: sidebar (desktop) or top bar + bottom bar (phone), then the page content.
@@ -42,7 +42,7 @@ pub fn AppHeader() -> impl IntoView {
 /// App logo (ring with a dot); `class` sets the size.
 #[component]
 pub fn Logo(class: &'static str) -> impl IntoView {
-    match crate::giao_dien::dang().logo {
+    move || { theo_doi(); match crate::giao_dien::dang().logo {
         0 => view! {
             <svg viewBox="0 0 32 32" class=class aria-hidden="true">
                 <circle cx="16" cy="16" r="13" fill="none" stroke-width="2" class="stroke-ui-accent-2" />
@@ -51,7 +51,7 @@ pub fn Logo(class: &'static str) -> impl IntoView {
         }
         .into_any(),
         v => view! { <img src=format!("/logo?v={v}") alt="" class=format!("{class} object-contain") /> }.into_any(),
-    }
+    } }
 }
 
 /// Phone top bar (phone and portrait tablet, below 1024px): logo on the left quarter, app name + user name + logout on the right three quarters.
@@ -65,7 +65,7 @@ fn MobileTopBar(logout_action: Action<(), Result<(), ServerFnError>>) -> impl In
             </div>
             <div class="flex min-w-0 flex-col gap-1.5">
                 <div class="flex items-center justify-between gap-2">
-                    <span class="min-w-0 text-xs font-bold tracking-[0.18em] text-ui-accent">{ten_app()}</span>
+                    <span class="min-w-0 text-xs font-bold tracking-[0.18em] text-ui-accent">{move || { theo_doi(); ten_app() }}</span>
                     <A href="/quet-ma" attr:data-testid="nut-quet-ma" attr:class="flex min-h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-ui-accent-2 px-2.5 text-xs font-semibold text-ui-surface">
                         <Icon kind=IconKind::QuetMa class="size-4" />
                         "Quét mã"
@@ -179,11 +179,12 @@ fn SideNav(logout_action: Action<(), Result<(), ServerFnError>>) -> impl IntoVie
         >
             <div class="mb-2 flex items-center gap-2.5 border-b border-ui-line-soft px-1.5 pb-3.5 pt-1">
                 <Logo class="size-8 shrink-0" />
-                <span class="whitespace-nowrap text-[0.8125rem] font-bold tracking-[0.1em] text-ui-accent">{ten_app()}</span>
+                <span class="whitespace-nowrap text-[0.8125rem] font-bold tracking-[0.1em] text-ui-accent">{move || { theo_doi(); ten_app() }}</span>
             </div>
             <nav aria-label="Menu chính" class="flex min-h-0 flex-1 flex-col gap-0.5 overflow-x-hidden overflow-y-auto [scrollbar-width:thin] [scrollbar-color:var(--color-ui-line-strong)_transparent]">
                 <Transition fallback=|| ()>
                     {move || {
+                        theo_doi();
                         let p = path.get();
                         let admin = is_admin_user(user);
                         let tab = effective_tab(tab_from_search(&search.get()), admin);
@@ -311,6 +312,7 @@ fn BottomNav() -> impl IntoView {
             <div class="relative">
                 <Transition fallback=|| ()>
                     {move || {
+                        theo_doi();
                         let p = path.get();
                         let admin = is_admin_user(user);
                         let tab = effective_tab(tab_from_search(&search.get()), admin);

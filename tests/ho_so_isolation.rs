@@ -167,7 +167,7 @@ fn the_package_only_depends_on_allowed_modules() {
                     continue;
                 }
                 let tail = after[group.len()..].strip_prefix("::").unwrap_or("");
-                for module in names_after(&format!("X{}", tail), "X") {
+                for module in names_after(&format!("@{}", tail), "@") {
                     let key = format!("{group}::{module}");
                     if !ALLOWED_OUTWARD.contains(&key.as_str()) {
                         problems.push(format!(

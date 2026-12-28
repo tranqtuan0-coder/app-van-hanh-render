@@ -51,7 +51,7 @@ pub const DOC: &[&str] = &[
     "tool_dlc_danh_sach", "tool_dlc_so_sanh", "tool_dlc_lich_su", "tool_dlc_mot_lan", "tool_dlc_mot_muc", "tool_cd_mo", "tool_cd_email",
     "tool_cd_cac_bang", "tool_cd_khop", "tool_cd_so", "tool_cd_ke", "tool_cd_lich_su", "tool_cd_mot_lan", "tool_dlc_trung",
     "tool_qr_mau", "tool_qr_mot", "tool_qr_bang", "tool_qr_ma", "tool_qr_ma_het", "tool_qr_xem", "tool_qr_ls_ban", "tool_qr_ls_quet", "tool_qr_ls_in",
-    "tool_qrf_cac", "tool_qrf_mot", "tool_qrf_ls", "tool_qr_ls_tat", "tool_qrf_da_gui", "quet_mo_form",
+    "tool_qrf_cac", "tool_qrf_mot", "tool_qrf_ls", "tool_qr_ls_tat", "tool_qrf_da_gui", "quet_mo_form", "quet_du_lieu_form",
     "tool_ca_email", "tool_ca_bang", "tool_ca_link", "tool_ca_tim_anh", "tool_ca_thu_muc", "tool_ca_lich_su",
     "tool_dm_trang", "tool_dm_xem", "tool_dm_lich_su", "tool_dm_mot_lan", "tool_dm_khac", "tool_dm_khac_lan",
 ];
@@ -69,7 +69,7 @@ pub const GHI: &[&str] = &[
     "dlc_luu_danh_sach", "dlc_doc_thu", "dlc_xem_tab", "dlc_xem_truoc", "dlc_luu_nguon", "preview_common_sync", "commit_common_sync", "create_equipment",
     "update_equipment", "hide_equipment", "remove_equipment_photo", "sheet_duyet_ghi", "sheet_bo_thay_doi", "sheet_ghi_lai", "sheet_chua_len", "sheet_ghi_bu", "tool_dm_tu_sheet", "set_sheet_source_nhan", "preview_google_key", "add_google_key",
     "replace_google_key", "rename_google_key", "set_default_google_key", "delete_google_key", "check_google_key", "set_app_google_key", "gui_drive_ngat", "gui_drive_luu_ma", "gui_drive_chon",
-    "add_history_entry", "update_history_entry", "delete_history_entry", "mua_bat_chung", "mua_luu", "giao_dien_luu", "giao_dien_logo", "mua_xoa", "mua_tat_rieng", "add_repair_entry", "update_repair_entry", "delete_repair_entry",
+    "add_history_entry", "update_history_entry", "delete_history_entry", "mua_bat_chung", "mua_luu", "mua_bat_loai", "giao_dien_luu", "giao_dien_logo", "mua_xoa", "mua_tat_rieng", "add_repair_entry", "update_repair_entry", "delete_repair_entry",
     "create_account", "update_account", "set_account_active", "reset_account_password", "delete_account", "unlock_account_login",
     "set_sheet_source_interval", "create_sheet_source", "sheet_source_tabs", "sheet_source_cot", "update_sheet_source", "set_sheet_source_active", "delete_sheet_source", "test_sheet_source",
     "preview_sheet_sync", "scan_mail", "refresh_mail", "mail_quet_dat", "mail_settings_save", "mail_settings_check", "confirm_party_match", "set_party_match",

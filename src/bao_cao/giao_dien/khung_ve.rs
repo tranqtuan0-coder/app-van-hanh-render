@@ -133,7 +133,7 @@ pub fn KhungVe(soan: Soan, id: u32) -> impl IntoView {
                             aria-label=ten
                             aria-pressed=move || chon().to_string()
                             data-phan=p
-                            class=move || format!("absolute cursor-move outline-none {}", if chon() { "z-10 ring-2 ring-ui-accent-2" } else { "hover:ring-2 hover:ring-ui-accent-2/50 focus-visible:ring-2 focus-visible:ring-ui-accent-2/50" })
+                            class=move || format!("absolute cursor-tay-mo outline-none active:cursor-tay-nam {}", if chon() { "z-10 ring-2 ring-ui-accent-2" } else { "hover:ring-2 hover:ring-ui-accent-2/50 focus-visible:ring-2 focus-visible:ring-ui-accent-2/50" })
                             style=vi_tri
                             on:pointerdown=move |e| bat_dau(e, p, 0)
                             on:pointermove=dang_keo

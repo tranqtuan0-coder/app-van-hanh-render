@@ -11,6 +11,14 @@
 
 | Ngày | Yêu cầu (nguyên văn) | Các bước |
 |---|---|---|
+| 29/12 | "Phần quét mã đi đến form rất chậm. Kiểm tra chậm là do đâu" | ✓ Đo với database ở xa: máy chủ hỏi database 6 lượt nối tiếp; đọc mã xong lại tải cả trang và hỏi lại từ đầu; form chờ đọc hết bảng nguồn mới hiện (`read.md` L072) · ✓ Hỏi cùng lúc, ghi lịch sử quét sau, chuyển trang tại chỗ, form hiện trước rồi điền dữ liệu nguồn · ▶ Test, đo lại, merge |
+| 29/12 | "Vật tư có 2 mục, 1 là danh sách, 2 là kiểm kê. Kiểu như bảo trì" | ✓ Cài đặt dữ liệu › Vật tư: nhóm Danh sách vật tư, nhóm Kiểm kê, mỗi nhóm có "+ Thêm nguồn" · ✓ Nguồn nhập, xuất đang có nằm ở nhóm Nhập, xuất, chỉ hiện khi có · ▶ Test, thử trình duyệt, merge |
+| 29/12 | "rồi giao diện không có chổ chọn tất cả giao diện, chổ tắt từng loại giao diện" | ✓ Khung Giao diện theo mùa có hàng ô chọn luôn hiện: "Tất cả" và từng loại, bấm là lưu ngay · ▶ Test, thử trình duyệt, merge |
+| 29/12 | "bàn tay gì ghê vậy. đổi mẫu khác. giống bàn tay của con trỏ" | ✓ Bàn tay trắng viền đen (Phosphor Icons, giấy phép MIT) gắn trong app, dùng cho mọi chỗ kéo · ▶ Chụp ảnh, merge |
+| 29/12 | "vụ tải lại trang với tự đông chuyển lên đầu ở phần cài đặt có sửa luôn chưa" | ✓ Thử từng mục trong Cài đặt: chọn ứng dụng ở phần quyền nhảy lên đầu; Lưu, đổi logo tải lại cả trang; ▲▼ đóng khung Đổi tên · ✓ Sửa cả ba · ▶ Test, thử trình duyệt, merge |
+| 29/12 | "rồi tự xóa chỗ thêm dữ liệu hay sao???" (ảnh: Năng Lượng › Nước thủy cục, "Chưa có số liệu", không có nút thêm) | ✓ Nguyên nhân: nút vẫn có trong code; app không thấy nguồn Google Sheet nào của Nước thủy cục nên giấu nút, không nói lý do · ✓ Chưa nhập được thì hiện lý do ở chỗ nút, Admin bấm vào là tới Cài đặt dữ liệu · ▶ Test, thử trình duyệt, merge · ○ Vì sao nguồn không còn trên máy người dùng: chưa xác minh, chờ người dùng xem Cài đặt dữ liệu › Năng Lượng |
+| 29/12 | "chổ nào kéo thả có thay con trỏ mặc định thành hình bàn tay bốc chưa. cho tôi cái ảnh xem tôi diễn tả đúng không" | ✓ Soát: bảng Năng Lượng kéo ngang đã có; danh sách slide và khung chỉnh slide ở Báo cáo thì chưa · ✓ Hai chỗ đó: rê vào là bàn tay mở, giữ chuột là bàn tay nắm · ▶ Thử trình duyệt, chụp ảnh, merge |
+| 29/12 | "chổ ảnh này nói hoài mà chưa sửa. người dùng đẻ chuọt vào phải hiện lên. nút hình quá nhỏ, kể car danh sách có hình cũng to bằng kích cở dòng hiện tại" (ảnh: dòng phiếu sửa chữa ghi "📷 1") | ✓ Nguyên nhân: thẻ phiếu chỉ ghi chữ "📷 1", không có ảnh; Danh sách thiết bị chỉ có nút 📷 nhỏ · ▶ Mọi danh sách có ảnh: ảnh cao bằng dòng, rê chuột vào dòng hiện ảnh lớn, bấm thì phóng to · ▶ Test, thử trình duyệt, đo tốc độ, đo RAM, merge |
 | 28/12 | "thứ 2. app thiếu mục quét mã qr, để vào thằng form trên mã" | ✓ Nút Quét mã ở đầu trang (điện thoại), cuối menu (máy tính): mở camera, thấy tem là vào form; nhiều form thì chọn · ✓ Không mở được camera thì chụp hoặc chọn ảnh có mã · ✓ Test, thử trình duyệt, merge · ○ Người dùng xác nhận trên file thật |
 | 28/12 | "Tôi là admin mà còn không có quyền dùng form của mình thì các tài khoản khác làm sao dùng???" (ảnh: quét DC00001 báo chưa có quyền dùng form nào) | ✓ Nguyên nhân: mẫu không có form nào đang gắn, trang báo nhầm là thiếu quyền · ✓ Lưu form mới là gắn vào mẫu luôn; form cũ chưa gắn lần nào thì migration 0089 gắn · ✓ Câu báo nói đúng lý do · ✓ Test, thử trình duyệt, merge · ○ Người dùng xác nhận trên file thật |
 | 28/12 | "một bên là bảng chi tiết, một bên là bảng số lưởng tổng. thêm phần chọ loại này để khi so sánh kết qua đúng. ví vụ tài sản ghi 11, thì bên danh sách ghi được 11 món, 11id khác nhau. đây cũng là yếu tố để thay đổi id làm sao mà vãn có thể hiểu được" | ✓ Chuyển đổi dữ liệu: chọn bảng tổng số lượng / bảng chi tiết từng món, cột số lượng; một dòng tổng nhận nhiều món, báo đủ, thiếu, dư · ✓ Đổi ID xong vẫn biết các món thuộc dòng tài sản nào (bảng còn ghi ID cũ thì app hiểu là ID đang dùng) · ○ Người dùng xác nhận trên file thật |
@@ -43,14 +51,14 @@
 
 | Nhóm | Số việc |
 |---|---|
-| A. Làm được ngay, không cần người dùng | 0 |
+| A. Làm được ngay, không cần người dùng | 2 |
 | B. Cần người dùng chốt hoặc gửi thông tin | 3 |
 | C. Đã có code, chờ thử với dữ liệu, máy thật | 6 |
 | D. Điểm tự chọn đang chạy trong app, chờ duyệt | 12 nhóm |
 
 ## A. Làm được ngay
 
-1. **Rà các trang dựng nội dung trong `Suspend` / `Transition` có `StoredValue`, signal tạo bên trong:** bấm nút đúng lúc đang tải lại có thể treo cả trang như ở Chuyển đổi dữ liệu (`read.md`, L067). Trang khác có bị hay không: chưa kiểm.
+1. **Rà các trang dựng nội dung trong `Suspend` / `Transition` có `StoredValue`, signal tạo bên trong:** bấm nút đúng lúc đang tải lại có thể treo cả trang như ở Chuyển đổi dữ liệu (`read.md`, L067). Trang khác có bị hay không: chưa kiểm. Các chỗ `Suspend` đọc từ hai `Resource` (L071): `nguon_du_lieu/hang_nut.rs`, `nguon_du_lieu/mod.rs`, `cai_dat/ung_dung_khoa.rs`, `event_visual/giao_dien/ccdc/mod.rs`, `chuyen_doi/nguon.rs`, `chuyen_doi/lich_su.rs`, `ma_qr/lich_su.rs`, `nang_luong/giao_dien/so_lieu.rs`, `bao_tri/thiet_bi/mod.rs`, `lich_su_sua_chua/mod.rs`, `chi_tiet/mod.rs`, `lich_su/mod.rs`.
 2. **Cài đặt dữ liệu mở chậm khi database ở xa:** `sua_chua/server/service.rs::settings_view` hỏi database 5 lượt nối tiếp, mỗi lượt chờ một vòng đường mạng (đo 28/12/2026: khoảng 1 giây khi trễ 200 ms). Gộp lại hoặc hỏi cùng lúc. Có từ trước, không do bản `3a327d1`.
 
 (Thẻ tự tạo và Vật tư có ô ở Cài đặt dữ liệu, chọn được database: đã viết 27/12/2026, `giao-dien/quan-tri.md` › Cài đặt mới.)

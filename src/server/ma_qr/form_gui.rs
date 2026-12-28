@@ -25,7 +25,7 @@ use crate::server::chuyen_doi::nguon::ma_moi;
 use crate::server::db::pool;
 use crate::server::export::http::{self as export, text_error};
 use crate::server::export::{audit::DATASET_TOOL, data::MAX_ROWS};
-use crate::server::ma_thiet_bi::BangMa;
+use crate::server::quet_qr;
 use crate::tool::kieu_form::*;
 use crate::tool::kieu_qr::{NguonQr, MOI_TRANG};
 
@@ -53,35 +53,28 @@ struct Tim {
     goc: Goc,
 }
 
-type HangTim = (Uuid, i32, String, Option<Uuid>, Json<CauHinhForm>, Uuid, Json<crate::tool::kieu_qr::CauHinh>, i32, bool);
+type HangTim = (Uuid, i32, String, Option<Uuid>, Json<CauHinhForm>, Json<crate::tool::kieu_qr::CauHinh>, i32, bool);
 
 /// Form gắn với mẫu, mã còn trong danh sách, người mở được phép. `Err((câu báo, cần đăng nhập))`.
 async fn tim(pool: &PgPool, me: Option<&AuthUser>, mau: &str, ma: &str, form: &str) -> Result<Result<Tim, (String, bool)>, sqlx::Error> {
     let loi = |s: &str, dn: bool| Ok(Err((s.to_string(), dn)));
-    let r: Option<HangTim> = sqlx::query_as(
-        "SELECT f.id, f.ban, f.ten, f.nguoi_id, f.cau_hinh, m.id, m.cau_hinh, m.ban, m.tat FROM qr_form f JOIN qr_mau m ON m.id = f.mau_id WHERE f.id::text = $1 AND m.ma_ngan = $2 AND NOT f.da_xoa AND NOT m.da_xoa",
+    let r = sqlx::query_as::<_, HangTim>(
+        "SELECT f.id, f.ban, f.ten, f.nguoi_id, f.cau_hinh, m.cau_hinh, m.ban, m.tat FROM qr_form f JOIN qr_mau m ON m.id = f.mau_id WHERE f.id::text = $1 AND m.ma_ngan = $2 AND NOT f.da_xoa AND NOT m.da_xoa",
     )
     .bind(form)
     .bind(mau)
-    .fetch_optional(pool)
-    .await?;
-    let gan = r.as_ref().and_then(|r| r.6.form_tt.iter().find(|g| g.id == r.0.to_string()).map(|g| g.dang_nhap));
+    .fetch_optional(pool);
+    let (r, (dong, mut moi_ma)) = tokio::try_join!(r, quet_qr::tim_ma(pool, mau, ma))?;
+    let gan = r.as_ref().and_then(|r| r.5.form_tt.iter().find(|g| g.id == r.0.to_string()).map(|g| g.dang_nhap));
     // Chưa đăng nhập: form không mở cho người ngoài và form không tồn tại trả lời như nhau
     if me.is_none() && gan != Some(Some(false)) {
         return loi("Cần đăng nhập để mở form này.", true);
     }
-    let (Some((form, ban, ten_form, nguoi, ch, mid, cm, ban_mau, tat)), Some(_)) = (r, gan) else { return loi("Form này không còn dùng cho mã vừa quét.", false) };
+    let (Some((form, ban, ten_form, nguoi, ch, cm, ban_mau, tat)), Some(_)) = (r, gan) else { return loi("Form này không còn dùng cho mã vừa quét.", false) };
     if tat {
         return loi(CAU_TAT, false);
     }
-    let mut moi_ma = BangMa::doc(pool).await?.moi_ma(ma);
-    let tb: Option<(String, String, bool)> = sqlx::query_as("SELECT ma, ten, EXISTS (SELECT 1 FROM qr_tat t WHERE t.mau_id = $1 AND t.ma = qr_ma.ma) FROM qr_ma WHERE mau_id = $1 AND (ma = $2 OR upper(ma) = ANY($3)) ORDER BY ma = $2 DESC LIMIT 1")
-        .bind(mid)
-        .bind(ma)
-        .bind(if moi_ma.len() > 1 { &moi_ma[..] } else { &[] })
-        .fetch_optional(pool)
-        .await?;
-    let Some((ma, ten, tat)) = tb else { return loi("Mã này không còn trong danh sách của mẫu.", false) };
+    let Some((ma, ten, tat)) = dong else { return loi("Mã này không còn trong danh sách của mẫu.", false) };
     if tat {
         return loi(CAU_TAT, false);
     }
@@ -93,18 +86,32 @@ async fn tim(pool: &PgPool, me: Option<&AuthUser>, mau: &str, ma: &str, form: &s
     Ok(Ok(Tim { form, ban, ten_form, nguoi, ch: ch.0, ma, ten, moi_ma, goc }))
 }
 
+/// Mở form. Không chờ đọc nguồn: Google Sheet hay bảng lớn mất vài giây, ô nào chưa có sẵn thì `cho`, trang gọi `du_lieu` sau.
 pub async fn mo(pool: &PgPool, me: Option<&AuthUser>, mau: &str, ma: &str, form: &str) -> Result<MoForm, sqlx::Error> {
     let t = match tim(pool, me, mau, ma, form).await? {
         Ok(t) => t,
         Err((loi, can_dang_nhap)) => return Ok(MoForm { loi, can_dang_nhap, ..Default::default() }),
     };
-    let c = CanDoc { form: t.form, ban: t.ban, ban_mau: t.goc.2, nguoi: t.nguoi, goc: (&t.goc.0, &t.goc.1) };
+    let o = lay_o(pool, &t, false).await;
+    Ok(MoForm { form: t.form.to_string(), ten_form: t.ten_form, ma: t.ma, ten: t.ten, o, lan: ma_moi().to_string(), ..Default::default() })
+}
+
+/// Các ô Hiện dữ liệu, Bảng lịch sử của form, đọc nguồn nếu chưa có sẵn.
+pub async fn du_lieu(pool: &PgPool, me: Option<&AuthUser>, mau: &str, ma: &str, form: &str) -> Result<Vec<OMo>, sqlx::Error> {
+    let Ok(t) = tim(pool, me, mau, ma, form).await? else { return Ok(Vec::new()) };
+    let mut o = lay_o(pool, &t, true).await;
+    o.retain(|o| !o.o.loai.la_nhap());
+    Ok(o)
+}
+
+async fn lay_o(pool: &PgPool, t: &Tim, doc: bool) -> Vec<OMo> {
+    let c = CanDoc { form: t.form, ban: t.ban, ban_mau: t.goc.2, nguoi: t.nguoi, goc: (&t.goc.0, &t.goc.1), doc };
     let mut o = cac_o(pool, &c, &t.ch, &t.moi_ma).await;
     // Tên cột, nguồn là cài đặt nội bộ: không gửi ra ngoài thứ trang quét không dùng
     for x in &mut o {
         (x.o.nguon, x.o.cot, x.o.cot_ngay) = Default::default();
     }
-    Ok(MoForm { form: t.form.to_string(), ten_form: t.ten_form, ma: t.ma, ten: t.ten, o, lan: ma_moi().to_string(), ..Default::default() })
+    o
 }
 
 static LUOT_IP: LazyLock<Mutex<HashMap<String, (Instant, u32)>>> = LazyLock::new(Default::default);

@@ -123,6 +123,8 @@ pub struct CanDoc<'a> {
     pub nguoi: Option<Uuid>,
     /// Nguồn mã của mẫu và cột mã
     pub goc: (&'a NguonQr, &'a str),
+    /// `false` = chỉ lấy nguồn đang có sẵn trong bộ nhớ, còn lại để `cho`
+    pub doc: bool,
 }
 
 /// Các ô của form cho một mã. Nguồn nào không đọc được thì chỉ ô của nguồn đó báo lỗi, form vẫn mở.
@@ -135,6 +137,7 @@ pub async fn cac_o(pool: &PgPool, c: &CanDoc<'_>, ch: &CauHinhForm, ma: &[String
         let khoa = (c.form, c.ban, c.ban_mau, o.nguon.clone());
         let ket = match trong_kho(&khoa) {
             Some(k) => k,
+            None if !c.doc => continue,
             None => {
                 let _luot = LUOT.acquire().await;
                 match trong_kho(&khoa) {
@@ -164,7 +167,7 @@ pub async fn cac_o(pool: &PgPool, c: &CanDoc<'_>, ch: &CauHinhForm, ma: &[String
             Some(Ok(r)) => r.lay(o, ma),
             // Người quét có thể là người ngoài: không đưa lý do chi tiết ra
             Some(Err(_)) => OMo { o: o.clone(), loi: "Chưa đọc được dữ liệu.".into(), ..Default::default() },
-            None => OMo { o: o.clone(), ..Default::default() },
+            None => OMo { o: o.clone(), cho: !o.loai.la_nhap(), ..Default::default() },
         })
         .collect()
 }

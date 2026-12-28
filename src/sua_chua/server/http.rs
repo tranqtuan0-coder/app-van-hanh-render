@@ -162,7 +162,7 @@ pub async fn photo_handler(Path(id): Path<String>, headers: HeaderMap) -> Respon
     let h = resp.headers_mut();
     h.insert(header::CONTENT_TYPE, HeaderValue::from_static(mime));
     h.insert("x-content-type-options", HeaderValue::from_static("nosniff"));
-    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=86400"));
+    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=604800, immutable"));
     h.insert(header::CONTENT_DISPOSITION, HeaderValue::from_static("inline"));
     let _ = photo.name;
     resp

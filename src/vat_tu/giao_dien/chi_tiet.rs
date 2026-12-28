@@ -141,7 +141,7 @@ pub fn BangPhieu(ds: Vec<Phieu>, co_ten: bool, on_sua: Callback<Phieu>, on_xoa: 
         let (href, ten) = (format!("/vat-tu/{}", p.vat_tu_id), p.ten.clone());
         view! { <A href=href attr:class="font-semibold text-ui-accent no-underline">{ten}</A> }
     };
-    let anh = |p: &Phieu| (!p.anh.is_empty()).then(|| view! { <DaiAnh anh=anh_phieu(p) co="size-9" /> });
+    let anh = |p: &Phieu| (!p.anh.is_empty()).then(|| view! { <DaiAnh anh=anh_phieu(p) co="size-12" /> });
     let mut dau = vec!["Lúc", "Việc", "Số lượng", "Kho", "Dùng cho", "Ảnh", "Người làm", ""];
     if co_ten {
         dau.insert(2, crate::giao_dien::cot_vt("TÊN VẬT TƯ", "Vật tư"));

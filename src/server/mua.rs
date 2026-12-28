@@ -96,6 +96,42 @@ pub async fn save(user: &AuthUser, row: SeasonSetting) -> Result<(), ServerFnErr
     Ok(())
 }
 
+pub async fn bat_loai(user: &AuthUser, khoa: &[String], bat: bool) -> Result<(), ServerFnError> {
+    ghi_bat(db::pool(), user.id, khoa, bat).await.map_err(db_error)?;
+    forget();
+    Ok(())
+}
+
+/// Một câu lệnh cho mọi loại. Mùa có sẵn chưa có dòng trong bảng thì thêm dòng với cài đặt mặc định.
+async fn ghi_bat(pool: &PgPool, actor: Uuid, khoa: &[String], bat: bool) -> Result<(), sqlx::Error> {
+    let doi: Vec<SeasonSetting> = read(pool).await?.list.into_iter().filter(|s| s.on != bat && khoa.contains(&s.key)).collect();
+    if doi.is_empty() {
+        return Ok(());
+    }
+    let cot = |f: fn(&SeasonSetting) -> &String| doi.iter().map(|s| f(s).clone()).collect::<Vec<_>>();
+    let mut tx = pool.begin().await?;
+    sqlx::query(
+        "INSERT INTO mua_trang_tri (khoa, tu, den, cau, ten, hinh, canh, hang_nam, bat, nguoi_sua) \
+         SELECT u.*, $9, $10 FROM UNNEST($1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[], $8::bool[]) u \
+         ON CONFLICT (khoa) DO UPDATE SET bat = EXCLUDED.bat, nguoi_sua = EXCLUDED.nguoi_sua, sua_luc = now()",
+    )
+    .bind(cot(|s| &s.key))
+    .bind(cot(|s| &s.from))
+    .bind(cot(|s| &s.to))
+    .bind(cot(|s| &s.text))
+    .bind(cot(|s| &s.name))
+    .bind(cot(|s| &s.shape))
+    .bind(cot(|s| &s.scene))
+    .bind(doi.iter().map(|s| s.yearly).collect::<Vec<_>>())
+    .bind(bat)
+    .bind(actor)
+    .execute(&mut *tx)
+    .await?;
+    let ten = cot(|s| &s.name).join(", ");
+    log(&mut tx, actor, "UPDATE", &format!("{} giao diện theo mùa: {ten}", if bat { "Bật" } else { "Tắt" }), json!({ "on": !bat }), json!({ "on": bat })).await?;
+    tx.commit().await
+}
+
 pub async fn delete(user: &AuthUser, key: &str) -> Result<(), ServerFnError> {
     if !key.starts_with(OWN) {
         return Err(ServerFnError::new("Mùa có sẵn chỉ tắt được, không xóa."));
@@ -182,6 +218,17 @@ mod tests {
         let s = read(&pool).await.unwrap();
         assert_eq!((&s.list[0], s.list.last().unwrap()), (&noel, &own));
         assert_eq!(s.at("2027-03-08").unwrap().text, "Chúc mừng 8/3");
+        // Tắt tất cả rồi bật lại một loại: giữ nguyên ngày, câu chúc, ảnh đã sửa
+        let moi: Vec<String> = s.list.iter().map(|i| i.key.clone()).collect();
+        ghi_bat(&pool, user, &moi, false).await.unwrap();
+        let t = read(&pool).await.unwrap();
+        assert!(t.on && t.list.iter().all(|i| !i.on) && t.at("2027-03-08").is_none());
+        ghi_bat(&pool, user, &["rieng_x".into(), "khong_co".into()], true).await.unwrap();
+        let t = read(&pool).await.unwrap();
+        assert_eq!(t.list.iter().filter(|i| i.on).collect::<Vec<_>>(), [&own]);
+        assert_eq!(t.list[0], SeasonSetting { on: false, ..noel.clone() });
+        ghi_bat(&pool, user, &moi, true).await.unwrap();
+        assert_eq!(read(&pool).await.unwrap().list.len(), s.list.len());
         remove(&pool, user, "rieng_x").await.unwrap();
         assert_eq!(read(&pool).await.unwrap().list.len(), crate::api::mua::SEASONS.len());
     }

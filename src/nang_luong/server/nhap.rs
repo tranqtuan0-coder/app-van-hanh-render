@@ -41,6 +41,20 @@ pub async fn nguon_nhap(pool: &PgPool, f: &FileNangLuong) -> Result<Option<Uuid>
     sqlx::query_scalar("SELECT nguon_nhan_dong($1)").bind(f.kind).fetch_one(pool).await
 }
 
+/// Vì sao chưa nhập được trong app: nút thêm ngày không tự biến mất mà không có lời nào (người dùng 29/12/2026).
+/// `du_cot`: file có cột chỉ số để ghi. `None` = nhập được.
+pub async fn vi_sao_khong_nhap(pool: &PgPool, f: &FileNangLuong, du_cot: bool) -> Result<Option<&'static str>, sqlx::Error> {
+    let (co, bat, nhan): (i64, i64, Option<Uuid>) =
+        sqlx::query_as("SELECT count(*), count(*) FILTER (WHERE is_active), nguon_nhan_dong($1) FROM sheet_sources WHERE kind = $1").bind(f.kind).fetch_one(pool).await?;
+    Ok(match (co, bat, nhan) {
+        (0, ..) => Some("Chưa nối file Google Sheet"),
+        (_, 0, _) => Some("File Google Sheet đang tắt"),
+        (.., None) => Some("Chưa chọn file nhận dòng mới"),
+        _ if !du_cot => Some("File không có cột chỉ số"),
+        _ => None,
+    })
+}
+
 pub async fn dang_cho(pool: &PgPool, f: &FileNangLuong) -> Result<Vec<DongCho>, sqlx::Error> {
     type Dong = (Uuid, String, String, String, String, String, String, String);
     let ds: Vec<Dong> = sqlx::query_as(

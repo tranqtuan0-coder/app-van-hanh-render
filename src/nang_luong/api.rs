@@ -178,6 +178,8 @@ pub struct SoLieu {
     pub trung_binh: Vec<MucKy>,
     /// Nhập, sửa được trong app: có đúng một nguồn loại này đang bật
     pub nhap: bool,
+    /// Vì sao chưa nhập được; rỗng khi `nhap`
+    pub vi_sao: String,
     /// Hôm nay theo giờ Việt Nam, yyyy-mm-dd
     pub hom_nay: String,
     /// Từ ngày này (yyyy-mm-dd) Sự kiện, Số line sảnh tự lấy từ Lịch tiệc, form không hỏi

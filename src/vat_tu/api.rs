@@ -466,11 +466,11 @@ pub async fn vattu_doc_sheet(chon: Vec<TabVao>, cung: Vec<String>, ghi: bool) ->
     server::nhap_sheet::doc(&user, &chon, &cung, ghi).await
 }
 
-/// Các tab của những Google Sheet vừa dán, để thêm nguồn đồng bộ.
+/// Các tab của những Google Sheet vừa dán, để thêm nguồn đồng bộ. `kiem_ke`: đang thêm ở mục Kiểm kê.
 #[server(prefix = "/api/vattu")]
-pub async fn vattu_nguon_tab(links: String) -> Result<Vec<crate::api::nhieu_bang::TepXem>, ServerFnError> {
+pub async fn vattu_nguon_tab(links: String, kiem_ke: bool) -> Result<Vec<crate::api::nhieu_bang::TepXem>, ServerFnError> {
     let user = crate::api::auth::require_admin().await?;
-    server::nhap_sheet::nguon_tab(&user, &links).await
+    server::nhap_sheet::nguon_tab(&user, &links, kiem_ke).await
 }
 
 /// Nút "Kiểm tra dữ liệu" của nguồn (chỉ ADMIN).

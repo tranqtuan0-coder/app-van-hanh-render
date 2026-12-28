@@ -94,6 +94,9 @@ pub struct RepairItem {
     /// 0 bình thường · 1 sắp quá hạn · 2 quá hạn
     pub age_level: u8,
     pub photos: i64,
+    /// Mã các ảnh của phiếu, ảnh gửi trước đứng trước
+    #[serde(default)]
+    pub anh: Vec<String>,
     /// "Chờ duyệt · <kết quả>": kết quả đang chờ duyệt (`logic::OUTCOMES`). Trống với người ngoài kỹ thuật khi kết quả là Đang theo dõi
     #[serde(default)]
     pub pending: Option<String>,

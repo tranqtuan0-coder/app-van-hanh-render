@@ -292,6 +292,13 @@ pub async fn mua_luu(row: SeasonSetting) -> Result<(), ServerFnError> {
     crate::server::mua::save(&user, row).await
 }
 
+/// Bật, tắt các loại đã chọn cùng lúc ("Tất cả" hoặc từng loại).
+#[server]
+pub async fn mua_bat_loai(khoa: Vec<String>, bat: bool) -> Result<(), ServerFnError> {
+    let user = crate::api::auth::require_admin().await?;
+    crate::server::mua::bat_loai(&user, &khoa, bat).await
+}
+
 /// Xóa một ngày lễ tự thêm (mùa có sẵn thì chỉ tắt được).
 #[server]
 pub async fn mua_xoa(key: String) -> Result<(), ServerFnError> {

@@ -9,7 +9,7 @@ use super::chung::*;
 use super::form_phieu::{FormPhieu, MoPhieu};
 use super::form_vat_tu::FormVatTu;
 use super::sheet_kho::{CacKho, TuSheet};
-use crate::components::anh::{HangGuiAnh, KhungXemNhanh, XemNhanh};
+use crate::components::anh::{AnhDong, AnhMuc, HangGuiAnh, KhungXemNhanh, XemNhanh, ANH_KIN_O, TD_ANH};
 use crate::components::format::fmt_int;
 use crate::components::ui::{err_text, errors_visible, giu_loc, loc_dau, ExportButtons, LoadError, NutAnHien, PhanTrang, TheoQuyen, CHON};
 use crate::state::{FeaturesContext, UserContext};
@@ -136,8 +136,8 @@ pub fn DanhSachPage() -> impl IntoView {
                                 let (di, anh) = (href.clone(), StoredValue::new(v.anh.as_ref().map(|a| (anh_url(a), v.ten.clone()))));
                                 view! {
                                     <tr class="cursor-pointer border-t border-ui-line-soft hover:bg-ui-chip-soft" on:click=move |_| { xem.ra(); navigate.with_value(|n| n(&di, Default::default())) }
-                                        on:mouseenter=move |e| xem.vao(anh.get_value(), e.client_x(), e.client_y()) on:mousemove=move |e| xem.di(e.client_x(), e.client_y()) on:mouseleave=move |_| xem.ra()>
-                                        <td class="px-2.5 py-1.5">{hinh(&v, "h-9 w-12")}</td>
+                                        on:mouseenter=move |e| xem.vao(anh, &e) on:mousemove=move |e| xem.di(&e) on:mouseleave=move |_| xem.ra()>
+                                        <td class=TD_ANH>{hinh(&v, xem, ANH_KIN_O)}</td>
                                         <td class=format!("{O_BANG} whitespace-nowrap")><a href=href class="font-semibold text-ui-accent no-underline" on:click=|e| e.stop_propagation()>{v.ma.clone()}</a></td>
                                         <td class=O_BANG>{v.ten.clone()}</td>
                                         <td class=O_BANG>{v.quy_cach.clone()}</td>
@@ -153,17 +153,17 @@ pub fn DanhSachPage() -> impl IntoView {
                             let the = move |v: VatTu| {
                                 let phu = [v.quy_cach.clone(), v.nhom.clone()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ");
                                 let con = format!("Còn {} {}", so_con(v.con), if v.con.is_some() { v.dvt.as_str() } else { "" });
-                                let (href, anh, nut) = (format!("/vat-tu/{}", v.id), hinh(&v, "size-14"), nut(&v));
+                                let (href, anh, nut) = (format!("/vat-tu/{}", v.id), hinh(&v, xem, "relative min-h-14 w-20 self-stretch"), nut(&v));
                                 let (ten, ma) = (v.ten.clone(), v.ma.clone());
                                 view! {
                                     <article class="the-noi flex flex-col gap-2 rounded-xl border border-ui-line bg-ui-surface px-3 py-3">
-                                        <A href=href attr:class="flex gap-3 text-ui-ink no-underline">
-                                            {anh}
-                                            <span class="min-w-0 flex-1">
+                                        <div class="flex gap-3">
+                                        {anh}
+                                        <A href=href attr:class="min-w-0 flex-1 text-ui-ink no-underline">
                                                 <b class="block text-[0.9375rem] [overflow-wrap:anywhere]">{ten}</b>
                                                 <span class="block text-xs text-ui-muted [overflow-wrap:anywhere]">{ma}{(!phu.is_empty()).then(|| format!(" · {phu}"))}</span>
-                                            </span>
                                         </A>
+                                        </div>
                                         <div class="flex items-center gap-2 text-sm">{nhan_muc(v.con, v.toi_thieu)}{nhan_lech(&v)}{v.con.is_some().then_some(view! { <b>{con}</b> })}<span class="ml-auto">{nut}</span></div>
                                     </article>
                                 }
@@ -202,10 +202,10 @@ pub fn DanhSachPage() -> impl IntoView {
     }
 }
 
-/// Ảnh nhỏ của vật tư; chưa có ảnh thì ô xám.
-pub fn hinh(v: &VatTu, co: &'static str) -> AnyView {
+/// Ảnh của vật tư, cao bằng dòng; chưa có ảnh thì ô xám.
+pub fn hinh(v: &VatTu, xem: XemNhanh, lop: &'static str) -> AnyView {
     match &v.anh {
-        Some(a) => view! { <img src=anh_url(a) alt=v.ten.clone() loading="lazy" class=format!("{co} shrink-0 rounded-md border border-ui-line object-cover") /> }.into_any(),
-        None => view! { <span class=format!("{co} block shrink-0 rounded-md bg-ui-chip-soft") aria-hidden="true"></span> }.into_any(),
+        Some(a) => view! { <AnhDong anh=vec![AnhMuc { url: anh_url(a), ten: v.ten.clone(), nhan: None }] xem lop /> }.into_any(),
+        None => view! { <span class=format!("{lop} block shrink-0 rounded-lg bg-ui-chip-soft") aria-hidden="true"></span> }.into_any(),
     }
 }

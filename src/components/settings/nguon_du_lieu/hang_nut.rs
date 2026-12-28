@@ -85,7 +85,7 @@ pub(super) fn HangNutApp(
                             // Bấm thường: chuyển trang trong ứng dụng (giữ Back/F5); Ctrl/Cmd/chuột giữa vẫn mở tab mới như link
                             if ev.button() == 0 && !(ev.ctrl_key() || ev.meta_key() || ev.shift_key() || ev.alt_key()) {
                                 ev.prevent_default();
-                                navigate(&target, Default::default());
+                                navigate(&target, leptos_router::NavigateOptions { scroll: false, ..Default::default() });
                             }
                         }
                     >

@@ -89,39 +89,28 @@ pub fn AppsPanel() -> impl IntoView {
                     <NutAnHien mo=mo_quyen />
                 </div>
                 <div class="flex flex-col gap-2.5" class:hidden=move || !mo_quyen.get()>
+                    // Đọc bằng `.get()`, không `Suspend`: một lần lưu nạp lại nhiều Resource, `Suspend` chạy chồng nhau để lại
+                    // bản dựng cũ, bấm vào là treo (read.md L071)
                     <Transition fallback=move || view! { <DauTrang accounts=Vec::new() person=person /> }>
-                        {move || Suspend::new(async move {
-                            let data = scope.await;
-                            view! { <DauTrang accounts=data.accounts person=person /> }
-                        })}
+                        {move || scope.get().map(|data| view! { <DauTrang accounts=data.accounts person=person /> })}
                     </Transition>
                     <Transition fallback=|| ()>
-                        {move || Suspend::new(async move {
-                            let keys = preview.await;
-                            match keys {
-                                Ok(Some(keys)) => {
-                                    let items = list.await;
-                                    let data = scope.await;
-                                    match items {
-                                        Ok(items) => view! { <XemThu apps=items scope=data person=person keys=keys /> }.into_any(),
-                                        Err(_) => ().into_any(),
-                                    }
-                                }
-                                Ok(None) => ().into_any(),
-                                Err(e) => view! { <ErrorNotice title="Không xem thử được." message=crate::components::ui::err_text(&e) /> }.into_any(),
+                        {move || match preview.get()? {
+                            Ok(None) => None,
+                            Ok(Some(keys)) => {
+                                let items = list.get()?.ok()?;
+                                Some(view! { <XemThu apps=items scope=scope.get()? person=person keys=keys /> }.into_any())
                             }
-                        })}
+                            Err(e) => Some(view! { <ErrorNotice title="Không xem thử được." message=crate::components::ui::err_text(&e) /> }.into_any()),
+                        }}
                     </Transition>
                     <Transition fallback=|| view! { <TableSkeleton /> }>
                         {move || {
                             let tab = o_from_search(&search.get());
-                            Suspend::new(async move {
-                                let items = list.await;
-                                let data = scope.await;
-                                match items {
-                                    Ok(items) => view! { <NoiDung tab=tab items=items scope=data actions=actions /> }.into_any(),
-                                    Err(e) => view! { <ErrorNotice title="Không tải được danh sách ứng dụng." message=crate::components::ui::err_text(&e) /> }.into_any(),
-                                }
+                            let (items, data) = (list.get(), scope.get());
+                            Some(match items? {
+                                Ok(items) => view! { <NoiDung tab=tab items=items scope=data? actions=actions /> }.into_any(),
+                                Err(e) => view! { <ErrorNotice title="Không tải được danh sách ứng dụng." message=crate::components::ui::err_text(&e) /> }.into_any(),
                             })
                         }}
                     </Transition>

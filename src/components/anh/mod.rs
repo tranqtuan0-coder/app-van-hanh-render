@@ -7,6 +7,7 @@
 //! - `OThemAnh`, `ODangXuLy`: ô thêm ảnh, ô đang xử lý, dùng riêng ở chỗ chọn là gửi luôn.
 //! - `AnhKhung`: ảnh trong khung, có dấu chờ và chữ thay thế khi lỗi.
 //! - `DaiAnh`: dải ảnh nhỏ (đã lưu trên server), bấm/rê chuột để phóng to.
+//! - `XemNhanh` + `KhungXemNhanh` + `AnhDong`: ảnh trong danh sách, cao bằng dòng; rê chuột vào dòng hiện ảnh lớn, bấm thì phóng to.
 //! - `AnhNho` + `AnhPhongTo` + `PhongTo`: phần phóng to, dùng riêng khi cần ghép ảnh nhỏ vào chỗ khác.
 
 mod chon;
@@ -26,7 +27,7 @@ pub use nen::{Picked, Tep};
 #[cfg(feature = "hydrate")]
 pub use nen::ve as ve_anh;
 pub use phong_to::{AnhNho, AnhPhongTo, PhongTo};
-pub use xem_nhanh::{KhungXemNhanh, XemNhanh};
+pub use xem_nhanh::{AnhDong, KhungXemNhanh, XemNhanh, ANH_KIN_O, TD_ANH};
 
 /// Cỡ chung của ảnh nhỏ và ô thêm ảnh.
 pub const CO_ANH: &str = "size-24";

@@ -9,6 +9,7 @@ use crate::components::toast::Toasts;
 use crate::components::ui::{giu_loc, loc_dau, use_period_query, ExportButtons, PeriodSelect};
 use super::chung::{GHOST_BTN, PRIMARY_BTN};
 use super::the_phieu::RepairRow;
+use crate::components::anh::{KhungXemNhanh, XemNhanh};
 use super::bao_sua::ReportModal;
 use super::chi_tiet::DetailModal;
 use super::thao_tac::{CardAction, CardActionHost};
@@ -85,6 +86,7 @@ pub fn SuaChuaPage() -> impl IntoView {
         },
     );
     let toasts = expect_context::<Toasts>();
+    let xem = XemNhanh::new();
     let busy = RwSignal::new(false);
     let changed = Callback::new(move |_: ()| refresh.update(|n| *n += 1));
 
@@ -181,6 +183,7 @@ pub fn SuaChuaPage() -> impl IntoView {
             </div>
         </div>
 
+        <KhungXemNhanh xem />
         <Transition fallback=|| view! { <TableSkeleton /> }>
             {move || rows.get().map(|result| match result {
                 Err(e) => view! { <ErrorNotice title="Không tải được danh sách sửa chữa." message=crate::components::ui::err_text(&e) /> }.into_any(),
@@ -193,7 +196,7 @@ pub fn SuaChuaPage() -> impl IntoView {
                     } else {
                         view! {
                             <div class="space-y-2.5">
-                                {data.items.into_iter().map(|it| view! { <RepairRow item=it detail=detail action=action busy=busy changed=changed toasts=toasts /> }).collect_view()}
+                                {data.items.into_iter().map(|it| view! { <RepairRow item=it detail=detail action=action busy=busy changed=changed toasts=toasts xem=xem /> }).collect_view()}
                             </div>
                         }.into_any()
                     };

@@ -102,7 +102,7 @@ Khi thêm ứng dụng mới:
 - **Chuyển động 3D** (`public/xem/mua/canh3d.js`): cảnh trong ảnh tự động ("cảnh động mới được nhé"): mây trôi, cây và cờ lay, đèn lồng đung đưa, nước gợn, thuyền bập bềnh; chỗ gần, chỗ xa dịch khác nhau; đèn đêm lấp lánh; sương trôi; pháo hoa nổ, tàn rủ xuống; búp sen bung từng cánh; mai, đào nở rồi rơi; hình rơi xoay 3D. Máy đặt "giảm chuyển động" hoặc không có WebGL thì hiện ảnh tĩnh.
 - Trang bảng, form không có ảnh, chỉ đổi tông nền. Hình không chặn thao tác (`pointer-events: none`).
 - Trang Tổng quan của ứng dụng mới dùng `overview_page` và đường dẫn kết thúc bằng `/tong-quan` thì tự có, không phải làm thêm.
-- Admin: Cài đặt › Cài đặt giao diện › Giao diện theo mùa: công tắc cho cả app; từng ngày lễ đổi được ngày, hiệu ứng, câu chúc, ảnh nền, Xem thử 8 giây; dòng **Ngày thường** tắt riêng được; **+ Thêm ngày lễ** (tối đa 50, lặp hằng năm hoặc một lần), xóa được ngày tự thêm, mùa có sẵn chỉ tắt. Mọi thay đổi có trong Nhật ký.
+- Admin: Cài đặt › Cài đặt giao diện › Giao diện theo mùa: công tắc cho cả app; hàng ô chọn luôn hiện gồm **Tất cả** và từng loại, bấm là lưu ngay (người dùng 29/12/2026: "chổ chọn tất cả giao diện, chổ tắt từng loại giao diện"); từng ngày lễ đổi được ngày, hiệu ứng, câu chúc, ảnh nền, Xem thử 8 giây; dòng **Ngày thường** tắt riêng được; **+ Thêm ngày lễ** (tối đa 50, lặp hằng năm hoặc một lần), xóa được ngày tự thêm, mùa có sẵn chỉ tắt. Mọi thay đổi có trong Nhật ký.
 - Mỗi người tự tắt ở Cài đặt › Tài khoản của tôi.
 - Tết, Giỗ Tổ, Vu Lan, Trung thu: app tự tính ngày âm lịch (`src/api/am_lich.rs`). Admin nhập ngày riêng thì dùng ngày đó, qua ngày rồi thì tự tính lại. Trùng ngày thì ngày tự thêm được ưu tiên.
 
@@ -137,6 +137,13 @@ Người làm tự chọn, người dùng đã xem ảnh và chốt cả bản n
 - Danh sách thiết bị: rê chuột vào dòng thì hiện ảnh, bấm chỗ nào trên dòng cũng mở chi tiết.
 - Ứng dụng có Tổng quan thì mở Tổng quan trước. Có test giữ ở `components::nav`.
 - Tính năng mới, dữ liệu mới phải có bong bóng. Cách làm: `quan-tri.md`, mục Bong bóng thông báo.
+
+## Ảnh trong danh sách, con trỏ khi kéo (người dùng, 29/12/2026)
+
+- Danh sách nào có ảnh thì hiện **ảnh thật cao bằng dòng**, không ghi "📷 1", không dùng nút nhỏ. Ảnh không làm dòng cao thêm. Rê chuột vào dòng hiện ảnh lớn; bấm hoặc chạm vào ảnh thì phóng to, nhiều ảnh thì ghi số ở góc. Dùng `AnhDong`, `XemNhanh`, `KhungXemNhanh` (`src/components/anh/`), không viết riêng từng trang. Dòng có ô đang gõ (Kiểm kê): chỉ hiện khi rê vào ảnh hoặc tên (điểm tự chọn).
+- Chỗ kéo thả: rê vào là **bàn tay mở** (`cursor-tay-mo`), giữ chuột là **bàn tay nắm** (`cursor-tay-nam`), trắng viền đen giống bàn tay của con trỏ (hình Phosphor Icons, MIT). Không dùng `draggable` của trình duyệt vì lúc kéo không đổi được con trỏ. Góc để đổi cỡ giữ mũi tên hai đầu.
+- Nút bị ẩn vì thiếu cài đặt thì hiện lý do ở đúng chỗ đó; người sửa được thì có đường tới Cài đặt.
+- **Lưu, bật tắt, đổi thứ tự, chọn tab con: không tải lại cả trang, không nhảy lên đầu, khung đang mở vẫn mở**, ô khác đang sửa dở không mất. Link trong cùng trang đặt `scroll=false`; danh sách sắp xếp được dùng `<For>` theo khóa; không gọi `hard_navigate` để làm mới dữ liệu.
 
 ## Tiến độ khi lưu lâu (người dùng, 26/12/2026)
 

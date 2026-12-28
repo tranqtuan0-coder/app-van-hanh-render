@@ -30,7 +30,7 @@ pub(super) fn OLichTiec(
                 </div>
                 <NhomNguon
                     kind="banquet"
-                    title="Lịch tiệc (Google Sheet)"
+                    title=Some("Lịch tiệc (Google Sheet)")
                     items=items
                     share=share
                     keys_failed=keys_failed

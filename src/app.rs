@@ -59,7 +59,7 @@ pub fn shell(options: LeptosOptions) -> impl IntoView {
                 // Trình xem file trong app (PDF, ảnh, Word, bảng tính); thư viện nạp khi cần
                 <link rel="stylesheet" href="/xem/xem.css"/>
                 // Tên, logo, màu Admin đặt ở Cài đặt giao diện: trình duyệt đọc trước khi dựng trang (`giao_dien::nap_tu_trang`)
-                <style inner_html=crate::giao_dien::dang().css()></style>
+                <style id="mau-rieng" inner_html=crate::giao_dien::dang().css()></style>
                 <script type="application/json" id="giao-dien" inner_html=crate::giao_dien::dang().nhung(da_vao())></script>
                 <script src="/xem/xem.js" defer=""></script>
             </head>
@@ -95,7 +95,7 @@ pub fn App() -> impl IntoView {
     let (is_routing, set_is_routing) = signal(false);
 
     view! {
-        <Title text=ten_app()/>
+        <Title text=move || { crate::giao_dien::theo_doi(); ten_app() }/>
 
         <Router set_is_routing>
             // Thanh tiến trình mảnh ở mép trên + vòng tròn xoay ở góc phải dưới khi chờ lâu

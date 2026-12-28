@@ -1,9 +1,9 @@
 //! Khung "Giao diện theo mùa" ở Cài đặt giao diện (chỉ Admin): công tắc cho cả app, từng ngày lễ, thêm ngày lễ mới.
-//! Mở trang thì thu gọn. Công tắc lưu ngay; sửa một dòng thì bấm Lưu của dòng đó (chỉ sáng khi có thay đổi).
+//! Mở trang thì thu gọn, riêng hàng chọn loại ("Tất cả", từng loại) luôn hiện. Công tắc và ô chọn lưu ngay; sửa một dòng thì bấm Lưu của dòng đó (chỉ sáng khi có thay đổi).
 
 use leptos::prelude::*;
 
-use crate::api::mua::{auto_range, clean, md_from_text, md_to_text, mua_bat_chung, mua_cai_dat, mua_luu, mua_xoa, SeasonSetting, SeasonSettings, SHAPES, TEXT_MAX};
+use crate::api::mua::{auto_range, clean, md_from_text, md_to_text, mua_bat_chung, mua_bat_loai, mua_cai_dat, mua_luu, mua_xoa, SeasonSetting, SeasonSettings, SHAPES, TEXT_MAX};
 use crate::api::{am_lich, mua_canh::SCENES};
 use crate::components::mua::SeasonContext;
 use crate::components::toast::Toasts;
@@ -61,7 +61,32 @@ fn Khung(s: SeasonSettings, open: RwSignal<bool>, version: RwSignal<u32>) -> imp
             let _ = busy.try_set(false);
         });
     });
-    let rows = StoredValue::new(s.list);
+    // Bật tắt từng loại: dùng chung giữa hàng ô chọn và các dòng, đổi xong không dựng lại khung (dòng đang sửa dở còn nguyên)
+    let rows = StoredValue::new(s.list.into_iter().map(|r| (RwSignal::new(r.on), r)).collect::<Vec<_>>());
+    let bat_loai = move |chon: Vec<usize>, bat: bool| {
+        let ds = rows.with_value(|v| chon.into_iter().map(|i| (v[i].0, v[i].1.key.clone())).filter(|x| x.0.get_untracked() != bat).collect::<Vec<_>>());
+        ds.iter().for_each(|x| x.0.set(bat));
+        busy.set(true);
+        leptos::task::spawn_local(async move {
+            match mua_bat_loai(ds.iter().map(|x| x.1.clone()).collect(), bat).await {
+                Ok(()) => {
+                    ctx.now.refetch();
+                }
+                Err(e) => {
+                    ds.iter().for_each(|x| { let _ = x.0.try_set(!bat); });
+                    toasts.push(false, err_text(&e));
+                }
+            }
+            let _ = busy.try_set(false);
+        });
+    };
+    let tat_ca = Memo::new(move |_| rows.with_value(|v| v.iter().all(|r| r.0.get())));
+    let o_chon = move |ten: String, dam: bool, co: Signal<bool>, bam: Callback<bool>| view! {
+        <label class=format!("inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-full border border-ui-line-strong bg-ui-surface px-3 text-[0.8125rem] text-ui-ink {}", if dam { "font-bold" } else { "" })>
+            <input type="checkbox" class="m-0 size-4 accent-ui-accent-2" checked=co.get_untracked() prop:checked=move || co.get() disabled=move || busy.get() on:change=move |ev| bam.run(event_target_checked(&ev)) />
+            {ten}
+        </label>
+    };
     let blank = SeasonSetting { key: String::new(), name: String::new(), yearly: true, shape: "sao".into(), on: true, from: String::new(), to: String::new(), text: String::new(), scene: String::new() };
     view! {
         <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
@@ -75,13 +100,17 @@ fn Khung(s: SeasonSettings, open: RwSignal<bool>, version: RwSignal<u32>) -> imp
                 <NutAnHien mo=open />
             </div>
         </div>
+        <div class="mt-3 flex flex-wrap gap-2" class:opacity-50=move || !on.get() data-testid="chon-loai">
+            {o_chon("Tất cả".into(), true, tat_ca.into(), Callback::new(move |b| bat_loai((0..rows.with_value(Vec::len)).collect(), b)))}
+            {rows.with_value(|v| v.iter().enumerate().map(|(i, (co, r))| o_chon(r.name.clone(), false, (*co).into(), Callback::new(move |b| bat_loai(vec![i], b)))).collect_view())}
+        </div>
         {move || open.get().then(|| view! {
             <div class="mt-3 flex flex-col gap-2 border-t border-ui-line-soft pt-3">
-                {rows.get_value().into_iter().map(|r| view! { <Dong saved=r changed=changed on_cancel=None /> }).collect_view()}
+                {rows.get_value().into_iter().map(|(on, r)| view! { <Dong saved=r on changed=changed on_cancel=None /> }).collect_view()}
                 {
                     let blank = blank.clone();
                     move || if adding.get() {
-                        view! { <Dong saved=blank.clone() changed=changed on_cancel=Some(Callback::new(move |_| adding.set(false))) /> }.into_any()
+                        view! { <Dong saved=blank.clone() on=RwSignal::new(true) changed=changed on_cancel=Some(Callback::new(move |_| adding.set(false))) /> }.into_any()
                     } else {
                         view! {
                             <button type="button" class=format!("{BTN} {BTN_PLAIN} w-full md:w-fit") on:click=move |_| adding.set(true)>"+ Thêm ngày lễ"</button>
@@ -111,7 +140,7 @@ fn ngay_mung_1(today: &str) -> Option<String> {
 
 /// Một ngày lễ. `on_cancel` có giá trị = đang thêm ngày mới.
 #[component]
-fn Dong(saved: SeasonSetting, changed: Callback<()>, on_cancel: Option<Callback<()>>) -> impl IntoView {
+fn Dong(saved: SeasonSetting, on: RwSignal<bool>, changed: Callback<()>, on_cancel: Option<Callback<()>>) -> impl IntoView {
     let toasts = expect_context::<Toasts>();
     let ctx = expect_context::<SeasonContext>();
     let is_new = on_cancel.is_some();
@@ -119,7 +148,6 @@ fn Dong(saved: SeasonSetting, changed: Callback<()>, on_cancel: Option<Callback<
     let show = |yearly: bool, d: &str| if yearly { md_to_text(d) } else { d.to_string() };
     let name = RwSignal::new(saved.name.clone());
     let yearly = RwSignal::new(saved.yearly);
-    let on = RwSignal::new(saved.on);
     let from = RwSignal::new(show(saved.yearly, &saved.from));
     let to = RwSignal::new(show(saved.yearly, &saved.to));
     let shape = RwSignal::new(saved.shape.clone());
@@ -127,13 +155,16 @@ fn Dong(saved: SeasonSetting, changed: Callback<()>, on_cancel: Option<Callback<
     let scene = RwSignal::new(saved.scene.clone());
     let busy = RwSignal::new(false);
     let asking = RwSignal::new(false);
-    let saved = StoredValue::new(saved);
+    let saved = RwSignal::new(saved);
     // Ngày gõ sai thì để rỗng: `clean` báo lỗi
     let current = move || {
         let day = |s: RwSignal<String>| if yearly.get() { md_from_text(&s.get()).unwrap_or_default() } else { s.get() };
-        SeasonSetting { key: saved.with_value(|s| s.key.clone()), name: name.get(), yearly: yearly.get(), shape: shape.get(), on: on.get(), from: day(from), to: day(to), text: text.get(), scene: scene.get() }
+        SeasonSetting { key: saved.with(|s| s.key.clone()), name: name.get(), yearly: yearly.get(), shape: shape.get(), on: on.get(), from: day(from), to: day(to), text: text.get(), scene: scene.get() }
     };
-    let dirty = move || is_new || saved.with_value(|s| *s != current());
+    let dirty = move || {
+        let c = current();
+        is_new || saved.with(|s| c != SeasonSetting { on: c.on, ..s.clone() })
+    };
     let done = move |ok: Result<(), ServerFnError>, msg: String| {
         match ok {
             Ok(()) => {
@@ -153,14 +184,24 @@ fn Dong(saved: SeasonSetting, changed: Callback<()>, on_cancel: Option<Callback<
             busy.set(true);
             leptos::task::spawn_local(async move {
                 let msg = format!("Đã lưu: {}.", row.name);
-                done(mua_luu(row).await, msg);
+                let r = mua_luu(row.clone()).await;
+                if is_new || r.is_err() {
+                    return done(r, msg);
+                }
+                // Dòng có sẵn: giữ nguyên danh sách, các dòng khác đang sửa dở không mất
+                let _ = name.try_set(row.name.clone());
+                let _ = text.try_set(row.text.clone());
+                let _ = saved.try_set(row);
+                toasts.push(true, msg);
+                ctx.now.refetch();
+                let _ = busy.try_set(false);
             });
         }
     };
     let remove = move |_| {
         busy.set(true);
         leptos::task::spawn_local(async move {
-            let (key, name) = saved.with_value(|s| (s.key.clone(), s.name.clone()));
+            let (key, name) = saved.with_untracked(|s| (s.key.clone(), s.name.clone()));
             done(mua_xoa(key).await, format!("Đã xóa: {name}."));
         });
     };
@@ -198,7 +239,6 @@ fn Dong(saved: SeasonSetting, changed: Callback<()>, on_cancel: Option<Callback<
         >
             <div class="col-span-2 flex min-w-0 flex-col gap-1 lg:col-span-1">
                 <div class="flex items-center gap-2">
-                    <CongTac on=on busy=busy on_click=Callback::new(move |_| on.update(|o| *o = !*o)) label="Bật ngày lễ này" />
                     {if own {
                         view! { <input type="text" aria-label="Tên ngày lễ" placeholder="Tên ngày lễ" maxlength=TEXT_MAX class=FIELD prop:value=move || name.get() on:input=move |ev| name.set(event_target_value(&ev)) /> }.into_any()
                     } else {

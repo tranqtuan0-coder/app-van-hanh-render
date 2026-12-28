@@ -8,7 +8,7 @@ use crate::api::quet_qr::dang_nhap;
 use crate::components::anh::{gui_ben, AnhChon, AnhForm, HangGuiAnh};
 use crate::components::ui::{err_text, DateInput};
 use crate::tool::kieu_form::*;
-use crate::tool::quet::{quet_gui_form, quet_mo_form};
+use crate::tool::quet::{quet_du_lieu_form, quet_gui_form, quet_mo_form};
 
 const NHAN: &str = "text-sm font-semibold text-ui-ink";
 const O: &str = "min-h-11 w-full rounded-[10px] border border-ui-line-strong bg-ui-surface px-3 text-base text-ui-ink";
@@ -24,12 +24,14 @@ pub(super) struct Dien {
     pub loi: RwSignal<BTreeMap<String, String>>,
     /// Chữ trên nút khi đang gửi; trống = không gửi
     pub dang: RwSignal<String>,
+    /// Dữ liệu của các ô `cho`; `None` = đang lấy
+    pub sau: RwSignal<Option<Vec<OMo>>>,
 }
 
 impl Dien {
     pub fn moi(o: &[OMo]) -> Self {
         let anh = o.iter().filter(|x| x.o.loai == LoaiO::Anh).map(|x| (x.o.ma.clone(), AnhForm::new())).collect();
-        Dien { gt: RwSignal::default(), anh: StoredValue::new(anh), loi: RwSignal::default(), dang: RwSignal::default() }
+        Dien { gt: RwSignal::default(), anh: StoredValue::new(anh), loi: RwSignal::default(), dang: RwSignal::default(), sau: RwSignal::new(None) }
     }
     fn dat(self, ma: &str, v: String) {
         self.gt.update(|g| { g.insert(ma.to_string(), v); });
@@ -60,27 +62,43 @@ pub(super) fn cac_o(o: Vec<OMo>, d: Dien) -> impl IntoView {
     o.into_iter().map(|x| mot_o(x, d)).collect_view()
 }
 
-fn mot_o(x: OMo, d: Dien) -> AnyView {
-    let OMo { o, gia_tri, dong, loi } = x;
-    let ma = StoredValue::new(o.ma.clone());
-    let (id, tid) = (format!("form-{}", o.ma), format!("o-{}", o.ma));
-    if !o.loai.la_nhap() {
-        let noi_dung = if !loi.is_empty() {
-            view! { <p class="m-0 text-sm text-ui-late-ink">{loi}</p> }.into_any()
-        } else if o.loai == LoaiO::Hien {
-            view! { <p class="m-0 whitespace-pre-line break-words text-base text-ui-ink">{if gia_tri.is_empty() { "—".to_string() } else { gia_tri }}</p> }.into_any()
-        } else if dong.is_empty() {
-            view! { <p class="m-0 text-sm text-ui-muted">"Chưa có dòng nào."</p> }.into_any()
-        } else {
-            view! {
-                <div class="overflow-x-auto"><table class="w-full border-separate border-spacing-0 text-sm">
-                    <thead><tr>{o.cot_ls.iter().map(|c| view! { <th class="whitespace-nowrap border-b border-ui-line px-1.5 py-1 text-left text-xs font-semibold text-ui-muted">{c.clone()}</th> }).collect_view()}</tr></thead>
-                    <tbody>{dong.into_iter().map(|r| view! { <tr>{r.into_iter().map(|v| view! { <td class="break-words border-b border-ui-line-soft px-1.5 py-1.5 align-top text-ui-ink">{v}</td> }).collect_view()}</tr> }).collect_view()}</tbody>
-                </table></div>
-            }.into_any()
-        };
-        return view! { <div class="flex flex-col gap-0.5 rounded-[10px] bg-ui-chip-soft px-3 py-2" data-testid=tid><span class="text-xs font-semibold text-ui-ink-3">{o.ten}</span>{noi_dung}</div> }.into_any();
+/// Phần chữ của ô Hiện dữ liệu, Bảng lịch sử.
+fn noi_dung(x: OMo) -> AnyView {
+    let OMo { o, gia_tri, dong, loi, .. } = x;
+    if !loi.is_empty() {
+        return view! { <p class="m-0 text-sm text-ui-late-ink">{loi}</p> }.into_any();
     }
+    if o.loai == LoaiO::Hien {
+        return view! { <p class="m-0 whitespace-pre-line break-words text-base text-ui-ink">{if gia_tri.is_empty() { "—".to_string() } else { gia_tri }}</p> }.into_any();
+    }
+    if dong.is_empty() {
+        return view! { <p class="m-0 text-sm text-ui-muted">"Chưa có dòng nào."</p> }.into_any();
+    }
+    view! {
+        <div class="overflow-x-auto"><table class="w-full border-separate border-spacing-0 text-sm">
+            <thead><tr>{o.cot_ls.iter().map(|c| view! { <th class="whitespace-nowrap border-b border-ui-line px-1.5 py-1 text-left text-xs font-semibold text-ui-muted">{c.clone()}</th> }).collect_view()}</tr></thead>
+            <tbody>{dong.into_iter().map(|r| view! { <tr>{r.into_iter().map(|v| view! { <td class="break-words border-b border-ui-line-soft px-1.5 py-1.5 align-top text-ui-ink">{v}</td> }).collect_view()}</tr> }).collect_view()}</tbody>
+        </table></div>
+    }.into_any()
+}
+
+fn mot_o(x: OMo, d: Dien) -> AnyView {
+    let (id, tid) = (format!("form-{}", x.o.ma), format!("o-{}", x.o.ma));
+    if !x.o.loai.la_nhap() {
+        let ten = x.o.ten.clone();
+        let than = if x.cho {
+            let ma = x.o.ma;
+            (move || match d.sau.get() {
+                None => view! { <p class="m-0 text-sm text-ui-muted" role="status">"Đang lấy dữ liệu…"</p> }.into_any(),
+                Some(ds) => noi_dung(ds.into_iter().find(|o| o.o.ma == ma).unwrap_or_else(|| OMo { loi: "Chưa đọc được dữ liệu.".into(), ..Default::default() })),
+            }).into_any()
+        } else {
+            noi_dung(x)
+        };
+        return view! { <div class="flex flex-col gap-0.5 rounded-[10px] bg-ui-chip-soft px-3 py-2" data-testid=tid><span class="text-xs font-semibold text-ui-ink-3">{ten}</span>{than}</div> }.into_any();
+    }
+    let o = x.o;
+    let ma = StoredValue::new(o.ma.clone());
     let lay = move || ma.with_value(|m| d.gt.with(|g| g.get(m).cloned().unwrap_or_default()));
     let dat = move |v: String| ma.with_value(|m| d.dat(m, v));
     let sao = o.bat_buoc.then(|| view! { <span class="text-ui-late-ink" aria-label="bắt buộc">" *"</span> });
@@ -164,6 +182,13 @@ pub fn DienForm(mau: String, ma: String, form: String, ve: String) -> impl IntoV
 #[component]
 fn Khung(m: MoForm, khoa: StoredValue<(String, String, String)>, ve: StoredValue<String>) -> impl IntoView {
     let d = Dien::moi(&m.o);
+    if m.o.iter().any(|x| x.cho) {
+        let (a, b, c) = khoa.get_value();
+        leptos::task::spawn_local(async move {
+            let ds = quet_du_lieu_form(a, b, c).await.unwrap_or_default();
+            let _ = d.sau.try_set(Some(ds));
+        });
+    }
     let hang = expect_context::<HangGuiAnh>();
     let (bao, dang, xong) = (RwSignal::new(String::new()), d.dang, RwSignal::new(None::<(String, usize)>));
     let ds = StoredValue::new(m.o.iter().map(|x| x.o.clone()).collect::<Vec<_>>());
@@ -236,7 +261,7 @@ fn Khung(m: MoForm, khoa: StoredValue<(String, String, String)>, ve: StoredValue
                     let m = if d.loi.with(|l| !l.is_empty()) { "Còn ô chưa đúng.".to_string() } else { bao.get() };
                     (!m.is_empty()).then(|| view! { <p class=LOI role="alert" data-testid="loi-gui">{m}</p> })
                 }}
-                {move || dang.with(String::is_empty).then(|| view! { <a class=NUT_2 href=ve.get_value() rel="external">"‹ Danh sách form"</a> })}
+                {move || dang.with(String::is_empty).then(|| view! { <a class=NUT_2 href=ve.get_value()>"‹ Danh sách form"</a> })}
             </form>
         }>
             <div class="flex flex-col gap-3" data-testid="da-gui">
@@ -245,7 +270,7 @@ fn Khung(m: MoForm, khoa: StoredValue<(String, String, String)>, ve: StoredValue
                     <p class="m-0 mt-1 text-sm">{move || format!("{} · {}", ten_form.get_value(), xong.get().map(|x| x.0).unwrap_or_default())}</p>
                 </div>
                 {move || xong.get().filter(|x| x.1 > 0).map(|x| view! { <p class=LOI role="alert">{format!("{} ảnh chưa gửi được. Nội dung khác đã lưu.", x.1)}</p> })}
-                <a class=NUT href=ve.get_value() rel="external">{format!("Về danh sách form của {}", ma.get_value())}</a>
+                <a class=NUT href=ve.get_value()>{format!("Về danh sách form của {}", ma.get_value())}</a>
             </div>
         </Show>
     }

@@ -154,6 +154,7 @@ pub struct AnhVe {
 
 impl AnhVe {
     /// Phần cắt mỗi bên (ngang, dọc), theo tỷ lệ của ảnh gốc.
+    #[cfg(feature = "ssr")]
     pub fn cat(&self) -> (f64, f64) {
         let (anh, khung) = (self.rong as f64 / self.cao as f64, self.o.w / self.o.h);
         if anh > khung { ((1.0 - khung / anh) / 2.0, 0.0) } else { (0.0, (1.0 - anh / khung) / 2.0) }

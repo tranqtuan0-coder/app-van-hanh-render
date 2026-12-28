@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use leptos::prelude::*;
 
-use super::kieu_form::{KetGui, MoForm};
+use super::kieu_form::{KetGui, MoForm, OMo};
 
 #[cfg(feature = "ssr")]
 async fn nguoi_quet() -> Result<Option<crate::server::auth::users::AuthUser>, ServerFnError> {
@@ -21,7 +21,24 @@ fn loi_db(e: sqlx::Error) -> ServerFnError {
 #[server]
 pub async fn quet_mo_form(mau: String, ma: String, form: String) -> Result<MoForm, ServerFnError> {
     let me = nguoi_quet().await?;
-    crate::server::ma_qr::form_gui::mo(crate::server::db::pool(), me.as_ref(), &mau, &ma, &form).await.map_err(loi_db)
+    let pool = crate::server::db::pool();
+    let m = crate::server::ma_qr::form_gui::mo(pool, me.as_ref(), &mau, &ma, &form).await.map_err(loi_db)?;
+    // Đọc nguồn ngay từ bây giờ, lúc trang gọi `quet_du_lieu_form` thì đã có hoặc gần xong
+    if m.o.iter().any(|o| o.cho) {
+        tokio::spawn(async move {
+            if let Err(e) = crate::server::ma_qr::form_gui::du_lieu(pool, me.as_ref(), &mau, &ma, &form).await {
+                tracing::warn!("đọc trước nguồn của form mã QR: {e}");
+            }
+        });
+    }
+    Ok(m)
+}
+
+/// Dữ liệu của các ô còn `cho` khi mở form.
+#[server]
+pub async fn quet_du_lieu_form(mau: String, ma: String, form: String) -> Result<Vec<OMo>, ServerFnError> {
+    let me = nguoi_quet().await?;
+    crate::server::ma_qr::form_gui::du_lieu(crate::server::db::pool(), me.as_ref(), &mau, &ma, &form).await.map_err(loi_db)
 }
 
 #[server(input = server_fn::codec::Json)]

@@ -1,6 +1,6 @@
 //! Bước 3: thứ tự slide, thêm, bỏ, đổi nội dung từng slide.
 
-use leptos::prelude::*;
+use leptos::{ev::PointerEvent, prelude::*};
 
 use super::anh::HopAnh;
 use super::chung::*;
@@ -38,7 +38,7 @@ pub fn BuocNoiDung(soan: Soan) -> impl IntoView {
 #[component]
 pub fn DsSlide(soan: Soan) -> impl IntoView {
     let ids = Memo::new(move |_| soan.noi.with(|n| n.slide.iter().map(|s| s.id).collect::<Vec<_>>()));
-    let keo = RwSignal::new(None::<u32>);
+    let keo = RwSignal::new(None::<(u32, Option<u32>)>);
     let them = move |hien: Hien, kieu: Option<u8>| {
         let chon = soan.chon.get_untracked();
         // Slide theo nhóm cần bộ số có cột chữ gộp được; slide theo ngày cần cột ngày
@@ -116,25 +116,77 @@ pub fn DsSlide(soan: Soan) -> impl IntoView {
     }
 }
 
+/// Giữ con trỏ trong lúc kéo, để bàn tay nắm không đổi khi đi qua slide khác.
+fn giu(_e: &PointerEvent) {
+    #[cfg(feature = "hydrate")]
+    if let Some(t) = _e.current_target().and_then(|t| leptos::wasm_bindgen::JsCast::dyn_into::<web_sys::Element>(t).ok()) {
+        let _ = t.set_pointer_capture(_e.pointer_id());
+    }
+}
+
+/// Slide đang nằm dưới con trỏ; cuộn theo để kéo được tới slide ngoài khung.
+fn slide_o(_e: &PointerEvent) -> Option<u32> {
+    #[cfg(feature = "hydrate")]
+    {
+        let o = document().element_from_point(_e.client_x() as f32, _e.client_y() as f32)?.closest("[data-slide]").ok()??;
+        if let Some(khung) = o.closest("section").ok().flatten() {
+            let (r, y) = (khung.get_bounding_client_rect(), _e.client_y() as f64);
+            if y > r.bottom() - 48.0 {
+                khung.set_scroll_top(khung.scroll_top() + 16);
+            } else if y < r.top() + 48.0 {
+                khung.set_scroll_top(khung.scroll_top() - 16);
+            }
+        }
+        return o.get_attribute("data-slide")?.parse().ok();
+    }
+    #[cfg(not(feature = "hydrate"))]
+    None
+}
+
 #[component]
-fn MotSlide(soan: Soan, id: u32, ids: Memo<Vec<u32>>, keo: RwSignal<Option<u32>>) -> impl IntoView {
+fn MotSlide(soan: Soan, id: u32, ids: Memo<Vec<u32>>, keo: RwSignal<Option<(u32, Option<u32>)>>) -> impl IntoView {
+    // Chỗ nhấn chuột; đi quá 6 px mới là kéo, dưới đó vẫn là bấm chọn slide
+    let tu = StoredValue::new(None::<i32>);
     let vi_tri = Memo::new(move |_| ids.with(|v| v.iter().position(|x| *x == id).unwrap_or(0)));
     let nut = "flex size-7 items-center justify-center rounded-md border border-ui-line-strong bg-ui-surface text-xs disabled:opacity-40";
     view! {
         <li
-            draggable="true"
-            class=move || format!("cursor-grab rounded-lg border-2 p-1 {}", if soan.chon.get() == id { "border-ui-accent-2" } else { "border-ui-line" })
-            on:dragstart=move |_| keo.set(Some(id))
-            on:dragover=move |e| e.prevent_default()
-            on:drop=move |e| {
-                e.prevent_default();
-                if let Some(k) = keo.get_untracked() {
-                    soan.doi_cho(k, vi_tri.get_untracked());
+            data-slide=id
+            class=move || format!("cursor-tay-mo rounded-lg border-2 p-1 active:cursor-tay-nam [&_img]:pointer-events-none {} {}", if soan.chon.get() == id { "border-ui-accent-2" } else { "border-ui-line" }, match keo.get() {
+                Some((k, _)) if k == id => "opacity-50",
+                Some((k, Some(d))) if k != id && d == id => "ring-2 ring-ui-accent-2",
+                _ => "",
+            })
+            on:pointerdown=move |e| if e.button() == 0 && e.pointer_type() == "mouse" { tu.set_value(Some(e.client_y())) }
+            on:pointermove=move |e| {
+                // Nhả chuột ở ngoài thẻ thì không nhận được pointerup
+                if e.buttons() & 1 == 0 {
+                    tu.set_value(None);
                 }
-                keo.set(None);
+                let Some(y) = tu.get_value() else { return };
+                if keo.get_untracked().is_none() {
+                    if (e.client_y() - y).abs() < 6 {
+                        return;
+                    }
+                    giu(&e);
+                }
+                let moi = Some((id, slide_o(&e)));
+                if keo.get_untracked() != moi {
+                    keo.set(moi);
+                }
             }
+            on:pointerup=move |_| {
+                tu.set_value(None);
+                if let Some((k, Some(d))) = keo.try_update(Option::take).flatten() {
+                    if let Some(toi) = ids.get_untracked().iter().position(|x| *x == d).filter(|_| d != k) {
+                        soan.doi_cho(k, toi);
+                    }
+                }
+            }
+            on:pointercancel=move |_| { tu.set_value(None); keo.set(None) }
+            on:dragstart=move |e| e.prevent_default()
         >
-            <button type="button" class="block w-full cursor-pointer text-left" on:click=move |_| soan.chon.set(id)>
+            <button type="button" class="block w-full cursor-[inherit] text-left" on:click=move |_| soan.chon.set(id)>
                 <div class=move || if soan.lay(id, |s| s.an) { "relative opacity-40" } else { "relative" }><AnhSlide soan id /></div>
                 <span class="mt-1 block truncate px-0.5 text-xs">{move || format!("{}. {}{}", vi_tri.get() + 1, if soan.lay(id, |s| s.an) { "(Ẩn) " } else { "" }, soan.lay(id, |s| s.tieu_de.clone()))}</span>
             </button>

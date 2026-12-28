@@ -21,7 +21,7 @@ pub(super) fn OUngDung(tab: AppTab, items: Vec<AppAdminItem>) -> impl IntoView {
                 "inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-ui-line-strong bg-ui-surface px-3 text-[0.8125rem] text-ui-ink md:min-h-[2.375rem] md:px-4 md:text-sm"
             };
             view! {
-                <A href=t.href() attr:class=class attr:aria-pressed=selected.to_string()>
+                <A href=t.href() scroll=false attr:class=class attr:aria-pressed=selected.to_string()>
                     {t.label()}
                     <span class="text-[0.6875rem] opacity-80 md:text-xs">{state}</span>
                 </A>

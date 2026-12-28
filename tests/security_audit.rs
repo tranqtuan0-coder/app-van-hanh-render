@@ -9,7 +9,7 @@ use std::path::PathBuf;
 const SELF_CHECKED: &[&str] = &["current_user", "xem_thu_thoat", "login", "logout", "change_password", "setup_first_password", "db_schema_warning", "am_root_admin",
     "mua_hien_tai", // công khai: trang đăng nhập cần câu chúc theo mùa; không trả dữ liệu nào của app
     // Quét mã QR: form "Không cần đăng nhập" thì người ngoài cũng mở, gửi được; form khác trả "cần đăng nhập" (pg_tests của ma_qr)
-    "quet_qr", "quet_mo_form", "quet_gui_form",
+    "quet_qr", "quet_mo_form", "quet_du_lieu_form", "quet_gui_form",
 ];
 
 /// Mọi người dùng đã đăng nhập (kể cả Viewer): chỉ ĐỌC dữ liệu.
@@ -230,6 +230,7 @@ const ADMIN: &[&str] = &[
     "mua_cai_dat",
     "mua_bat_chung",
     "mua_luu",
+    "mua_bat_loai",
     "giao_dien_cot",
     "giao_dien_luu",
     "giao_dien_logo",
@@ -406,7 +407,7 @@ fn every_server_function_is_classified_and_guarded() {
         assert!(hai.iter().all(|k| body_of(f).contains(&format!("feature_allowed(&user, \"{k}\").await"))), "{f} phải kiểm {hai:?}");
     }
     assert!(body_of("db_schema_warning").contains("require_admin().await"), "db_schema_warning chỉ được lộ cho Admin");
-    for f in ["quet_qr", "quet_mo_form", "quet_gui_form"] {
+    for f in ["quet_qr", "quet_mo_form", "quet_du_lieu_form", "quet_gui_form"] {
         assert!(body_of(f).contains("request_user()") || body_of(f).contains("nguoi_quet()"), "{f} phải biết ai đang quét");
     }
     assert!(body_of("login").contains("throttle::check"), "login phải kiểm tra khóa tạm");

@@ -18,6 +18,8 @@ pub fn QuetMaPage() -> impl IntoView {
     let (loi, cam, dang) = (RwSignal::new(String::new()), RwSignal::new(false), RwSignal::new(false));
     // Mã vừa đọc: không hỏi máy chủ liên tục khi tem còn nằm trong khung
     let vua = StoredValue::new(String::new());
+    // Chuyển trang tại chỗ, không tải lại cả app
+    let di = StoredValue::new(leptos_router::hooks::use_navigate());
     let mo = Action::new_local(move |chu: &String| {
         let chu = chu.clone();
         async move {
@@ -27,7 +29,7 @@ pub fn QuetMaPage() -> impl IntoView {
             };
             dang.set(true);
             match quet_qr(mau.clone(), ma).await.map_err(|e| err_text(&e)).and_then(|k| noi_den(&k, &mau)) {
-                Ok(toi) => crate::browser::hard_navigate(&toi),
+                Ok(toi) => di.with_value(|d| d(&toi, Default::default())),
                 Err(e) => {
                     dang.set(false);
                     loi.set(e);

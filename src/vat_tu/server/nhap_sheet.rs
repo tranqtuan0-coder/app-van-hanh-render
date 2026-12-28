@@ -556,10 +556,20 @@ pub async fn xem_tab(user: &AuthUser, links: &str) -> Vec<TepXem> {
     nhieu_bang::xem(crate::server::db::pool(), KHOA, user.id, links, |_, t, l| nhan_tab(t, l)).await
 }
 
+/// Các cột hỏi khi thêm nguồn ở mục Kiểm kê: bỏ cột của nhập, xuất; đủ cột bắt buộc mới thêm được.
+fn can_kiem_ke() -> Vec<crate::api::ghep_cot::CotCan> {
+    let mut can = crate::server::ghep_cot::cot_can(VAT_TU);
+    can.retain(|c| !["SL NHẬP", "SL XUẤT", "SỐ LƯỢNG", "NHẬP/XUẤT", "DÙNG CHO"].contains(&c.khoa.as_str()));
+    for c in &mut can {
+        c.bat_buoc = ["ID HANG", "TÊN VẬT TƯ", "SL KIỂM KÊ", "NGÀY KIỂM KÊ", "VỊ TRÍ KHO"].contains(&c.khoa.as_str());
+    }
+    can
+}
+
 /// Tab nào dùng làm nguồn đồng bộ được.
-pub async fn nguon_tab(user: &AuthUser, links: &str) -> Result<Vec<TepXem>, ServerFnError> {
+pub async fn nguon_tab(user: &AuthUser, links: &str, kiem_ke: bool) -> Result<Vec<TepXem>, ServerFnError> {
     use crate::server::xem_tab_nguon::{nguon_voi, nhan_ghep};
-    let can = crate::server::ghep_cot::cot_can(crate::api::sheet_sources::VAT_TU);
+    let can = if kiem_ke { can_kiem_ke() } else { crate::server::ghep_cot::cot_can(VAT_TU) };
     let nhan = |tab: &str, luoi: &[Vec<String>]| nhan_ghep(crate::api::sheet_sources::VAT_TU, &can, tab, luoi);
     nguon_voi(crate::server::db::pool(), user.id, crate::api::sheet_sources::VAT_TU, links, nhan).await.map_err(loi_he_thong)
 }
@@ -615,6 +625,24 @@ mod tests {
     }
     fn nay() -> chrono::NaiveDate {
         chrono::NaiveDate::from_ymd_opt(2026, 12, 26).unwrap()
+    }
+
+    /// Người dùng 29/12/2026: "Vật tư có 2 mục, 1 là danh sách, 2 là kiểm kê. Kiểu như bảo trì".
+    #[test]
+    fn them_nguon_o_muc_kiem_ke() {
+        let doc = |l: &[Vec<String>]| {
+            let t = crate::server::xem_tab_nguon::nhan_ghep(VAT_TU, &can_kiem_ke(), "Sheet1", l);
+            serde_json::from_str::<crate::api::ghep_cot::GhepXem>(&t.kem["cot"]).unwrap()
+        };
+        let g = doc(&luoi(&[&["Mã hàng", "Tên", "Số lượng", "Ngày", "Kho"], &["A1", "Bơm", "3", "01/12/2026", "B1"]]));
+        assert_eq!(g.thieu(&g.ghep), ["Số đếm"], "cột Số lượng không tự nhận là số đếm, người dùng chọn");
+        let mut ghep = g.ghep.clone();
+        crate::api::ghep_cot::chon(&mut ghep, "SL KIỂM KÊ", "Số lượng");
+        assert!(g.thieu(&ghep).is_empty());
+        assert_eq!(crate::api::sheet_sources::muc_vat_tu(&ghep, "Sheet1"), crate::api::sheet_sources::VT_KIEM_KE);
+        let l = crate::server::ghep_cot::ap(luoi(&[&["Mã hàng", "Tên", "Số lượng", "Ngày", "Kho"], &["A1", "Bơm", "3", "01/12/2026", "B1"]]), VAT_TU, 1, &ghep).unwrap();
+        let b = phan_tich("Sheet1", "VT", &l, nay()).unwrap();
+        assert_eq!((b.luot.len(), b.luot[0].viec, b.luot[0].so), (1, "KIEM", 3.0));
     }
 
     #[test]

@@ -1,10 +1,11 @@
-//! Rê chuột vào một dòng: hiện ảnh thiết bị cạnh con trỏ. Dòng chưa có ảnh thì không hiện gì. Cảm ứng không có rê chuột nên không dùng.
+//! Ảnh trong danh sách, dùng chung cho mọi thẻ: ảnh cao bằng dòng (`AnhDong`), rê chuột vào dòng thì hiện ảnh lớn cạnh con trỏ,
+//! bấm hoặc chạm vào ảnh thì phóng to. Dòng chưa có ảnh thì không hiện gì. Mỗi trang một `XemNhanh` và một `KhungXemNhanh`.
 
 use std::time::Duration;
 
-use leptos::{prelude::*, wasm_bindgen::JsValue};
+use leptos::{ev::MouseEvent, prelude::*, wasm_bindgen::JsValue};
 
-use crate::components::anh::AnhKhung;
+use super::{AnhKhung, AnhMuc, AnhPhongTo, PhongTo};
 
 /// Lướt qua nhanh thì không tải ảnh.
 const CHO: Duration = Duration::from_millis(150);
@@ -19,11 +20,14 @@ pub struct XemNhanh {
     anh: RwSignal<Option<Anh>>,
     cho: RwSignal<(i32, i32)>,
     hen: StoredValue<Option<TimeoutHandle>>,
+    /// Các ảnh của dòng vừa bấm
+    nhom: RwSignal<Vec<AnhMuc>>,
+    pt: PhongTo,
 }
 
 impl XemNhanh {
     pub fn new() -> Self {
-        let x = Self { anh: RwSignal::new(None), cho: RwSignal::new((0, 0)), hen: StoredValue::new(None) };
+        let x = Self { anh: RwSignal::new(None), cho: RwSignal::new((0, 0)), hen: StoredValue::new(None), nhom: RwSignal::new(vec![]), pt: PhongTo::new() };
         on_cleanup(move || x.huy());
         x
     }
@@ -34,10 +38,11 @@ impl XemNhanh {
         }
     }
 
-    pub fn vao(self, anh: Option<Anh>, x: i32, y: i32) {
+    /// Dòng đang chờ tải lại vẫn nhận chuột sau khi dữ liệu của nó đã hủy (L067) nên đọc bằng `try_`.
+    pub fn vao(self, anh: StoredValue<Option<Anh>>, e: &MouseEvent) {
         self.huy();
-        self.cho.set((x, y));
-        let Some(anh) = anh else { return };
+        self.di(e);
+        let Some(anh) = anh.try_get_value().flatten() else { return };
         let h = set_timeout_with_handle(
             move || {
                 let _ = self.anh.try_set(Some(anh));
@@ -47,15 +52,41 @@ impl XemNhanh {
         self.hen.set_value(h.ok());
     }
 
-    pub fn di(self, x: i32, y: i32) {
-        self.cho.set((x, y));
+    pub fn di(self, e: &MouseEvent) {
+        self.cho.set((e.client_x(), e.client_y()));
     }
 
     pub fn ra(self) {
         self.huy();
         self.anh.set(None);
     }
+
+    pub fn phong_to(self, anh: Vec<AnhMuc>) {
+        self.ra();
+        self.nhom.set(anh);
+        self.pt.mo_giu(0);
+    }
 }
+
+/// Ảnh đầu tiên của dòng, bấm thì xem mọi ảnh. `lop`: cỡ và chỗ đặt; trong bảng dùng `ANH_KIN_O`.
+#[component]
+pub fn AnhDong(anh: Vec<AnhMuc>, xem: XemNhanh, lop: &'static str) -> impl IntoView {
+    let n = anh.len();
+    anh.first().cloned().map(|dau| {
+        view! {
+            <button type="button" class=format!("block shrink-0 cursor-zoom-in overflow-hidden rounded-lg border border-ui-line-strong focus-visible:ring-2 focus-visible:ring-ui-accent-2 {lop}")
+                data-anh-dong="" aria-label=format!("Phóng to ảnh {}", dau.ten)
+                on:click=move |e| { e.stop_propagation(); xem.phong_to(anh.clone()) }>
+                <AnhKhung src=dau.url alt="" co="size-full" day=true />
+                {(n > 1).then(|| view! { <span class="absolute bottom-1 right-1 rounded-full bg-black/65 px-1.5 text-[0.6875rem] font-semibold leading-4 text-[#fff]">{n}</span> })}
+            </button>
+        }
+    })
+}
+
+/// Ô ảnh của bảng: lớp của `<td>`, và lớp của ảnh nằm kín ô đó (ảnh không làm dòng cao thêm).
+pub const TD_ANH: &str = "relative w-16 min-w-16 p-0";
+pub const ANH_KIN_O: &str = "absolute inset-x-1 inset-y-0.5";
 
 /// Góc trái trên của khung: bên phải, dưới con trỏ; hết chỗ thì lật sang trái, đẩy lên.
 fn vi_tri((x, y): (i32, i32), (w, h): (i32, i32)) -> (i32, i32) {
@@ -71,7 +102,7 @@ fn man_hinh() -> (i32, i32) {
 
 #[component]
 pub fn KhungXemNhanh(xem: XemNhanh) -> impl IntoView {
-    move || {
+    let lon = move || {
         xem.anh.get().map(|(url, ten)| {
             let cho = move || {
                 let (l, t) = vi_tri(xem.cho.get(), man_hinh());
@@ -88,7 +119,8 @@ pub fn KhungXemNhanh(xem: XemNhanh) -> impl IntoView {
                 </figure>
             }
         })
-    }
+    };
+    view! { {lon} <AnhPhongTo pt=xem.pt anh=xem.nhom /> }
 }
 
 #[cfg(test)]

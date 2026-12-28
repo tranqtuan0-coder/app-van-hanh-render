@@ -215,10 +215,9 @@ pub async fn so_lieu(file: usize, ky: Option<String>, nam: Option<i32>) -> Resul
     }
     let pool = crate::server::db::pool();
     let p = PeriodQuery::from_raw(ky.as_deref(), nam).resolve(Day::from(today_vn()));
-    let ((mut ngay, trung_binh), co_nguon, nhap, mut cho, cua, cd, thieu) = tokio::try_join!(
+    let ((mut ngay, trung_binh), co_nguon, mut cho, cua, cd, thieu) = tokio::try_join!(
         dong_cua(pool, f, p),
         co_nguon(pool, Some(f.kind)),
-        super::nhap::nguon_nhap(pool, f),
         super::nhap::dang_cho(pool, f),
         super::nhap::ngay_cua_minh(pool, f, &toi),
         kiem::cai_dat(pool),
@@ -228,8 +227,9 @@ pub async fn so_lieu(file: usize, ky: Option<String>, nam: Option<i32>) -> Resul
     let duoc = |ngay: &String| toi.role.can_edit() || cua.contains(ngay);
     ngay.iter_mut().for_each(|n| n.editable = duoc(&n.ngay));
     cho.iter_mut().for_each(|c| c.cua_minh = duoc(&c.ngay));
-    let thieu = chi_cot_trong(thieu.into_iter().nth(file).unwrap_or_default(), &ngay);
     // Không có cột chỉ số nào để ghi thì không nhập trong app
-    let nhap = nhap.is_some() && !f.nhap.iter().all(|k| thieu.o.contains(&format!("so{k}")));
-    Ok(Some(SoLieu { thieu, tu_lich: cd.tu_ngay.to_string(), co_nguon, ky: p.label(), ngay, trung_binh, nhap, hom_nay: today_vn().to_string(), cho }))
+    let du_cot = !f.nhap.iter().all(|k| thieu[file].o.contains(&format!("so{k}")));
+    let vi_sao = super::nhap::vi_sao_khong_nhap(pool, f, du_cot).await.map_err(loi_he_thong)?.unwrap_or_default().to_string();
+    let thieu = chi_cot_trong(thieu.into_iter().nth(file).unwrap_or_default(), &ngay);
+    Ok(Some(SoLieu { thieu, tu_lich: cd.tu_ngay.to_string(), co_nguon, ky: p.label(), ngay, trung_binh, nhap: vi_sao.is_empty(), vi_sao, hom_nay: today_vn().to_string(), cho }))
 }

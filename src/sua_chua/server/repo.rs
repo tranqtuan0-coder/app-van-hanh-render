@@ -234,7 +234,7 @@ struct ItemRow {
     claimed_at: Option<String>,
     closed_at: Option<String>,
     age_hours: f64,
-    photos: i64,
+    anh: Vec<String>,
     reported_by: Option<Uuid>,
     done_by: Option<Uuid>,
     department_id: Option<Uuid>,
@@ -420,7 +420,8 @@ impl ItemRow {
             reported_at: self.reported_at,
             claimed_at: self.claimed_at,
             closed_at: self.closed_at,
-            photos: self.photos,
+            photos: self.anh.len() as i64,
+            anh: self.anh,
         }
     }
 }
@@ -433,7 +434,7 @@ fn select_item(fmt: &str) -> String {
                 to_char(r.reported_at AT TIME ZONE {TZ}, {fmt}) AS reported_at, r.claimed_by, \
                 to_char(r.claimed_at AT TIME ZONE {TZ}, {fmt}) AS claimed_at, to_char(r.done_at AT TIME ZONE {TZ}, {fmt}) AS closed_at, \
                 (extract(epoch FROM (now() - r.reported_at)) / 3600.0)::float8 AS age_hours, \
-                (SELECT count(*) FROM facility_repair_photos p WHERE p.repair_id = r.id) AS photos, r.reported_by, r.done_by, \
+                ARRAY(SELECT p.id::text FROM facility_repair_photos p WHERE p.repair_id = r.id ORDER BY p.created_at, p.id) AS anh, r.reported_by, r.done_by, \
                 r.department_id, r.assigned_by, r.pending_result, r.pending_by, r.reason, r.confirm_note, to_char(r.parts_eta, 'DD/MM/YYYY') AS eta, \
                 to_char(r.follow_until, 'DD/MM/YYYY') AS follow \
          FROM facility_repairs r LEFT JOIN equipment_lookup e ON e.id = r.equipment_id LEFT JOIN repair_categories c ON c.id = r.category_id"

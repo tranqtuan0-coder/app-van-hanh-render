@@ -11,7 +11,7 @@ use crate::api::du_lieu_chung::{dlc_luu_nguon, dlc_xem_tab, dlc_xem_truoc, DanhS
 use crate::api::equipment::MutationResult;
 use crate::api::ghep_cot::{Ghep, GhepXem};
 use crate::api::nhieu_bang::TabChon;
-use crate::api::sheet_sources::{create_sheet_source, sheet_source_tabs, SheetSourceInput, VAT_TU};
+use crate::api::sheet_sources::{create_sheet_source, sheet_source_tabs, SheetSourceInput, VAT_TU, VT_KIEM_KE, VT_NHAP_XUAT};
 use crate::components::format::fmt_int;
 use crate::components::modal::Modal;
 use crate::components::nhieu_bang::{ChonNhieuBang, DangDoc, NhieuBang};
@@ -92,7 +92,8 @@ pub(super) fn ThemNhieuNguon(
     };
     let loai = StoredValue::new(loai);
     let doc = Callback::new(move |l: String| match loai.get_value() {
-        LoaiNguon::DongBo(k) if k == VAT_TU => Box::pin(vattu_nguon_tab(l)) as DangDoc,
+        LoaiNguon::DongBo(k) if k == VAT_TU || k == VT_NHAP_XUAT => Box::pin(vattu_nguon_tab(l, false)) as DangDoc,
+        LoaiNguon::DongBo(k) if k == VT_KIEM_KE => Box::pin(vattu_nguon_tab(l, true)) as DangDoc,
         LoaiNguon::DongBo(k) => Box::pin(sheet_source_tabs(k, l)) as DangDoc,
         LoaiNguon::DungChung(d) => Box::pin(dlc_xem_tab(d.id, l)) as DangDoc,
     });
@@ -128,7 +129,8 @@ pub(super) fn ThemNhieuNguon(
                     ket(match k {
                         LoaiNguon::DungChung(_) => dlc_luu_nguon(v).await,
                         LoaiNguon::DongBo(kind) => create_sheet_source(SheetSourceInput {
-                            kind,
+                            // Mục của Vật tư chỉ để chia nhóm trên màn hình
+                            kind: if kind == VT_KIEM_KE || kind == VT_NHAP_XUAT { VAT_TU.into() } else { kind },
                             label: ten,
                             sheet_input: t.link,
                             sheet_range: t.tab.kem.get("vung").cloned().unwrap_or_default(),

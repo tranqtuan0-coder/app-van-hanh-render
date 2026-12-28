@@ -211,6 +211,13 @@ async fn form_tu_tao_tu_luu_den_gui() {
     assert!(m.can_dang_nhap && m.o.is_empty() && m.ten_form.is_empty());
     assert!(!form_gui::mo(&p, None, &ngan, "TB-999", &f).await.unwrap().loi.is_empty());
     let m = form_gui::mo(&p, None, &ngan, "TB-2", &f).await.unwrap();
+    // Lần mở đầu không chờ đọc nguồn; trang hỏi riêng, mở lại thì có sẵn
+    assert_eq!((m.o[0].cho, m.o[0].gia_tri.as_str(), m.o[1].cho), (true, "", false));
+    assert!(form_gui::du_lieu(&p, None, &ngan, "TB-2", &f2).await.unwrap().is_empty(), "form nội bộ: người ngoài không lấy được dữ liệu");
+    let ds = form_gui::du_lieu(&p, None, &ngan, "TB-2", &f).await.unwrap();
+    assert_eq!(ds.iter().map(|o| (o.o.ma.as_str(), o.gia_tri.as_str(), o.o.cot.as_str())).collect::<Vec<_>>(), [(m.o[0].o.ma.as_str(), "Bếp", "")]);
+    let m = form_gui::mo(&p, None, &ngan, "TB-2", &f).await.unwrap();
+    assert!(!m.o[0].cho);
     assert_eq!((m.loi.as_str(), m.o[0].gia_tri.as_str(), m.o[0].o.cot.as_str(), m.o[1].o.ma.as_str()), ("", "Bếp", "", "o6"), "mã ô do máy chủ cấp, tên cột nguồn không đưa ra ngoài");
     let ma_o: Vec<String> = m.o.iter().map(|o| o.o.ma.clone()).collect();
 

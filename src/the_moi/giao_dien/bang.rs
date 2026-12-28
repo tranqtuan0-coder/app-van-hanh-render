@@ -4,7 +4,7 @@ use leptos::prelude::*;
 
 use super::chung::*;
 use super::form::FormDong;
-use crate::components::anh::{DaiAnh, HangGuiAnh, KhungXemNhanh, XemNhanh};
+use crate::components::anh::{AnhDong, DaiAnh, HangGuiAnh, KhungXemNhanh, XemNhanh, ANH_KIN_O, TD_ANH};
 use crate::components::toast::Toasts;
 use crate::components::ui::{err_text, Dialog, DialogActions};
 use crate::the_moi::api::*;
@@ -53,15 +53,18 @@ pub fn bang_dong(mo: MoDong, t: &TheTuTao, ds: Vec<DongXem>) -> impl IntoView {
     let hang = move |d: DongXem| {
         let anh = StoredValue::new(cot_may.iter().filter(|c| c.2 == LoaiO::Anh).flat_map(|c| anh_cua(m, &d, &c.0)).next().map(|a| (a.url, a.ten)));
         let o = t.with_value(|t| cot_may.iter().map(|(ma, _, loai)| {
+            if *loai == LoaiO::Anh {
+                return view! { <td class=TD_ANH><AnhDong anh=anh_cua(m, &d, ma) xem=mo.xem lop=ANH_KIN_O /></td> }.into_any();
+            }
             let c = if *loai == LoaiO::So { "text-right tabular-nums" } else if matches!(loai, LoaiO::Ngay | LoaiO::Gio) { "whitespace-nowrap" } else { "" };
-            view! { <td class=format!("{O_BANG} {c}")>{o_bang(m, t, &d, ma, *loai)}</td> }
+            view! { <td class=format!("{O_BANG} {c}")>{o_bang(m, t, &d, ma, *loai)}</td> }.into_any()
         }).collect_view());
         let (nguoi, d) = (d.nguoi.clone(), StoredValue::new(d));
         view! {
             <tr class="cursor-pointer border-t border-ui-line-soft hover:bg-ui-chip-soft" tabindex="0" data-testid="dong"
                 on:click=move |_| { mo.xem.ra(); mo.hop.set(Some(Hop::Xem(Box::new(t.get_value()), d.get_value()))) }
                 on:keydown=move |e| if e.key() == "Enter" { mo.hop.set(Some(Hop::Xem(Box::new(t.get_value()), d.get_value()))) }
-                on:mouseenter=move |e| mo.xem.vao(anh.get_value(), e.client_x(), e.client_y()) on:mousemove=move |e| mo.xem.di(e.client_x(), e.client_y()) on:mouseleave=move |_| mo.xem.ra()>
+                on:mouseenter=move |e| mo.xem.vao(anh, &e) on:mousemove=move |e| mo.xem.di(&e) on:mouseleave=move |_| mo.xem.ra()>
                 {o}
                 <td class=format!("{O_BANG} text-ui-muted")>{nguoi}</td>
             </tr>
@@ -70,9 +73,10 @@ pub fn bang_dong(mo: MoDong, t: &TheTuTao, ds: Vec<DongXem>) -> impl IntoView {
     let dau = cot_dt.iter().map(|(_, ten, loai)| (ten.clone(), if *loai == LoaiO::So { "text-right" } else { "" })).chain([("Người nhập".to_string(), "")]);
     let dau = dau.map(|(ten, c)| view! { <th scope="col" class=format!("{DAU_COT} {c}")>{ten}</th> }).collect_view();
     let the = move |d: DongXem| {
+        let anh: Vec<_> = cot_dt.iter().filter(|c| c.2 == LoaiO::Anh).flat_map(|c| anh_cua(m, &d, &c.0)).collect();
         // Hai chữ đầu làm tiêu đề, phần còn lại ghi "Tên: giá trị"
         let (chinh, phu) = t.with_value(|t| {
-            let co: Vec<_> = cot_dt.iter().filter(|c| !t.hien(&c.0, &d.d).is_empty()).collect();
+            let co: Vec<_> = cot_dt.iter().filter(|c| c.2 != LoaiO::Anh && !t.hien(&c.0, &d.d).is_empty()).collect();
             let chinh = co.iter().find(|c| matches!(c.2, LoaiO::Chu | LoaiO::ThietBi)).or(co.first()).map(|c| c.0.clone()).unwrap_or_default();
             let phu = co.iter().filter(|c| c.0 != chinh).map(|(ma, ten, loai)| {
                 let v = if *loai == LoaiO::Chon { nhan(t.hien(ma, &d.d)) } else { t.hien(ma, &d.d).into_any() };
@@ -82,10 +86,13 @@ pub fn bang_dong(mo: MoDong, t: &TheTuTao, ds: Vec<DongXem>) -> impl IntoView {
         });
         let d = StoredValue::new(d);
         view! {
-            <button type="button" class="the-noi flex w-full flex-col gap-1.5 rounded-xl border border-ui-line bg-ui-surface px-3 py-3 text-left" on:click=move |_| mo.hop.set(Some(Hop::Xem(Box::new(t.get_value()), d.get_value())))>
-                <b class="text-[0.9375rem] [overflow-wrap:anywhere]">{chinh}</b>
-                <span class="flex flex-wrap gap-x-3 gap-y-1">{phu}</span>
-            </button>
+            <div class="the-noi flex w-full items-stretch gap-3 rounded-xl border border-ui-line bg-ui-surface px-3 py-3">
+                <AnhDong anh xem=mo.xem lop="relative min-h-16 w-20" />
+                <button type="button" class="flex min-w-0 flex-1 flex-col gap-1.5 text-left" on:click=move |_| mo.hop.set(Some(Hop::Xem(Box::new(t.get_value()), d.get_value())))>
+                    <b class="text-[0.9375rem] [overflow-wrap:anywhere]">{chinh}</b>
+                    <span class="flex flex-wrap gap-x-3 gap-y-1">{phu}</span>
+                </button>
+            </div>
         }
     };
     view! {

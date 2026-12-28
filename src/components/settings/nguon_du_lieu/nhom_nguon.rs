@@ -11,7 +11,7 @@ use super::huong_dan::HuongDan;
 pub(super) fn NhomNguon(
     kind: &'static str,
     /// Tên hiển thị của nhóm (mặc định = tên loại).
-    #[prop(optional)] title: Option<&'static str>,
+    #[prop(optional_no_strip)] title: Option<&'static str>,
     items: Vec<SheetSourceItem>,
     share: Option<ShareInfo>,
     keys_failed: bool,
@@ -35,7 +35,8 @@ pub(super) fn NhomNguon(
         })
     };
 
-    let in_group: Vec<SheetSourceItem> = items.into_iter().filter(|i| i.kind == kind).collect();
+    // Nguồn Vật tư chia nhóm theo mục
+    let in_group: Vec<SheetSourceItem> = items.into_iter().filter(|i| if i.muc.is_empty() { i.kind == kind } else { i.muc == kind }).collect();
     let count = in_group.len();
     // Nhiều file cùng loại đang bật: phải chọn một file nhận dòng mới app ghi lên (3a, 28/12/2026)
     let nhieu = chon_file_nhan(kind) && in_group.iter().filter(|i| i.is_active).count() > 1;

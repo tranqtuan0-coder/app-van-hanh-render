@@ -172,8 +172,7 @@ fn XemTruoc(c: Ctx, ten: RwSignal<String>, kq: RwSignal<Option<KiemForm>>) -> im
             gia_tri: vd(m, o, &o.cot, 0),
             dong: if o.loai == LoaiO::LichSu && !o.cot_ls.is_empty() { (0..o.so_dong.min(2)).map(|i| o.cot_ls.iter().map(|k| vd(m, o, k, i)).collect()).collect() } else { Vec::new() },
             o: o.clone(),
-            loi: String::new(),
-        }).collect()));
+            loi: String::new(), ..Default::default() }).collect()));
         MoForm { ma: "Mã".into(), ten: "Tên thiết bị".into(), o, ..Default::default() }
     });
     view! {

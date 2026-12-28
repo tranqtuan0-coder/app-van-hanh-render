@@ -207,6 +207,25 @@ async fn loai_ngay_tu_lich_tiec_va_so_bat_thuong() {
     assert_eq!(khoa, ["so0", "so1", "so2"]);
 }
 
+/// Người dùng 29/12/2026: trang Nước thủy cục mất nút thêm mà không nói vì sao.
+#[tokio::test]
+async fn khong_nhap_duoc_thi_noi_ly_do() {
+    let Some((p, _)) = dung().await else { return };
+    let f = &FILES[NUOC_CAP];
+    sqlx::query("DELETE FROM sheet_sources WHERE kind = $1").bind(f.kind).execute(&p).await.unwrap();
+    let hoi = |du_cot: bool| { let p = p.clone(); async move { nhap::vi_sao_khong_nhap(&p, f, du_cot).await.unwrap() } };
+    assert_eq!(hoi(true).await, Some("Chưa nối file Google Sheet"));
+    let a = nguon(&p, f.kind, "a").await;
+    assert_eq!(hoi(true).await, None);
+    assert_eq!(hoi(false).await, Some("File không có cột chỉ số"));
+    nguon(&p, f.kind, "b").await;
+    assert_eq!(hoi(true).await, Some("Chưa chọn file nhận dòng mới"));
+    sqlx::query("UPDATE sheet_sources SET nhan_dong_moi = true WHERE id = $1").bind(a.id).execute(&p).await.unwrap();
+    assert_eq!(hoi(true).await, None);
+    sqlx::query("UPDATE sheet_sources SET is_active = false WHERE kind = $1").bind(f.kind).execute(&p).await.unwrap();
+    assert_eq!(hoi(true).await, Some("File Google Sheet đang tắt"));
+}
+
 /// File Điện không có SỰ KIỆN, SỐ LINE SẢNH (người dùng 28/12/2026): ngày cũ lấy từ Lịch tiệc hoặc bỏ qua, tùy người dùng chọn.
 #[tokio::test]
 async fn file_dien_khong_co_su_kien_va_so_line() {

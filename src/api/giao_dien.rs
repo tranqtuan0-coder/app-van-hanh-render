@@ -28,9 +28,9 @@ pub async fn giao_dien_luu(moi: GiaoDien) -> Result<(), ServerFnError> {
     crate::server::giao_dien::luu(crate::server::db::pool(), me.id, moi).await.map_err(loi)
 }
 
-/// `anh` = nội dung PNG dạng base64; rỗng = về logo mặc định.
+/// `anh` = nội dung PNG dạng base64; rỗng = về logo mặc định. Trả số bản của logo (0 = mặc định).
 #[server]
-pub async fn giao_dien_logo(anh: String) -> Result<(), ServerFnError> {
+pub async fn giao_dien_logo(anh: String) -> Result<i64, ServerFnError> {
     use base64::Engine;
     let me = crate::api::auth::require_admin().await?;
     let du_lieu = if anh.is_empty() {
@@ -42,7 +42,8 @@ pub async fn giao_dien_logo(anh: String) -> Result<(), ServerFnError> {
         }
         Some(d)
     };
-    crate::server::giao_dien::dat_logo(crate::server::db::pool(), me.id, du_lieu).await.map_err(loi)
+    crate::server::giao_dien::dat_logo(crate::server::db::pool(), me.id, du_lieu).await.map_err(loi)?;
+    Ok(crate::giao_dien::dang().logo)
 }
 
 #[cfg(feature = "ssr")]

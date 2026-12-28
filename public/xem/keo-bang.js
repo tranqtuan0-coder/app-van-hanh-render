@@ -8,7 +8,7 @@
   function khung(e) { return e.target.closest ? e.target.closest('[data-keo]') : null; }
   document.addEventListener('mouseover', function (e) {
     var k = khung(e);
-    if (k && k !== o) k.style.cursor = tran(k) ? 'grab' : '';
+    if (k && k !== o) k.style.cursor = tran(k) ? 'var(--cursor-tay-mo)' : '';
   });
   document.addEventListener('mousedown', function (e) {
     var k = khung(e);
@@ -20,7 +20,7 @@
   });
   function thoi() {
     if (!o) return;
-    o.style.cursor = 'grab';
+    o.style.cursor = 'var(--cursor-tay-mo)';
     o.style.userSelect = '';
     o = null;
   }
@@ -30,7 +30,7 @@
     if (!daKeo && Math.abs(e.clientX - x) < 5 && Math.abs(e.clientY - y) < 5) return;
     if (!daKeo) {
       daKeo = true;
-      o.style.cursor = 'grabbing';
+      o.style.cursor = 'var(--cursor-tay-nam)';
       o.style.userSelect = 'none';
       window.getSelection().removeAllRanges();
     }

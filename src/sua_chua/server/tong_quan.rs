@@ -117,7 +117,7 @@ mod tests {
     }
 
     fn item() -> RepairItem {
-        RepairItem { id: String::new(), code: String::new(), target: String::new(), equipment_code: None, category: String::new(), location: String::new(), description: String::new(), quantity: 1, unit: String::new(), priority: String::new(), status: String::new(), confirm_status: None, department: String::new(), requester: String::new(), reported_at: String::new(), claimer: None, claimed_at: None, closed_at: None, age_level: 0, photos: 0, pending: None, assigner: None, reply: None, allowed: Default::default(), can_detail: false }
+        RepairItem { id: String::new(), code: String::new(), target: String::new(), equipment_code: None, category: String::new(), location: String::new(), description: String::new(), quantity: 1, unit: String::new(), priority: String::new(), status: String::new(), confirm_status: None, department: String::new(), requester: String::new(), reported_at: String::new(), claimer: None, claimed_at: None, closed_at: None, age_level: 0, photos: 0, anh: vec![], pending: None, assigner: None, reply: None, allowed: Default::default(), can_detail: false }
     }
 
     #[test]
