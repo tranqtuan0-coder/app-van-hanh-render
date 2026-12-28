@@ -25,7 +25,7 @@
 | Nhóm | Số việc |
 |---|---|
 | A. Làm được ngay, không cần người dùng | 0 |
-| B. Cần người dùng chốt hoặc gửi thông tin | 10 |
+| B. Cần người dùng chốt hoặc gửi thông tin | 9 |
 | C. Đã có code, chờ thử với dữ liệu, máy thật | 6 |
 | D. Điểm tự chọn đang chạy trong app, chờ duyệt | 12 nhóm |
 
@@ -44,13 +44,12 @@ Không còn việc nào ngoài Sổ yêu cầu bên dưới.
 5. **Nhiều file cùng loại đang bật** (ví dụ hai file Danh sách thiết bị): dòng mới ghi vào file nào. Hiện app để chờ và báo "chưa rõ ghi vào file nào".
 6. **ID thiết bị bị sửa thẳng trên Sheet:** app chưa nhận ra thiết bị cũ, coi là thiết bị mới. Cần chốt cách xử lý vì không được thêm cột.
 7. **Tên miền dùng lâu dài** của app, nên có trước khi in tem QR hàng loạt: đổi tên miền thì tem đã in không quét được.
-8. **Chặn khóa Google lọt vào repo, bản build.** Đề xuất thêm `secrets`, `google-sa*.json`, `*service-account*.json` vào `.dockerignore`; `*service-account*.json` vào `.gitignore`; lỗi 400 dạng HTML của Google không báo nhầm thành "sai tên tab".
-9. **Nhãn "Chờ nhà thầu"** trên thẻ phiếu sửa chữa. Đề xuất giữ.
-10. **Thiết bị, lần bảo trì thêm tay trước khi có ghi ngược Sheet:** có ghi bù lên Sheet không. Hiện không tự ghi bù.
+8. **Nhãn "Chờ nhà thầu"** trên thẻ phiếu sửa chữa. Đề xuất giữ.
+9. **Thiết bị, lần bảo trì thêm tay trước khi có ghi ngược Sheet:** có ghi bù lên Sheet không. Hiện không tự ghi bù.
 
 ## C. Đã có code, chờ thử thật
 
-1. **Render:** bản `d73b2b9` đã đẩy 27/12/2026; đã build hay chưa [Chưa xác minh]. Lần trước hết phút build (L045).
+1. **Render:** bản `b356f02` đã đẩy 28/12/2026; đã build hay chưa [Chưa xác minh]. Lần trước hết phút build (L045).
 2. **Google Sheet thật:** khóa Google phải là Người chỉnh sửa ở Danh sách thiết bị, Lịch sử bảo trì, Lịch sử sửa chữa, 4 file Năng Lượng, các file Dữ liệu chung Hai chiều. Thử ghi, sửa, duyệt trong một ngày.
 3. **Kết nối Google Drive với tài khoản Google thật; link thư mục Drive thật; ảnh AppSheet thật; Chèn ảnh vào file trên Drive thật** (`tool-chep-anh.md`).
 4. **Điện thoại thật:** quét tem QR, chụp ảnh, xuất file trên iPhone.
@@ -70,7 +69,7 @@ App đang chạy theo các điểm này. Đã chốt 3 điểm ngày 26/12/2026:
 | Dữ liệu chung | `quan-tri.md`, `tool-ho-tro.md` | 10 + 8 + 10, lịch tự đồng bộ |
 | Ghi ngược Sheet; tách quyền; Xem thử; Thông báo | `quan-tri.md` | 7 + 7, Xem thử, 4 |
 | Năng Lượng | `nang-luong.md` | 10 + 9 + 6, cách tính trung bình |
-| Báo cáo | `bao-cao.md` | 10 |
+| Báo cáo | `bao-cao.md` | 26 |
 | Bảo trì | `bao-tri.md` | ảnh thiết bị, sửa trong danh sách, Người thực hiện |
 | Sửa chữa | `sua-chua.md` mục 4 | điểm 22/12, cách nhận dòng, Xuất file, tách quyền |
 | Hồ sơ, Hướng dẫn vận hành | `ho-so.md` | 9 + 14 |

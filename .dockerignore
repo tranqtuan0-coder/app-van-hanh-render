@@ -8,3 +8,12 @@ data
 *.bak*
 end2end
 node_modules
+secrets
+**/*.pem
+**/*.p12
+**/*-sa.json
+**/google-sa*.json
+**/*service-account*.json
+**/*service_account*.json
+**/client_secret*.json
+**/credentials*.json
