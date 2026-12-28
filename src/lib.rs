@@ -33,6 +33,7 @@ pub mod server {
     pub use khoi_ho_tro::server::{chen_anh, chuyen_doi, doi_ma, ma_qr};
     pub use khoi_the::server::*;
 
+    pub mod anh_trong_o;
     pub mod bong_bong;
     pub mod can_xu_ly;
     pub mod scheduler;

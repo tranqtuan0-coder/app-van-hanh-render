@@ -11,7 +11,7 @@
 
 | Ngày | Yêu cầu (nguyên văn) | Các bước |
 |---|---|---|
-| 28/12 | "Tiếp đến bây giờ là phần ảnh. Ảnh lưu vào google sheet dạng gì. Tôi muốn nó dạng ảnh chèn trong ô" | ✓ Tra cách làm, trả lời · ▶ Người dùng chọn cách đặt ảnh (Apps Script gắn vào Sheet, hay công thức IMAGE) · ○ Viết code hai cột ảnh của Sheet MAINTENANCE REQUIRED · ○ Thử trên Google Sheet thật |
+| 28/12 | "Tiếp đến bây giờ là phần ảnh. Ảnh lưu vào google sheet dạng gì. Tôi muốn nó dạng ảnh chèn trong ô" | ✓ Tra cách làm, trả lời · ✓ Người dùng: "Bậy. Phần chèn ảnh đã có code. Sao không dùng lại", "không tạo file sheet mới" → dùng lại tool Chèn ảnh vào ô, ghi thẳng vào chính Sheet · ✓ Viết code hai cột ảnh của Sheet MAINTENANCE REQUIRED (nút bật ở Cài đặt dữ liệu, mặc định tắt; cách chạy: `docs/giao-dien/tool-chep-anh.md` mục "App tự đặt ảnh phiếu sửa chữa") · ✓ Thử với Google giả · ○ Người dùng thử trên Google Sheet thật |
 | 28/12 | "Đẩy qua code app vận hành" | ✓ Đã đẩy `main` (`2fb986f`) sang `app-van-hanh-render` |
 | 28/12 | "cài superpowers cho tài khoản này"; "nhớ dùng superpower cho toàn bộ tài khoản này" | ✓ Plugin đã có trong phiên làm việc · ✓ Ghi quy tắc vào `CLAUDE.md` |
 | 27/12 | "tôi muốn có 1 báo cáo bằng powerpoint. báo cáo tháng, quý, năm. các hạng mục tôi chọn trong app, hoặc có thể thêm nguồn bên ngoài, có thể tự chọn nội dung hiển thị. có phân tích nếu là dữ liệu bảng. có thể thêm slide… tải về được" (`giao-dien/bao-cao.md`) | ✓ Thiết kế, duyệt · ✓ Phần 1: thẻ, nguồn trong app, gợi ý, kiểu, màu, đổi kỳ, tải · ✓ Phần 2a: nguồn ngoài, ghép nguồn, so sánh chéo · ✓ Phần 2b: ảnh bìa, ảnh trước / sau, kế hoạch kỳ tiếp · ✓ Phần 3: tinh chỉnh từng slide |

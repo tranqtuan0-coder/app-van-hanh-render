@@ -7,9 +7,11 @@ use sqlx::types::Uuid;
 use sqlx::{Connection, PgPool};
 use tokio::sync::{Mutex, Semaphore, SemaphorePermit};
 
-use super::drive::{doc_link, Drive};
+use super::drive::{doc_link, Drive, Tin};
+use super::tu_dong::{Ket, OCan};
 use super::xlsx::{self, Tep, TuyChon, Viec};
 use crate::server::auth::users::AuthUser;
+use crate::server::google_keys::GoogleApp;
 use crate::server::tien_do;
 use crate::tool::kieu::KetQua;
 use crate::tool::kieu_chen_anh::*;
@@ -285,7 +287,7 @@ pub async fn ghi(p: &PgPool, me: &AuthUser, y: YeuCau) -> Result<KetQua, sqlx::E
         let moi = moi.unwrap_or_default();
         // Soát trên file cuối cùng: chèn sheet sau không được làm hỏng sheet trước
         for c in &cac {
-            soat(&t.nd, &moi, &c.trang, &viec(c), tc.cao.is_some())?;
+            soat(&t.nd, &moi, &c.trang, &viec(c), tc.cao.is_some(), &[])?;
         }
         Ok((t, moi, ids))
     })
@@ -311,21 +313,10 @@ pub async fn ghi(p: &PgPool, me: &AuthUser, y: YeuCau) -> Result<KetQua, sqlx::E
     let mut dau = String::new();
     if let Some((id, d, tin)) = drive {
         tien_do::bao(&format!("Đang đưa file {} MB lên Drive", moi.len().div_ceil(1024 * 1024)), 0, 0);
-        dau = match d.ghi(&id, &tin, moi.clone()).await {
+        dau = match gui_len(p, lan, &d, &id, &tin, &t.dau, moi.clone()).await? {
             Ok(x) => x,
-            // Mất mạng giữa chừng: hỏi lại Google xem file đã đổi chưa
-            Err(e) => match d.tin(&id).await {
-                Ok(n) if n.dau == t.dau => {
-                    sqlx::query("DELETE FROM chen_anh_lan WHERE id = $1").bind(lan).execute(p).await?;
-                    return Ok(KetQua::loi(format!("Chưa ghi được, file trên Drive giữ nguyên. {e}")));
-                }
-                Ok(n) if n.dai == moi.len() as u64 => n.dau,
-                _ => {
-                    return Ok(KetQua::loi(format!("Chưa biết Google đã nhận file hay chưa. Hãy mở file trên Drive để xem; file gốc còn trong Lịch sử, bấm Trả lại như cũ nếu cần. {e}")));
-                }
-            },
+            Err(e) => return Ok(KetQua::loi(e)),
         };
-        sqlx::query("UPDATE chen_anh_lan SET xong = true, dau_moi = $2 WHERE id = $1").bind(lan).bind(&dau).execute(p).await?;
     }
     // Chèn tiếp được ngay trên file vừa ghi
     sqlx::query("UPDATE chen_anh_tep SET nd = $2, dau = $3, luc = now() WHERE id = $1").bind(y.tep.parse::<Uuid>().ok()).bind(&moi).bind(&dau).execute(p).await?;
@@ -334,8 +325,127 @@ pub async fn ghi(p: &PgPool, me: &AuthUser, y: YeuCau) -> Result<KetQua, sqlx::E
     Ok(KetQua::xong(format!("Đã chèn {so_anh} ảnh vào {}.", t.ten), lan.to_string()))
 }
 
+/// Ghi đè file trên Drive cho lần chèn `lan`; trả về dấu của file mới. `dau`: dấu của file lúc đọc.
+async fn gui_len(p: &PgPool, lan: Uuid, d: &Drive, id: &str, tin: &Tin, dau: &str, moi: Vec<u8>) -> Result<Result<String, String>, sqlx::Error> {
+    let dai = moi.len() as u64;
+    let dau_moi = match d.ghi(id, tin, moi).await {
+        Ok(x) => x,
+        // Mất mạng giữa chừng: hỏi lại Google xem file đã đổi chưa
+        Err(e) => match d.tin(id).await {
+            Ok(n) if n.dau == dau => {
+                sqlx::query("DELETE FROM chen_anh_lan WHERE id = $1").bind(lan).execute(p).await?;
+                return Ok(Err(format!("Chưa ghi được, file trên Drive giữ nguyên. {e}")));
+            }
+            Ok(n) if n.dai == dai => n.dau,
+            _ => {
+                return Ok(Err(format!("Chưa biết Google đã nhận file hay chưa. Hãy mở file trên Drive để xem; file gốc còn trong Lịch sử, bấm Trả lại như cũ nếu cần. {e}")));
+            }
+        },
+    };
+    sqlx::query("UPDATE chen_anh_lan SET xong = true, dau_moi = $2 WHERE id = $1").bind(lan).bind(&dau_moi).execute(p).await?;
+    Ok(Ok(dau_moi))
+}
+
+/// Các lần chèn tự động vào Google Sheet `id` không còn hiệu lực: lần được trả lại gần đây và những lần sau nó.
+pub async fn lan_da_tra(p: &PgPool, id: &str) -> Result<Vec<Uuid>, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT l.id FROM chen_anh_lan l WHERE l.nguoi_id IS NULL AND l.nguoi = $1 AND l.drive_id = $2 AND EXISTS \
+         (SELECT 1 FROM chen_anh_lan t WHERE t.nguoi_id IS NULL AND t.nguoi = $1 AND t.drive_id = $2 AND t.tra_lai > now() - interval '7 days' AND t.luc <= l.luc AND l.luc < t.tra_lai)",
+    )
+    .bind(TU_DONG)
+    .bind(id)
+    .fetch_all(p)
+    .await
+}
+
+/// Tên người chèn của các lượt app tự chạy (`nguoi_id` trống: chỉ Admin thấy).
+const TU_DONG: &str = "App tự động";
+/// Google chỉ cho lấy bản Excel tối đa 10 MB: dừng trước khi Sheet lớn tới mức không đọc lại được.
+const MB_TU_DONG: usize = 8;
+/// File gốc của các lượt tự động giữ lại bấy nhiêu lượt gần nhất.
+const GIU_TU_DONG: i64 = 3;
+
+pub enum KetTuDong {
+    /// Kết quả từng ô; lần chèn trong Lịch sử nếu đã ghi vào Sheet
+    Xong(Vec<Ket>, Option<Uuid>),
+    /// Có người vừa sửa Sheet: để lượt sau
+    DangSua,
+}
+
+fn vua_sua(t: &Tin, yen: i64) -> bool {
+    chrono::DateTime::parse_from_rfc3339(&t.sua_luc).is_ok_and(|x| (chrono::Utc::now() - x.to_utc()).num_seconds() < yen)
+}
+
+/// File có người sửa trong `yen` giây qua không: hỏi trước khi làm phần nặng.
+pub async fn dang_sua(khoa: GoogleApp, id: &str, yen: i64) -> Result<bool, String> {
+    Ok(vua_sua(&Drive::noi_bang(khoa).await?.tin(id).await?, yen))
+}
+
+/// App tự đặt ảnh vào ô của một Google Sheet, không có người bấm từng ô. `yen`: chỉ ghi khi Sheet không ai sửa trong bấy nhiêu giây.
+pub async fn chen_tu_dong(p: &PgPool, khoa: GoogleApp, id: &str, trang: &str, can: Vec<OCan>, yen: i64) -> Result<Result<KetTuDong, String>, sqlx::Error> {
+    let _mot = GHI.lock().await;
+    let _cho = xin_cho((MB_TOI_DA * 1024 * 1024) as u64).await;
+    let doc = async {
+        let d = Drive::noi_bang(khoa).await?;
+        let t = d.tin(id).await?;
+        if vua_sua(&t, yen) {
+            return Ok(None);
+        }
+        let (t, nd) = d.mo(id, true).await?;
+        Ok::<_, String>(Some((d, t, nd)))
+    };
+    let (d, tin, goc) = match doc.await {
+        Ok(Some(x)) => x,
+        Ok(None) => return Ok(Ok(KetTuDong::DangSua)),
+        Err(e) => return Ok(Err(e)),
+    };
+    let ten_trang = trang.to_string();
+    let (goc, moi, ket) = match nang(move || {
+        let (moi, ket) = super::tu_dong::lam(&goc, &ten_trang, &can)?;
+        Ok((goc, moi, ket))
+    })
+    .await
+    {
+        Ok(x) => x,
+        Err(e) => return Ok(Err(e)),
+    };
+    let Some(moi) = moi else { return Ok(Ok(KetTuDong::Xong(ket, None))) };
+    if moi.len() > MB_TU_DONG * 1024 * 1024 {
+        return Ok(Err(format!("Sheet đã nặng gần {} MB, thêm ảnh nữa thì Google không cho lấy bản Excel. Bỏ bớt ảnh cũ trong Sheet, hoặc tắt để app ghi link.", moi.len().div_ceil(1024 * 1024))));
+    }
+    // Có người sửa trong lúc app chuẩn bị file
+    match d.tin(id).await {
+        Ok(n) if n.dau == tin.dau => {}
+        Ok(_) => return Ok(Ok(KetTuDong::DangSua)),
+        Err(e) => return Ok(Err(e)),
+    }
+    let mut c = p.acquire().await?;
+    let lan = sqlx::query_scalar("INSERT INTO chen_anh_lan (nguoi, ten, trang, so_anh, drive_id, goc) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id")
+        .bind(TU_DONG)
+        .bind(&tin.ten)
+        .bind(trang)
+        .bind(ket.iter().filter(|k| **k == Ket::Xong).count() as i32)
+        .bind(id)
+        .bind(&goc)
+        .fetch_one(&mut *c)
+        .await;
+    c.shrink_buffers();
+    drop(c);
+    let lan: Uuid = lan?;
+    if let Err(e) = gui_len(p, lan, &d, id, &tin, &tin.dau, moi).await? {
+        return Ok(Err(e));
+    }
+    sqlx::query("UPDATE chen_anh_lan SET goc = NULL WHERE goc IS NOT NULL AND id IN (SELECT id FROM chen_anh_lan WHERE nguoi_id IS NULL AND nguoi = $1 AND drive_id = $2 ORDER BY luc DESC, id OFFSET $3)")
+        .bind(TU_DONG)
+        .bind(id)
+        .bind(GIU_TU_DONG)
+        .execute(p)
+        .await?;
+    Ok(Ok(KetTuDong::Xong(ket, Some(lan))))
+}
+
 /// Đọc lại file vừa tạo và so với file gốc trước khi ghi: ảnh nào đúng ô đó, ảnh cũ ở ô khác còn đủ, giá trị và công thức mọi ô y nguyên.
-pub(super) fn soat(goc: &[u8], moi: &[u8], trang: &str, viec: &[Viec], doi_cao: bool) -> Result<(), String> {
+pub(super) fn soat(goc: &[u8], moi: &[u8], trang: &str, viec: &[Viec], doi_cao: bool, xoa: &[xlsx::O]) -> Result<(), String> {
     let sai = |vi: String| format!("Soát lại file sau khi chèn thấy {vi} nên chưa ghi. File của bạn giữ nguyên.");
     let (mut a, mut b) = (Tep::mo(goc)?, Tep::mo(moi)?);
     let (ta, tb) = (a.trang(trang)?, b.trang(trang)?);
@@ -360,7 +470,7 @@ pub(super) fn soat(goc: &[u8], moi: &[u8], trang: &str, viec: &[Viec], doi_cao: 
         return Err(sai("ảnh cũ ở ô khác bị thay đổi".into()));
     }
     tien_do::bao("Đang soát lại dữ liệu các ô", 0, 0);
-    match crate::server::doc_bang::o_khac_nhau(goc, moi, trang)? {
+    match crate::server::doc_bang::o_khac_nhau(goc, moi, trang, xoa)? {
         Some(o) => Err(sai(format!("dữ liệu ô {} bị thay đổi", xlsx::ten_o(o)))),
         None => Ok(()),
     }
@@ -418,17 +528,18 @@ pub async fn tra_lai(p: &PgPool, me: &AuthUser, id: &str, van_tra: bool) -> Resu
     let _mot = GHI.lock().await;
     let _cho = xin_cho((MB_TOI_DA * 1024 * 1024) as u64).await;
     let ai = (!me.role.is_admin()).then_some(me.id);
-    type R = (String, Option<String>, Option<Vec<u8>>, String, bool, bool);
-    let r: Option<R> = sqlx::query_as("SELECT ten, drive_id, goc, dau_moi, xong, tra_lai IS NOT NULL FROM chen_anh_lan WHERE id = $1 AND ($2::uuid IS NULL OR nguoi_id = $2)").bind(id).bind(ai).fetch_optional(p).await?;
-    let (ten, drive_id, goc, dau_moi, xong, da_tra) = match r {
-        Some((t, Some(d), Some(g), m, x, tra)) => (t, d, g, m, x, tra),
+    type R = (String, Option<String>, Option<Vec<u8>>, String, bool, bool, bool);
+    let r: Option<R> = sqlx::query_as("SELECT ten, drive_id, goc, dau_moi, xong, tra_lai IS NOT NULL, nguoi_id IS NULL AND nguoi = $3 FROM chen_anh_lan WHERE id = $1 AND ($2::uuid IS NULL OR nguoi_id = $2)").bind(id).bind(ai).bind(TU_DONG).fetch_optional(p).await?;
+    let (ten, drive_id, goc, dau_moi, xong, da_tra, tu_dong) = match r {
+        Some((t, Some(d), Some(g), m, x, tra, a)) => (t, d, g, m, x, tra, a),
         _ => return Ok(KetQua::loi("Không còn file gốc của lần chèn này.")),
     };
     if da_tra {
         return Ok(KetQua::loi("Lần chèn này đã trả lại rồi."));
     }
     let lam = async {
-        let d = Drive::noi().await?;
+        // Sheet của lượt tự động chỉ chia sẻ cho khóa của Sửa chữa
+        let d = if tu_dong { Drive::noi_bang(GoogleApp::SuaChua).await? } else { Drive::noi().await? };
         let tin = d.tin(&drive_id).await?;
         if !van_tra && (!xong || tin.dau != dau_moi) {
             return Ok(false);
@@ -442,6 +553,9 @@ pub async fn tra_lai(p: &PgPool, me: &AuthUser, id: &str, van_tra: bool) -> Resu
         Err(e) => return Ok(KetQua::loi(e)),
     }
     sqlx::query("UPDATE chen_anh_lan SET tra_lai = now(), nguoi_tra = $2, xong = true WHERE id = $1").bind(id).bind(ten_nguoi(me)).execute(p).await?;
+    if tu_dong {
+        crate::server::sync_schedule::wake();
+    }
     Ok(KetQua::xong(format!("Đã trả file {ten} về như trước khi chèn."), id.to_string()))
 }
 

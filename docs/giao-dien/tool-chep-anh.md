@@ -29,7 +29,7 @@ Chống chèn sai:
 - Trước khi ghi, app đọc lại file mới và so với file gốc (`viec::soat`): từng ảnh đúng ô, ảnh cũ còn đủ, giá trị và công thức mọi ô y nguyên. Sai một chỗ thì không ghi.
 - File trên Drive bị sửa sau lúc mở thì không ghi, bắt mở lại.
 - Giữ file gốc 30 ngày, có "Trả lại như cũ".
-- Google Sheet đang nối với app thì từ chối.
+- Google Sheet đang nối với app thì từ chối (riêng Sheet MAINTENANCE REQUIRED có lượt app tự đặt, xem cuối file).
 
 Điểm tự chọn: ô đã có ảnh thì bỏ qua; ô được canh giữa; mỗi lượt ghi tối đa 1.000 ảnh, tổng ảnh 25 MB, file 40 MB; file và ảnh tạm giữ 1 ngày. Cạnh dài của ảnh theo số ảnh trong lượt: tới 100 ảnh 1.000 điểm ảnh, tới 200 ảnh 800, tới 500 ảnh 500, nhiều hơn 320.
 
@@ -160,3 +160,19 @@ Mục "Link ảnh có trong bảng" luôn hiện: ô dán link file (bỏ trốn
 Điểm tự chọn (chờ duyệt): mỗi lượt tối đa 10 file · ảnh hợp ở nhiều sheet thì để người dùng chọn ô, trừ khi chọn "Chèn vào tất cả" · Lần lượt từ trên xuống thì hết sheet này sang sheet kế · 1.000 ảnh, 25 MB tính cho từng file.
 
 Đã kiểm trên trình duyệt với Google giả: 2 file, 3 sheet, 30 ảnh; đọc lại file bằng openpyxl, ảnh nào cũng đúng dòng, đúng cột. Lấy theo cột link: 21 ảnh, đúng cả.
+
+## App tự đặt ảnh phiếu sửa chữa (28/12/2026)
+
+Yêu cầu: hai cột HÌNH ẢNH TTB và HÌNH ẢNH HOÀN THÀNH của Sheet MAINTENANCE REQUIRED có ảnh nằm trong ô thay cho link; dùng lại code tool này, không tạo file hay tab mới, không Apps Script.
+
+- Bật ở Cài đặt dữ liệu › MAINTENANCE REQUIRED › "Ảnh nằm trong ô của Sheet, thay cho link" (chỉ Admin).
+- Mỗi lượt: đọc Sheet tìm ô → tải ảnh từ Drive, ghép tối đa 4 ảnh thành một → lấy bản Excel, đặt ảnh, soát như khi bấm tay → ghi đè chính Sheet đó (link giữ nguyên) → đọc lại, ô nào khác trước thì app tự tắt mục này và báo Admin.
+- Chỉ thay link do app ghi. Ô đã có ảnh khác: giữ nguyên. Ô có chữ riêng hoặc đang ẩn: giữ nguyên, ảnh ghi link. Dòng không khớp phiếu: không đụng.
+- Đặt chưa được thì lần ghi Sheet kế tiếp ghi link, lượt sau thử lại.
+- File gốc trước mỗi lượt nằm trong Lịch sử của tool, tên người chèn "App tự động", có Trả lại như cũ (chỉ Admin thấy). Trả lại xong app tự tắt mục này và ghi link cho các ảnh vừa rút khỏi ô.
+- Sheet này còn là nguồn đồng bộ khác của app thì app từ chối (ghi lại cả file làm đổi mã tab).
+- Code: `src/server/anh_trong_o.rs` (điều phối), `src/sua_chua/server/anh_trong_o.rs` (ô nào, ảnh nào), `src/server/chen_anh/tu_dong.rs` và `viec.rs::chen_tu_dong` (đặt vào file).
+
+Điểm tự chọn, người dùng chưa duyệt: mặc định tắt; ảnh thu còn cạnh dài 640 điểm ảnh; dòng có ảnh cao ít nhất 90 pt; 15 phút một lượt, lỗi thì 60 phút; 60 ô mỗi lượt, phiếu mới trước; giữ 3 file gốc gần nhất; chỉ tự ghi khi Sheet không ai sửa trong 2 phút (bấm "Đưa ảnh vào ô ngay" thì không chờ); dừng khi file vượt 8 MB.
+
+[Chưa xác minh] trên Google thật: liên kết Google Form, bộ lọc, vùng khóa, ghi chú còn giữ sau khi ghi đè hay không; chữ người khác gõ đúng lúc ghi có thể mất.

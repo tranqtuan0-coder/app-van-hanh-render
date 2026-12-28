@@ -23,6 +23,7 @@ pub struct Drive {
     c: reqwest::Client,
     token: String,
     goc: String,
+    khoa: GoogleApp,
 }
 
 #[derive(Clone)]
@@ -32,6 +33,8 @@ pub struct Tin {
     pub dau: String,
     pub sua_duoc: bool,
     pub dai: u64,
+    /// Lần sửa gần nhất (RFC 3339)
+    pub sua_luc: String,
 }
 
 impl Tin {
@@ -59,11 +62,11 @@ pub fn doc_link(s: &str) -> Result<String, String> {
     dung.then(|| id.to_string()).ok_or("Link Google Drive không hợp lệ.".into())
 }
 
-fn email() -> String {
-    sheets::service_account_email(KHOA).unwrap_or_else(|| "email của khóa Google".into())
+fn email(khoa: GoogleApp) -> String {
+    sheets::service_account_email(khoa).unwrap_or_else(|| "email của khóa Google".into())
 }
 
-fn loi(ma: u16, than: &str) -> String {
+fn loi(khoa: GoogleApp, ma: u16, than: &str) -> String {
     let tat = than.contains("SERVICE_DISABLED") || than.contains("accessNotConfigured") || than.contains("has not been used in project");
     match ma {
         403 if tat => "Dự án Google Cloud của khóa này chưa bật Google Drive API.".into(),
@@ -71,8 +74,8 @@ fn loi(ma: u16, than: &str) -> String {
         403 if than.contains("torageQuota") => "Google báo hết dung lượng Drive.".into(),
         429 => "Google đang giới hạn số lần gọi. Chờ một phút rồi thử lại.".into(),
         403 if than.contains("ateLimitExceeded") => "Google đang giới hạn số lần gọi. Chờ một phút rồi thử lại.".into(),
-        403 => format!("Chưa đủ quyền. Mở file trên Drive, bấm Chia sẻ, thêm {} với quyền Người chỉnh sửa.", email()),
-        404 => format!("Không thấy file, thư mục này, hoặc chưa chia sẻ cho {}.", email()),
+        403 => format!("Chưa đủ quyền. Mở file trên Drive, bấm Chia sẻ, thêm {} với quyền Người chỉnh sửa.", email(khoa)),
+        404 => format!("Không thấy file, thư mục này, hoặc chưa chia sẻ cho {}.", email(khoa)),
         401 => "Khóa Google không dùng được. Nhờ Admin kiểm tra khóa.".into(),
         m => format!("Google trả lỗi {m}. Thử lại sau."),
     }
@@ -82,13 +85,18 @@ const MANG: &str = "Không kết nối được Google. Thử lại sau.";
 
 impl Drive {
     pub async fn noi() -> Result<Drive, String> {
+        Self::noi_bang(KHOA).await
+    }
+
+    /// Dùng khóa của ứng dụng `khoa` (Sheet của ứng dụng chỉ chia sẻ cho khóa đó).
+    pub async fn noi_bang(khoa: GoogleApp) -> Result<Drive, String> {
         let c = reqwest::Client::builder().timeout(Duration::from_secs(120)).build().map_err(|_| MANG)?;
-        let token = sheets::access_token_scoped(&c, KHOA, QUYEN).await.map_err(|e| match e {
+        let token = sheets::access_token_scoped(&c, khoa, QUYEN).await.map_err(|e| match e {
             SheetError::Network => MANG,
             _ => "App chưa có khóa Google dùng được. Nhờ Admin thêm khóa.",
         })?;
         let goc = std::env::var("GOOGLE_DRIVE_API_BASE").ok().filter(|s| !s.trim().is_empty()).unwrap_or_else(|| "https://www.googleapis.com".into());
-        Ok(Drive { c, token, goc: goc.trim_end_matches('/').to_string() })
+        Ok(Drive { c, token, goc: goc.trim_end_matches('/').to_string(), khoa })
     }
 
     async fn goi(&self, r: reqwest::RequestBuilder) -> Result<reqwest::Response, String> {
@@ -102,7 +110,7 @@ impl Drive {
         let ma = r.status().as_u16();
         let than: String = r.text().await.unwrap_or_default().chars().take(600).collect();
         tracing::warn!("chèn ảnh: Drive trả {ma}: {than}");
-        Err(loi(ma, &than))
+        Err(loi(self.khoa, ma, &than))
     }
 
     async fn json(&self, r: reqwest::RequestBuilder) -> Result<Value, String> {
@@ -116,6 +124,7 @@ impl Drive {
             mime: s("mimeType"),
             dau: [s("sha256Checksum"), s("md5Checksum"), s("headRevisionId"), s("modifiedTime")].into_iter().find(|x| !x.is_empty()).unwrap_or_default(),
             sua_duoc: v["capabilities"]["canEdit"].as_bool().unwrap_or(false),
+            sua_luc: s("modifiedTime"),
             dai: v["size"].as_str().and_then(|x| x.parse().ok()).unwrap_or(0),
         }
     }
@@ -166,7 +175,7 @@ impl Drive {
             return Err("Link này là thư mục, không phải file.".into());
         }
         if de_ghi && !t.sua_duoc {
-            return Err(loi(403, ""));
+            return Err(loi(self.khoa, 403, ""));
         }
         if t.dai > (MB_TOI_DA * 1024 * 1024) as u64 {
             return Err(crate::components::gui_tep::qua_lon(MB_TOI_DA));

@@ -480,6 +480,7 @@ pub const FEATURE_FNS: &[(&str, &str)] = &[
     ("suachua_check_data", "suachua.settings"),
     ("suachua_sync_app", "suachua.settings"),
     ("suachua_sync_sheet", "suachua.settings"),
+    ("suachua_anh_trong_o", "suachua.settings"),
     ("suachua_category_save", "suachua.settings"),
     ("nangluong_overview", "nangluong.overview"),
     ("nangluong_home", "nangluong.overview"),

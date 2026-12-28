@@ -1157,7 +1157,7 @@ async fn kiem_tra_ket_noi_theo_o_dang_nhap() {
     let t = texts(check_lines(&g, &CheckInput::new(sheet, " ", folder), None).await);
     assert!(t.contains("err:Nhập tên tab") && !t.contains("Chưa đặt Google Sheet"), "{t}");
     // So với cấu hình đã lưu theo ID
-    let mut saved = store::Settings { sheet_id: "1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789".into(), tab_name: "Phiếu SC".into(), folder_id: "ROOTFOLDER01".into(), interval_minutes: None, last_attempt_at: None, last_sync_at: None, last_sync_ok: None, last_sync_message: None, last_sync_auto: false };
+    let mut saved = store::Settings { sheet_id: "1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789".into(), tab_name: "Phiếu SC".into(), folder_id: "ROOTFOLDER01".into(), interval_minutes: None, last_attempt_at: None, last_sync_at: None, last_sync_ok: None, last_sync_message: None, last_sync_auto: false, ..Default::default() };
     assert!(!i.differs(&saved));
     saved.sheet_id.clear();
     assert!(i.differs(&saved));
@@ -1417,4 +1417,167 @@ async fn quyen_tung_ket_qua() {
     repo::claim(p, &w.tech_a, &id2).await.unwrap();
     let none: Vec<&str> = crate::sua_chua::logic::OUTCOME_FEATURES.iter().map(|f| f.1).collect();
     assert!(!repo::detail(p, &without(&w.tech_a, &none), &id2).await.unwrap().unwrap().allowed.result);
+}
+
+/// Ảnh lúc báo, đang chờ lên Drive.
+async fn anh_luc_bao(p: &PgPool, ai: &Actor, id: &str, b: u8) {
+    sqlx::query("INSERT INTO facility_repair_photos (repair_id, stage, file_name, mime, size_bytes, pending_data, uploaded_by) VALUES ($1::uuid, 'REQUEST', 'a.jpg', 'image/jpeg', 4, $2, $3)").bind(id).bind(&[0xFFu8, 0xD8, 0xFF, b][..]).bind(ai.id).execute(p).await.unwrap();
+    sqlx::query("UPDATE facility_repairs SET sheet_dirty = true WHERE id = $1::uuid").bind(id).execute(p).await.unwrap();
+}
+
+/// Bật "Ảnh nằm trong ô": app chọn đúng ô, không ghi link đè lên ảnh, để nguyên ô có chữ riêng; ghi lỗi hay tắt đi thì link có lại.
+#[tokio::test]
+async fn anh_trong_o_sheet() {
+    use super::anh_trong_o;
+    let Some(w) = world().await else { return };
+    let p = &w.pool;
+    let (base, fk) = fake::start("Phiếu SC").await;
+    let g = Google::with_bases(&base, &base);
+    let dong = |gio: &str, mo_ta: &str, anh: &str| {
+        let mut f = vec![String::new(); 16];
+        (f[0], f[1], f[2], f[3], f[4], f[7]) = (gio.into(), "Bếp".into(), "Lan".into(), "Bàn inox".into(), mo_ta.into(), anh.into());
+        f
+    };
+    {
+        let mut f = fk.lock().unwrap();
+        f.rows.extend([user_header(), dong("10/12/2026 9:00:05", "Gãy chân", ""), dong("10/12/2026 10:00:05", "Gỉ", "https://vi-du/rieng")]);
+        f.add_folder("ROOTFOLDER01", "Ảnh sửa chữa", None);
+    }
+    store::save(p, w.boss.id, "1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789", "Phiếu SC", "ROOTFOLDER01", Some(15)).await.unwrap();
+    let run = || async { sync::run_with(p, &g).await.unwrap_or_else(|e| panic!("{}", e.message())) };
+    let o = |d: usize| fk.lock().unwrap().cell(d, 7);
+    run().await;
+    let ids: Vec<String> = sqlx::query_scalar("SELECT id::text FROM facility_repairs ORDER BY reported_at").fetch_all(p).await.unwrap();
+    let gui = |i: usize, b: u8| {
+        let id = ids[i].clone();
+        let w = &w;
+        async move {
+            anh_luc_bao(p, &w.tech_a, &id, b).await;
+        }
+    };
+    let cai = || async { store::load(p).await.unwrap() };
+    let lay = || async { anh_trong_o::lay(p, &g, &store::load(p).await.unwrap()).await.unwrap_or_else(|e| panic!("{}", e.message())) };
+
+    // Đang tắt: ghi link như cũ, không có việc chờ
+    gui(0, 1).await;
+    run().await;
+    assert!(o(2).starts_with("https://drive.google.com/file/d/"));
+    assert_eq!(anh_trong_o::cho_toi_luot(p, &cai().await).await, None);
+
+    // Bật: ô có link của app được chọn; ô có link riêng thì app nối link như cũ, không đặt ảnh
+    anh_trong_o::dat(p, w.boss.id, Some(true), false).await.unwrap();
+    assert_eq!(anh_trong_o::cho_toi_luot(p, &cai().await).await, Some(0.0));
+    gui(1, 2).await;
+    run().await;
+    assert_eq!(o(3), "https://vi-du/rieng", "chưa ghi link khi còn chờ đặt ảnh");
+    let v = lay().await;
+    assert_eq!((v.tab.as_str(), v.con, v.o.len()), ("Phiếu SC", false, 1), "{:?}", v.o);
+    let x = v.o[0].clone();
+    assert_eq!((x.o, x.chu.as_str(), x.thay, x.tep.len()), ((1, 7), o(2).as_str(), false, 1));
+    assert!(x.doi_chieu.contains(&(4, "Gãy chân".to_string())) && x.doi_chieu.contains(&(2, "Lan".to_string())), "{:?}", x.doi_chieu);
+    run().await;
+    assert!(o(3).starts_with("https://vi-du/rieng\nhttps://drive.google.com/file/d/"), "{}", o(3));
+
+    // App đặt ảnh xong: Google đọc ô ảnh ra trống, app không ghi link vào nữa
+    anh_trong_o::danh_dau(p, &x.anh, "XONG", None).await.unwrap();
+    fk.lock().unwrap().rows[1][7].clear();
+    sqlx::query("UPDATE facility_repairs SET sheet_dirty = true").execute(p).await.unwrap();
+    run().await;
+    assert_eq!((o(2).as_str(), lay().await.o.len()), ("", 0));
+    assert_eq!(anh_trong_o::cho_toi_luot(p, &cai().await).await, None, "hết việc");
+
+    // Thêm ảnh thứ hai: chọn lại ô đó, thay ảnh cũ, đủ cả hai ảnh
+    gui(0, 3).await;
+    run().await;
+    assert_eq!(o(2), "");
+    let v = lay().await;
+    assert_eq!((v.o.len(), v.o[0].thay, v.o[0].tep.len()), (1, true, 2));
+
+    // Lượt đặt ảnh bị lỗi: ô đang có ảnh thì giữ ảnh; chờ lâu hơn mới thử lại; Admin bấm thì chạy ngay
+    anh_trong_o::ghi_ket_qua(p, false, "Google báo lỗi").await.unwrap();
+    run().await;
+    assert_eq!(o(2), "");
+    assert!(anh_trong_o::cho_toi_luot(p, &cai().await).await.unwrap() > 3000.0);
+    anh_trong_o::dat(p, w.boss.id, None, true).await.unwrap();
+    assert_eq!(anh_trong_o::cho_toi_luot(p, &cai().await).await, Some(0.0));
+    anh_trong_o::ghi_ket_qua(p, true, "ok").await.unwrap();
+    assert!(anh_trong_o::cho_toi_luot(p, &cai().await).await.unwrap() > 800.0);
+
+    // Tắt: ô có ảnh mới chưa đặt thì nhận link của mọi ảnh, không mất đường tới ảnh nào
+    anh_trong_o::dat(p, w.boss.id, Some(false), false).await.unwrap();
+    run().await;
+    assert_eq!(o(2).lines().count(), 2, "{}", o(2));
+
+    // Bật lại, ô ảnh do người khác đặt: không ghi link đè lên
+    anh_trong_o::dat(p, w.boss.id, Some(true), false).await.unwrap();
+    let x = lay().await.o[0].clone();
+    anh_trong_o::danh_dau(p, &x.anh, "CO_ANH", None).await.unwrap();
+    fk.lock().unwrap().rows[1][7].clear();
+    sqlx::query("UPDATE facility_repairs SET sheet_dirty = true").execute(p).await.unwrap();
+    run().await;
+    assert_eq!(o(2), "");
+}
+
+/// Lượt đặt ảnh lỗi với ô chưa có ảnh: link được ghi thay, không để người xem Sheet mất đường tới ảnh.
+#[tokio::test]
+async fn anh_trong_o_loi_thi_ghi_link() {
+    use super::anh_trong_o;
+    let Some(w) = world().await else { return };
+    let p = &w.pool;
+    let (base, fk) = fake::start("Phiếu SC").await;
+    let g = Google::with_bases(&base, &base);
+    {
+        let mut f = fk.lock().unwrap();
+        f.rows.push(user_header());
+        f.add_folder("ROOTFOLDER01", "Ảnh sửa chữa", None);
+    }
+    store::save(p, w.boss.id, "1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789", "Phiếu SC", "ROOTFOLDER01", Some(15)).await.unwrap();
+    anh_trong_o::dat(p, w.boss.id, Some(true), false).await.unwrap();
+    let (_, id) = repo::report(p, &w.bep, &input(w.cat_equipment, Some(w.tu_dong), "", "", "URGENT")).await.unwrap();
+    anh_luc_bao(p, &w.bep, &id, 9).await;
+    for _ in 0..2 {
+        sync::run_with(p, &g).await.unwrap_or_else(|e| panic!("{}", e.message()));
+    }
+    assert_eq!(fk.lock().unwrap().cell(2, 7), "", "chờ đặt ảnh");
+    anh_trong_o::ghi_ket_qua(p, false, "lỗi").await.unwrap();
+    sync::run_with(p, &g).await.unwrap_or_else(|e| panic!("{}", e.message()));
+    assert!(fk.lock().unwrap().cell(2, 7).starts_with("https://drive.google.com/"));
+}
+
+/// Admin bấm "Trả lại như cũ" ở Lịch sử: chỉ ảnh đặt từ lượt đó về sau mất khỏi Sheet, app tắt mục này và ghi link lại cho chúng.
+#[tokio::test]
+async fn anh_trong_o_tra_lai() {
+    use super::anh_trong_o;
+    let Some(w) = world().await else { return };
+    let p = &w.pool;
+    anh_trong_o::dat(p, w.boss.id, Some(true), false).await.unwrap();
+    let (_, id) = repo::report(p, &w.bep, &input(w.cat_equipment, Some(w.tu_dong), "", "", "URGENT")).await.unwrap();
+    for b in 1..3 {
+        anh_luc_bao(p, &w.bep, &id, b).await;
+    }
+    let anh: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM facility_repair_photos ORDER BY created_at, id").fetch_all(p).await.unwrap();
+    let lan = [Uuid::from_u128(1), Uuid::from_u128(2)];
+    for i in 0..2 {
+        anh_trong_o::danh_dau(p, &anh[i..=i], "XONG", Some(lan[i])).await.unwrap();
+    }
+    sqlx::query("UPDATE facility_repairs SET sheet_dirty = false").execute(p).await.unwrap();
+    assert!(!anh_trong_o::da_tra_lai(p, &[]).await.unwrap());
+    assert!(anh_trong_o::da_tra_lai(p, &lan[1..]).await.unwrap());
+    let con: Vec<Option<String>> = sqlx::query_scalar("SELECT trong_o FROM facility_repair_photos ORDER BY created_at, id").fetch_all(p).await.unwrap();
+    assert_eq!(con, [Some("XONG".into()), None]);
+    assert!(sqlx::query_scalar::<_, bool>("SELECT bool_and(sheet_dirty) FROM facility_repairs").fetch_one(p).await.unwrap());
+    let s = store::load(p).await.unwrap();
+    assert!(!s.anh_trong_o && s.anh_tin.unwrap().contains("Trả lại"));
+    assert!(!anh_trong_o::da_tra_lai(p, &lan[1..]).await.unwrap(), "chỉ xử lý một lần");
+}
+
+#[test]
+fn o_doc_ra_khac() {
+    use super::anh_trong_o::khac_nhau;
+    let b = |s: &[&str]| s.iter().map(|r| r.split('|').map(String::from).collect()).collect::<Vec<Vec<String>>>();
+    let a = b(&["T|M", "1|link", "2|x"]);
+    assert_eq!(khac_nhau(&a, &b(&["T|M", "1", "2|x"]), &[(1, 1)]), None, "ô đặt ảnh đọc ra trống là đúng");
+    assert_eq!(khac_nhau(&a, &b(&["T|M", "1", "3|x"]), &[(1, 1)]).as_deref(), Some("A3"));
+    assert_eq!(khac_nhau(&a, &b(&["T|M", "1|link"]), &[]).as_deref(), Some("A3"), "thiếu dòng");
+    assert_eq!(khac_nhau(&a, &b(&["T|M", "1|link", "2|x", "|mới"]), &[]).as_deref(), Some("B4"));
 }

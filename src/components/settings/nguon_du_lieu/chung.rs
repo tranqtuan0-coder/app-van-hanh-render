@@ -377,6 +377,9 @@ mod tests {
 
     fn mr_blank() -> SuaChuaSettings {
         SuaChuaSettings {
+            anh_trong_o: false,
+            anh_tin: None,
+            anh_cho: 0,
             sheet: String::new(),
             tab: String::new(),
             folder: String::new(),

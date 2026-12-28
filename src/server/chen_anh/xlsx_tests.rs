@@ -251,7 +251,7 @@ fn nhieu_file() {
             if sau != co.len() + viec.len() {
                 return Err(format!("đếm ảnh sai: {} -> {sau}", co.len()));
             }
-            super::viec::soat(&b, &m, &trang[0].ten, &viec, true)?;
+            super::viec::soat(&b, &m, &trang[0].ten, &viec, true, &[])?;
             println!("O\t{ten}\t{}", viec.iter().map(|v| ten_o(v.o)).collect::<Vec<_>>().join(","));
             std::fs::write(format!("{ra}/{ten}"), &m).unwrap();
             Ok::<_, String>(co.len())
@@ -301,7 +301,7 @@ fn nhieu_file_ghep_ma() {
                     continue;
                 }
                 let m = chen(&goc, &tr.ten, &viec, TuyChon::default())?;
-                super::viec::soat(&goc, &m, &tr.ten, &viec, false)?;
+                super::viec::soat(&goc, &m, &tr.ten, &viec, false, &[])?;
                 std::fs::write(format!("{ra}/ma/{k}_{ten}"), &m).unwrap();
                 n += viec.len();
                 for (k2, a) in kh.iter().zip(&anh) {
@@ -327,16 +327,16 @@ fn soat_bat_duoc_sai() {
     let (j1, j2) = (jpeg(9, 9), jpeg(8, 8));
     let v = |o, jpeg| Viec { o, jpeg };
     let m = chen(&g, TEN, &[v((1, 1), &j1), v((2, 0), &j2)], TuyChon::default()).unwrap();
-    assert!(soat(&g, &m, TEN, &[v((1, 1), &j1), v((2, 0), &j2)], false).is_ok());
+    assert!(soat(&g, &m, TEN, &[v((1, 1), &j1), v((2, 0), &j2)], false, &[]).is_ok());
     // Hai ảnh đổi chỗ, sai ô, thừa ảnh
-    assert!(soat(&g, &m, TEN, &[v((1, 1), &j2), v((2, 0), &j1)], false).unwrap_err().contains("ô B2"));
-    assert!(soat(&g, &m, TEN, &[v((1, 1), &j1), v((3, 0), &j2)], false).is_err());
-    assert!(soat(&g, &m, TEN, &[v((1, 1), &j1)], false).unwrap_err().contains("ảnh cũ"));
+    assert!(soat(&g, &m, TEN, &[v((1, 1), &j2), v((2, 0), &j1)], false, &[]).unwrap_err().contains("ô B2"));
+    assert!(soat(&g, &m, TEN, &[v((1, 1), &j1), v((3, 0), &j2)], false, &[]).is_err());
+    assert!(soat(&g, &m, TEN, &[v((1, 1), &j1)], false, &[]).unwrap_err().contains("ảnh cũ"));
     // Dữ liệu ô đổi, công thức đổi
     for (cu, moi, o) in [("<v>1</v></c><c r=\"C2\"", "<v>2</v></c><c r=\"C2\"", "A2"), ("<f>A2&amp;", "<f>A3&amp;", "C2")] {
         let h = tep(&trang(&RUOT.replacen(cu, moi, 1)), &[]);
         let m = chen(&h, TEN, &[v((1, 1), &j1)], TuyChon::default()).unwrap();
-        assert!(soat(&g, &m, TEN, &[v((1, 1), &j1)], false).unwrap_err().contains(&format!("dữ liệu ô {o}")));
+        assert!(soat(&g, &m, TEN, &[v((1, 1), &j1)], false, &[]).unwrap_err().contains(&format!("dữ liệu ô {o}")));
     }
 }
 

@@ -167,8 +167,13 @@ pub async fn settings_view() -> Result<SettingsView, ServerFnError> {
     let p = pool();
     let s = store::load(p).await.map_err(db_error)?;
     let data = repo::data(p);
-    let dirty: i64 = sqlx::query_scalar("SELECT count(*) FROM facility_repairs WHERE sheet_dirty").fetch_one(&data).await.map_err(db_error)?;
-    let pending_photos: i64 = sqlx::query_scalar("SELECT count(*) FROM facility_repair_photos WHERE drive_file_id IS NULL").fetch_one(&data).await.map_err(db_error)?;
+    let (dirty, pending_photos, anh_cho): (i64, i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM facility_repairs WHERE sheet_dirty), count(*) FILTER (WHERE drive_file_id IS NULL), \
+                count(*) FILTER (WHERE trong_o IS NULL AND stage IN ('REQUEST', 'RESULT')) FROM facility_repair_photos",
+    )
+    .fetch_one(&data)
+    .await
+    .map_err(db_error)?;
     let next = sync::secs_until_next(p).await.map(|secs| chrono::Utc::now() + chrono::Duration::milliseconds((secs.max(0.0) * 1000.0) as i64));
     Ok(SettingsView {
         sheet: s.sheet_id.clone(),
@@ -182,6 +187,9 @@ pub async fn settings_view() -> Result<SettingsView, ServerFnError> {
         next_sync_at: if s.interval_minutes.is_some() { vn(next) } else { None },
         dirty,
         pending_photos,
+        anh_trong_o: s.anh_trong_o,
+        anh_tin: s.anh_ok.zip(s.anh_tin.clone()).map(|(ok, m)| (ok, format!("{} · {m}", vn(s.anh_luc).unwrap_or_default()))),
+        anh_cho,
         sa_email: crate::server::sheets::service_account_email(crate::server::sheets::GoogleApp::SuaChua),
         categories: repo::categories(p, true).await.map_err(db_error)?,
     })
@@ -203,6 +211,20 @@ pub async fn save_settings(u: &AuthUser, sheet: &str, tab: &str, folder: &str, i
     repo::audit(p, u.id, format!("Cài đặt Google của Sửa chữa: Sheet {} · tab “{}” · thư mục ảnh {} · tự đồng bộ {}", if sheet_id.is_empty() { "chưa đặt" } else { "đã đặt" }, tab, if folder_id.is_empty() { "chưa đặt" } else { "đã đặt" }, interval.map_or("tắt".to_string(), |m| format!("{m} phút"))))
         .await
         .map_err(db_error)?;
+    crate::server::sync_schedule::wake();
+    settings_view().await
+}
+
+pub async fn anh_trong_o(u: &AuthUser, bat: Option<bool>, ngay: bool) -> Result<SettingsView, ServerFnError> {
+    let p = pool();
+    let s = store::load(p).await.map_err(db_error)?;
+    if bat.unwrap_or(s.anh_trong_o) && !(s.sheet_configured() && s.folder_configured()) {
+        return Err(ServerFnError::new("Chưa đặt Google Sheet và thư mục ảnh."));
+    }
+    super::anh_trong_o::dat(p, u.id, bat, ngay).await.map_err(db_error)?;
+    if let Some(b) = bat {
+        repo::audit(p, u.id, format!("Ảnh phiếu sửa chữa nằm trong ô của Google Sheet: {}", if b { "bật" } else { "tắt" })).await.map_err(db_error)?;
+    }
     crate::server::sync_schedule::wake();
     settings_view().await
 }

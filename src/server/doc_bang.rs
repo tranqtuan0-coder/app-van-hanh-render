@@ -53,7 +53,7 @@ pub fn mot_trang(bytes: Vec<u8>, ten: &str, max_rows: usize, max_cols: usize) ->
 }
 
 /// Giá trị và công thức của mọi ô trong trang `ten` có như nhau ở hai file không; khác thì trả về ô đầu tiên khác (đếm từ 0).
-pub fn o_khac_nhau(a: &[u8], b: &[u8], ten: &str) -> Result<Option<(u32, u32)>, String> {
+pub fn o_khac_nhau(a: &[u8], b: &[u8], ten: &str, xoa: &[(u32, u32)]) -> Result<Option<(u32, u32)>, String> {
     use calamine::Reader;
     use std::collections::BTreeMap;
     let doc = |x: &[u8]| -> Result<BTreeMap<(u32, u32, bool), String>, String> {
@@ -68,8 +68,22 @@ pub fn o_khac_nhau(a: &[u8], b: &[u8], ten: &str) -> Result<Option<(u32, u32)>, 
         Ok(ra)
     };
     let (a, b) = (doc(a)?, doc(b)?);
-    let khac = a.iter().find(|(k, v)| b.get(k) != Some(v)).or_else(|| b.iter().find(|(k, _)| !a.contains_key(k)));
+    let khac = a.iter().find(|(k, v)| b.get(k) != Some(v) && !(xoa.contains(&(k.0, k.1)) && !b.contains_key(k))).or_else(|| b.iter().find(|(k, _)| !a.contains_key(k)));
     Ok(khac.map(|(k, _)| (k.0, k.1)))
+}
+
+/// Các ô có nội dung của trang `ten`: chữ (`None` = số, ngày... không phải chữ), và các ô có công thức. Vị trí đếm từ 0.
+#[allow(clippy::type_complexity)]
+pub fn chu_tung_o(b: &[u8], ten: &str) -> Result<(std::collections::HashMap<(u32, u32), Option<String>>, HashSet<(u32, u32)>), String> {
+    use calamine::Reader;
+    let loi = |_| "Không đọc được trang này.".to_string();
+    let mut wb = calamine::open_workbook_auto_from_rs(Cursor::new(b)).map_err(loi)?;
+    let gia_tri = wb.worksheet_range(ten).map_err(loi)?;
+    let cong_thuc = wb.worksheet_formula(ten).map_err(loi)?;
+    let (r0, c0) = gia_tri.start().unwrap_or_default();
+    let chu = gia_tri.used_cells().map(|(r, c, d)| ((r as u32 + r0, c as u32 + c0), if let calamine::Data::String(s) = d { Some(s.to_string()) } else { None })).collect();
+    let (r0, c0) = cong_thuc.start().unwrap_or_default();
+    Ok((chu, cong_thuc.used_cells().filter(|x| !x.2.is_empty()).map(|(r, c, _)| (r as u32 + r0, c as u32 + c0)).collect()))
 }
 
 /// Chữ là tên hoặc đường dẫn một file ảnh: "ẢNH DỤNG CỤ/AT00002.LINK HINH.022202.jpg" (cách AppSheet lưu ảnh trong bảng).

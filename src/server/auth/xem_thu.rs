@@ -78,7 +78,7 @@ pub const GHI: &[&str] = &[
     "ccdc_xac_nhan_doi_ma", "hoso_cho_ghi_xu_ly", "hoso_settings_save", "hoso_check", "preview_energy_sync", "commit_energy_sync", "suachua_report",
     "suachua_supplement", "suachua_claim", "suachua_assign", "suachua_result_decide", "suachua_parts_ready", "suachua_vendor_ready",
     "suachua_release", "suachua_result", "suachua_scrap_decide", "suachua_settings_save", "suachua_tech_department_save",
-    "suachua_support_department_save", "suachua_settings_check", "suachua_check_data", "suachua_sync_app", "suachua_sync_sheet",
+    "suachua_support_department_save", "suachua_settings_check", "suachua_check_data", "suachua_sync_app", "suachua_sync_sheet", "suachua_anh_trong_o",
     "suachua_category_save", "tool_dlc_dong_bo", "tool_cd_xem_tab", "tool_cd_them_tab", "tool_cd_them_bang", "tool_cd_lam", "tool_cd_chay", "tool_cd_tra_lai",
     "tool_cd_cho_ghi", "dlc_luu_muc", "dlc_xoa_muc", "tool_dlc_theo_ban_nay", "tool_dlc_sua_muc", "tool_dlc_xoa_muc", "tool_dlc_khoi_phuc", "tool_dlc_tra_ve",
     "tool_qrf_kiem", "tool_qrf_luu", "tool_qrf_xoa", "quet_gui_form", "tool_qr_nguon", "tool_qr_xem_tab", "tool_qr_tu_file", "tool_qr_kiem", "tool_qr_luu", "tool_qr_xoa", "tool_qr_doc_lai", "tool_qr_bat_tat", "tool_qrf_noi_luu", "tool_qrf_thu_lai",

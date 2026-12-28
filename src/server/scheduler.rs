@@ -54,9 +54,11 @@ async fn vong_gui_file(pool: PgPool) {
 async fn tick_file(pool: &PgPool) -> Duration {
     let Some(mut conn) = giu_khoa(pool, LOCK_FILE).await else { return Duration::from_secs(60) };
     tokio::join!(crate::sua_chua::sync::tick(pool), crate::ho_so::sync::tick(pool));
+    // Sau khi dòng và ảnh đã lên: đặt ảnh vào ô (ghi lại cả file nên không chạy cùng lúc với việc ghi dòng)
+    let c = super::anh_trong_o::tick(pool).await;
     let (a, b) = tokio::join!(crate::sua_chua::sync::secs_until_next(pool), crate::ho_so::sync::secs_until_next(pool));
     nha_khoa(&mut conn, LOCK_FILE).await;
-    clamp_wait([a, b].into_iter().flatten().reduce(f64::min))
+    clamp_wait([a, b, c].into_iter().flatten().reduce(f64::min))
 }
 
 /// `None`: chưa lấy được kết nối, hoặc bản khác đang chạy lượt này.

@@ -16,6 +16,12 @@ pub struct Settings {
     pub last_sync_ok: Option<bool>,
     pub last_sync_message: Option<String>,
     pub last_sync_auto: bool,
+    /// Ảnh phiếu nằm trong ô của Sheet thay cho link (Admin bật)
+    pub anh_trong_o: bool,
+    pub anh_ngay: bool,
+    pub anh_luc: Option<DateTime<Utc>>,
+    pub anh_ok: Option<bool>,
+    pub anh_tin: Option<String>,
 }
 
 impl Settings {
@@ -27,11 +33,12 @@ impl Settings {
     }
 }
 
-type Row = (String, String, String, Option<i32>, Option<DateTime<Utc>>, Option<DateTime<Utc>>, Option<bool>, Option<String>, bool);
+type Row = (String, String, String, Option<i32>, Option<DateTime<Utc>>, Option<DateTime<Utc>>, Option<bool>, Option<String>, bool, bool, bool, Option<DateTime<Utc>>, Option<bool>, Option<String>);
 
 pub async fn load(pool: &PgPool) -> Result<Settings, sqlx::Error> {
     let row: Row = sqlx::query_as(
-        "SELECT sheet_id, tab_name, folder_id, sync_interval_minutes, last_attempt_at, last_sync_at, last_sync_ok, last_sync_message, last_sync_auto \
+        "SELECT sheet_id, tab_name, folder_id, sync_interval_minutes, last_attempt_at, last_sync_at, last_sync_ok, last_sync_message, last_sync_auto, \
+                anh_trong_o, anh_ngay, anh_luc, anh_ok, anh_tin \
          FROM facility_repair_settings WHERE id",
     )
     .fetch_one(pool)
@@ -46,6 +53,11 @@ pub async fn load(pool: &PgPool) -> Result<Settings, sqlx::Error> {
         last_sync_ok: row.6,
         last_sync_message: row.7,
         last_sync_auto: row.8,
+        anh_trong_o: row.9,
+        anh_ngay: row.10,
+        anh_luc: row.11,
+        anh_ok: row.12,
+        anh_tin: row.13,
     })
 }
 

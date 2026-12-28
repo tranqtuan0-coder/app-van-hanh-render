@@ -1,5 +1,6 @@
 //! Mã chỉ chạy trên server của app Sửa chữa.
 
+pub mod anh_trong_o;
 pub mod auth;
 pub mod google;
 pub mod http;

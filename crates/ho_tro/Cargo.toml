@@ -39,6 +39,8 @@ reqwest = { version = "0.13", features = ["json", "form", "query"], optional = t
 zip = { version = "9.10", default-features = false, features = ["deflate-flate2"], optional = true }
 # Chèn ảnh vào ô: đọc vị trí từng thẻ XML trong file Excel (calamine cũng dùng bản này)
 quick-xml = { version = "0.42", default-features = false, optional = true }
+# Ghép, thu nhỏ ảnh phiếu sửa chữa trước khi đặt vào ô
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"], optional = true }
 khoi_nen = { path = "../nen" }
 
 [features]
@@ -70,6 +72,7 @@ ssr = [
     "dep:flate2",
     "dep:zip",
     "dep:quick-xml",
+    "dep:image",
     "dep:reqwest",
     "dep:argon2",
     "leptos/ssr",

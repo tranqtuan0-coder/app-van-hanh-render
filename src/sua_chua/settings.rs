@@ -145,6 +145,28 @@ fn Form(v: SettingsView, reload: RwSignal<u32>, note: RwSignal<Option<(bool, Str
     let app_sang = Signal::derive(move || data.with(|d| d.as_ref().is_some_and(|d| d.ok && d.sheet_new > 0)));
     let sheet_sang = Signal::derive(move || data.with(|d| d.as_ref().is_some_and(|d| d.ok && d.app_pending > 0)));
 
+    // Ảnh nằm trong ô: bật thì hỏi lại một lần vì app ghi lại cả file Sheet
+    let bat = v.anh_trong_o;
+    let hoi = RwSignal::new(false);
+    let dat_anh = move |b: Option<bool>, ngay: bool| {
+        busy.set(true);
+        note.set(None);
+        hoi.set(false);
+        spawn_local(async move {
+            let r = suachua_anh_trong_o(b, ngay).await;
+            busy.set(false);
+            match r {
+                Ok(_) => {
+                    note.set(Some((true, if ngay { "Đang đặt ảnh vào ô, chạy nền. Bấm Xem kết quả sau ít phút.".into() } else if b == Some(true) { "Đã bật.".into() } else { "Đã tắt. Ảnh mới ghi bằng link.".into() })));
+                    reload.update(|n| *n += 1);
+                }
+                Err(e) => note.set(Some((false, err_text(&e)))),
+            }
+        });
+    };
+    let anh_tin = v.anh_tin.clone();
+    let anh_cho = v.anh_cho;
+
     let last = v.last_sync_at.clone();
     let last_ok = v.last_sync_ok;
     let last_msg = v.last_sync_message.clone();
@@ -196,6 +218,30 @@ fn Form(v: SettingsView, reload: RwSignal<u32>, note: RwSignal<Option<(bool, Str
         {move || data.get().map(|d| view! {
             <p class=if d.ok { "mt-2 text-xs text-slate-300" } else { "mt-2 text-xs text-rose-300" } data-testid="ket-qua-kiem-tra-du-lieu">{d.message}</p>
         })}
+        <div class="mt-4 rounded-xl border border-white/10 bg-slate-950/60 p-4 text-sm" data-testid="anh-trong-o">
+            <div class="flex flex-wrap items-center gap-3">
+                <label class="flex items-center gap-2 text-slate-200">
+                    <input type="checkbox" class="size-4 accent-cyan-400" prop:checked=move || bat || hoi.get() disabled=move || busy.get()
+                        on:change=move |ev| if event_target_checked(&ev) { hoi.set(true) } else if bat { dat_anh(Some(false), false) } else { hoi.set(false) } />
+                    "Ảnh nằm trong ô của Sheet, thay cho link"
+                </label>
+                {bat.then(|| view! {
+                    <button type="button" class=SMALL_BTN disabled=move || busy.get() || anh_cho == 0 on:click=move |_| dat_anh(None, true)>"Đưa ảnh vào ô ngay"</button>
+                    <button type="button" class=SMALL_BTN disabled=move || busy.get() on:click=move |_| reload.update(|n| *n += 1)>"Xem kết quả"</button>
+                })}
+            </div>
+            {move || hoi.get().then(|| view! {
+                <div class="mt-3 rounded-xl border border-amber-400/30 bg-amber-400/10 p-3 text-xs text-amber-100">
+                    <p>"Mỗi lượt đặt ảnh, app ghi lại cả file Sheet này (link không đổi, có giữ bản cũ để trả lại). Chữ người khác gõ đúng vài giây đó có thể mất. Sheet nhận câu trả lời Google Form, có bộ lọc hay vùng khóa thì nên thử trên một Sheet nháp trước."</p>
+                    <div class="mt-2 flex gap-2">
+                        <button type="button" class=SMALL_BTN on:click=move |_| dat_anh(Some(true), false)>"Bật"</button>
+                        <button type="button" class=SMALL_BTN on:click=move |_| hoi.set(false)>"Thôi"</button>
+                    </div>
+                </div>
+            })}
+            {bat.then(|| view! { <p class="mt-2 text-xs text-slate-400">{format!("Ảnh chưa đặt vào ô: {anh_cho}{}", if anh_cho > 0 { ". App tự đặt khi Sheet không ai sửa trong 2 phút." } else { "" })}</p> })}
+            {anh_tin.map(|(ok, m)| view! { <p class=if ok { "mt-1 text-xs text-slate-400" } else { "mt-1 text-xs text-rose-300" }>{m}</p> })}
+        </div>
         <div class="mt-4 space-y-1 rounded-xl border border-white/10 bg-slate-950/60 p-4 text-xs text-slate-300">
             <p>
                 "Lần gần nhất: "

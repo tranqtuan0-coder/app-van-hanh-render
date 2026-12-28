@@ -1078,6 +1078,45 @@ pub fn chen(b: &[u8], trang: &str, viec: &[Viec], tc: TuyChon) -> Result<Vec<u8>
     f.ghi(phan, &xoa)
 }
 
+/// Làm trống các ô `o` (giữ kiểu ô) và bỏ link bấm được của chúng; phần khác của file giữ nguyên.
+pub fn bo_chu(b: &[u8], trang: &str, o: &HashSet<O>) -> Result<Vec<u8>, String> {
+    let mut f = Tep::mo(b)?;
+    let t = f.trang(trang)?;
+    let xml = f.xml(&t.phan)?;
+    let mut s = Sua::default();
+    let mut dang: Option<(usize, String)> = None;
+    duyet(&xml, |e| {
+        match e {
+            Su::Mo(t) if t.sau == 3 && ten_goc(&t.ten) == "c" && !t.rong && t.lay("r").and_then(doc_o).is_some_and(|x| o.contains(&x)) => {
+                let kieu = t.lay("s").map(|k| format!(" s=\"{}\"", thoat(k))).unwrap_or_default();
+                dang = Some((t.vt.start, format!("<{} r=\"{}\"{kieu}/>", t.ten, thoat(t.lay("r").unwrap_or_default()))));
+            }
+            Su::Dong(_, vt, 3) => {
+                if let Some((tu, moi)) = dang.take() {
+                    s.0.push((tu..vt.end, moi));
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    })?;
+    let xml = s.ap(&xml);
+    // `<hyperlinks>` không được rỗng: hết link thì bỏ cả khung
+    let cua = |t: &The| ten_goc(&t.ten) == "hyperlink" && t.lay("ref").and_then(doc_o).is_some_and(|x| o.contains(&x));
+    let (mut co, mut bo) = (0, 0);
+    duyet(&xml, |e| {
+        if let Su::Mo(t) = e {
+            co += (ten_goc(&t.ten) == "hyperlink") as u32;
+            bo += cua(t) as u32;
+        }
+        Ok(())
+    })?;
+    let xml = bo_the(&xml, |t| if co == bo && co > 0 { ten_goc(&t.ten) == "hyperlinks" } else { cua(t) })?;
+    const KIEU: &str = "[Content_Types].xml";
+    let kieu = f.xml(KIEU)?;
+    f.ghi(BTreeMap::from([(t.phan, xml), (KIEU.into(), kieu)]), &HashSet::new())
+}
+
 /// Cấp mã quan hệ chưa dùng.
 struct MaMoi {
     co: HashSet<String>,

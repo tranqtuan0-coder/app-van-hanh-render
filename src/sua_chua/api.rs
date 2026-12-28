@@ -384,6 +384,12 @@ pub struct SettingsView {
     pub dirty: i64,
     /// Số ảnh chưa tải lên Drive
     pub pending_photos: i64,
+    /// Ảnh nằm trong ô của Sheet thay cho link
+    pub anh_trong_o: bool,
+    /// Lượt đặt ảnh gần nhất: (được không, giờ và câu báo)
+    pub anh_tin: Option<(bool, String)>,
+    /// Số ảnh chưa đặt vào ô
+    pub anh_cho: i64,
     pub sa_email: Option<String>,
     pub categories: Vec<Category>,
 }
@@ -630,6 +636,13 @@ pub async fn suachua_check_data() -> Result<DataCheck, ServerFnError> {
 pub async fn suachua_sync_app() -> Result<Outcome, ServerFnError> {
     let user = crate::sua_chua::server::auth::admin().await?;
     crate::sua_chua::server::service::sync_now(&user, crate::sua_chua::server::sync::Chieu::APP).await
+}
+
+/// Bật / tắt "Ảnh nằm trong ô" của Sheet (`bat`), hoặc `ngay` = chạy một lượt ngay (chạy nền, kết quả hiện ở trang này).
+#[server(prefix = "/api/suachua")]
+pub async fn suachua_anh_trong_o(bat: Option<bool>, ngay: bool) -> Result<SettingsView, ServerFnError> {
+    let user = crate::sua_chua::server::auth::admin().await?;
+    crate::sua_chua::server::service::anh_trong_o(&user, bat, ngay).await
 }
 
 /// Đồng bộ sheet (app → Sheet): ghi các yêu cầu có thay đổi lên Sheet, tải ảnh đang chờ lên Drive.

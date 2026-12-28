@@ -12,7 +12,8 @@
 //!
 //! Database là nơi lưu chính; Sheet là bản ghi ra. Chỉ yêu cầu có thay đổi mới bị ghi đè, và chỉ các ô khác nội dung của
 //! cột đã nhận theo tiêu đề. Hai cột ảnh chỉ được thêm link, không bị làm trống (`sheet_map::overlay_row`). Ô công thức
-//! không bị ghi. Giới hạn: ảnh đặt thẳng trong ô thì API đọc ra trống như ô trống, app thêm link ảnh vào là ảnh đó mất.
+//! không bị ghi. Ảnh đặt thẳng trong ô thì API đọc ra trống như ô trống: ô app đã đặt ảnh thì
+//! app nhớ và không ghi link vào (`anh_trong_o`); ô người khác tự đặt ảnh mà app chưa biết thì link ghi vào là ảnh đó mất.
 
 use std::time::Duration;
 
@@ -21,7 +22,7 @@ use sqlx::types::Uuid;
 use sqlx::{FromRow, PgPool};
 
 use super::google::{GErr, Google};
-use super::{repo, store};
+use super::{anh_trong_o, repo, store};
 use crate::server::gui_drive;
 use crate::sua_chua::logic;
 use crate::sua_chua::sheet_map::{self, Field, ImportRow, SheetRow};
@@ -97,7 +98,7 @@ struct Raw {
 
 const TZ: &str = "'Asia/Ho_Chi_Minh'";
 
-async fn load_rows(main: &PgPool, ids: &[Uuid]) -> Result<Vec<(Uuid, DateTime<Utc>, SheetRow)>, sqlx::Error> {
+async fn load_rows(main: &PgPool, s: &store::Settings, ids: &[Uuid]) -> Result<Vec<(Uuid, DateTime<Utc>, SheetRow)>, sqlx::Error> {
     // Phần 2: phiếu ở database của nhóm; thiết bị qua bản sao; tên người xác nhận ở database chính (C6 a)
     let pool = &repo::data(main);
     let mut raws: Vec<Raw> = sqlx::query_as(&format!(
@@ -124,14 +125,14 @@ async fn load_rows(main: &PgPool, ids: &[Uuid]) -> Result<Vec<(Uuid, DateTime<Ut
         r.confirmer = crate::server::databases::lookup::user_label(&names, r.confirmed_by);
     }
     let parts: Vec<(Uuid, String, i32, bool)> = sqlx::query_as("SELECT repair_id, name, quantity, have FROM facility_repair_parts WHERE repair_id = ANY($1) ORDER BY created_at, id").bind(ids).fetch_all(pool).await?;
-    let photos: Vec<(Uuid, String, String)> =
-        sqlx::query_as("SELECT repair_id, stage, drive_file_id FROM facility_repair_photos WHERE repair_id = ANY($1) AND drive_file_id IS NOT NULL ORDER BY created_at, id").bind(ids).fetch_all(pool).await?;
+    let photos: Vec<(Uuid, String, String, Option<String>)> =
+        sqlx::query_as("SELECT repair_id, stage, drive_file_id, trong_o FROM facility_repair_photos WHERE repair_id = ANY($1) AND drive_file_id IS NOT NULL ORDER BY created_at, id").bind(ids).fetch_all(pool).await?;
 
     Ok(raws
         .into_iter()
         .map(|r| {
             let my_parts: Vec<String> = parts.iter().filter(|(id, _, _, _)| *id == r.id).map(|(_, n, q, have)| format!("{n} x{q}{}", if *have { " (đã có)" } else { "" })).collect();
-            let links = |stage: &str| photos.iter().filter(|(id, s, _)| *id == r.id && s == stage).map(|(_, _, f)| drive_link(f)).collect::<Vec<_>>().join("\n");
+            let links = |stage: &str| anh_trong_o::link_can_ghi(s, &photos.iter().filter(|p| p.0 == r.id && p.1 == stage).map(|p| (p.2.clone(), p.3.clone())).collect::<Vec<_>>());
             let confirm = match (r.status.as_str(), r.confirm_status.as_deref()) {
                 ("REJECTED", _) => format!("Từ chối: {}", r.confirm_note.clone().unwrap_or_default()),
                 (_, Some("ACCEPTED")) => format!("Đã xác nhận - {} - {}", r.confirmer.clone().unwrap_or_default(), r.confirmed_at.clone().unwrap_or_default()),
@@ -190,6 +191,9 @@ async fn load_rows(main: &PgPool, ids: &[Uuid]) -> Result<Vec<(Uuid, DateTime<Ut
 }
 
 // ------------------------------------------------------------------ ảnh lên Drive
+
+/// Một lúc một việc ghi vào Sheet của phiếu: ghi dòng, hoặc ghi lại cả file để đặt ảnh (dòng ghi giữa chừng sẽ mất).
+pub static KHOA_SHEET: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 static FOLDER_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
@@ -269,7 +273,7 @@ async fn upload_pending(pool: &PgPool, g: &Google, root: &str, rep: &mut Report)
 
 // ------------------------------------------------------------------ Sheet
 
-fn db_err(e: sqlx::Error) -> String {
+pub(super) fn db_err(e: sqlx::Error) -> String {
     tracing::error!("sua_chua: lỗi database khi đồng bộ: {e}");
     "Lỗi database khi đồng bộ.".to_string()
 }
@@ -362,7 +366,7 @@ async fn save_keys(data: &PgPool, keys: &[(String, String)]) -> Result<Vec<(Uuid
 }
 
 /// Dò dòng của từng phiếu và các dòng mới: theo cột MÃ YÊU CẦU nếu có, không thì theo nội dung.
-async fn match_sheet(data: &PgPool, rows: &[Vec<String>], cols: &sheet_map::Columns) -> Result<sheet_map::Matched, sqlx::Error> {
+pub(super) async fn match_sheet(data: &PgPool, rows: &[Vec<String>], cols: &sheet_map::Columns) -> Result<sheet_map::Matched, sqlx::Error> {
     if cols.index.contains_key(&Field::Code) {
         return Ok(sheet_map::Matched { rows: sheet_map::code_rows(rows, 2, cols), new: sheet_map::find_imports(rows, 2, cols), learned: Vec::new() });
     }
@@ -423,7 +427,7 @@ async fn sheet_stage(pool: &PgPool, g: &Google, s: &store::Settings, actor: Opti
         rep.more = true;
     }
     let ids: Vec<Uuid> = ids_at.iter().take(MAX_ROWS_PER_RUN as usize).map(|(i, _)| *i).collect();
-    let loaded = load_rows(pool, &ids).await.map_err(db_err)?;
+    let loaded = load_rows(pool, s, &ids).await.map_err(db_err)?;
     let mut appends: Vec<Vec<String>> = Vec::new();
     let mut formulas: Option<Vec<Vec<String>>> = None;
     let mut done: Vec<(Uuid, DateTime<Utc>)> = Vec::new();
@@ -516,6 +520,7 @@ pub async fn run_with_dir(pool: &PgPool, g: &Google, chieu: Chieu) -> Result<Rep
         }
     }
     if s.sheet_configured() {
+        let _mot = KHOA_SHEET.lock().await;
         let actor = crate::server::sync_schedule::system_actor(pool).await.map_err(db_err)?;
         if let Err(e) = sheet_stage(pool, g, &s, actor, &mut rep, chieu).await {
             first_err.get_or_insert(e);

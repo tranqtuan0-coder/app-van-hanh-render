@@ -187,7 +187,7 @@ fn every_server_function_checks_its_role() {
     // `suachua_result`: `repo.rs` kiểm ai giữ phiếu và quyền của từng kết quả (test `giao_phieu_va_duyet_ket_qua`, `quyen_tung_ket_qua`)
     const WORKER: &[&str] = &["suachua_release"];
     const ADMIN: &[&str] = &[
-        "suachua_scrap_decide", "suachua_settings_get", "suachua_settings_save", "suachua_settings_check", "suachua_check_data", "suachua_sync_app", "suachua_sync_sheet", "suachua_category_save", "suachua_tech_department_get", "suachua_tech_department_save",
+        "suachua_scrap_decide", "suachua_settings_get", "suachua_settings_save", "suachua_settings_check", "suachua_check_data", "suachua_sync_app", "suachua_sync_sheet", "suachua_anh_trong_o", "suachua_category_save", "suachua_tech_department_get", "suachua_tech_department_save",
         "suachua_support_department_get", "suachua_support_department_save",
     ];
     let text = fs::read_to_string(root().join("src/sua_chua/api.rs")).unwrap();
