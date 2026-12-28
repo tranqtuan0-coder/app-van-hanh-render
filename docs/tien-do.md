@@ -3,7 +3,7 @@
 > Mục đích: người mới (hoặc AI mới) đọc trong vài phút là biết **đã làm gì, đang làm gì, làm gì tiếp**, không làm trùng.
 > **Quy tắc:** xong mỗi phần (merge vào `main`) hoặc người dùng trả lời một câu hỏi → **cập nhật file này và `docs/viec-con-lai.md` ngay**, ghi ngày và commit. Không xóa dòng cũ ở mục 5.
 
-**Cập nhật lần cuối:** 27/12/2026 (xem commit mới nhất của `main`).
+**Cập nhật lần cuối:** 28/12/2026 (xem commit mới nhất của `main`).
 
 > **Chế độ tự làm (anh yêu cầu 22/12/2026):** "Task có sẵn, em tự lên lịch làm. Xong phần nào tự làm tiếp cho đến khi hoàn thành; hết token thì khi có lại tự chạy. Chỉ hỏi anh khi cần anh chốt." → Làm lần lượt nhóm A của `docs/viec-con-lai.md`; việc cần chốt thì ghi câu hỏi (có đề xuất) vào nhóm B rồi chuyển việc khác. Có lịch kiểm tra tự động 2 giờ/lần trong phiên Claude Code đang làm.
 
@@ -21,9 +21,9 @@
 | Mục | Trạng thái |
 |---|---|
 | Repo dev `techvvk2025/technical-dev`, nhánh `main` | Mới nhất, mọi việc đã xong đều ở đây |
-| Repo deploy `tranqtuan0-coder/app-van-hanh-render`, nhánh `main` | `e57f2a2` (đẩy 26/12/2026, người dùng: "đẩy qua code app vận hành đi"; trước đó `dc1031c`). Chỉ đẩy khi người dùng yêu cầu |
+| Repo deploy `tranqtuan0-coder/app-van-hanh-render`, nhánh `main` | Bản có mã `3a327d1` (đẩy 28/12/2026, người dùng: "xong tự đẩy code qua app vận hành"; trước đó `2fb986f`). Chỉ đẩy khi người dùng yêu cầu |
 | Repo deploy cũ `techvvk2025/technical` | `c8fc477`, không đẩy nữa |
-| Render | Lần cuối người dùng báo: đang chạy `d9cd1dc` (23/12/2026), hết phút build (L045). Bản `e57f2a2` có build hay không: [Chưa xác minh], Claude không xem được Render, người dùng xem ở tab Events |
+| Render | Lần cuối người dùng báo: đang chạy `d9cd1dc` (23/12/2026), hết phút build (L045). Bản có mã `3a327d1` có build hay không: [Chưa xác minh], Claude không xem được Render, người dùng xem ở tab Events |
 
 ## 2. Đang làm
 
@@ -52,6 +52,8 @@ Gom về `docs/viec-con-lai.md` nhóm B, C, D (người dùng 26/12/2026: "gom v
 
 | Ngày | Việc | Commit (dev `main`) |
 |---|---|---|
+| 28/12/2026 | **Không ép cứng tên cột, phần 2** (migration 0088): Sheet yêu cầu sửa chữa, Đổi ID, nhập Vật tư tự chọn cột; đầu cột, nhãn, file tải về ghi theo tên cột trong file. **Chuyển đổi dữ liệu:** bảng tổng số lượng / bảng chi tiết, bấm "Cùng món" không tải lại trang (L067). **QR** (migration 0089): form mới tự gắn vào mẫu, báo đúng lý do khi không có form (L068), trang Quét mã `/quet-ma`. 1094 test đạt; RAM dựng cao nhất 2.965 MB, 63 phút. Camera điện thoại thật, Google Sheet thật: chưa thử | `3a327d1` |
+| 28/12/2026 | **Không ép cứng tên cột, phần 1**: ghép cột cho mọi nguồn, ID viết kiểu nào cũng nhận, cột tính toán tính trên app hoặc bỏ qua, chọn nguồn cho Hồ sơ và Hướng dẫn. RAM dựng cao nhất 2.954 MB | `5bbdd22` |
 | 28/12/2026 | **Ghi Google Sheet, 6 mục người dùng chốt** (migration 0083; `giao-dien/quan-tri.md` mục 1): ba cột Bộ phận kỹ thuật giữ chữ gõ trên Sheet; việc đã đồng ý ở Tool hỗ trợ không duyệt lại; nút Nhận dòng mới khi nhiều file cùng loại; báo Admin khi ID bị sửa trên Sheet; ghi bù dòng thêm tay từ trước; giữ nhãn "Chờ nhà thầu". 1047 test qua; bấm thử với Google giả, chưa thử Google Sheet thật. RAM khi dựng cao nhất 2.945 MB (trần 4 GB, 57 phút). Database cách 200 ms: Cài đặt dữ liệu 5,7 giây, Chờ duyệt 3,4 giây, Đổi ID 2,1 giây, Trang chủ 3,8 giây (chưa đo lại bản trước để so). | `main` |
 | 27/12/2026 | **Báo cáo PowerPoint, phần 2a** (migration 0080): nguồn ngoài Google Sheet, Excel, CSV; ghép nguồn; so sánh chéo (`giao-dien/bao-cao.md`). Google Sheet, Drive thật: chưa thử. 1030 test qua, dựng tốn cao nhất 2.709 MB RAM | `main` |
 | 28/12/2026 | **Chặn khóa Google lọt vào repo, bản build**: thêm mẫu tên file khóa, OAuth, `.env.*` vào `.gitignore`, `.dockerignore`. Lỗi 400 dạng HTML của Google: code đã báo "Google trả lỗi 400", không báo sai tên tab | `main` |
