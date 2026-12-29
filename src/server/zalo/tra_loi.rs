@@ -11,6 +11,7 @@ use crate::components::ui::PeriodQuery;
 use crate::server::auth::users::AuthUser;
 use crate::server::auto_plan::{self, fmt_full, fmt_short, today_vn};
 use crate::server::{can_xu_ly, db, equipment, maintenance_overview};
+use crate::nang_luong::api::KyTin;
 use crate::vat_tu::api::{Loc, VatTu};
 
 const TRO_GIUP: &str = "Hỏi được các câu sau (gõ có dấu hay không đều được):\n\
@@ -38,16 +39,38 @@ pub async fn tra_loi(u: &AuthUser, cau: &str) -> String {
     }
 }
 
+/// Một phần của báo cáo tự gửi (`api::zalo::NOI_DUNG`). `None` = người này không có quyền xem.
+pub async fn phan(u: &AuthUser, ma: &str, ky: KyTin) -> Result<Option<Vec<String>>, ServerFnError> {
+    let nay = today_vn();
+    let c = match ma {
+        "nang_luong" => Cau::NangLuong,
+        "viec" => Cau::Viec,
+        // Gửi hằng ngày: tiệc hôm nay; hằng tuần, hằng tháng: 7 ngày từ hôm nay
+        "tiec" => Cau::Tiec(nay, if ky == KyTin::Ngay { nay } else { nay + chrono::Duration::days(6) }),
+        "phieu" => Cau::Phieu,
+        "bao_tri" => Cau::BaoTri,
+        "sap_het" => Cau::SapHet,
+        "ho_so" => Cau::HoSo,
+        _ => return Ok(None),
+    };
+    if !duoc(u, &c).await? {
+        return Ok(None);
+    }
+    match c {
+        Cau::Viec => Ok(can_xu_ly::load(u).await?.map(dong_viec)),
+        Cau::NangLuong => crate::nang_luong::api::tin_dinh_ky(db::pool(), ky, Day::from(nay)).await.map(Some).map_err(loi),
+        c => lay(u, c).await.map(Some),
+    }
+}
+
 fn loi(e: sqlx::Error) -> ServerFnError {
     ServerFnError::new(e.to_string())
 }
 
-async fn tim(u: &AuthUser, c: Cau) -> Result<Vec<String>, ServerFnError> {
-    let quyen = match &c {
-        Cau::TroGiup => return Ok(vec![TRO_GIUP.into()]),
-        Cau::KhongHieu => return Ok(vec!["Bot chưa hiểu câu này.".into(), TRO_GIUP.into()]),
+async fn duoc(u: &AuthUser, c: &Cau) -> Result<bool, ServerFnError> {
+    let quyen = match c {
         // `can_xu_ly::load` tự xét quyền từng ứng dụng
-        Cau::Viec => "",
+        Cau::TroGiup | Cau::KhongHieu | Cau::Viec => return Ok(true),
         Cau::Tiec(..) => "events.week",
         Cau::Phieu => "suachua.view",
         Cau::BaoTri => "maintenance.overview",
@@ -56,11 +79,19 @@ async fn tim(u: &AuthUser, c: Cau) -> Result<Vec<String>, ServerFnError> {
         Cau::ThietBi(_) => "maintenance.equipment_view",
         Cau::NangLuong => "nangluong.overview",
     };
-    if !quyen.is_empty() && !feature_allowed(u, quyen).await? {
-        return Ok(vec![KHONG_QUYEN.into()]);
-    }
+    feature_allowed(u, quyen).await
+}
+
+async fn tim(u: &AuthUser, c: Cau) -> Result<Vec<String>, ServerFnError> {
+    if duoc(u, &c).await? { lay(u, c).await } else { Ok(vec![KHONG_QUYEN.into()]) }
+}
+
+/// Người gọi đã xét quyền bằng `duoc`.
+async fn lay(u: &AuthUser, c: Cau) -> Result<Vec<String>, ServerFnError> {
     match c {
-        Cau::Viec => viec(u).await,
+        Cau::TroGiup => Ok(vec![TRO_GIUP.into()]),
+        Cau::KhongHieu => Ok(vec!["Bot chưa hiểu câu này.".into(), TRO_GIUP.into()]),
+        Cau::Viec => Ok(can_xu_ly::load(u).await?.map_or_else(|| vec![KHONG_QUYEN.into()], dong_viec)),
         Cau::Tiec(tu, den) => tiec(tu, den).await,
         Cau::Phieu => phieu(u).await,
         Cau::BaoTri => bao_tri().await,
@@ -69,7 +100,6 @@ async fn tim(u: &AuthUser, c: Cau) -> Result<Vec<String>, ServerFnError> {
         Cau::HoSo => ho_so().await,
         Cau::ThietBi(t) => thiet_bi(u, t).await,
         Cau::NangLuong => nang_luong().await,
-        Cau::TroGiup | Cau::KhongHieu => Ok(Vec::new()),
     }
 }
 
@@ -78,23 +108,25 @@ fn noi(phan: &[&str]) -> String {
     phan.iter().map(|s| s.trim()).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ")
 }
 
-async fn viec(u: &AuthUser) -> Result<Vec<String>, ServerFnError> {
-    let Some(b) = can_xu_ly::load(u).await? else { return Ok(vec![KHONG_QUYEN.into()]) };
+fn dong_viec(b: crate::api::can_xu_ly::TodoBox) -> Vec<String> {
     if b.total == 0 {
-        return Ok(vec!["Hôm nay không có việc cần xử lý.".into()]);
+        return vec!["Hôm nay không có việc cần xử lý.".into()];
     }
     let mut ra = vec![format!("Cần xử lý hôm nay: {} việc", b.total)];
     ra.extend(b.rows.iter().map(|r| format!("• {}", noi(&r.cells.iter().map(String::as_str).collect::<Vec<_>>()))));
-    Ok(ra)
+    ra
 }
 
 async fn tiec(tu: NaiveDate, den: NaiveDate) -> Result<Vec<String>, ServerFnError> {
     let khoang = if tu == den { format!("ngày {}", fmt_full(tu)) } else { format!("{} đến {}", fmt_short(tu), fmt_full(den)) };
-    // Một ngày hoặc trọn một tuần, nên chỉ nằm trong một tuần
-    let t = tu.iso_week();
-    let tuan = crate::event_visual::api::tuan_beo(Some(t.year()), Some(t.week())).await?;
+    // Tối đa 7 ngày, nên nằm trong một hoặc hai tuần
+    let (t, s) = (tu.iso_week(), den.iso_week());
+    let mut cac_ngay = crate::event_visual::api::tuan_beo(Some(t.year()), Some(t.week())).await?.days;
+    if s != t {
+        cac_ngay.extend(crate::event_visual::api::tuan_beo(Some(s.year()), Some(s.week())).await?.days);
+    }
     let (tu, den) = (tu.to_string(), den.to_string());
-    let ngay: Vec<_> = tuan.days.iter().filter(|d| d.date >= tu && d.date <= den && !d.cards.is_empty()).collect();
+    let ngay: Vec<_> = cac_ngay.iter().filter(|d| d.date >= tu && d.date <= den && !d.cards.is_empty()).collect();
     let tong: usize = ngay.iter().map(|d| d.cards.len()).sum();
     if tong == 0 {
         return Ok(vec![format!("Tiệc {khoang}: Lịch tuần không có tiệc nào.")]);
@@ -176,7 +208,7 @@ async fn sap_het() -> Result<Vec<String>, ServerFnError> {
         return Ok(vec!["Không có vật tư nào hết hoặc sắp hết.".into()]);
     }
     let mut ra = Vec::new();
-    for (ten, t) in [("Đã hết", het), ("Sắp hết", sap)] {
+    for (ten, t) in [("Vật tư đã hết", het), ("Vật tư sắp hết", sap)] {
         if t.tong > 0 {
             ra.push(format!("{ten}: {}", t.tong));
             ra.extend(t.dong.iter().map(dong_vat_tu));

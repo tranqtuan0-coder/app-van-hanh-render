@@ -5,6 +5,7 @@
 
 mod chung;
 mod database;
+mod bao_cao_zalo;
 mod bot_zalo;
 mod drive_nguoi_gui;
 mod khoa_google;

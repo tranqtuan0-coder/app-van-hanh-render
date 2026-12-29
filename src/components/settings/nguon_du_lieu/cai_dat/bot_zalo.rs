@@ -1,7 +1,8 @@
-//! Mục G: gắn bot Zalo (dán Bot Token một lần) và thêm người được hỏi bot.
+//! Mục G: gắn bot Zalo (dán Bot Token một lần), báo cáo tự gửi (`bao_cao_zalo.rs`) và thêm người được hỏi bot.
 
 use leptos::prelude::*;
 
+use super::bao_cao_zalo::BaoCaoTuGui;
 use super::chung::FGCtx;
 use crate::api::zalo::{zalo_bo, zalo_luu, zalo_them, zalo_xoa, ZaloCaiDat, ZaloNguoi};
 use crate::components::equipment_table::TableSkeleton;
@@ -32,6 +33,7 @@ pub(super) fn BotZalo() -> impl IntoView {
     let hoi = RwSignal::new(None::<Hoi>);
     // Giữ danh sách đang mở sau mỗi lần đổi
     let mo = RwSignal::new(false);
+    let mo_bc = RwSignal::new(false);
     let xong = move |r: Result<(), ServerFnError>, cau: &str| {
         match r {
             Ok(()) => toasts.push(true, cau),
@@ -100,6 +102,7 @@ pub(super) fn BotZalo() -> impl IntoView {
                             <summary class="cursor-pointer text-ui-accent">"Cách gắn bot và thêm người"</summary>
                             <ol class="mb-0 mt-2 flex list-decimal flex-col gap-1.5 pl-5">{BUOC.iter().map(|b| view! { <li>{*b}</li> }).collect_view()}</ol>
                         </details>
+                        {(c.co_bot || !c.bao_cao.is_empty()).then(|| view! { <BaoCaoTuGui c=c.clone() mo=mo_bc /> })}
                         {(c.co_bot || !c.nguoi.is_empty()).then(|| view! {
                             <Nguoi c=c mo them bo=Callback::new(move |(z, ten)| hoi.set(Some(Hoi::BoNguoi(z, ten)))) tai=Callback::new(move |()| d.refetch()) />
                         })}
@@ -178,9 +181,9 @@ fn Nguoi(c: ZaloCaiDat, mo: RwSignal<bool>, them: Callback<(String, String)>, bo
     }
 }
 
-const DONG: &str = "flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-ui-line-soft py-2 last:border-0";
+pub(super) const DONG: &str = "flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-ui-line-soft py-2 last:border-0";
 
-fn ten_zalo(ten: &str) -> String {
+pub(super) fn ten_zalo(ten: &str) -> String {
     if ten.is_empty() { "Không có tên".into() } else { ten.into() }
 }
 

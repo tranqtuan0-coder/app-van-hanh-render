@@ -18,6 +18,7 @@ use crate::components::ui::period::{Ky, Period, PeriodQuery};
 use crate::nang_luong::api::{CotThieu, MucKy, Ngay, OSo, SoLieu, TheTrangChu, TongQuan};
 use crate::nang_luong::cot::{CachSo, FileNangLuong, DIEN, FILES, KINDS, NUOC_CAP, NUOC_THAI, W_CAFE};
 use crate::nang_luong::kiem::TrungBinh;
+use crate::nang_luong::tin::{self, KyTin};
 use crate::nang_luong::logic::{bieu_do, ky_truoc, nam_truoc, o_so, TheoNgay};
 use crate::server::auto_plan::today_vn;
 use crate::server::databases::routing;
@@ -183,6 +184,27 @@ pub async fn dung_the(pool: &PgPool, today: Day) -> Result<TheTrangChu, sqlx::Er
     let (so, co_nguon) = tokio::try_join!(so_bon_file(pool, p), co_nguon(pool, None))?;
     let o = |ten: &str, file: usize| -> OSo { o_so(ten, FILES[file].don_vi, &so.cot(file, FILES[file].tong), p, today) };
     Ok(TheTrangChu { co_nguon, nhan: p.label(), so: vec![o("Điện", DIEN), o("W Cafe", W_CAFE), o("Nước", NUOC_CAP)] })
+}
+
+/// Báo cáo năng lượng bot Zalo gửi theo lịch.
+pub async fn tin_dinh_ky(pool: &PgPool, ky: KyTin, today: Day) -> Result<Vec<String>, sqlx::Error> {
+    // Kỳ đọc luôn kèm kỳ liền trước, nên đủ 14 ngày kể cả đầu tháng. Ngày 1 vẫn nói lũy kế của tháng vừa hết.
+    let qua = tin::lui(today, 1);
+    let p = if ky == KyTin::Thang { tin::thang_truoc(today) } else { Period { ky: Ky::Month(qua.month), year: qua.year } };
+    let cd = kiem::cai_dat(pool);
+    let (so, co, cd) = tokio::try_join!(so_bon_file(pool, p), co_nguon(pool, None), cd)?;
+    if !co {
+        return Ok(vec!["Năng Lượng chưa có nguồn dữ liệu.".into()]);
+    }
+    let mut la = kiem::doc_kiem(pool, &cd, p).await?.bat_thuong();
+    if ky != KyTin::Thang && !p.contains(tin::lui(today, 7)) {
+        la.extend(kiem::doc_kiem(pool, &cd, ky_truoc(p)).await?.bat_thuong());
+    }
+    let cot = |f: usize| so.cot(f, FILES[f].tong);
+    let do_ = [("Điện", DIEN), ("W Cafe", W_CAFE), ("Nước", NUOC_CAP)];
+    let luy_ke = if ky == KyTin::Thang { Vec::new() } else { do_.iter().map(|(ten, f)| o_so(ten, FILES[*f].don_vi, &cot(*f), p, today)).collect() };
+    let so_do = do_.map(|(ten, f)| tin::SoDo { ten, don_vi: FILES[f].don_vi, so: cot(f) });
+    Ok(tin::tin(ky, &so_do, &luy_ke, &la.into_iter().map(|t| t.dong).collect::<Vec<_>>(), today))
 }
 
 async fn duoc_xem(feature: &str) -> Result<bool, ServerFnError> {

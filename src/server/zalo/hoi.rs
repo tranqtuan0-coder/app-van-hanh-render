@@ -102,7 +102,7 @@ pub fn hieu(cau: &str, hom_nay: NaiveDate) -> Cau {
     Cau::KhongHieu
 }
 
-const TOI_DA: usize = 2000;
+pub const TOI_DA: usize = 2000;
 
 /// Zalo nhận tối đa 2000 ký tự một tin: bớt dòng cuối, ghi còn bao nhiêu dòng.
 pub fn gon_tin(dong: &[String]) -> String {

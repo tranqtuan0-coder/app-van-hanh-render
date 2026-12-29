@@ -6,6 +6,9 @@ use std::time::Duration;
 /// Đánh thức bộ lập lịch (`server/scheduler.rs`) khi vừa có việc mới hoặc đổi chu kỳ.
 pub static WAKE: tokio::sync::Notify = tokio::sync::Notify::const_new();
 
+/// Đánh thức riêng tác vụ báo cáo Zalo khi lịch vừa đổi.
+pub static WAKE_ZALO: tokio::sync::Notify = tokio::sync::Notify::const_new();
+
 /// Đánh thức riêng tác vụ gửi file (`scheduler::vong_gui_file`).
 pub static WAKE_FILE: tokio::sync::Notify = tokio::sync::Notify::const_new();
 

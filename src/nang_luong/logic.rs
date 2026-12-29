@@ -61,7 +61,7 @@ fn ten_ky(p: Period) -> String {
 }
 
 /// Tổng trong khoảng; `None` = không có ngày nào có số.
-fn tong(so: &TheoNgay, tu: Day, den: Day) -> Option<f64> {
+pub fn tong(so: &TheoNgay, tu: Day, den: Day) -> Option<f64> {
     let mut it = so.range(tu..=den).map(|(_, v)| *v).peekable();
     it.peek()?;
     Some(it.sum())
@@ -73,7 +73,7 @@ fn so_ngay_thieu(so: &TheoNgay, tu: Day, den: Day) -> u32 {
     ca.saturating_sub(so.range(tu..=den).count() as u32)
 }
 
-fn phan_tram(nay: Option<f64>, kia: Option<f64>) -> Option<f64> {
+pub fn phan_tram(nay: Option<f64>, kia: Option<f64>) -> Option<f64> {
     match (nay, kia) {
         (Some(a), Some(b)) if b > 0.0 => Some(((a - b) * 1000.0 / b).round() / 10.0),
         _ => None,

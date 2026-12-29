@@ -26,6 +26,7 @@ const RUN_TIMEOUT: Duration = Duration::from_secs(180);
 
 pub fn spawn(pool: PgPool) {
     tokio::spawn(vong_gui_file(pool.clone()));
+    tokio::spawn(vong_bao_cao_zalo(pool.clone()));
     tokio::spawn(async move {
         // Đợi vài giây cho máy chủ lên hẳn rồi mới chạy lượt đầu
         tokio::time::sleep(Duration::from_secs(20)).await;
@@ -47,6 +48,20 @@ async fn vong_gui_file(pool: PgPool) {
         tokio::select! {
             _ = tokio::time::sleep(wait) => {}
             _ = sync_schedule::WAKE_FILE.notified() => {}
+        }
+    }
+}
+
+/// Tác vụ riêng: báo cáo bot Zalo tự gửi. Không cần khóa: mỗi lượt gửi được giành ngay trên dòng lịch.
+async fn vong_bao_cao_zalo(pool: PgPool) {
+    tokio::time::sleep(Duration::from_secs(20)).await;
+    loop {
+        crate::server::zalo::bao_cao::tick(&pool).await;
+        // Thêm một giây để không thức sớm hơn giờ hẹn
+        let wait = clamp_wait(crate::server::zalo::bao_cao::secs_until_next(&pool).await.map(|s| s + 1.0));
+        tokio::select! {
+            _ = tokio::time::sleep(wait) => {}
+            _ = sync_schedule::WAKE_ZALO.notified() => {}
         }
     }
 }

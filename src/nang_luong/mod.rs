@@ -17,6 +17,8 @@
 //! Chờ bổ sung (người dùng chưa chốt, G5): tên cột Chỉ số điện tòa nhà.
 
 pub mod api;
+#[cfg(feature = "ssr")]
+mod tin;
 pub mod cot {
     pub use khoi_nen::nang_luong::cot::*;
 }

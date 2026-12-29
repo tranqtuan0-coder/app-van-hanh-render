@@ -5,6 +5,7 @@
 //! - Mỗi câu hỏi xét lại tài khoản còn dùng được không và quyền xem hiện tại. Không trả lời trong nhóm.
 //! Token nằm trong địa chỉ gọi Zalo: lỗi của reqwest phải bỏ địa chỉ trước khi ghi log.
 
+pub mod bao_cao;
 mod hoi;
 #[cfg(test)]
 mod pg_tests;
@@ -60,9 +61,9 @@ async fn goi(token: &str, viec: &str, than: Value) -> Result<Value, String> {
     Err(format!("Zalo không nhận: {ly_do}"))
 }
 
-async fn gui(token: &str, chat: &str, chu: &str) {
-    // Lỗi đã ghi log trong `goi`
-    let _ = goi(token, "sendMessage", json!({ "chat_id": chat, "text": chu })).await;
+/// Lỗi đã ghi log trong `goi`.
+async fn gui(token: &str, chat: &str, chu: &str) -> Result<(), String> {
+    goi(token, "sendMessage", json!({ "chat_id": chat, "text": chu })).await.map(|_| ())
 }
 
 // ---------------------------------------------------------------- admin gốc
@@ -91,7 +92,7 @@ pub async fn xem(p: &PgPool) -> Result<ZaloCaiDat, String> {
     )
     .fetch_all(p);
     let tai_khoan = sqlx::query_as::<_, (Uuid, String)>("SELECT id, full_name FROM users WHERE is_active AND deleted_at IS NULL ORDER BY full_name, id").fetch_all(p);
-    let (bot, nguoi, tai_khoan) = futures_util::try_join!(bot, nguoi, tai_khoan).map_err(loi_db)?;
+    let (bot, nguoi, tai_khoan, bao_cao) = futures_util::try_join!(bot, nguoi, tai_khoan, bao_cao::doc(p)).map_err(loi_db)?;
     let co_bot = bot.is_some();
     let (ten, dia_chi, loi) = bot.unwrap_or_default();
     Ok(ZaloCaiDat {
@@ -104,6 +105,7 @@ pub async fn xem(p: &PgPool) -> Result<ZaloCaiDat, String> {
             .map(|(zalo_id, ten, ma, u, tk, dung)| ZaloNguoi { zalo_id, ten, ma, user_id: u.map(|u| u.to_string()).unwrap_or_default(), tai_khoan: tk.unwrap_or_default(), khoa: dung == Some(false) })
             .collect(),
         tai_khoan: tai_khoan.into_iter().map(|(id, ten)| (id.to_string(), ten)).collect(),
+        bao_cao,
     })
 }
 
@@ -174,7 +176,7 @@ pub async fn them(p: &PgPool, ai: Uuid, zalo_id: &str, user_id: Uuid) -> Result<
     ghi_nhat_ky(&mut tx, ai, "UPDATE", format!("Cho {ten} (Zalo) hỏi bot bằng tài khoản {}", u.full_name)).await?;
     tx.commit().await.map_err(loi_db)?;
     if let Some(t) = token_dang_dung(p).await? {
-        gui(&t, &chat, &format!("Đã thêm bạn vào app với tài khoản {}. Gõ \"trợ giúp\" để xem các câu hỏi được.", u.full_name)).await;
+        let _ = gui(&t, &chat, &format!("Đã thêm bạn vào app với tài khoản {}. Gõ \"trợ giúp\" để xem các câu hỏi được.", u.full_name)).await;
     }
     Ok(())
 }
@@ -265,7 +267,9 @@ pub async fn webhook(h: HeaderMap, than: Bytes) -> StatusCode {
 
 async fn xu_ly(p: &PgPool, t: Tin) {
     match cau_tra_loi(p, &t).await {
-        Ok(Some((token, chu))) => gui(&token, &t.chat, &chu).await,
+        Ok(Some((token, chu))) => {
+            let _ = gui(&token, &t.chat, &chu).await;
+        }
         Ok(None) => {}
         Err(e) => {
             loi_db(e);
