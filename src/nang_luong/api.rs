@@ -6,7 +6,7 @@ use leptos::prelude::*;
 use serde::{Deserialize, Serialize};
 
 #[cfg(feature = "ssr")]
-pub use crate::nang_luong::server::{dong_bo::bong_bong, kiem::viec_hom_nay};
+pub use crate::nang_luong::server::{doc::dung_the, dong_bo::bong_bong, kiem::viec_hom_nay};
 pub use crate::nang_luong::kiem::Nguong;
 
 use crate::api::equipment::MutationResult;

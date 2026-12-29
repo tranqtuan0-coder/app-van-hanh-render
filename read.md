@@ -1427,3 +1427,12 @@ Ghi mọi lỗi từ lúc build đến lúc deploy tính năng. Quy tắc ghi: `
 - **Nguyên nhân:** `AnhForm` giữ ảnh bằng `RwSignal::new_local`. Máy chủ dựng trang trên nhiều luồng, dọn ở luồng khác luồng tạo thì hỏng. Lần gặp 26/12 chỉ vá ở trang điền form.
 - **Cách sửa:** kiểu `KhoTep` (`components/anh/nen.rs`): trình duyệt dùng `LocalStorage`, máy chủ dùng `SyncStorage`; áp cho mọi ô chọn ảnh, file.
 - **Phòng lại:** giữ ảnh, file trong form thì dùng `KhoTep`, không dùng `new_local`. Test `don_o_anh_o_luong_khac_khong_hong`.
+
+### L075 — Mở thẳng mục F của trang Kết nối (`?muc=f`) thì nút bấm không ăn
+
+- **Ngày ghi:** 29/12/2026. Thử trình duyệt phát hiện lúc làm mục G (Bot Zalo), không phải người dùng báo; mục F có từ 27/12.
+- **Triệu chứng:** trang hiện đủ nhưng bấm, gõ không có tác dụng; trình duyệt ghi "A hydration error occurred… muc.rs". Bấm Hiện ▾ để mở thì không bị.
+- **Nguyên nhân:** `Resource` tạo trong khung Kết nối. Máy chủ dựng khung này nhiều lần (xem HTML trả về: cùng dữ liệu nằm ở số 62, 70, 76), trình duyệt chỉ dựng một lần nên tìm sai số. Mục A đến E tạo ở `DataSourcesPanel` nên không bị; lý do này đã ghi sẵn trong code mục C mà mục F không theo.
+- **Đã thử sai:** đưa Resource từ thân mục lên `CaiDatPanel`: vẫn hỏng vì cả khung bị dựng lại.
+- **Cách sửa:** `FGCtx` tạo ở `DataSourcesPanel`, chỉ đọc khi đang ở ô Kết nối.
+- **Phòng lại:** Resource của trang Cài đặt dữ liệu tạo ở `DataSourcesPanel`. Thêm mục mới thì mở thẳng `?muc=<chữ>` để thử.

@@ -45,7 +45,7 @@ pub fn audit_entity_types(key: &str) -> &'static [&'static str] {
         "energy" => &["energy"],
         "supplies" => &["vat_tu"],
         "report" => &["bao_cao"],
-        "settings" => &["google_key", "app_google_key", "database", "data_group", "mail_server", "nhat_ky", "giao_dien"],
+        "settings" => &["google_key", "app_google_key", "database", "data_group", "mail_server", "nhat_ky", "giao_dien", "zalo"],
         _ => &[],
     }
 }
@@ -88,7 +88,7 @@ pub fn entity_label(entity: &str) -> &'static str {
         "vat_tu" => crate::components::nav::card_name("vattu"),
         "bao_cao" => crate::components::nav::card_name("baocao"),
         "the_tu_tao" | "the_tu_tao_dong" => "Thẻ tự tạo",
-        "google_key" | "app_google_key" | "database" | "data_group" | "mail_server" | "nhat_ky" | "giao_dien" => "Cài đặt",
+        "google_key" | "app_google_key" | "database" | "data_group" | "mail_server" | "nhat_ky" | "giao_dien" | "zalo" => "Cài đặt",
         "dang_nhap" | "tai" => "—",
         _ => "Khác",
     }

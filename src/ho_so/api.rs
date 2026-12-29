@@ -243,6 +243,10 @@ impl RecordsSummary {
 #[cfg(feature = "ssr")]
 pub use crate::ho_so::server::{store::bong_bong, tong_quan::viec_hom_nay};
 
+/// Danh sách hồ sơ cho bot Zalo (chỉ gọi trong server; người gọi tự xét quyền `hoso.view`).
+#[cfg(feature = "ssr")]
+pub use crate::ho_so::server::service::home_list as danh_sach_cho_bot;
+
 /// Trang Tổng quan Hồ sơ: 4 số hiện tại (giống Trang chủ), Cần gia hạn theo kỳ, Theo loại.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct RecordsOverview {

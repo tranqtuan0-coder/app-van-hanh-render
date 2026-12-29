@@ -6,7 +6,7 @@ use crate::api::nhat_ky::LOAI;
 use crate::api::settings::{action_label, audit_entity_types, entity_label, AuditFilter, AuditPage};
 use crate::components::ui::date_input::DateInput;
 
-const SELECT_CLASS: &str = "min-h-10 w-full min-w-0 rounded-lg border border-ui-line-strong bg-ui-surface px-2.5 text-sm text-ui-ink md:w-auto";
+const SELECT_CLASS: &str = "h-10 w-full min-w-0 rounded-lg border border-ui-line-strong bg-ui-surface px-2.5 text-sm text-ui-ink md:w-auto";
 const CLEAR_CLASS: &str = "h-10 whitespace-nowrap bg-transparent px-3 text-sm text-ui-ink-3 underline";
 
 /// Title row (title, search box, clear button) and the filter row. Filters live in `filter` (not in the URL).

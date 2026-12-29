@@ -17,6 +17,7 @@ pub mod api {
     pub mod bong_bong;
     pub mod can_xu_ly;
     pub mod qr_thiet_bi;
+    pub mod zalo;
 }
 
 pub mod components {
@@ -37,6 +38,7 @@ pub mod server {
     pub mod bong_bong;
     pub mod can_xu_ly;
     pub mod scheduler;
+    pub mod zalo;
 }
 
 #[cfg(feature = "hydrate")]

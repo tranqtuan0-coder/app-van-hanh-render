@@ -42,7 +42,7 @@ use crate::sua_chua::api::suachua_settings_get;
 use crate::sua_chua::ui::SuaChuaSourcePanel;
 use crate::components::ssr_once::reactive_view;
 use self::admin_goc::{ChanAdminGoc, RootAdmin};
-use self::cai_dat::{CaiDatPanel, DbCtx, GroupsCtx, KeysCtx, MailCtx};
+use self::cai_dat::{CaiDatPanel, DbCtx, FGCtx, GroupsCtx, KeysCtx, MailCtx};
 use self::cho_duyet::{dang_xem, ChoDuyetPanel, NutChoDuyet};
 use self::chung::{AppTab, CheckResults, OpenDetails, OpenGuides, o_from_search, share_for};
 use self::form_nguon::{FormTarget, SourceFormModal};
@@ -114,6 +114,7 @@ pub fn DataSourcesPanel() -> impl IntoView {
         |(_, on)| async move { if on { mail_settings_get().await } else { Err(ServerFnError::new("Không ở ô Cài đặt")) } },
     );
     provide_context(MailCtx { mail, rev: mail_rev });
+    provide_context(FGCtx::new(Signal::derive(move || current.get() == AppTab::CaiDat)));
     provide_context(LichTiecNguon::new(Signal::derive(move || current.get() == AppTab::LichTiec)));
     // Ô Dữ liệu chung: danh sách và trang mục đang xem
     let dlc = DlcCtx::new(search, current, refresh);

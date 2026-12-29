@@ -2,7 +2,8 @@
 
 use leptos::prelude::*;
 
-use crate::api::gui_drive::{gui_drive_cai_dat, gui_drive_chon, gui_drive_luu_ma, DriveNguoi, CHUNG, RIENG};
+use super::chung::FGCtx;
+use crate::api::gui_drive::{gui_drive_chon, gui_drive_luu_ma, DriveNguoi, CHUNG, RIENG};
 use crate::browser::{copy_text, read_picked_file, PickError};
 use crate::components::equipment_table::TableSkeleton;
 use crate::components::toast::Toasts;
@@ -19,8 +20,8 @@ const BUOC: &[&str] = &[
 
 #[component]
 pub(super) fn DriveNguoiGui() -> impl IntoView {
+    let d = expect_context::<FGCtx>().drive;
     let toasts = expect_context::<Toasts>();
-    let d = Resource::new(|| (), |_| gui_drive_cai_dat());
     let dang = RwSignal::new(false);
     // Giữ danh sách đang mở sau mỗi lần đổi (lưu xong là tải lại)
     let mo = RwSignal::new(false);
@@ -61,7 +62,7 @@ pub(super) fn DriveNguoiGui() -> impl IntoView {
     });
     view! {
         <Transition fallback=|| view! { <TableSkeleton /> }>
-            {move || d.get().map(|r| match r {
+            {move || d.get().flatten().map(|r| match r {
                 Err(e) => view! { <p class="m-0 text-sm text-ui-danger">{err_text(&e)}</p> }.into_any(),
                 Ok(c) => {
                     let dc = c.tra_ve.clone();

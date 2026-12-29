@@ -331,7 +331,7 @@ async fn per_app_keys_default_and_delete_rules() {
     assert_eq!(leaked, 0);
     let listing = format!("{:?}", list(&pool).await.unwrap());
     assert!(!listing.contains("PRIVATE KEY") && !listing.contains("private_key"));
-    assert_eq!(crate::api::settings::audit_entity_types("settings").len(), 7);
+    assert_eq!(crate::api::settings::audit_entity_types("settings").len(), 8);
     clear_for_test();
 }
 

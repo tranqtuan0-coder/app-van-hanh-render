@@ -11,10 +11,14 @@ const TAM_NGHI: &str = "<!DOCTYPE html><html lang=\"vi\"><head><meta charset=\"u
 <meta http-equiv=\"refresh\" content=\"5\"><title>Đang kết nối lại</title></head>\
 <body style=\"font-family:sans-serif;padding:3rem 1.5rem;text-align:center\"><p>Chưa kết nối được database. Trang tự mở lại sau 5 giây.</p></body></html>";
 
+/// Zalo gọi vào đây, không có phiên đăng nhập: `server/zalo` (khối ứng dụng) tự kiểm mã bí mật.
+pub const ZALO_WEBHOOK: &str = "/zalo/webhook";
+
 fn is_public(path: &str) -> bool {
     path == "/login"
         || path == "/healthz"
         || path == crate::server::gui_drive::RIENG_TU
+        || path == ZALO_WEBHOOK
         || path == "/favicon.ico"
         || path == "/logo"
         || path == "/event-visual.css"
@@ -140,6 +144,7 @@ mod tests {
             "/api/login12345",
             "/healthz",
             "/quyen-rieng-tu",
+            "/zalo/webhook",
         ] {
             assert!(is_public(path), "{path} phải công khai");
         }

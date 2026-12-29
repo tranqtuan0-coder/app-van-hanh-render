@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::api::equipment::MutationResult;
 #[cfg(feature = "ssr")]
-pub use crate::vat_tu::server::bong_bong;
+pub use crate::vat_tu::{logic::viet_so, server::{bong_bong, doc::danh_sach as tim_vat_tu}};
 #[cfg(feature = "ssr")]
 use crate::vat_tu::server;
 

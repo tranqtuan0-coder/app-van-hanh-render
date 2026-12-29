@@ -2,6 +2,8 @@
 
 use leptos::prelude::*;
 
+use crate::api::gui_drive::{gui_drive_cai_dat, DriveCaiDat};
+use crate::api::zalo::{zalo_xem, ZaloCaiDat};
 use crate::api::google_keys::{AppKeyItem, GoogleKeyItem};
 
 /// Section letter (`a`..`e`) to open from `?muc=` of the URL. Missing, empty or unknown => `None` (all closed).
@@ -9,10 +11,28 @@ pub(super) fn muc_from_search(search: &str) -> Option<char> {
     let value = search.trim_start_matches('?').split('&').find_map(|kv| kv.strip_prefix("muc="))?;
     let mut chars = value.chars();
     let c = chars.next()?.to_ascii_lowercase();
-    (chars.next().is_none() && ('a'..='f').contains(&c)).then_some(c)
+    (chars.next().is_none() && ('a'..='g').contains(&c)).then_some(c)
 }
 
 pub(super) type Loaded<T> = Resource<Result<T, ServerFnError>>;
+
+/// Số liệu mục F, G. Tạo ở `DataSourcesPanel` như các mục khác: máy chủ dựng khung Kết nối nhiều lần nên Resource tạo trong khung hay
+/// trong mục bị đánh số lệch với trình duyệt, mở thẳng `?muc=` là nút bấm không ăn (read.md L075).
+#[derive(Clone, Copy)]
+pub(in crate::components::settings::nguon_du_lieu) struct FGCtx {
+    pub drive: Resource<Option<Result<DriveCaiDat, ServerFnError>>>,
+    pub zalo: Resource<Option<Result<ZaloCaiDat, ServerFnError>>>,
+}
+
+impl FGCtx {
+    /// `on` = đang ở ô Kết nối; không thì không gọi máy chủ.
+    pub(in crate::components::settings::nguon_du_lieu) fn new(on: Signal<bool>) -> Self {
+        Self {
+            drive: Resource::new(move || on.get(), |on| async move { if on { Some(gui_drive_cai_dat().await) } else { None } }),
+            zalo: Resource::new(move || on.get(), |on| async move { if on { Some(zalo_xem().await) } else { None } }),
+        }
+    }
+}
 
 /// The two key lists of the tab, read once per view of Cài đặt dữ liệu (created in `DataSourcesPanel`) and shared by
 /// the button dot, section A, section B and TASK-217. `keys_rev` += 1 reloads both.
@@ -155,7 +175,7 @@ mod tests {
         assert_eq!(muc_from_search("?o=cai-dat"), None);
         assert_eq!(muc_from_search("?muc="), None);
         assert_eq!(muc_from_search("?muc=x"), None);
-        assert_eq!(muc_from_search("?muc=f"), Some('f'));
+        assert_eq!(muc_from_search("?muc=g"), Some('g'));
         assert_eq!(muc_from_search("?muc=ab"), None);
         assert_eq!(muc_from_search("?xmuc=e"), None);
     }

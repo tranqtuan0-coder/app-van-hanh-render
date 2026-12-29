@@ -419,6 +419,10 @@ pub async fn suachua_list(filter: RepairFilter) -> Result<RepairRows, ServerFnEr
 #[cfg(feature = "ssr")]
 pub use crate::sua_chua::server::tong_quan::{bong_bong, viec_hom_nay};
 
+/// Phiếu đang mở người này được xem, cho bot Zalo (chỉ gọi trong server).
+#[cfg(feature = "ssr")]
+pub use crate::sua_chua::server::service::open_items as phieu_dang_mo;
+
 /// Trang Tổng quan (`/sua-chua/tong-quan`): số hiện tại giống thẻ ở Trang chủ; "Đã đóng" và "Mới báo" theo kỳ.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct RepairOverview {

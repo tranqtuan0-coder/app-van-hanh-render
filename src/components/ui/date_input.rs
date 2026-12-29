@@ -1,5 +1,7 @@
 //! Date box: type `dd/mm/yyyy` or pick from the browser calendar. The form value is `yyyy-mm-dd`
 //! (the same text `<input type="date">` gives), so forms and server functions need no change.
+//! Touch screens (`pointer: coarse`): the browser date box lies over the text box, so a tap anywhere opens the phone's own
+//! calendar (user, 29/12/2026: the number keypad has no "/", a date could not be typed).
 //! SSR HTML carries the initial value (RV-2-01): a plain form post before WASM loads keeps the date.
 
 use leptos::html;
@@ -67,9 +69,15 @@ pub fn DateInput(
         }
     };
     let on_pick = move |ev: leptos::ev::Event| {
-        if let Some(d) = parse_iso(&event_target_value(&ev)) {
+        let picked = event_target_value(&ev);
+        if let Some(d) = parse_iso(&picked) {
             text.set(d.dmy());
             value.set(d.iso());
+            set_bad(false);
+        } else if picked.is_empty() {
+            // "Clear" in the calendar
+            text.set(String::new());
+            value.set(String::new());
             set_bad(false);
         }
     };
@@ -96,7 +104,7 @@ pub fn DateInput(
                     type="text"
                     node_ref=text_ref
                     id=id
-                    inputmode="numeric"
+                    inputmode="none"
                     autocomplete="off"
                     placeholder="ngày/tháng/năm"
                     required=required
@@ -125,9 +133,11 @@ pub fn DateInput(
                     type="date"
                     node_ref=picker_ref
                     tabindex="-1"
-                    aria-hidden="true"
+                    aria-label="Chọn ngày"
+                    disabled=disabled
                     max=(!max.is_empty()).then_some(max)
-                    class="pointer-events-none absolute bottom-0 right-0 h-px w-px opacity-0"
+                    // 16px text: iPhone zooms the page when a box with smaller text gets the focus
+                    class="pointer-events-none absolute bottom-0 right-0 h-px w-px appearance-none text-base opacity-0 pointer-coarse:pointer-events-auto pointer-coarse:inset-0 pointer-coarse:h-full pointer-coarse:w-full"
                     prop:value=move || value.get()
                     on:change=on_pick
                 />

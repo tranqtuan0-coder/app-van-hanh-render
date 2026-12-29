@@ -172,6 +172,11 @@ async fn main() {
         // Đăng nhập Google để file gửi lên Drive tính vào tài khoản của người gửi
         .route("/google-drive/ket-noi", get(maintenance_dashboard::server::gui_drive::ket_noi))
         .route(maintenance_dashboard::server::gui_drive::TRA_VE, get(maintenance_dashboard::server::gui_drive::xong))
+        // Bot Zalo gửi tin người dùng nhắn tới đây (tự kiểm mã bí mật)
+        .route(
+            maintenance_dashboard::server::zalo::WEBHOOK,
+            axum::routing::post(maintenance_dashboard::server::zalo::webhook).layer(axum::extract::DefaultBodyLimit::max(64 * 1024)),
+        )
         .route("/nhat-ky/tai", get(maintenance_dashboard::server::nhat_ky::tai))
         .route("/export/equipment", get(export::equipment))
         .route("/export/annual", get(export::annual))
