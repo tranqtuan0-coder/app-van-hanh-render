@@ -4,14 +4,14 @@ use leptos::prelude::*;
 
 use super::chung::*;
 use crate::components::anh::nen::{cac_tep as doc_tep, nguyen, tham_so};
-use crate::components::anh::{AnhChon, AnhForm, HangGuiAnh, Picked};
+use crate::components::anh::{AnhChon, AnhForm, HangGuiAnh, KhoTep, Picked};
 use crate::components::toast::Toasts;
 use crate::components::ui::{err_text, DateInput, DeviceChoice, DevicePicker, DialogActions};
 use crate::the_moi::api::*;
 use crate::the_tu_tao::tinh::{doc_so, tinh_dong, viet_so};
 use crate::the_tu_tao::{Dong, LoaiO, TheTuTao, O as OThe, TEP_TOI_DA};
 
-type ChonTep = RwSignal<Vec<Picked>, LocalStorage>;
+type ChonTep = RwSignal<Vec<Picked>, KhoTep>;
 
 /// Ảnh hoặc file đang chọn của một ô.
 #[derive(Clone, Copy)]
@@ -58,9 +58,9 @@ pub fn FormDong(m: DangMo, mau: MauNhap, #[prop(optional_no_strip)] dong: Option
     let loi = RwSignal::new(None::<String>);
     let (id, ban) = dong.as_ref().map_or((0, 0), |d| (d.id, d.ban));
     let MauNhap { the, thiet_bi, .. } = mau;
-    let moi = |l: LoaiO| if l == LoaiO::Anh { Chon::Anh(AnhForm::new()) } else { Chon::Tep(RwSignal::new_local(vec![])) };
+    let moi = |l: LoaiO| if l == LoaiO::Anh { Chon::Anh(AnhForm::new()) } else { Chon::Tep(RwSignal::new_with_storage(vec![])) };
     let cac_anh: Vec<(String, Chon)> = the.o.iter().filter(|o| o.loai.la_tep()).map(|o| (o.ma.clone(), moi(o.loai))).collect();
-    let anh = StoredValue::new_local(cac_anh.clone());
+    let anh = StoredValue::new(cac_anh.clone());
     let goi = the.goi.clone();
     let t = StoredValue::new(the);
     let luu = Action::new_unsync(move |_: &()| {

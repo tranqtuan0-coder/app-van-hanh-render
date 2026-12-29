@@ -23,7 +23,7 @@ pub use chon::{AnhChon, AnhForm, ODangXuLy, OThemAnh};
 pub use dai::DaiAnh;
 pub use hang_gui::{gui_ben, HangGuiAnh};
 pub use khung::AnhKhung;
-pub use nen::{Picked, Tep};
+pub use nen::{KhoTep, Picked, Tep};
 #[cfg(feature = "hydrate")]
 pub use nen::ve as ve_anh;
 pub use phong_to::{AnhNho, AnhPhongTo, PhongTo};

@@ -66,10 +66,10 @@ pub(super) fn LayAnh(ctx: Chung) -> impl IntoView {
     let hong = RwSignal::new(Vec::<String>::new());
     let mo_hong = RwSignal::new(false);
     // Ảnh vượt số của một lượt, chờ lấy tiếp
-    let con = RwSignal::new_local(Vec::<Cho>::new());
+    let con = RwSignal::<Vec<Cho>, crate::components::anh::KhoTep>::new_with_storage(Vec::new());
     let stt = StoredValue::new(0usize);
     // Bấm lấy ảnh ở sheet khác trong lúc đang lấy: làm sau
-    let sau = RwSignal::new_local(Vec::<Cho>::new());
+    let sau = RwSignal::<Vec<Cho>, crate::components::anh::KhoTep>::new_with_storage(Vec::new());
     // Bấm một lần, mọi sheet cùng lấy
     let lay_het = RwSignal::new(0u32);
     let dat_con = move |v: Vec<Cho>| {

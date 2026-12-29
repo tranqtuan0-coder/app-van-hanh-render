@@ -57,7 +57,7 @@ fn AddForm(o: AddOptions, init: String, on_close: Callback<()>, on_saved: Callba
     let (can_renew, can_new) = (o.can_renew, o.can_new);
     let tab = RwSignal::new(if can_new && (o.items.is_empty() || !can_renew) { "new" } else { "renew" });
     let item_key = RwSignal::new(preselect);
-    let file: StoredValue<Option<upload::Picked>, LocalStorage> = StoredValue::new_local(None);
+    let file: StoredValue<Option<upload::Picked>, crate::components::gui_tep::KhoTep> = StoredValue::new_with_storage(None);
     let file_info = RwSignal::new(None::<(String, f64)>);
     let start = RwSignal::new(today_iso);
     let end = RwSignal::new(String::new());

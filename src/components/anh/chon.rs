@@ -3,12 +3,12 @@
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use super::{nen, AnhMuc, AnhNho, AnhPhongTo, Picked, PhongTo, Tep, CO_ANH};
+use super::{nen, KhoTep, AnhMuc, AnhNho, AnhPhongTo, Picked, PhongTo, Tep, CO_ANH};
 
 /// Ảnh của một form: ảnh đã nén, số ảnh đang nén, câu báo. Tạo ở form (không ở `AnhChon`) để đổi ô vẫn giữ ảnh.
 #[derive(Clone, Copy)]
 pub struct AnhForm {
-    ds: RwSignal<Vec<Picked>, LocalStorage>,
+    ds: RwSignal<Vec<Picked>, KhoTep>,
     dang: RwSignal<usize>,
     bao: RwSignal<String>,
 }
@@ -16,7 +16,7 @@ pub struct AnhForm {
 impl AnhForm {
     #[allow(clippy::new_without_default)]
     pub fn new() -> Self {
-        Self { ds: RwSignal::new_local(Vec::new()), dang: RwSignal::new(0), bao: RwSignal::new(String::new()) }
+        Self { ds: RwSignal::new_with_storage(Vec::new()), dang: RwSignal::new(0), bao: RwSignal::new(String::new()) }
     }
 
     /// Số ảnh đã nén xong.
@@ -170,4 +170,18 @@ fn nghe_dan_tha(khung: NodeRef<leptos::html::Div>, nhan: impl Fn(Vec<Tep>) + Cop
         }),
     ];
     on_cleanup(move || nghe.into_iter().for_each(|h| h.remove()));
+}
+
+#[cfg(all(test, feature = "ssr"))]
+mod tests {
+    use super::*;
+
+    /// Máy chủ dựng form trên nhiều luồng: dọn ô ảnh ở luồng khác luồng tạo thì không được hỏng (L074).
+    #[test]
+    fn don_o_anh_o_luong_khac_khong_hong() {
+        let chu = Owner::new();
+        let anh = chu.with(AnhForm::new);
+        assert!(anh.da_chon().is_empty());
+        assert!(std::thread::spawn(move || drop(chu)).join().is_ok());
+    }
 }

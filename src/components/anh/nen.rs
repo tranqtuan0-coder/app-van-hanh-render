@@ -3,7 +3,14 @@
 //!
 //! Server nhận thân yêu cầu là ảnh JPEG, trả JSON `{"ok": bool, "message": "..."}` (thêm trường khác tùy thẻ).
 
-use std::rc::Rc;
+use std::sync::Arc;
+
+/// Nơi giữ ảnh, file đang chọn. Trình duyệt chỉ có một luồng nên giữ tại chỗ; máy chủ dựng trang trên nhiều luồng (và không
+/// bao giờ có ảnh) nên phải dùng kho thường, `new_local` ở đó làm hỏng cả trang (L074).
+#[cfg(feature = "hydrate")]
+pub type KhoTep = leptos::prelude::LocalStorage;
+#[cfg(not(feature = "hydrate"))]
+pub type KhoTep = leptos::prelude::SyncStorage;
 
 /// Địa chỉ tạm (`blob:`) để xem trước; trả lại bộ nhớ khi không còn ai giữ ảnh.
 struct DiaChiTam(String);
@@ -19,7 +26,7 @@ impl Drop for DiaChiTam {
 #[derive(Clone)]
 pub struct Picked {
     pub name: String,
-    preview: Rc<DiaChiTam>,
+    preview: Arc<DiaChiTam>,
     #[cfg(feature = "hydrate")]
     blob: web_sys::Blob,
 }
@@ -52,7 +59,7 @@ pub const CANH: f64 = 1600.0;
 pub fn nguyen(a: AnhGoc) -> Picked {
     Picked {
         name: a.ten,
-        preview: Rc::new(DiaChiTam(String::new())),
+        preview: Arc::new(DiaChiTam(String::new())),
         #[cfg(feature = "hydrate")]
         blob: a.blob,
     }
@@ -165,7 +172,7 @@ async fn nen(tep: &Tep, canh: f64) -> Result<Picked, String> {
         let name = tep.name();
         let blob = compress(tep, canh).await.map_err(|m| format!("{name}: {m}"))?;
         let dia_chi = web_sys::Url::create_object_url_with_blob(&blob).unwrap_or_default();
-        Ok(Picked { name, preview: Rc::new(DiaChiTam(dia_chi)), blob })
+        Ok(Picked { name, preview: Arc::new(DiaChiTam(dia_chi)), blob })
     }
     #[cfg(not(feature = "hydrate"))]
     {
@@ -275,7 +282,7 @@ pub async fn nen_mot(a: &AnhGoc, canh: f64) -> Result<(Picked, Option<String>), 
         };
         let blob = compress(&a.blob, canh).await?;
         let dia_chi = web_sys::Url::create_object_url_with_blob(&blob).unwrap_or_default();
-        Ok((Picked { name: a.ten.clone(), preview: Rc::new(DiaChiTam(dia_chi)), blob }, gio))
+        Ok((Picked { name: a.ten.clone(), preview: Arc::new(DiaChiTam(dia_chi)), blob }, gio))
     }
     #[cfg(not(feature = "hydrate"))]
     {

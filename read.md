@@ -1419,3 +1419,11 @@ Ghi mọi lỗi từ lúc build đến lúc deploy tính năng. Quy tắc ghi: `
 - **Triệu chứng:** 7 mục chốt bị làm khác, bảng ở `docs/doi-chieu-chot.md`. Phần lớn là quy tắc "mọi trang, mọi nút" chốt 17 đến 21/12: trang viết sau ngày đó không theo.
 - **Nguyên nhân:** trước khi viết code chỉ đọc docs của thẻ đang làm, không đọc các quy tắc chung nằm ở file khác; sửa lỗi L068 thì đổi luôn cách chạy đã chốt.
 - **Phòng lại:** `docs/quy-trinh-repo.md` mục 5.4: danh sách quy tắc chung phải so trước khi viết và trước khi merge.
+
+### L074 — Mở thẳng form QR có ô Ảnh thì trang tải dở, thứ tự ô bị xáo
+
+- **Ngày ghi:** 29/12/2026. Thử trình duyệt phát hiện, không phải người dùng báo; có từ trước đợt này.
+- **Triệu chứng:** máy chủ ghi "Dropped SendWrapper<T> variable from a thread different to the one it has been created with", trang trả về dở dang (11 trên 12 lần mở).
+- **Nguyên nhân:** `AnhForm` giữ ảnh bằng `RwSignal::new_local`. Máy chủ dựng trang trên nhiều luồng, dọn ở luồng khác luồng tạo thì hỏng. Lần gặp 26/12 chỉ vá ở trang điền form.
+- **Cách sửa:** kiểu `KhoTep` (`components/anh/nen.rs`): trình duyệt dùng `LocalStorage`, máy chủ dùng `SyncStorage`; áp cho mọi ô chọn ảnh, file.
+- **Phòng lại:** giữ ảnh, file trong form thì dùng `KhoTep`, không dùng `new_local`. Test `don_o_anh_o_luong_khac_khong_hong`.

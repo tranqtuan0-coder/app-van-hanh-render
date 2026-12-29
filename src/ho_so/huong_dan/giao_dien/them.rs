@@ -76,7 +76,7 @@ fn Form(o: Option<HdOptions>, row: Option<HdRow>, co_nhom: bool, on_close: Callb
     let device = RwSignal::new(String::new());
     let version = RwSignal::new(row.as_ref().map(|r| r.version.clone()).unwrap_or_default());
     let note = RwSignal::new(String::new());
-    let file: StoredValue<Option<upload::Picked>, LocalStorage> = StoredValue::new_local(None);
+    let file: StoredValue<Option<upload::Picked>, crate::components::gui_tep::KhoTep> = StoredValue::new_with_storage(None);
     let file_info = RwSignal::new(None::<(String, f64)>);
     let busy = RwSignal::new(false);
     let toasts = expect_context::<Toasts>();

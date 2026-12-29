@@ -1,6 +1,8 @@
 //! Chọn một file rồi gửi lên máy chủ từ trình duyệt. Dùng chung cho Hồ sơ, Hướng dẫn vận hành, Chuyển đổi dữ liệu.
 //! Phía máy chủ các hàm này không làm gì (giao diện chỉ gọi khi người dùng bấm).
 
+pub use crate::components::anh::KhoTep;
+
 /// File người dùng đã chọn (giữ đối tượng File của trình duyệt).
 #[derive(Clone)]
 pub struct Picked {
