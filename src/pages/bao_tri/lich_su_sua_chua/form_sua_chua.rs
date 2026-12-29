@@ -111,6 +111,8 @@ pub fn FormSuaChua(
     entered_by: String,
     /// Sửa dòng này; `None` = thêm mới.
     sua: Option<RepairHistoryItem>,
+    /// Thêm mới từ mã QR: ID thiết bị chọn sẵn; rỗng = tự chọn.
+    ma_san: String,
     on_close: Callback<()>,
     on_saved: Callback<()>,
 ) -> impl IntoView {
@@ -121,7 +123,7 @@ pub fn FormSuaChua(
     let cu = sua.unwrap_or_default();
     let entered_by = if la_sua { cu.entered_by } else { entered_by };
     let iso = |d: &str| parse_dmy(d).map(|d| d.iso());
-    let chosen = RwSignal::new(choices.iter().find(|d| la_sua && d.code == cu.code).cloned());
+    let chosen = RwSignal::new(choices.iter().find(|d| d.code == *if la_sua { &cu.code } else { &ma_san }).cloned());
     let device_bad = RwSignal::new(false);
     let max_day = today.clone().unwrap_or_default();
     let recorded = RwSignal::new(iso(&cu.recorded_on).or(today.clone()).unwrap_or_default());

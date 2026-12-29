@@ -543,3 +543,38 @@ async fn ban_sao_sheet_o_database_cua_nhom() {
     routing::set(NHOM, None);
     assert_eq!(kq.unwrap(), (Some(2), 1, None, 0));
 }
+
+/// Người dùng 29/12/2026: thiết bị có trong danh sách, kỹ thuật quét thì mở "Sửa chữa thiết bị"; bộ phận khác mới mở "Báo sửa chữa".
+#[tokio::test]
+async fn ky_thuat_quet_mo_sua_chua_thiet_bi() {
+    let Some((p, a)) = dung().await else { return };
+    let r = luu(&p, &a, "", "Tem", &CauHinh { form: vec!["bao_sua".into()], ..cau_hinh() }, "").await;
+    assert!(r.ok, "{}", r.message);
+    let ngan: String = sqlx::query_scalar("SELECT ma_ngan FROM qr_mau").fetch_one(&p).await.unwrap();
+    let bp = |ten: &'static str, ma: &'static str| {
+        let p = p.clone();
+        async move { sqlx::query_scalar::<_, Uuid>("INSERT INTO departments (name, code) VALUES ($1, $2) RETURNING id").bind(ten).bind(ma).fetch_one(&p).await.unwrap() }
+    };
+    let (kt, bep) = (bp("Phòng Kỹ thuật thử", "KTT").await, bp("Bếp thử", "BTT").await);
+    let nguoi = |b, role| AuthUser { department_id: b, role, ..a.clone() };
+    let mo = |u: AuthUser, duoc: &'static [&'static str]| {
+        let (p, ngan) = (p.clone(), ngan.clone());
+        async move { quet(&p, Some(&u), &ngan, "TB-2", duoc).await.unwrap() }
+    };
+    let ca_hai: &[&str] = &["bao_sua", "sua_tb"];
+    let sua = vec![("Sửa chữa thiết bị".to_string(), "/maintenance/repairs?them=TB-2".to_string())];
+    for lan in ["chưa chọn Bộ phận kỹ thuật: lấy bộ phận có tên kỹ thuật", "đã chọn"] {
+        for vai in [Role::Viewer, Role::Editor] {
+            assert_eq!(mo(nguoi(Some(kt), vai), ca_hai).await.form, sua, "{lan}");
+            let f = mo(nguoi(Some(bep), vai), ca_hai).await.form;
+            assert!(f.len() == 1 && f[0].0 == "Báo sửa chữa" && f[0].1.starts_with("/sua-chua?bao-hong="), "{lan}: {f:?}");
+            assert_eq!(mo(nguoi(None, vai), ca_hai).await.form[0].0, "Báo sửa chữa", "{lan}");
+        }
+        assert_eq!(mo(nguoi(None, Role::Admin), ca_hai).await.form, sua, "Admin là kỹ thuật, như ở MAINTENANCE REQUIRED");
+        sqlx::query("UPDATE facility_repair_settings SET technical_department_id = $1").bind(kt).execute(&p).await.unwrap();
+    }
+    // Kỹ thuật chỉ có một trong hai quyền: mở form đang có quyền, không để ngõ cụt
+    assert_eq!(mo(nguoi(Some(kt), Role::Viewer), &["bao_sua"]).await.form[0].0, "Báo sửa chữa");
+    assert_eq!(mo(nguoi(Some(kt), Role::Viewer), &["sua_tb"]).await.form, sua);
+    assert!(mo(nguoi(Some(bep), Role::Viewer), &["sua_tb"]).await.form.is_empty());
+}

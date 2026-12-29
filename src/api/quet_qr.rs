@@ -5,6 +5,10 @@ use serde::{Deserialize, Serialize};
 /// Form có sẵn gắn được vào mẫu QR: (khóa, tên, quyền của người quét phải có).
 pub const FORM: [(&str, &str, &str); 2] = [("bao_sua", "Báo sửa chữa", "suachua.report"), ("bao_tri", "Ghi bảo trì", "maintenance.history_add")];
 
+/// Người quét mở được form "Sửa chữa thiết bị" (đủ `QUYEN_SUA_TB`): là kỹ thuật thì thay cho "Báo sửa chữa".
+pub const SUA_TB: &str = "sua_tb";
+pub const QUYEN_SUA_TB: [&str; 2] = ["maintenance.repairs", "maintenance.repair_add"];
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Quet {
     /// Vì sao không mở được; rỗng = được
@@ -36,10 +40,15 @@ pub async fn quet_qr(mau: String, ma: String) -> Result<Quet, ServerFnError> {
     let me = crate::api::auth::request_user().await?.filter(|u| !u.must_change_password);
     let mut duoc = Vec::new();
     if let Some(me) = &me {
-        for (khoa, _, quyen) in FORM {
-            if crate::api::auth::feature_allowed(me, quyen).await? {
-                duoc.push(khoa);
-            }
+        // Đọc quyền một lần cho mọi form
+        let co = crate::api::auth::allowed_features(me).await.map_err(|e| {
+            leptos::logging::error!("quét mã QR: {e}");
+            ServerFnError::new("Không đọc được dữ liệu. Thử lại sau.")
+        })?;
+        let co = |quyen: &str| co.iter().any(|k| k == quyen);
+        duoc.extend(FORM.iter().filter(|f| co(f.2)).map(|f| f.0));
+        if QUYEN_SUA_TB.iter().all(|q| co(q)) {
+            duoc.push(SUA_TB);
         }
     }
     let pool = crate::server::db::pool();

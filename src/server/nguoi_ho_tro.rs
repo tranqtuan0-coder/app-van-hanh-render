@@ -26,6 +26,17 @@ pub async fn default_support_department(pool: &PgPool) -> Result<Option<(sqlx::t
     })
 }
 
+/// Người này là kỹ thuật: Admin, hoặc thuộc Bộ phận kỹ thuật. Không biết bộ phận nào thì Người quản trị là kỹ thuật (như `sua_chua` `actor`).
+pub async fn la_ky_thuat(pool: &PgPool, me: &crate::server::auth::users::AuthUser) -> Result<bool, sqlx::Error> {
+    if me.role.is_admin() {
+        return Ok(true);
+    }
+    Ok(match default_support_department(pool).await? {
+        Some((kt, _)) => me.department_id == Some(kt),
+        None => me.role.can_edit(),
+    })
+}
+
 /// Tên những người đang dùng tài khoản thuộc bộ phận hỗ trợ. `None` = chưa có bộ phận nào để lấy.
 pub async fn support_people(pool: &PgPool) -> Result<Option<Vec<String>>, sqlx::Error> {
     let dept = match support_department(pool).await? {

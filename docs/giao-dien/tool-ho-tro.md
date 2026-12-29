@@ -325,6 +325,8 @@ Người dùng: "app thiếu mục quét mã qr, để vào thằng form trên m
 
 - **Chỗ mở:** điện thoại: nút **Quét mã** ở đầu mọi trang; máy tính: **Quét mã QR** ở cuối menu trái. Mọi tài khoản đều có; form nào mở được thì theo quyền như khi quét bằng camera của máy.
 - **Quét được tem của app:** mã có một form thì vào thẳng form; nhiều form thì hiện danh sách để chọn. Tem in ở địa chỉ cũ của app vẫn dùng được.
+- **Sửa chữa theo người quét** (người dùng 29/12/2026: "khi mở mã QR phải dẫn đến from này nếu là thiết bị có trong danh sách thiết bị … nếu bộ phận khác mới mở from yêu cầu sửa chữa"): mẫu gắn form Báo sửa chữa thì **kỹ thuật** vào **Sửa chữa thiết bị** (`/maintenance/repairs?them=<ID>`, đã chọn thiết bị), **bộ phận khác** vào **Báo sửa chữa**. Kỹ thuật = Admin, hoặc người thuộc Bộ phận kỹ thuật chọn ở Cài đặt; chưa chọn thì lấy bộ phận duy nhất có tên "kỹ thuật", không có nữa thì Người quản trị (`nguoi_ho_tro::la_ky_thuat`).
+  - Điểm tự chọn: kỹ thuật chưa có quyền "Sửa chữa thiết bị" thì mở Báo sửa chữa; mẫu gắn thêm form khác (ví dụ Ghi bảo trì) thì vẫn hiện danh sách để chọn; quét bằng camera của máy cũng vào thẳng form khi chỉ có một form có sẵn.
 - **Mã không phải của app, mã đang tắt, mẫu chưa có form:** báo lý do ngay dưới khung, camera vẫn mở để quét mã khác.
 - **Không mở được camera** (bị chặn, trình duyệt trong Zalo, app chạy bằng `http`): nút **Chụp hoặc chọn ảnh có mã**.
 - Ảnh đọc trên máy người dùng, không gửi đi. Rời trang là tắt camera.

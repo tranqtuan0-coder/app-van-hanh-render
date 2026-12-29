@@ -14,7 +14,7 @@ mod the;
 mod xoa;
 
 use leptos::prelude::*;
-use leptos_router::hooks::use_navigate;
+use leptos_router::hooks::{use_navigate, use_query_map};
 
 use crate::api::auth::CurrentUser;
 use crate::api::export::repair_page_query;
@@ -59,6 +59,11 @@ pub fn LichSuSuaChuaPage() -> impl IntoView {
     let deleting = RwSignal::new(None::<RepairHistoryItem>);
     // Dòng đang sửa; `None` = form thêm mới. Đặt trước khi mở form
     let editing = StoredValue::new(None::<RepairHistoryItem>);
+    // Kỹ thuật quét mã QR (?them=<ID thiết bị>): mở sẵn form, đã chọn thiết bị. Chỉ mở trên trình duyệt.
+    let ma_san = StoredValue::new(use_query_map().with_untracked(|m| m.get("them")).unwrap_or_default());
+    if ma_san.with_value(|m| !m.is_empty()) {
+        Effect::new(move |_| adding.set(true));
+    }
     // Only calls the server while the add dialog is open (SSR: `adding` is false).
     let devices = Resource::new(
         move || adding.get(),
@@ -110,7 +115,7 @@ pub fn LichSuSuaChuaPage() -> impl IntoView {
                                         <button
                                             type="button"
                                             class="flex h-[2.375rem] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-ui-accent-2 px-3 text-[0.8125rem] font-semibold text-ui-surface md:h-10 md:rounded-[10px] md:px-4 md:text-sm"
-                                            on:click=move |_| { editing.set_value(None); adding.set(true) }
+                                            on:click=move |_| { ma_san.set_value(String::new()); editing.set_value(None); adding.set(true) }
                                         >
                                             <span class="text-base leading-none" aria-hidden="true">"+"</span>
                                             "Thêm lần sửa chữa"
@@ -174,9 +179,10 @@ pub fn LichSuSuaChuaPage() -> impl IntoView {
                                     let load_failed = loaded.is_err();
                                     let list = loaded.unwrap_or_default();
                                     let entered_by = user.0.await.ok().flatten().map(|u| u.full_name).unwrap_or_default();
+                                    // Mở từ mã QR thì form mở trước khi bảng tải xong: phải chờ mới có ngày hôm nay
                                     let today = data
-                                        .get_untracked()
-                                        .and_then(|r| r.ok())
+                                        .await
+                                        .ok()
                                         .flatten()
                                         .map(|d| d.today)
                                         .filter(|t| !t.is_empty());
@@ -184,6 +190,7 @@ pub fn LichSuSuaChuaPage() -> impl IntoView {
                                         <FormSuaChua
                                             devices=list
                                             sua=editing.get_value()
+                                            ma_san=ma_san.get_value()
                                             load_failed=load_failed
                                             today=today
                                             entered_by=entered_by

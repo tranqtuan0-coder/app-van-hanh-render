@@ -48,6 +48,10 @@ fn ChonViec(mau: String, ma: String) -> impl IntoView {
                             Ok(k) => k,
                             Err(e) => return bao(err_text(&e)).into_any(),
                         };
+                        // Chỉ có một form có sẵn: vào thẳng form, như nút Quét mã trong app
+                        if let ([mot], [], 0) = (&k.form[..], &k.tu_tao[..], k.can_dang_nhap) {
+                            return view! { <leptos_router::components::Redirect path=mot.1.clone() /> }.into_any();
+                        }
                         view! {
                             <div class="rounded-xl border border-ui-line bg-ui-bg px-4 py-3">
                                 <p class="m-0 break-all text-lg font-bold" data-testid="ma-quet">{k.ma}</p>

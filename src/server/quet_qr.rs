@@ -4,7 +4,7 @@ use sqlx::types::{Json, Uuid};
 use sqlx::PgPool;
 
 use crate::api::export::urlencode;
-use crate::api::quet_qr::{Quet, FORM};
+use crate::api::quet_qr::{Quet, FORM, SUA_TB};
 use crate::server::auth::users::AuthUser;
 use crate::server::databases::{lookup::THIET_BI, routing};
 use crate::server::ma_thiet_bi::BangMa;
@@ -75,7 +75,8 @@ pub async fn tim(pool: &PgPool, me: Option<&AuthUser>, mau: &str, ma: &str, duoc
     .fetch_optional(pool);
     let o_thiet_bi = routing::pool_or(THIET_BI, pool);
     let thiet_bi = |ds: Vec<String>| sqlx::query_as::<_, (Uuid, String)>("SELECT id, code FROM equipment WHERE deleted_at IS NULL AND upper(code) = ANY($1)").bind(ds).fetch_optional(&o_thiet_bi);
-    let (r, (dong, moi_ma), mut tb) = tokio::try_join!(r, tim_ma(pool, mau, ma), thiet_bi(vec![ma.to_uppercase()]))?;
+    let ky_thuat = async { match me { Some(m) if duoc.contains(&SUA_TB) => crate::server::nguoi_ho_tro::la_ky_thuat(pool, m).await, _ => Ok(false) } };
+    let (r, (dong, moi_ma), mut tb, ky_thuat) = tokio::try_join!(r, tim_ma(pool, mau, ma), thiet_bi(vec![ma.to_uppercase()]), ky_thuat)?;
     let Some((id, ten_mau, da_xoa, tat, form, Json(tu_tao))) = r else { return loi("Mã QR này không thuộc app.", false) };
     if da_xoa {
         return loi("Mẫu của mã QR này đã bị xóa.", false);
@@ -101,9 +102,13 @@ pub async fn tim(pool: &PgPool, me: Option<&AuthUser>, mau: &str, ma: &str, duoc
     let ten_co_san: Vec<&str> = FORM.iter().filter(|f| form.iter().any(|x| x == f.0)).map(|f| f.1).collect();
     let form: Vec<(String, String)> = FORM
         .iter()
-        .filter(|f| form.iter().any(|x| x == f.0) && duoc.contains(&f.0))
+        .filter(|f| form.iter().any(|x| x == f.0) && (duoc.contains(&f.0) || (f.0 == "bao_sua" && ky_thuat)))
         .filter_map(|f| {
             let (tb_id, code) = tb.as_ref()?;
+            // Kỹ thuật tự ghi lần sửa chữa; bộ phận khác gửi yêu cầu (người dùng 29/12/2026)
+            if f.0 == "bao_sua" && ky_thuat {
+                return Some(("Sửa chữa thiết bị".to_string(), format!("/maintenance/repairs?them={}", urlencode(code))));
+            }
             let href = match f.0 {
                 "bao_sua" => format!("/sua-chua?bao-hong={tb_id}"),
                 _ => format!("/maintenance/history?them={}", urlencode(code)),

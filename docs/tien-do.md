@@ -3,7 +3,7 @@
 > Mục đích: người mới (hoặc AI mới) đọc trong vài phút là biết **đã làm gì, đang làm gì, làm gì tiếp**, không làm trùng.
 > **Quy tắc:** xong mỗi phần (merge vào `main`) hoặc người dùng trả lời một câu hỏi → **cập nhật file này và `docs/viec-con-lai.md` ngay**, ghi ngày và commit. Không xóa dòng cũ ở mục 5.
 
-**Cập nhật lần cuối:** 28/12/2026 (xem commit mới nhất của `main`).
+**Cập nhật lần cuối:** 29/12/2026 (xem commit mới nhất của `main`).
 
 > **Chế độ tự làm (anh yêu cầu 22/12/2026):** "Task có sẵn, em tự lên lịch làm. Xong phần nào tự làm tiếp cho đến khi hoàn thành; hết token thì khi có lại tự chạy. Chỉ hỏi anh khi cần anh chốt." → Làm lần lượt nhóm A của `docs/viec-con-lai.md`; việc cần chốt thì ghi câu hỏi (có đề xuất) vào nhóm B rồi chuyển việc khác. Có lịch kiểm tra tự động 2 giờ/lần trong phiên Claude Code đang làm.
 
@@ -52,6 +52,8 @@ Gom về `docs/viec-con-lai.md` nhóm B, C, D (người dùng 26/12/2026: "gom v
 
 | Ngày | Việc | Commit (dev `main`) |
 |---|---|---|
+| 29/12/2026 | **Quét mã QR mở form theo người quét**: kỹ thuật vào Sửa chữa thiết bị, bộ phận khác vào Báo sửa chữa (`giao-dien/tool-ho-tro.md`) | `main` |
+| 29/12/2026 | **Bot Zalo** (migration 0093; `giao-dien/quan-tri.md` mục G), **ô ngày mở lịch trên điện thoại**, sửa L075. 1106 test đạt; RAM dựng cao nhất 3.111 MB. Chưa thử với Zalo thật | `ffdec9a` |
 | 29/12/2026 | **Mười yêu cầu ngày 29/12 và đối chiếu mục chốt** (`doi-chieu-chot.md`; migration 0091, 0092, `ho_so/0002`, `bang_dung_chung/0003`): app đọc database, Google Sheet chỉ mở khi kiểm tra, đồng bộ hoặc ghi; ảnh trong danh sách; Vật tư hai mục nguồn; quét mã vào form nhanh hơn; cài đặt không tải lại trang; sửa trang có ô ảnh tải dở (L074). 1099 test đạt, RAM dựng cao nhất 3.003 MB. Đo cạnh bản cũ, database ở xa: `/ho-so` trung vị khoảng 1,3 lên 1,7 giây, các trang khác chênh trong mức dao động. Chưa thử Google thật | `main` |
 | 28/12/2026 | **Không ép cứng tên cột, phần 2** (migration 0088): Sheet yêu cầu sửa chữa, Đổi ID, nhập Vật tư tự chọn cột; đầu cột, nhãn, file tải về ghi theo tên cột trong file. **Chuyển đổi dữ liệu:** bảng tổng số lượng / bảng chi tiết, bấm "Cùng món" không tải lại trang (L067). **QR** (migration 0089): form mới tự gắn vào mẫu, báo đúng lý do khi không có form (L068), trang Quét mã `/quet-ma`. 1094 test đạt; RAM dựng cao nhất 2.965 MB, 63 phút. Camera điện thoại thật, Google Sheet thật: chưa thử | `3a327d1` |
 | 28/12/2026 | **Không ép cứng tên cột, phần 1**: ghép cột cho mọi nguồn, ID viết kiểu nào cũng nhận, cột tính toán tính trên app hoặc bỏ qua, chọn nguồn cho Hồ sơ và Hướng dẫn. RAM dựng cao nhất 2.954 MB | `5bbdd22` |
