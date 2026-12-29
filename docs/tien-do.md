@@ -52,6 +52,7 @@ Gom về `docs/viec-con-lai.md` nhóm B, C, D (người dùng 26/12/2026: "gom v
 
 | Ngày | Việc | Commit (dev `main`) |
 |---|---|---|
+| 29/12/2026 | **Báo cáo bot Zalo tự gửi theo lịch** (migration 0094; `giao-dien/quan-tri.md` mục G). 1118 test đạt; RAM dựng cao nhất 3.147 MB. Chưa thử với Zalo thật | `34d13b6` |
 | 29/12/2026 | **Quét mã QR mở form theo người quét**: kỹ thuật vào Sửa chữa thiết bị, bộ phận khác vào Báo sửa chữa (`giao-dien/tool-ho-tro.md`) | `main` |
 | 29/12/2026 | **Bot Zalo** (migration 0093; `giao-dien/quan-tri.md` mục G), **ô ngày mở lịch trên điện thoại**, sửa L075. 1106 test đạt; RAM dựng cao nhất 3.111 MB. Chưa thử với Zalo thật | `ffdec9a` |
 | 29/12/2026 | **Mười yêu cầu ngày 29/12 và đối chiếu mục chốt** (`doi-chieu-chot.md`; migration 0091, 0092, `ho_so/0002`, `bang_dung_chung/0003`): app đọc database, Google Sheet chỉ mở khi kiểm tra, đồng bộ hoặc ghi; ảnh trong danh sách; Vật tư hai mục nguồn; quét mã vào form nhanh hơn; cài đặt không tải lại trang; sửa trang có ô ảnh tải dở (L074). 1099 test đạt, RAM dựng cao nhất 3.003 MB. Đo cạnh bản cũ, database ở xa: `/ho-so` trung vị khoảng 1,3 lên 1,7 giây, các trang khác chênh trong mức dao động. Chưa thử Google thật | `main` |
