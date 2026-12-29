@@ -95,6 +95,14 @@ pub fn LichSuMaQrPage() -> impl IntoView {
 #[component]
 fn Loc(loc: RwSignal<LocQr>, mau: Vec<(String, String)>, nguoi: Vec<String>, nhan_nguoi: &'static str, tu: RwSignal<String>, den: RwSignal<String>) -> impl IntoView {
     let nay = loc.get_untracked();
+    // Đang chọn mà không còn dữ liệu thì vẫn hiện để bỏ chọn được
+    let (mut mau, mut nguoi) = (mau, nguoi);
+    if !nay.mau.is_empty() && !mau.iter().any(|m| m.0 == nay.mau) {
+        mau.push((nay.mau.clone(), "Mẫu đang chọn".into()));
+    }
+    if !nay.nguoi.is_empty() && !nguoi.contains(&nay.nguoi) {
+        nguoi.push(nay.nguoi.clone());
+    }
     view! {
         <div class="flex flex-wrap items-center gap-1.5">
             <select class=CHON aria-label="Mẫu" on:change=move |ev| loc.update(|l| (l.mau, l.trang) = (event_target_value(&ev), 1))>

@@ -34,10 +34,20 @@ pub mod ui {
     pub use super::settings::HoSoSourcePanel;
 }
 
-/// Việc nền: đưa file đã lưu lên Google Drive và ghi Sheet.
+/// Việc nền: đưa file đã lưu lên Google Drive, ghi Sheet, đồng bộ Sheet vào database.
 #[cfg(feature = "ssr")]
 pub mod sync {
-    pub use super::server::hang_cho::{secs_until_next, tick};
+    use super::server::{ban_sao, hang_cho};
+
+    pub async fn tick(pool: &sqlx::PgPool) {
+        hang_cho::tick(pool).await;
+        ban_sao::tick(pool).await;
+    }
+
+    pub async fn secs_until_next(pool: &sqlx::PgPool) -> Option<f64> {
+        let (a, b) = tokio::join!(hang_cho::secs_until_next(pool), ban_sao::secs_until_next(pool));
+        [a, b].into_iter().flatten().reduce(f64::min)
+    }
 }
 
 /// Đường dẫn thuần HTTP (ngoài Leptos), chỉ có trên server.

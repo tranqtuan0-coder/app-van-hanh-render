@@ -161,7 +161,7 @@ Form tự tạo đợt 1, đợt 2: hai mục dưới.
 > 🔒 **CHỐT Form tự tạo đợt 1 và 8 điểm dưới đây (người dùng đồng ý 24/12/2026):** xem ảnh máy tính và điện thoại rồi cho merge. `migrations/0059`, `src/tool/kieu_form.rs`, `src/tool/quet.rs`, `src/server/ma_qr/form*.rs`, `src/tool/giao_dien/ma_qr/`.
 
 - **Tạo form** (`/tool/ma-qr?form=moi&mau=…`): tên, nguồn đọc (nguồn mã của mẫu + nguồn thêm, mỗi nguồn chọn cột khớp với mã vừa quét), các ô (Hiện dữ liệu; Nhập: chữ, số có giới hạn, ngày, chọn danh sách, tick, ảnh; Bảng lịch sử), Kiểm tra, xem trước trên khung điện thoại kèm "Dòng sẽ ghi khi gửi", tick "Tôi đã xem mẫu và đồng ý" rồi mới lưu. Đổi gì cũng phải kiểm tra lại.
-- **Gắn vào mẫu** (Sửa mẫu): mỗi form phải tự chọn đăng nhập. "Không cần" mở hộp cảnh báo, phải tick "Tôi hiểu…". Lưu form mới xong thì sang Sửa mẫu, form đã tick sẵn.
+- **Gắn vào mẫu** (Sửa mẫu): mỗi form phải tự chọn đăng nhập. "Không cần" mở hộp cảnh báo, phải tick "Tôi hiểu…". Form mới thì chọn ngay lúc lưu form (29/12/2026), không phải sang Sửa mẫu.
 - **Quét:** chưa đăng nhập chỉ thấy form "Không cần" và dòng "Còn N form cần đăng nhập"; mẫu không có form nào mở thì sang trang đăng nhập như trước. Máy chủ kiểm lại mọi ô; gửi hai lần chỉ ghi một dòng.
 - **Dữ liệu đã gửi:** lọc, xem ảnh, xuất Excel / CSV, quyền `tool.qr`. Xóa form hay bỏ ô thì dữ liệu cũ vẫn còn.
 - **Lịch sử mã đã tạo › Tạo form:** từng bản, so hai bản, Tạo bản sao, Khôi phục.
@@ -329,4 +329,4 @@ Người dùng: "app thiếu mục quét mã qr, để vào thằng form trên m
 - **Không mở được camera** (bị chặn, trình duyệt trong Zalo, app chạy bằng `http`): nút **Chụp hoặc chọn ảnh có mã**.
 - Ảnh đọc trên máy người dùng, không gửi đi. Rời trang là tắt camera.
 
-**Form tạo xong là dùng được (L068):** lưu form mới là gắn vào mẫu luôn. Chưa chọn đăng nhập thì chỉ người có tài khoản mở được; "Không cần đăng nhập" vẫn phải tự chọn ở Sửa mẫu như đã chốt 24/12.
+**Form tạo xong là dùng được (L068):** lưu form mới là gắn vào mẫu luôn. Người tạo phải chọn "Bắt buộc" hay "Không cần" đăng nhập rồi mới lưu được, đúng mục chốt 17/12 và 24/12.

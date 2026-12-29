@@ -76,6 +76,11 @@ pub fn FormDong(m: DangMo, mau: MauNhap, #[prop(optional_no_strip)] dong: Option
         }
     });
     let dang = luu.pending();
+    let doi = crate::components::ui::da_doi(move || gt.get());
+    let co_tep = move || anh.with_value(|ds| ds.iter().any(|(_, c)| match c {
+        Chon::Anh(a) => a.so() > 0,
+        Chon::Tep(t) => t.with(|t| !t.is_empty()),
+    }));
     Effect::new(move |_| match luu.value().get() {
         Some(Ok(r)) if r.ok => {
             // Dòng đã lưu: ảnh, file gửi tiếp ở nền, không bắt người nhập chờ
@@ -126,7 +131,7 @@ pub fn FormDong(m: DangMo, mau: MauNhap, #[prop(optional_no_strip)] dong: Option
             <CauLoi loi />
             <DialogActions>
                 {on_dong.map(|f| view! { <button type="button" class=NUT_PHU on:click=move |_| f.run(())>"Hủy"</button> })}
-                <button type="submit" data-main="" class=format!("{NUT_MAU} mau-{}", m.khoa()) data-testid="luu-dong" disabled=move || dang.get()>{move || if dang.get() { "Đang lưu…" } else { "Lưu" }}</button>
+                <button type="submit" data-main="" class=format!("{NUT_MAU} mau-{}", m.khoa()) data-testid="luu-dong" disabled=move || dang.get() || (id > 0 && !doi.get() && !co_tep())>{move || if dang.get() { "Đang lưu…" } else { "Lưu" }}</button>
             </DialogActions>
         </form>
     }

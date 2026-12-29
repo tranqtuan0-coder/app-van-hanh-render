@@ -308,6 +308,21 @@ Code dùng lại, không viết riêng: `src/server/ghep_cot.rs` (loại nguồn
 
 Kiểm trước khi merge: đổi tên mọi cột trong file thử, thêm nguồn vẫn được; thêm xong đổi tên một cột nữa, app dừng và báo đúng tên.
 
+### 5.4 So với mục chốt trước khi viết và trước khi merge (29/12/2026, L073)
+
+Trước khi viết code: đọc các dòng "chốt" của phần sắp làm trong `docs/giao-dien/` và các quy tắc áp mọi trang dưới đây. Trước khi merge: so lại từng dòng. Muốn làm khác mục chốt thì hỏi người dùng trước, kể cả khi đang sửa lỗi.
+
+| Quy tắc áp mọi trang | Ghi ở |
+|---|---|
+| App chỉ đọc database; Google Sheet chỉ mở khi kiểm tra, đồng bộ, ghi | `quan-tri.md`, Nguồn dữ liệu |
+| Chỗ nào có nút đồng bộ: "Kiểm tra dữ liệu" đứng trước; "Đồng bộ app", "Đồng bộ sheet" mờ tới khi thấy có nội dung mới | `task-ccdc-cai-dat.md` |
+| Nút Lưu ở form sửa chỉ sáng khi có thay đổi (`components/ui::da_doi`) | `task-ccdc-cai-dat.md` |
+| Ô lọc chỉ hiện giá trị còn dữ liệu theo các ô khác, mọi chiều | `tong-quan.md` |
+| Trang có bảng: cố định khối đầu trang (`dau-co-dinh`) và hàng tiêu đề cột (`bang-cuon`) | `tong-quan.md` |
+| Bảng dài thu gọn sẵn, có Ẩn ▴ / Hiện ▾ | `task-ccdc-cai-dat.md` |
+| Không thêm cột, thêm tab vào Google Sheet; không ép cứng tên cột | `sua-chua.md`, mục 5.3 |
+| Ô, thẻ tô màu theo nội dung | `tieu-chuan-thiet-ke.md` |
+
 ## 6. Cách viết hướng dẫn trong docs (bắt buộc)
 
 - Mỗi bước ghi rõ **vào từ đâu, bấm vào đâu, chọn gì** (vị trí trên màn hình, tên nút), như mục 2.1.

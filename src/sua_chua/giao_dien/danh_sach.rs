@@ -138,7 +138,12 @@ pub fn SuaChuaPage() -> impl IntoView {
             />
             <button type="submit" class="h-10 rounded-xl bg-cyan-400 px-4 text-sm font-semibold text-slate-950 transition hover:bg-cyan-300">"Tìm"</button>
             <Transition fallback=|| ()>
-                {move || options.get().and_then(|r| r.ok()).map(|o| view! {
+                {move || options.get().and_then(|r| r.ok()).map(|o| {
+                    // Bộ lọc có điều kiện (chốt 17/12/2026): chỉ hiện hạng mục còn phiếu theo tab, kỳ, ô tìm
+                    let con = rows.get().and_then(|r| r.ok()).map(|r| r.hang_muc).unwrap_or_default();
+                    let dang = category.get_untracked();
+                    let ds = o.categories.into_iter().map(|c| (c.id, c.name)).chain(con.iter().cloned()).fold(Vec::<(String, String)>::new(), |mut v, c| { if (c.0 == dang || con.contains(&c)) && !v.contains(&c) { v.push(c) } v });
+                    view! {
                     <select
                         class="h-10 rounded-xl border border-white/10 bg-slate-900/70 px-3 text-sm text-white focus:border-cyan-400 focus:outline-none"
                         on:change=move |ev| {
@@ -147,9 +152,9 @@ pub fn SuaChuaPage() -> impl IntoView {
                         }
                     >
                         <option class="bg-slate-900" value="">"Mọi hạng mục"</option>
-                        {o.categories.into_iter().map(|c| view! { <option class="bg-slate-900" value=c.id.clone() selected=category.get_untracked() == c.id>{c.name.clone()}</option> }).collect_view()}
+                        {ds.into_iter().map(|(id, ten)| view! { <option class="bg-slate-900" value=id.clone() selected=dang == id>{ten}</option> }).collect_view()}
                     </select>
-                })}
+                }})}
             </Transition>
             // Kỳ chỉ áp cho tab Đã đóng; tab khác luôn hiện mọi phiếu đang mở (người dùng chốt 22/12/2026)
             {move || (history_of.get().is_empty() && tab.get() == TAB_CLOSED).then(|| view! { <PeriodSelect app="suachua" compact=true /> })}

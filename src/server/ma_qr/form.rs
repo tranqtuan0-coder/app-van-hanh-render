@@ -131,7 +131,7 @@ pub async fn kiem(pool: &PgPool, me: &AuthUser, quyen: &[String], mau_id: &str, 
         if i == 0 && can.is_empty() {
             continue;
         }
-        let r = match doc_nguon(pool, me, quyen, &g.nguon).await {
+        let r = match doc_nguon(pool, me, quyen, &g.nguon, false).await {
             Ok(n) => {
                 if i > 0 {
                     ch.nguon[i - 1].nguon.ten = n.ten.clone();
@@ -192,10 +192,13 @@ pub async fn kiem(pool: &PgPool, me: &AuthUser, quyen: &[String], mau_id: &str, 
 }
 
 /// Lưu sau khi kiểm đạt, giữ thêm một bản.
-pub async fn luu(pool: &PgPool, me: &AuthUser, id: &str, ten: &str, k: DaKiem, tu_ban: &str) -> Result<KetQua, sqlx::Error> {
+pub async fn luu(pool: &PgPool, me: &AuthUser, id: &str, ten: &str, k: DaKiem, tu_ban: &str, dang_nhap: Option<bool>) -> Result<KetQua, sqlx::Error> {
     if !k.kq.dat {
         let sai: Vec<String> = k.kq.muc.iter().filter(|m| !m.ok).map(|m| format!("{}: {}", m.ten, m.chi_tiet)).collect();
         return Ok(KetQua::loi(format!("Chưa lưu. {}", sai.join(" "))));
+    }
+    if id.is_empty() && dang_nhap.is_none() {
+        return Ok(KetQua::loi("Chưa lưu. Chưa chọn đăng nhập."));
     }
     let (ten, tu_ban) = (ten.trim(), tu_ban.chars().take(120).collect::<String>());
     let mut tx = pool.begin().await?;
@@ -217,15 +220,15 @@ pub async fn luu(pool: &PgPool, me: &AuthUser, id: &str, ten: &str, k: DaKiem, t
     };
     sqlx::query("INSERT INTO qr_form_ban (form_id, ban, mau_id, ten, cau_hinh, viec, tu_ban, nguoi) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)").bind(form).bind(ban).bind(k.mau).bind(ten).bind(Json(&k.cau_hinh)).bind(viec).bind(tu_ban).bind(&me.username).execute(&mut *tx).await?;
     if id.is_empty() {
-        gan_vao_mau(&mut tx, k.mau, form, ten, &me.username).await?;
+        gan_vao_mau(&mut tx, k.mau, form, ten, dang_nhap, &me.username).await?;
     }
     tx.commit().await?;
     Ok(KetQua::xong(format!("Đã lưu form “{ten}”, bản {ban}."), form.to_string()))
 }
 
-/// Form mới lưu xong là quét thấy ngay (L068). Chưa chọn đăng nhập thì chỉ người có tài khoản mở được.
-async fn gan_vao_mau(c: &mut sqlx::PgConnection, mau: Uuid, form: Uuid, ten: &str, nguoi: &str) -> Result<(), sqlx::Error> {
-    let gan = FormGan { id: form.to_string(), ten: ten.into(), dang_nhap: None };
+/// Form mới lưu xong là quét thấy ngay (L068), theo lựa chọn đăng nhập của người tạo (chốt 17/12, 24/12/2026).
+async fn gan_vao_mau(c: &mut sqlx::PgConnection, mau: Uuid, form: Uuid, ten: &str, dang_nhap: Option<bool>, nguoi: &str) -> Result<(), sqlx::Error> {
+    let gan = FormGan { id: form.to_string(), ten: ten.into(), dang_nhap };
     sqlx::query(
         "WITH m AS (UPDATE qr_mau SET ban = ban + 1, nguoi = $3, luc = now(), cau_hinh = jsonb_set(cau_hinh, '{form_tt}', coalesce(cau_hinh->'form_tt', '[]') || $2) WHERE id = $1 RETURNING id, ban, ten, cau_hinh) \
          INSERT INTO qr_ban (mau_id, ban, ten, cau_hinh, viec, nguoi) SELECT id, ban, ten, cau_hinh, 'sua', $3 FROM m",

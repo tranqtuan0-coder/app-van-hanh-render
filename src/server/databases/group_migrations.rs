@@ -185,9 +185,10 @@ pub async fn run_group(pool: &PgPool, def: &GroupDef, list: &[GroupMigration]) -
         let fail = |e: sqlx::Error| fail_at("ghi nhận bản cập nhật", e);
         let mut tx = pool.begin().await.map_err(conn_err)?;
         if m.version == 1 && is_comment_only(&m.sql) {
-            // the starting structure: nothing runs, only checked
+            // the starting structure: nothing runs, only checked. Tables made by a later update of the list are not there yet
             let mut missing = Vec::new();
-            for t in def.tables {
+            let later = list.iter().map(|m| m.sql.to_lowercase()).collect::<Vec<_>>().join("\n");
+            for t in def.tables.iter().filter(|t| !later.contains(&format!("create table if not exists {t} "))) {
                 let e: Option<String> = sqlx::query_scalar("SELECT to_regclass('public.' || quote_ident($1))::text").bind(t).fetch_one(&mut *tx).await.map_err(fail)?;
                 if e.is_none() {
                     missing.push(*t);

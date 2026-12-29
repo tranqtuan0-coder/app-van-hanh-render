@@ -65,6 +65,7 @@ pub fn FormVatTu(
         }
     });
     let ban = luu.pending();
+    let doi = crate::components::ui::da_doi(move || ([ma, ten, quy_cach, nhom, loai, dvt, toi_thieu, ghi_chu, cach].map(|s| s.get()), anh_cu.get()));
     Effect::new(move |_| match luu.value().get() {
         Some(Ok(r)) if r.ok => {
             hang.gui(format!("/vat-tu/anh?vat_tu={}", r.id), anh.da_chon(), ten.get_untracked(), "Mở lại rồi thêm ảnh.", toasts, || ());
@@ -132,7 +133,7 @@ pub fn FormVatTu(
                 <CauLoi loi />
                 <DialogActions>
                     <button type="button" class=NUT_PHU on:click=move |_| on_dong.run(())>"Hủy"</button>
-                    <button type="submit" data-main="" class=NUT_CHINH disabled=move || ban.get() data-testid="luu-vat-tu">{move || if ban.get() { "Đang lưu…" } else { "Lưu" }}</button>
+                    <button type="submit" data-main="" class=NUT_CHINH disabled=move || ban.get() || (la_sua && !doi.get() && anh.so() == 0) data-testid="luu-vat-tu">{move || if ban.get() { "Đang lưu…" } else { "Lưu" }}</button>
                 </DialogActions>
             </form>
         </Dialog>

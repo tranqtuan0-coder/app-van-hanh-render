@@ -43,11 +43,14 @@ pub async fn cac_lan(pool: &PgPool, me: &AuthUser, l: &LocLichSu, gioi_han: usiz
     q.push(" ORDER BY l.luc DESC, l.id LIMIT ").push_bind(gioi_han as i64).push(" OFFSET ").push_bind((l.trang.max(1) - 1).saturating_mul(gioi_han) as i64);
     let r: Vec<Hang> = q.build_query_as().fetch_all(pool).await?;
     let mut q = QueryBuilder::new("SELECT DISTINCT l.nguoi FROM cd_lan l");
-    loc(&mut q, me, &LocLichSu::default());
+    loc(&mut q, me, &LocLichSu { nguoi: String::new(), ..l.clone() });
     q.push(" ORDER BY 1 LIMIT 200");
+    let mut v = QueryBuilder::new("SELECT DISTINCT l.viec FROM cd_lan l");
+    loc(&mut v, me, &LocLichSu { viec: String::new(), ..l.clone() });
     Ok(TrangLichSu {
         tong: tong as usize,
         nguoi: q.build_query_scalar().fetch_all(pool).await?,
+        viec: v.build_query_scalar().fetch_all(pool).await?,
         lan: r.into_iter().map(|(id, luc, nguoi, viec, bang, them, sua_chinh, sua_phu, chua_duoc, xong, da_tra_lai, con_file)| Lan { id: id.to_string(), luc, nguoi, viec, bang, them, sua_chinh, sua_phu, chua_duoc, xong, da_tra_lai, con_file }).collect(),
     })
 }

@@ -1,6 +1,6 @@
 //! Đọc: số còn, danh sách, chi tiết, phiếu, kiểm kê, tổng quan.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use leptos::prelude::ServerFnError;
@@ -90,29 +90,62 @@ pub fn co_lech(v: &VatTu) -> bool {
     v.kho.iter().any(|k| k.lech != 0.0)
 }
 
+fn cac_tu(tim: &str) -> Vec<String> {
+    gon(tim).split(' ').filter(|t| !t.is_empty()).map(String::from).collect()
+}
+
 /// Lọc như ô chọn trên trang; dùng chung cho danh sách và file xuất.
 pub fn loc(ds: Vec<VatTu>, l: &Loc) -> Vec<VatTu> {
-    let tu: Vec<String> = gon(&l.tim).split(' ').filter(|t| !t.is_empty()).map(String::from).collect();
-    ds.into_iter()
-        .filter(|v| {
-            let chu = gon(&format!("{} {} {}", v.ma, v.ten, v.quy_cach));
-            tu.iter().all(|t| chu.contains(t))
-                && (l.loai.is_empty() || v.loai == l.loai)
-                && (l.nhom.is_empty() || v.nhom == l.nhom)
-                && (l.kho.is_empty() || v.kho.iter().any(|k| k.kho_id == l.kho && k.con != 0.0))
-                && (l.muc.is_empty() || if l.muc == "lech" { co_lech(v) } else { Muc::cua(v.con, v.toi_thieu).ma() == l.muc })
-        })
-        .collect()
+    let tu = cac_tu(&l.tim);
+    ds.into_iter().filter(|v| khop(v, &tu, l)).collect()
+}
+
+fn khop(v: &VatTu, tu: &[String], l: &Loc) -> bool {
+    let chu = || gon(&format!("{} {} {}", v.ma, v.ten, v.quy_cach));
+    (l.loai.is_empty() || v.loai == l.loai)
+        && (l.nhom.is_empty() || v.nhom == l.nhom)
+        && (l.kho.is_empty() || v.kho.iter().any(|k| k.kho_id == l.kho && k.con != 0.0))
+        && (l.muc.is_empty() || if l.muc == "lech" { co_lech(v) } else { Muc::cua(v.con, v.toi_thieu).ma() == l.muc })
+        && (tu.is_empty() || { let chu = chu(); tu.iter().all(|t| chu.contains(t)) })
+}
+
+/// Giá trị còn chọn được của từng ô lọc: theo ô tìm và các ô khác, không theo chính ô đó.
+pub fn con_loc(ds: &[VatTu], l: &Loc) -> ConLoc {
+    let tim = Loc { tim: l.tim.clone(), ..Default::default() };
+    let tu = cac_tu(&l.tim);
+    let ds: Vec<&VatTu> = ds.iter().filter(|v| khop(v, &tu, &tim)).collect();
+    let bo = |bo: fn(&mut Loc)| {
+        let mut l = l.clone();
+        bo(&mut l);
+        ds.iter().copied().filter(move |v| khop(v, &[], &l))
+    };
+    let mut kho: Vec<(String, String)> = bo(|l| l.kho.clear()).flat_map(|v| &v.kho).filter(|k| k.con != 0.0).map(|k| (k.kho_id.clone(), k.kho.clone())).collect::<BTreeSet<_>>().into_iter().collect();
+    kho.sort_by_cached_key(|k| gon(&k.1));
+    let mut muc = BTreeSet::new();
+    for v in bo(|l| l.muc.clear()) {
+        muc.insert(Muc::cua(v.con, v.toi_thieu).ma().to_string());
+        if co_lech(v) {
+            muc.insert("lech".into());
+        }
+    }
+    ConLoc {
+        loai: bo(|l| l.loai.clear()).map(|v| v.loai.clone()).collect::<BTreeSet<_>>().into_iter().collect(),
+        nhom: bo(|l| l.nhom.clear()).map(|v| v.nhom.clone()).filter(|n| !n.is_empty()).collect::<BTreeSet<_>>().into_iter().collect(),
+        kho,
+        muc: muc.into_iter().collect(),
+        viec: Vec::new(),
+    }
 }
 
 pub async fn danh_sach(l: &Loc) -> Result<TrangVatTu, ServerFnError> {
     let ds = tat_ca(&du_lieu(), None).await.map_err(loi_he_thong)?;
     let tat_ca = ds.len();
+    let con = con_loc(&ds, l);
     let ds = loc(ds, l);
     let tong = ds.len();
     let so_trang = tong.div_ceil(MOI_TRANG).max(1);
     let trang = l.trang.clamp(1, so_trang);
-    Ok(TrangVatTu { dong: ds.into_iter().skip((trang - 1) * MOI_TRANG).take(MOI_TRANG).collect(), tong, trang, so_trang, tat_ca })
+    Ok(TrangVatTu { dong: ds.into_iter().skip((trang - 1) * MOI_TRANG).take(MOI_TRANG).collect(), tong, trang, so_trang, tat_ca, con })
 }
 
 pub async fn lua_chon() -> Result<LuaChon, ServerFnError> {
@@ -232,24 +265,45 @@ pub fn dau_ngay(d: NaiveDate) -> DateTime<Utc> {
     (d.and_time(chrono::NaiveTime::MIN) - chrono::Duration::hours(7)).and_utc()
 }
 
-/// Mọi phiếu của kỳ và bộ lọc, mới nhất trước.
-pub async fn cac_phieu(p: &PgPool, l: &LocPhieu, tu: i64, toi_da: i64) -> Result<(Vec<Phieu>, i64), sqlx::Error> {
-    let (a, b) = khoang(ky(l.ky.as_deref(), l.nam));
-    let viec: Vec<&str> = if l.viec.is_empty() { vec!["NHAP", "XUAT", "CHUYEN"] } else { vec![&l.viec] };
-    let kho = Uuid::parse_str(&l.kho).ok();
-    // Tìm không phân biệt dấu: lấy trước các vật tư khớp chữ, phần còn lại lọc trong câu lệnh
+/// Điều kiện lọc phiếu: $1, $2 kỳ · $3 việc · $4 kho · $5, $6 ô tìm (`tim_phieu`).
+const LOC: &str = "f.luc >= $1 AND f.luc < $2 AND f.viec = ANY($3) AND ($4::uuid IS NULL OR f.kho_id = $4 OR f.kho_den = $4) \
+     AND ($5::uuid[] IS NULL OR f.vat_tu_id = ANY($5) OR upper(f.dung_cho) LIKE '%' || upper($6) || '%')";
+
+/// Tìm không phân biệt dấu: lấy trước các vật tư khớp chữ, phần còn lại lọc trong câu lệnh.
+async fn tim_phieu(p: &PgPool, l: &LocPhieu) -> Result<(Option<Vec<Uuid>>, String), sqlx::Error> {
     let tim = gon(&l.tim);
-    let khop: Option<Vec<Uuid>> = if tim.is_empty() {
+    let khop = if tim.is_empty() {
         None
     } else {
         let v: Vec<(Uuid, String, String)> = sqlx::query_as("SELECT id, ma, ten FROM vat_tu").fetch_all(p).await?;
         Some(v.into_iter().filter(|(_, ma, ten)| gon(&format!("{ma} {ten}")).contains(&tim)).map(|v| v.0).collect())
     };
-    const LOC: &str = "f.luc >= $1 AND f.luc < $2 AND f.viec = ANY($3) AND ($4::uuid IS NULL OR f.kho_id = $4 OR f.kho_den = $4) \
-         AND ($5::uuid[] IS NULL OR f.vat_tu_id = ANY($5) OR upper(f.dung_cho) LIKE '%' || upper($6) || '%')";
     let chu = l.tim.trim().replace(['%', '_', '\\'], "");
     // Chỉ có ký tự đặc biệt thì không so ô "Dùng cho" (chuỗi rỗng khớp mọi dòng)
-    let chu = if chu.is_empty() { "\u{1}".to_string() } else { chu };
+    Ok((khop, if chu.is_empty() { "\u{1}".to_string() } else { chu }))
+}
+
+/// Việc và kho còn có lượt trong kỳ, mỗi ô theo ô kia và ô tìm.
+pub async fn con_loc_phieu(p: &PgPool, l: &LocPhieu) -> Result<ConLoc, sqlx::Error> {
+    let (a, b) = khoang(ky(l.ky.as_deref(), l.nam));
+    let (khop, chu) = tim_phieu(p, l).await?;
+    let viec: Vec<&str> = if l.viec.is_empty() { vec!["NHAP", "XUAT", "CHUYEN"] } else { vec![&l.viec] };
+    let cau_viec = format!("SELECT DISTINCT f.viec FROM vat_tu_phieu f WHERE {LOC}");
+    let cau_viec = sqlx::query_scalar::<_, String>(&cau_viec).bind(a).bind(b).bind(["NHAP", "XUAT", "CHUYEN", "KIEM"]).bind(Uuid::parse_str(&l.kho).ok()).bind(&khop).bind(&chu).fetch_all(p);
+    let cau_kho = format!("SELECT k.id, k.ten FROM vat_tu_kho k WHERE EXISTS (SELECT 1 FROM vat_tu_phieu f WHERE (f.kho_id = k.id OR f.kho_den = k.id) AND {LOC})");
+    let cau_kho = sqlx::query_as::<_, (Uuid, String)>(&cau_kho).bind(a).bind(b).bind(viec).bind(None::<Uuid>).bind(&khop).bind(&chu).fetch_all(p);
+    let (viec, kho) = futures_util::try_join!(cau_viec, cau_kho)?;
+    let mut kho: Vec<(String, String)> = kho.into_iter().map(|(id, ten)| (id.to_string(), ten)).collect();
+    kho.sort_by_cached_key(|k| gon(&k.1));
+    Ok(ConLoc { viec, kho, ..Default::default() })
+}
+
+/// Mọi phiếu của kỳ và bộ lọc, mới nhất trước.
+pub async fn cac_phieu(p: &PgPool, l: &LocPhieu, tu: i64, toi_da: i64) -> Result<(Vec<Phieu>, i64), sqlx::Error> {
+    let (a, b) = khoang(ky(l.ky.as_deref(), l.nam));
+    let (khop, chu) = tim_phieu(p, l).await?;
+    let viec: Vec<&str> = if l.viec.is_empty() { vec!["NHAP", "XUAT", "CHUYEN"] } else { vec![&l.viec] };
+    let kho = Uuid::parse_str(&l.kho).ok();
     let tong = format!("SELECT count(*) FROM vat_tu_phieu f WHERE {LOC}");
     let tong = sqlx::query_scalar::<_, i64>(&tong).bind(a).bind(b).bind(&viec).bind(kho).bind(&khop).bind(&chu).fetch_one(p);
     let ds = format!("{COT_PHIEU} WHERE {LOC} ORDER BY f.luc DESC, f.stt DESC OFFSET $7 LIMIT $8");
@@ -265,8 +319,9 @@ pub fn ten_ky(l: &LocPhieu) -> String {
 pub async fn phieu(l: &LocPhieu) -> Result<TrangPhieu, ServerFnError> {
     let moi = MOI_TRANG as i64;
     let trang = l.trang.clamp(1, 1_000_000);
-    let (dong, tong) = cac_phieu(&du_lieu(), l, (trang - 1) * moi, moi).await.map_err(loi_he_thong)?;
-    Ok(TrangPhieu { dong, tong, trang, so_trang: ((tong + moi - 1) / moi).max(1), ky: ten_ky(l) })
+    let p = du_lieu();
+    let ((dong, tong), con) = futures_util::try_join!(cac_phieu(&p, l, (trang - 1) * moi, moi), con_loc_phieu(&p, l)).map_err(loi_he_thong)?;
+    Ok(TrangPhieu { dong, tong, trang, so_trang: ((tong + moi - 1) / moi).max(1), ky: ten_ky(l), con })
 }
 
 /// Vật tư thuộc một kho: đang có số khác 0 ở kho đó, hoặc đã được đếm ở đó trong tháng.

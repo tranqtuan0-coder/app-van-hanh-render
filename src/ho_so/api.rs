@@ -173,6 +173,18 @@ pub struct CaiDatHoSo {
     pub folder: String,
     pub hd_folder: String,
     pub soon_days: i64,
+    /// Phút giữa hai lần tự đồng bộ Sheet; `None` = chỉ khi bấm Đồng bộ app
+    #[serde(default)]
+    pub chu_ky: Option<i32>,
+}
+
+/// Lần đồng bộ gần nhất của một nguồn (giờ Việt Nam).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct DongBo {
+    pub ten: String,
+    pub luc: String,
+    pub so_dong: i32,
+    pub loi: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -180,6 +192,7 @@ pub struct SettingsView {
     pub o: CaiDatHoSo,
     /// Email Service Account để chia sẻ Sheet và thư mục.
     pub sa_email: Option<String>,
+    pub dong_bo: Vec<DongBo>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -345,6 +358,20 @@ pub async fn hoso_settings_get() -> Result<SettingsView, ServerFnError> {
 pub async fn hoso_settings_save(o: CaiDatHoSo) -> Result<SettingsView, ServerFnError> {
     let user = crate::ho_so::server::auth::admin().await?;
     crate::ho_so::server::service::save_settings(&user, &o).await
+}
+
+/// Kiểm tra dữ liệu: so Google Sheet với database, không đổi dữ liệu.
+#[server(prefix = "/api/hoso")]
+pub async fn hoso_kiem_tra_du_lieu() -> Result<crate::api::equipment::MutationResult, ServerFnError> {
+    crate::ho_so::server::auth::admin().await?;
+    crate::ho_so::server::service::kiem_tra_du_lieu().await
+}
+
+/// Đồng bộ app: đọc Google Sheet vào database ngay.
+#[server(prefix = "/api/hoso")]
+pub async fn hoso_dong_bo() -> Result<SettingsView, ServerFnError> {
+    crate::ho_so::server::auth::admin().await?;
+    crate::ho_so::server::service::dong_bo().await
 }
 
 /// Kiểm tra kết nối theo giá trị đang ghi trong ô (chưa cần Lưu): đọc/ghi Sheet, đọc/ghi Drive, hạng mục chưa có thư mục.

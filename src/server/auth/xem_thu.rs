@@ -43,7 +43,7 @@ pub const DOC: &[&str] = &[
     // Thẻ tự tạo
     "the_moi_tong_quan", "the_moi_danh_sach", "the_moi_mau_nhap", "the_moi_trang_chu", "the_moi_ds", "the_moi_ds_db",
     // Sửa chữa
-    "suachua_list", "suachua_overview", "suachua_summary", "suachua_detail", "suachua_options", "suachua_search_devices", "suachua_badges",
+    "ban_sao_ds", "suachua_list", "suachua_overview", "suachua_summary", "suachua_detail", "suachua_options", "suachua_search_devices", "suachua_badges",
     "suachua_assignees", "suachua_settings_get", "suachua_tech_department_get", "suachua_support_department_get",
     // Quét mã QR (không ghi lịch sử quét khi xem thử)
     "quet_qr",
@@ -71,11 +71,11 @@ pub const GHI: &[&str] = &[
     "replace_google_key", "rename_google_key", "set_default_google_key", "delete_google_key", "check_google_key", "set_app_google_key", "gui_drive_ngat", "gui_drive_luu_ma", "gui_drive_chon",
     "add_history_entry", "update_history_entry", "delete_history_entry", "mua_bat_chung", "mua_luu", "mua_bat_loai", "giao_dien_luu", "giao_dien_logo", "mua_xoa", "mua_tat_rieng", "add_repair_entry", "update_repair_entry", "delete_repair_entry",
     "create_account", "update_account", "set_account_active", "reset_account_password", "delete_account", "unlock_account_login",
-    "set_sheet_source_interval", "create_sheet_source", "sheet_source_tabs", "sheet_source_cot", "update_sheet_source", "set_sheet_source_active", "delete_sheet_source", "test_sheet_source",
+    "set_sheet_source_interval", "ban_sao_dong_bo", "ban_sao_kiem_tra", "ban_sao_chu_ky", "create_sheet_source", "sheet_source_tabs", "sheet_source_cot", "update_sheet_source", "set_sheet_source_active", "delete_sheet_source", "test_sheet_source",
     "preview_sheet_sync", "scan_mail", "refresh_mail", "mail_quet_dat", "mail_settings_save", "mail_settings_check", "confirm_party_match", "set_party_match",
     "clear_party_match", "preview_banquet_sync", "commit_banquet_sync", "ccdc_xuat_excel", "ccdc_ghi_pdf", "ccdc_luu_danh_muc", "ccdc_xoa_thiet_bi",
     "ccdc_luu_tieu_chuan", "ccdc_luu_sanh", "ccdc_luu_loai_su_kien", "ccdc_luu_cach_tinh", "ccdc_luu_he_so", "ccdc_luu_tu_khoa", "ccdc_luu_nhom",
-    "ccdc_xac_nhan_doi_ma", "hoso_cho_ghi_xu_ly", "hoso_settings_save", "hoso_check", "hoso_doc_cot", "preview_energy_sync", "commit_energy_sync", "suachua_report",
+    "ccdc_xac_nhan_doi_ma", "hoso_cho_ghi_xu_ly", "hoso_settings_save", "hoso_dong_bo", "hoso_kiem_tra_du_lieu", "hoso_check", "hoso_doc_cot", "preview_energy_sync", "commit_energy_sync", "suachua_report",
     "suachua_supplement", "suachua_claim", "suachua_assign", "suachua_result_decide", "suachua_parts_ready", "suachua_vendor_ready",
     "suachua_release", "suachua_result", "suachua_scrap_decide", "suachua_settings_save", "suachua_tech_department_save",
     "suachua_support_department_save", "suachua_settings_check", "suachua_doc_cot", "suachua_check_data", "suachua_sync_app", "suachua_sync_sheet", "suachua_anh_trong_o",
@@ -87,7 +87,7 @@ pub const GHI: &[&str] = &[
     "vattu_ghi_phieu", "vattu_ghi_kiem", "vattu_sua_phieu", "vattu_luu", "vattu_xoa", "vattu_xoa_phieu", "vattu_xoa_anh", "vattu_luu_kho", "vattu_luu_cach", "vattu_xem_tab", "vattu_doc_sheet", "vattu_nguon_tab", "preview_vattu_sync", "commit_vattu_sync",
     "baocao_lay_anh", "baocao_xem_tab", "baocao_them_ngoai", "baocao_luu", "baocao_cap_nhat", "baocao_ky_moi", "baocao_xoa", "baocao_luu_mau", "baocao_xoa_mau", "baocao_luu_bang_mau", "baocao_xoa_bang_mau",
     "preview_the_sync", "commit_the_sync",
-    "the_moi_luu_dong", "the_moi_xoa_dong", "the_moi_xoa_tep", "the_moi_luu", "the_moi_xoa", "the_moi_xem_tab", "the_moi_doc_tab", "the_moi_dua_vao", "the_moi_dong_bo",
+    "the_moi_luu_dong", "the_moi_xoa_dong", "the_moi_xoa_tep", "the_moi_luu", "the_moi_xoa", "the_moi_xem_tab", "the_moi_doc_tab", "the_moi_dua_vao", "the_moi_dong_bo", "the_moi_kiem_tra",
 ];
 
 /// Đường tải file xuất: có ghi nhật ký xuất file (ảnh mã QR: lịch sử in, tải) theo tên người dùng.

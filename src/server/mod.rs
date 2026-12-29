@@ -3,6 +3,7 @@ pub mod apps;
 pub mod assets;
 pub mod auto_plan;
 pub mod auth;
+pub mod ban_sao;
 pub mod databases;
 pub mod db;
 pub mod doc_bang;

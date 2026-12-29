@@ -80,6 +80,8 @@ Chia theo 5 ứng dụng chính, đúng tên trong menu: **Bảo trì · MAINTEN
 - **Email chia sẻ ở từng nguồn (chốt 17/12/2026):** mỗi nguồn Google Sheet / Drive có dòng "Chia sẻ cho (tên khóa) ⧉" và email của khóa mà ứng dụng đang dùng (mục B của tab Cài đặt). Đổi khóa thì email ở dòng nguồn đổi theo. Hướng dẫn cài đặt bước 2 không còn ghi email cố định, chỉ nói "thêm email ghi ở dòng nguồn". Bản mẫu: Bảo trì, MAINTENANCE REQUIRED, Lịch tiệc (Banquet), Dữ liệu chung dùng Khóa chính (`app-reader@…`); Hồ sơ, Năng Lượng dùng Khóa Hồ sơ (`ho-so-reader@…`).
 
 - **Tính năng chung: đồng bộ nguồn vào database (đã chốt).** Mọi nguồn ngoài (Google Sheet…) được đồng bộ vào database; **ứng dụng chỉ đọc trên database**, không đọc thẳng Google Sheet khi người dùng thao tác. Áp dụng cho mọi danh sách dùng làm "Nguồn dữ liệu" của Hạng mục (xem `sua-chua.md`). Hiện code đã làm cách này cho Danh sách thiết bị (`src/server/sheet_sync/db.rs`, hàm `sync_equipment` → bảng `equipment`). Danh sách nguồn mới **không cần tạo bảng mới**: dùng **bảng dùng chung** ở ô Dữ liệu chung (xem dưới).
+  - **Nhắc lại 29/12/2026:** "Thống nhất mỗi dữ liệu đều có database riêng. Google sheet là chỉ mở khi đồng bộ thôi." Link Google Sheet dán ở Tạo mã QR, form, Báo cáo cũng theo quy tắc này: `server/ban_sao.rs`, bảng `ban_sao_sheet` (nhóm Bảng dùng chung). Sheet chỉ mở khi thêm hoặc kiểm tra nguồn, bấm Đọc lại nguồn / Đồng bộ app, và khi bộ lập lịch tới hạn. Danh sách ở cuối ô Dữ liệu chung.
+  - Điểm tự chọn, chờ duyệt: tự đồng bộ 15 phút một lần (đổi được từng bảng); bảng không còn mẫu, form, báo cáo nào dùng thì bỏ sau một ngày.
 
 #### Ô Bảo trì (đã chốt)
 
@@ -99,7 +101,7 @@ Chia theo 5 ứng dụng chính, đúng tên trong menu: **Bảo trì · MAINTEN
 Quyết định khi viết code (phải hỏi kỹ trước khi làm):
 
 - **Ghi vào sheet** (theo quy tắc ghi ngược ở mục 1): phiếu bảo trì tạo trong ứng dụng → thêm dòng vào sheet Lịch sử bảo trì; phiếu sửa chữa tạo trong Bảo trì → thêm dòng vào sheet Lịch sử sửa chữa; thêm thiết bị → thêm dòng vào sheet Danh sách thiết bị; sửa thiết bị, sửa / xóa lần bảo trì → chờ Admin duyệt từng dòng rồi mới ghi; **ẩn thiết bị thì không ghi**. Code ghi ngược đã có từ 23/12/2026 (`src/server/ghi_sheet/`). Riêng lần sửa chữa thêm tay thì không ghi lên Sheet (`bao-tri.md`, chốt 2a ngày 21/12/2026).
-- **Luật ghi (QT4, đã chốt):** chỉ ghi từng ô của cột app quản lý, không ghi đè cả dòng. Ghi lỗi: giữ trong app, đánh dấu chờ ghi, lượt đồng bộ sau ghi lại; dòng "Ghi lên sheet" hiện số dòng chờ. Dòng app đã ghi có mã riêng ở cột "MÃ APP": cột cuối của mỗi sheet, app tự thêm nếu chưa có và ẩn bằng chức năng ẩn cột của Google Sheet; lần đọc sau nhờ mã này không thành dòng trùng. Sửa thiết bị mà ghi sheet lỗi: vẫn lưu trong app, đánh dấu chờ ghi (theo B5).
+- **Luật ghi (QT4, đã chốt):** chỉ ghi từng ô của cột app quản lý, không ghi đè cả dòng. Ghi lỗi: giữ trong app, đánh dấu chờ ghi, lượt đồng bộ sau ghi lại; dòng "Ghi lên sheet" hiện số dòng chờ. ~~Cột "MÃ APP"~~: không làm, vì người dùng chốt không thêm cột nào vào Sheet (22/12, 23/12/2026); app nhận dòng theo nội dung. Sửa thiết bị mà ghi sheet lỗi: vẫn lưu trong app, đánh dấu chờ ghi (theo B5).
 - Sheet Lịch sử sửa chữa (Bảo trì) và sheet của MAINTENANCE REQUIRED là 2 nơi khác nhau, **không gộp**.
 - **Bỏ nhập CSV** ở trang Nhập / Xuất (`/import-export`), chỉ giữ phần xuất.
 - Phần mới so với code: chấm màu trên nút ứng dụng, nhãn khớp cột, lưu danh sách lỗi của lần đồng bộ gần nhất, "Mở ô ↗", gợi ý cách sửa từng loại lỗi, danh sách thiết bị tự ẩn vì không còn trong sheet (có Hiện lại), dòng Ghi lên sheet, nội dung lỗi thật từ Google, mã tra cứu lỗi hệ thống, lưu lỗi của lần đồng bộ bấm tay, đếm số lần lỗi liên tiếp.
@@ -138,7 +140,7 @@ Quyết định khi viết code (phải hỏi kỹ trước khi làm):
 
 2 khung: `NguonDuLieu_HoSo` (bình thường), `NguonDuLieu_HoSo_MoRong` (đã mở hướng dẫn và chi tiết lỗi).
 
-- **Không đồng bộ:** ứng dụng đọc trực tiếp sheet khi mở trang (cột thứ 3 đổi tên "Cập nhật": "Đọc trực tiếp khi mở trang"). **QT12 / H6 (đã chốt):** nhớ tạm kết quả đọc tối đa 1 giờ; Trang chủ và Tổng quan Hồ sơ dùng bản nhớ tạm này. Đọc lại khi hết 1 giờ hoặc khi thêm/gia hạn file trong app; không thêm nút đọc lại. Sửa trực tiếp trên Sheet thì tối đa 1 giờ sau mới thấy.
+- **Đồng bộ vào database (người dùng 29/12/2026, thay QT12 / H6 "nhớ tạm 1 giờ"):** "Google sheet là chi mở khi đồng bộ thôi". Hồ sơ, Hướng dẫn vận hành, Trang chủ chỉ đọc bản trong database (nhóm `ho_so`, bảng `ho_so_ban_sao`). Sheet mở khi: Kiểm tra dữ liệu, Đồng bộ app, tới chu kỳ, và khi thêm hoặc gia hạn file trong app. Điểm tự chọn: chu kỳ mặc định 15 phút, đổi hoặc tắt được.
 - **Google Sheet danh mục hồ sơ:** tên tab · ID · nhãn "✔ Đủ 4/4 cột bắt buộc" (Danh mục, Loại hồ sơ, Ngày kết thúc, File) · Đã kết nối · lần kiểm tra (Đọc N hạng mục, Ghi: có quyền chỉnh sửa) · Kiểm tra kết nối · "⋯" (Sửa / Gỡ kết nối). Chi tiết lỗi "✖ Ghi Sheet: mới có quyền xem" và "⚠ STT trống / trùng" (bảng dòng · ô · nội dung đọc được · lỗi · cách sửa · "Mở ô ↗").
 - **Thư mục Drive gốc:** tên · ID · "Loại hồ sơ / Danh mục / file" · nhãn "✔ Đọc và ghi được" · thư mục cấp 1 · khớp tên hạng mục. Hướng dẫn có sơ đồ cây thư mục. Chi tiết "⚠ N hạng mục chưa khớp thư mục" (tên gần giống / 2 thư mục cùng tên / chưa có) có "Mở thư mục ↗".
 - **Cảnh báo hạn:** Sắp hết hạn khi còn ≤ [N] ngày · Lưu.

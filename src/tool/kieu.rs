@@ -411,7 +411,10 @@ pub struct Lan {
 pub struct TrangLichSu {
     pub tong: usize,
     pub lan: Vec<Lan>,
+    /// Người, việc còn có dữ liệu theo các ô lọc khác
     pub nguoi: Vec<String>,
+    #[serde(default)]
+    pub viec: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

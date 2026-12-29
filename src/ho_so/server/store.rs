@@ -18,6 +18,8 @@ pub struct Settings {
     /// Trống = thư mục app tự tạo trong thư mục gốc
     pub hd_folder_id: String,
     pub soon_days: i64,
+    /// Phút giữa hai lần tự đồng bộ Sheet; `None` = chỉ khi bấm
+    pub chu_ky: Option<i32>,
 }
 
 impl Settings {
@@ -51,23 +53,23 @@ pub fn validate(o: &CaiDatHoSo) -> Result<Settings, String> {
     if !(1..=365).contains(&o.soon_days) {
         return Err("Ngưỡng \"sắp hết hạn\" phải từ 1 đến 365 ngày.".into());
     }
-    Ok(Settings { danh_muc, huong_dan, folder_id: thu_muc(&o.folder)?, hd_folder_id: thu_muc(&o.hd_folder)?, soon_days: o.soon_days })
+    Ok(Settings { danh_muc, huong_dan, folder_id: thu_muc(&o.folder)?, hd_folder_id: thu_muc(&o.hd_folder)?, soon_days: o.soon_days, chu_ky: crate::server::sync_schedule::validate_interval(o.chu_ky)? })
 }
 
 pub async fn load(pool: &PgPool) -> Result<Settings, sqlx::Error> {
     let r = sqlx::query(
-        "SELECT sheet_id, tab_name, hang_tieu_de, ghep_cot, hd_sheet_id, hd_tab, hd_hang_tieu_de, hd_ghep_cot, folder_id, hd_folder_id, soon_days FROM ho_so_settings WHERE id",
+        "SELECT sheet_id, tab_name, hang_tieu_de, ghep_cot, hd_sheet_id, hd_tab, hd_hang_tieu_de, hd_ghep_cot, folder_id, hd_folder_id, soon_days, chu_ky FROM ho_so_settings WHERE id",
     )
     .fetch_one(pool)
     .await?;
     let n = |i: usize| -> Result<Nguon, sqlx::Error> { Ok(Nguon { sheet_id: r.try_get(i)?, tab: r.try_get(i + 1)?, hang: r.try_get(i + 2)?, ghep: r.try_get::<Json<Ghep>, _>(i + 3)?.0 }) };
-    Ok(Settings { danh_muc: n(0)?, huong_dan: n(4)?, folder_id: r.try_get(8)?, hd_folder_id: r.try_get(9)?, soon_days: r.try_get::<i32, _>(10)? as i64 })
+    Ok(Settings { danh_muc: n(0)?, huong_dan: n(4)?, folder_id: r.try_get(8)?, hd_folder_id: r.try_get(9)?, soon_days: r.try_get::<i32, _>(10)? as i64, chu_ky: r.try_get(11)? })
 }
 
 pub async fn save(pool: &PgPool, user: Uuid, s: &Settings) -> Result<(), sqlx::Error> {
     sqlx::query(
         "UPDATE ho_so_settings SET sheet_id = $1, tab_name = $2, hang_tieu_de = $3, ghep_cot = $4, hd_sheet_id = $5, hd_tab = $6, hd_hang_tieu_de = $7, hd_ghep_cot = $8, \
-         folder_id = $9, hd_folder_id = $10, soon_days = $11, updated_by = $12, updated_at = now() WHERE id",
+         folder_id = $9, hd_folder_id = $10, soon_days = $11, updated_by = $12, chu_ky = $13, updated_at = now() WHERE id",
     )
     .bind(&s.danh_muc.sheet_id)
     .bind(&s.danh_muc.tab)
@@ -81,6 +83,7 @@ pub async fn save(pool: &PgPool, user: Uuid, s: &Settings) -> Result<(), sqlx::E
     .bind(&s.hd_folder_id)
     .bind(s.soon_days as i32)
     .bind(user)
+    .bind(s.chu_ky)
     .execute(pool)
     .await
     .map(|_| ())

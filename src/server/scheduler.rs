@@ -84,6 +84,7 @@ pub async fn tick(pool: &PgPool) -> Duration {
 
     run_due_sources(pool).await;
     crate::the_moi::sync::tick(pool).await;
+    super::ban_sao::tick(pool).await;
     crate::server::ma_qr::form_ghi::tick(pool).await;
     crate::event_visual::sync::tu_quet_mail(pool).await;
     crate::server::nhat_ky::tick(pool).await;
@@ -98,7 +99,8 @@ async fn next_wait(pool: &PgPool) -> Duration {
     let d = crate::server::ma_qr::form_ghi::secs_until_next(pool).await;
     let e = crate::event_visual::sync::cho_quet_mail(pool).await;
     let f = crate::the_moi::sync::secs_until_next(pool).await;
-    clamp_wait([a, d, e, f].into_iter().flatten().reduce(f64::min))
+    let g = super::ban_sao::secs_until_next(pool).await;
+    clamp_wait([a, d, e, f, g].into_iter().flatten().reduce(f64::min))
 }
 
 async fn run_due_sources(pool: &PgPool) {

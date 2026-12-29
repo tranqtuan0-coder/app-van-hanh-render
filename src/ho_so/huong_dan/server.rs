@@ -14,7 +14,7 @@ use super::api::*;
 use super::logic::{self, Guides, FOLDER};
 use crate::ho_so::api::AddOutcome;
 use crate::ho_so::logic::{clean_file_name, drive_view_link, find_by_name, fold, mime_for_ext, too_large_text, unique_name, view_kind, Found, Named, Ymd, MAX_UPLOAD_BYTES};
-use crate::ho_so::server::google::{GErr, Google, FOLDER_MIME};
+use crate::ho_so::server::google::{GErr, Google, Grid, FOLDER_MIME};
 use crate::ho_so::api::DA_LUU;
 use crate::ho_so::server::hang_cho::{self, TrenDrive, ViecCho};
 use crate::ho_so::server::nguon;
@@ -50,9 +50,13 @@ async fn require_feature(user: &AuthUser, key: &str) -> Result<(), ServerFnError
 
 // ---------------------------------------------------------------- Đọc
 
-/// Đọc và phân tích tab hướng dẫn Admin đã chọn. Kèm mã tab (gid) để ghi ô.
+/// Mở Google Sheet đọc tab hướng dẫn: chỉ khi sắp ghi một dòng và khi Kiểm tra kết nối. Trang đọc bản trong database.
+///  Kèm mã tab (gid) để ghi ô.
 pub async fn load(g: &Google, s: &Settings) -> Result<(Guides, i64), String> {
-    let (grid, hang) = nguon::doc(g, s.hd_sheet(), &s.huong_dan).await?;
+    phan_tich(nguon::doc(g, s.hd_sheet(), &s.huong_dan).await?)
+}
+
+fn phan_tich((grid, hang): (Grid, Option<usize>)) -> Result<(Guides, i64), String> {
     let guides = match hang {
         Some(h) => logic::parse_ghep(&grid.rows, h)?,
         None => logic::parse(&grid.rows)?,
@@ -92,11 +96,7 @@ pub async fn list(user: &AuthUser) -> Result<HdView, ServerFnError> {
         return Ok(empty(false, None, can_add));
     }
     let eq = equipment_pool();
-    let google = async {
-        let g = Google::connect().await.map_err(|e| e.message(sa_email().as_deref()))?;
-        load(&g, &s).await
-    };
-    let (mut guides, _) = match google.await {
+    let (mut guides, _) = match nguon::doc_kho(&main_pool(), s.hd_sheet(), &s.huong_dan).await.and_then(phan_tich) {
         Ok(x) => x,
         Err(m) => return Ok(empty(true, Some(m), can_add)),
     };

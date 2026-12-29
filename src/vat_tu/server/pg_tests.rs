@@ -367,3 +367,37 @@ async fn nguon_dong_bo_theo_lich() {
     assert!(chay_bang(&p, b, bang(&nhieu[..2]), true, true).await.unwrap().committed);
     assert_eq!(dem().await, truoc - 28);
 }
+
+/// Chốt 17/12/2026: mỗi ô lọc chỉ hiện giá trị còn dữ liệu theo các ô khác, theo mọi chiều.
+#[test]
+fn bo_loc_co_dieu_kien() {
+    let kho = |id: &str, con: f64| ConKho { kho_id: id.into(), kho: format!("Kho {id}"), con, ..Default::default() };
+    let vt = |ma: &str, loai: &str, nhom: &str, kho: Vec<ConKho>| VatTu { ma: ma.into(), ten: ma.into(), loai: loai.into(), nhom: nhom.into(), con: Some(kho.iter().map(|k| k.con).sum()), kho, ..Default::default() };
+    let ds = [vt("A1", "VT", "Điện", vec![kho("a", 5.0)]), vt("A2", "VT", "Nước", vec![kho("b", 2.0)]), vt("B1", "DC", "Điện", vec![kho("b", 0.0)]), vt("B2", "DC", "", vec![])];
+    let con = |l: Loc| doc::con_loc(&ds, &l);
+    let id = |c: &ConLoc| c.kho.iter().map(|k| k.0.clone()).collect::<Vec<_>>();
+    let c = con(Loc::default());
+    assert_eq!((c.loai.join(","), c.nhom.join(","), id(&c).join(","), c.muc.join(",")), ("DC,VT".into(), "Nước,Điện".into(), "a,b".into(), "du,het".into()));
+    let c = con(Loc { nhom: "Nước".into(), ..Default::default() });
+    assert_eq!((c.loai.join(","), c.nhom.join(","), id(&c).join(",")), ("VT".into(), "Nước,Điện".into(), "b".into()), "ô đang chọn vẫn đủ giá trị của nó");
+    let c = con(Loc { loai: "DC".into(), ..Default::default() });
+    assert_eq!((c.nhom.join(","), id(&c).len(), c.muc.join(",")), ("Điện".into(), 0, "het".into()));
+    let c = con(Loc { tim: "a1".into(), ..Default::default() });
+    assert_eq!((c.loai.join(","), id(&c).join(",")), ("VT".into(), "a".into()));
+}
+
+#[tokio::test]
+async fn bo_loc_phieu_co_dieu_kien() {
+    let Some((p, _)) = dung().await else { return };
+    let (a, b) = (kho(&p, "Kho A").await, kho(&p, "Kho B").await);
+    kho(&p, "Kho C").await;
+    let v: Uuid = them(&p, "Ổ cắm", "", "", "").await.parse().unwrap();
+    for (viec, k, den) in [("NHAP", &a, None), ("CHUYEN", &a, Some(&b)), ("KIEM", &b, None)] {
+        sqlx::query("INSERT INTO vat_tu_phieu (vat_tu_id, viec, so_luong, kho_id, kho_den, luc) VALUES ($1, $2, 1, $3::uuid, $4::uuid, now())").bind(v).bind(viec).bind(k).bind(den).execute(&p).await.unwrap();
+    }
+    let con = async |l: LocPhieu| { let mut c = doc::con_loc_phieu(&p, &l).await.unwrap(); c.viec.sort(); (c.viec.join(","), c.kho.into_iter().map(|k| k.1).collect::<Vec<_>>().join(",")) };
+    assert_eq!(con(LocPhieu::default()).await, ("CHUYEN,KIEM,NHAP".into(), "Kho A,Kho B".into()));
+    assert_eq!(con(LocPhieu { viec: "KIEM".into(), ..Default::default() }).await, ("CHUYEN,KIEM,NHAP".into(), "Kho B".into()));
+    assert_eq!(con(LocPhieu { kho: a, ..Default::default() }).await, ("CHUYEN,NHAP".into(), "Kho A,Kho B".into()));
+    assert_eq!(con(LocPhieu { tim: "không có".into(), ..Default::default() }).await, (String::new(), String::new()));
+}

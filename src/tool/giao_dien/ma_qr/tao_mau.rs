@@ -7,9 +7,9 @@ use super::chon_nguon::{cac_muc, doc_nguon, ChonNguon, CHON_RONG, NHAN_O};
 use super::*;
 use crate::components::ui::{Dialog, DialogActions};
 
-/// `id` rỗng = mẫu mới. `goc` = cài đặt điền sẵn. `tu_ban` = bản cũ đang khôi phục hoặc sao chép. `gan` = form vừa tạo, tick sẵn.
+/// `id` rỗng = mẫu mới. `goc` = cài đặt điền sẵn. `tu_ban` = bản cũ đang khôi phục hoặc sao chép.
 #[component]
-pub(super) fn TaoMau(id: String, goc: MauChiTiet, tu_ban: Option<i32>, gan: String) -> impl IntoView {
+pub(super) fn TaoMau(id: String, goc: MauChiTiet, tu_ban: Option<i32>) -> impl IntoView {
     let toasts = expect_context::<Toasts>();
     let sao = id.is_empty() && !goc.id.is_empty();
     let ghi_tu_ban = match tu_ban {
@@ -73,6 +73,10 @@ pub(super) fn TaoMau(id: String, goc: MauChiTiet, tu_ban: Option<i32>, gan: Stri
         }
     });
 
+    // Mẫu mới, bản sao, bản cũ khôi phục thì lưu được ngay; sửa mẫu đang dùng thì phải có thay đổi
+    let sua = co_san && !sao && tu_ban.is_none();
+    let doi = crate::components::ui::da_doi(move || (ten.get(), ch.get()));
+
     let bang = Resource::new(|| (), |_| tool_qr_bang());
     let kq_nguon = move || nguon_kq.get().filter(|k| k.ok).map(|k| {
         let vi_du = StoredValue::new(k.cot.clone());
@@ -119,7 +123,7 @@ pub(super) fn TaoMau(id: String, goc: MauChiTiet, tu_ban: Option<i32>, gan: Stri
                     </label>
                 }).collect_view()}
             </div>
-            <GanForm mau=ma.get_value() ch=ch gan=gan />
+            <GanForm mau=ma.get_value() ch=ch />
         </section>
         <section class=KHUNG>
             <div class="flex flex-wrap items-center justify-between gap-2">
@@ -139,7 +143,7 @@ pub(super) fn TaoMau(id: String, goc: MauChiTiet, tu_ban: Option<i32>, gan: Stri
                     <input type="checkbox" class="size-4" data-testid="dong-y" disabled=move || !dat() prop:checked=move || dong_y.get() on:change=move |ev| dong_y.set(event_target_checked(&ev)) />
                     "Đồng ý mẫu"
                 </label>
-                <button type="button" class=NUT_CHINH data-testid="luu-mau" disabled=move || !dat() || !dong_y.get() || luu.pending().get() on:click=move |_| { luu.dispatch(()); }>
+                <button type="button" class=NUT_CHINH data-testid="luu-mau" disabled=move || (sua && !doi.get()) || !dat() || !dong_y.get() || luu.pending().get() on:click=move |_| { luu.dispatch(()); }>
                     {move || if luu.pending().get() { "Đang lưu…" } else { "Lưu mẫu" }}
                 </button>
             </div>
@@ -149,23 +153,8 @@ pub(super) fn TaoMau(id: String, goc: MauChiTiet, tu_ban: Option<i32>, gan: Stri
 
 /// Form tự tạo của mẫu: tick để gắn, mỗi form phải tự chọn có cần đăng nhập không.
 #[component]
-fn GanForm(mau: String, ch: RwSignal<CauHinh>, gan: String) -> impl IntoView {
-    let hoi = RwSignal::new(None::<(String, String)>);
-    // Tăng để vẽ lại ô chọn khi người dùng bấm Hủy
-    let ve_lai = RwSignal::new(0u32);
+fn GanForm(mau: String, ch: RwSignal<CauHinh>) -> impl IntoView {
     let ds = Resource::new(move || mau.clone(), |m| async move { if m.is_empty() { Ok(Vec::new()) } else { tool_qrf_cac(m).await } });
-    let gan = StoredValue::new(gan);
-    Effect::new(move |xong: Option<bool>| {
-        if xong == Some(true) {
-            return true;
-        }
-        let g = gan.get_value();
-        let Some(Ok(d)) = ds.get() else { return false };
-        if let Some(f) = d.into_iter().find(|f| f.id == g && ch.with_untracked(|c| !c.form_tt.iter().any(|x| x.id == f.id))) {
-            ch.update(|c| c.form_tt.push(FormGan { id: f.id, ten: f.ten, dang_nhap: None }));
-        }
-        true
-    });
     let dat = move |id: &str, v: Option<bool>| ch.update(|c| if let Some(g) = c.form_tt.iter_mut().find(|g| g.id == id) { g.dang_nhap = v });
     let dong = move |id: String, ten: String, da_xoa: bool| {
         let k = StoredValue::new((id, ten.clone()));
@@ -178,18 +167,10 @@ fn GanForm(mau: String, ch: RwSignal<CauHinh>, gan: String) -> impl IntoView {
                     {ten}
                 </label>
                 {da_xoa.then(|| view! { <span class=format!("{NHAN} {DO}")>"Form đã xóa"</span> })}
-                {move || { ve_lai.track(); nay.get().map(|d| view! {
-                    <select class=CHON aria-label="Đăng nhập" data-testid="dang-nhap" on:change=move |ev| k.with_value(|k| match event_target_value(&ev).as_str() {
-                        "co" => dat(&k.0, Some(true)),
-                        "khong" => hoi.set(Some(k.clone())),
-                        _ => dat(&k.0, None),
-                    })>
-                        <option value="" selected=d.is_none()>"— Chọn —"</option>
-                        <option value="co" selected=d == Some(true)>"Bắt buộc đăng nhập"</option>
-                        <option value="khong" selected=d == Some(false)>"Không cần đăng nhập"</option>
-                    </select>
-                    {d.is_none().then(|| view! { <span class="text-xs font-semibold text-ui-late-ink">"Chưa chọn đăng nhập"</span> })}
-                }) }}
+                {move || nay.get().map(|d| {
+                    let k = k.get_value();
+                    view! { <ChonDangNhap ten=k.1 gia=d dat=Callback::new(move |v| dat(&k.0, v)) /> }
+                })}
             </div>
         }
     };
@@ -202,20 +183,42 @@ fn GanForm(mau: String, ch: RwSignal<CauHinh>, gan: String) -> impl IntoView {
                 {mat.into_iter().map(|g| dong(g.id, g.ten, true)).collect_view()}
             }
         })}</Suspense>
-        {move || hoi.get().map(|(id, ten)| {
+    }
+}
+
+/// Chọn đăng nhập của một form tự tạo: không có giá trị sẵn, chưa chọn thì báo đỏ (chốt 17/12/2026). "Không cần" phải tick Tôi hiểu.
+#[component]
+pub(super) fn ChonDangNhap(#[prop(into)] ten: Signal<String>, #[prop(into)] gia: Signal<Option<bool>>, dat: Callback<Option<bool>>) -> impl IntoView {
+    let hoi = RwSignal::new(false);
+    // Tăng để vẽ lại ô chọn khi người dùng bấm Hủy
+    let ve_lai = RwSignal::new(0u32);
+    view! {
+        {move || { ve_lai.track(); let d = gia.get(); view! {
+            <select class=CHON aria-label="Đăng nhập" data-testid="dang-nhap" on:change=move |ev| match event_target_value(&ev).as_str() {
+                "co" => dat.run(Some(true)),
+                "khong" => hoi.set(true),
+                _ => dat.run(None),
+            }>
+                <option value="" selected=d.is_none()>"— Chọn —"</option>
+                <option value="co" selected=d == Some(true)>"Bắt buộc đăng nhập"</option>
+                <option value="khong" selected=d == Some(false)>"Không cần đăng nhập"</option>
+            </select>
+            {d.is_none().then(|| view! { <span class="text-xs font-semibold text-ui-late-ink">"Chưa chọn đăng nhập"</span> })}
+        } }}
+        {move || hoi.get().then(|| {
             let hieu = RwSignal::new(false);
-            let huy = { let id = id.clone(); Callback::new(move |()| { dat(&id, None); hoi.set(None); ve_lai.update(|v| *v += 1); }) };
+            let huy = Callback::new(move |()| { dat.run(None); hoi.set(false); ve_lai.update(|v| *v += 1); });
             view! {
                 <Dialog title="Form không cần đăng nhập?" narrow=true on_close=huy>
                     <div class="flex flex-col gap-3 px-5 pb-5 pt-4">
-                        <p class="m-0 text-sm">{format!("Ai có mã QR đều xem được dữ liệu hiện trên form “{ten}” và gửi được. App không biết ai đã gửi.")}</p>
+                        <p class="m-0 text-sm">{format!("Ai có mã QR đều xem được dữ liệu hiện trên form “{}” và gửi được. App không biết ai đã gửi.", ten.get_untracked())}</p>
                         <label class="flex items-start gap-2 text-sm">
                             <input type="checkbox" class="mt-0.5 size-4 shrink-0" data-testid="toi-hieu" prop:checked=move || hieu.get() on:change=move |ev| hieu.set(event_target_checked(&ev)) />
                             "Tôi hiểu ai có mã cũng xem và gửi được form này."
                         </label>
                         <DialogActions>
                             <button type="button" class=NUT_PHU on:click=move |_| huy.run(())>"Hủy"</button>
-                            <button type="button" class=NUT_CHINH data-testid="xac-nhan-khong-can" disabled=move || !hieu.get() on:click=move |_| { dat(&id, Some(false)); hoi.set(None); }>"Xác nhận Không cần"</button>
+                            <button type="button" class=NUT_CHINH data-testid="xac-nhan-khong-can" disabled=move || !hieu.get() on:click=move |_| { dat.run(Some(false)); hoi.set(false); }>"Xác nhận Không cần"</button>
                         </DialogActions>
                     </div>
                 </Dialog>

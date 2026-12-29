@@ -17,6 +17,7 @@ async fn dung() -> Option<(PgPool, Uuid)> {
     let p = PgPoolOptions::new().max_connections(4).connect(&url).await.expect("kết nối database thử");
     sqlx::raw_sql("DROP SCHEMA public CASCADE; CREATE SCHEMA public;").execute(&p).await.unwrap();
     crate::server::db::run_migrations(&p).await.expect("chạy migration");
+    crate::server::databases::group_migrations::run_bundled_on(&p, crate::server::du_lieu_chung::NHOM).await.expect("cập nhật nhóm");
     let id = sqlx::query_scalar("INSERT INTO users (username, full_name, password_hash, role) VALUES ('thu', 'Người Thử', 'x', 'EDITOR') RETURNING id").fetch_one(&p).await.unwrap();
     Some((p, id))
 }
@@ -134,7 +135,7 @@ async fn nguon_ngoai_giu_cung_bao_cao() {
     let luoi: Vec<Vec<String>> = [["Ngày", "Khách"], ["01/12/2026", "1.234"], ["05/11/2026", "7"]].map(|r| r.map(String::from).to_vec()).to_vec();
     let id = kho::giu_tep(&p, ai, "khach.xlsx", "T12", &luoi).await.unwrap();
     let n = NguonNgoai { id: 1, ten: "Khách".into(), link: format!("{DAU_TEP}{id}"), tab: "T12".into(), ..Default::default() };
-    let b = ngoai::doc(&p, &n, true).await.unwrap();
+    let b = ngoai::doc(&p, &n, true).await.unwrap().0;
     assert_eq!((b.dong.len(), b.cot[0].1), (2, LoaiCot::Ngay));
     // Báo cáo đang dùng thì file còn, không ai dùng thì dọn sau một ngày
     let bc = NoiDung { ket_hop: KetHop { ngoai: vec![n.clone()], ..Default::default() }, ..noi() };
@@ -153,4 +154,20 @@ async fn nguon_ngoai_giu_cung_bao_cao() {
     let u = crate::server::auth::users::AuthUser { id: ai, username: "thu".into(), full_name: String::new(), role: crate::server::auth::users::Role::Editor, must_change_password: false, department_id: None, xem_thu: false };
     let t = TabChon { link: format!("tam:{moi}"), tep: "x".into(), tab: TabXem { ten: "CSV".into(), ..Default::default() } };
     assert!(ngoai::them(&p, &u, &t).await.is_err());
+}
+
+#[tokio::test]
+async fn nguon_google_sheet_doc_trong_database() {
+    use super::ngoai;
+    use crate::bao_cao::ket_hop::NguonNgoai;
+    use crate::server::ban_sao::{self, BanSao};
+    use serde_json::json;
+    let Some((p, _)) = dung().await else { return };
+    let id = "r12345678901234567890123456789012345678901";
+    let luoi = [["Ngày", "Khách"], ["01/12/2026", "1.234"]].map(|r| r.map(String::from).to_vec()).to_vec();
+    let that = Some(vec![vec![json!("Ngày"), json!("Khách")], vec![json!(46357), json!(1234)]]);
+    ban_sao::luu(&p, id, "T12", &Ok(BanSao { ten_tab: "T12".into(), luoi, that, ..Default::default() })).await.unwrap();
+    let n = NguonNgoai { id: 1, ten: "Khách".into(), link: id.into(), tab: "T12".into(), ..Default::default() };
+    let (b, luc) = ngoai::doc(&p, &n, true).await.unwrap();
+    assert_eq!((b.dong.len(), b.dong[0][1].as_str(), luc.len()), (1, "1234", 16));
 }

@@ -18,12 +18,13 @@ use crate::tool::kieu_qr::*;
 const GIA_TRI_LOC: usize = 50;
 const GIO: &str = "to_char(m.luc AT TIME ZONE 'Asia/Ho_Chi_Minh', 'DD/MM/YYYY HH24:MI')";
 
-pub(super) async fn doc_nguon(pool: &PgPool, me: &AuthUser, quyen: &[String], n: &NguonQr) -> Result<Nguon, String> {
+/// Google Sheet đọc bản trong database; `dong_bo`: lấy bản mới từ Sheet trước (lúc kiểm tra nguồn, bấm Đọc lại nguồn).
+pub(super) async fn doc_nguon(pool: &PgPool, me: &AuthUser, quyen: &[String], n: &NguonQr, dong_bo: bool) -> Result<Nguon, String> {
     match n.loai {
         Loai::Sheet if n.link.trim().is_empty() => Err("Chọn tab.".into()),
         Loai::Sheet => {
             let chon: Vec<(String, String)> = std::iter::once((n.link.clone(), n.tab.clone())).chain(n.them.iter().cloned()).collect();
-            nguon::doc_nhieu(pool, me.id, &chon).await
+            nguon::doc_nhieu_db(pool, me.id, &chon, dong_bo).await
         }
         Loai::Db if n.bang.is_empty() => Err("Chọn bảng.".into()),
         Loai::Db => nguon::doc_db(pool, &n.bang, me, quyen).await,
@@ -49,7 +50,7 @@ fn cot_ten<'a>(cot: impl Iterator<Item = &'a str> + Clone) -> String {
 
 /// "Kiểm tra nguồn": đọc được thì trả các cột.
 pub async fn kiem_nguon(pool: &PgPool, me: &AuthUser, quyen: &[String], n: &NguonQr) -> KiemNguon {
-    let n = match doc_nguon(pool, me, quyen, n).await {
+    let n = match doc_nguon(pool, me, quyen, n, true).await {
         Ok(n) => n,
         Err(message) => return KiemNguon { message, ..Default::default() },
     };
@@ -146,7 +147,7 @@ pub async fn kiem_mau(pool: &PgPool, me: &AuthUser, quyen: &[String], id: &str, 
 
     let mut ma = DocMa::default();
     let mut cot_nguon = Vec::new();
-    match doc_nguon(pool, me, quyen, &ch.nguon).await {
+    match doc_nguon(pool, me, quyen, &ch.nguon, false).await {
         Err(e) => them(false, "Nguồn mã", e),
         Ok(n) => {
             ch.nguon.ten = n.ten.clone();
@@ -310,6 +311,15 @@ pub async fn doc_lai(pool: &PgPool, me: &AuthUser, quyen: &[String], id: &str, d
     let mut ch = m.cau_hinh.clone();
     // Đọc lại nguồn không lưu cài đặt: form chưa chọn đăng nhập (chỉ người có tài khoản mở được) không cản việc này
     ch.form_tt.iter_mut().for_each(|g| g.dang_nhap = g.dang_nhap.or(Some(true)));
+    let mut tat = vec![ch.nguon.clone()];
+    let form: Vec<Json<crate::tool::kieu_form::CauHinhForm>> = sqlx::query_scalar("SELECT cau_hinh FROM qr_form WHERE mau_id::text = $1 AND NOT da_xoa").bind(&m.id).fetch_all(pool).await?;
+    tat.extend(form.into_iter().flat_map(|f| f.0.nguon).map(|n| n.nguon));
+    for n in tat.iter().filter(|n| n.loai == Loai::Sheet) {
+        if let Err(e) = doc_nguon(pool, me, quyen, n, true).await {
+            return Ok(KetQua::loi(format!("Giữ danh sách cũ. Nguồn “{}”: {e}", n.ten)));
+        }
+    }
+    super::form_doc::quen();
     let k = kiem_mau(pool, me, quyen, &m.id, &m.ten, &ch, dia_chi).await?;
     if !k.kq.dat {
         let sai: Vec<String> = k.kq.muc.iter().filter(|m| !m.ok).map(|m| format!("{}: {}", m.ten, m.chi_tiet)).collect();

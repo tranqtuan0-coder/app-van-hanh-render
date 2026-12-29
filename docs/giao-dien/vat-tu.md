@@ -59,7 +59,7 @@ Chọn theo loại, theo nhóm, hoặc riêng từng vật tư (riêng > nhóm >
 "Vật tư có 2 mục, 1 là danh sách, 2 là kiểm kê. Kiểu như bảo trì". Cài đặt dữ liệu › Vật tư có nhóm Danh sách vật tư và nhóm Kiểm kê, mỗi nhóm một "+ Thêm nguồn". Nguồn vào nhóm nào theo cột đã chọn (`api/sheet_sources.rs::muc_vat_tu`), không theo tên file.
 
 - Thêm ở Kiểm kê: bắt buộc chọn Mã, Tên, Số đếm, Ngày, Kho.
-- Điểm tự chọn, chờ duyệt: nguồn nhập, xuất kho nằm ở nhóm thứ ba "Nhập, xuất", chỉ hiện khi đã có nguồn đó.
+- Điểm tự chọn, chờ duyệt: nguồn nhập, xuất kho đang có thì hiện ở mục Kiểm kê. Không có mục thứ ba.
 
 ## Trong code
 

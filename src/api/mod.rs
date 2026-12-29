@@ -2,6 +2,7 @@ pub mod am_lich;
 pub mod annual;
 pub mod apps;
 pub mod auth;
+pub mod ban_sao;
 pub mod dashboard;
 pub mod databases;
 pub mod departments;

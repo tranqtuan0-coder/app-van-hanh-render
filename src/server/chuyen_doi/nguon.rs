@@ -10,7 +10,8 @@ use super::tinh::Nguon;
 use crate::api::du_lieu_chung::LocMuc;
 use crate::api::export::ExportParams;
 use crate::server::auth::users::AuthUser;
-use crate::server::du_lieu_chung::{self as dlc, doc_sheet::ten_tab};
+use crate::server::ban_sao::{self, BanSao};
+use crate::server::du_lieu_chung as dlc;
 use crate::server::export::data::{self, ExportError};
 use crate::server::export::Table;
 use crate::api::nhieu_bang::DAU_TAM;
@@ -96,41 +97,51 @@ pub fn tu_luoi(ten: &str, dia_chi: Value, luoi: Vec<Vec<String>>) -> Result<Nguo
     nguon(Loai::Excel, ten.into(), dia_chi, luoi_deu(luoi))
 }
 
-/// Một tab Google Sheet. `tab` rỗng thì file phải chỉ có một tab.
-async fn doc_sheet(link: &str, tab: &str) -> Result<Nguon, String> {
-    let id = sheets::parse_sheet_input(link)?;
-    let cau = |e, t: &str| dlc::doc_sheet::cau_loi(&e, &id, t);
-    let tabs = sheets::tabs(KHOA, &id).await.map_err(|e| cau(e, tab))?;
-    let tab = match (tabs.iter().find(|t| t.0 == tab), &tabs[..]) {
-        (Some(t), _) => t,
-        (None, [mot]) if tab.is_empty() => mot,
-        _ if tab.is_empty() => return Err("Chưa chọn tab.".into()),
-        _ => return Err(format!("Không còn tab “{tab}” trong file.")),
-    };
-    let vung = ten_tab(&tab.0);
-    let (luoi, file) = tokio::try_join!(sheets::fetch_values(KHOA, &id, &vung), sheets::ten_file(KHOA, &id)).map_err(|e| cau(e, &tab.0))?;
-    let file: String = file.chars().take(80).collect();
-    nguon(Loai::Sheet, if file.is_empty() { tab.0.clone() } else { format!("{file} › {}", tab.0) }, json!({ "sheet": id, "tab": tab.0 }), luoi)
+fn tu_sheet(id: &str, b: BanSao) -> Result<Nguon, String> {
+    let ten = if b.ten_file.is_empty() { b.ten_tab.clone() } else { format!("{} › {}", b.ten_file, b.ten_tab) };
+    nguon(Loai::Sheet, ten, json!({ "sheet": id, "tab": b.ten_tab }), b.luoi)
 }
 
 /// Một tab của Google Sheet hoặc của file đang giữ tạm (`tam:…`).
 pub async fn doc_tab(pool: &PgPool, me: Uuid, link: &str, tab: &str) -> Result<Nguon, String> {
     if !link.starts_with(DAU_TAM) {
-        return doc_sheet(link, tab).await;
+        let id = sheets::parse_sheet_input(link)?;
+        return tu_sheet(&id, ban_sao::doc_google(&id, tab, false).await?);
     }
     let (file, luoi) = nhieu_bang::doc(pool, KHOA, me, link, tab).await?;
     tu_luoi(&format!("{} › {tab}", file.chars().take(80).collect::<String>()), json!({ "file": file, "tab": tab }), luoi)
 }
 
+/// Như `doc_tab` nhưng Google Sheet lấy bản đã đồng bộ trong database. `dong_bo`: mở Sheet lấy bản mới trước.
+async fn doc_tab_db(pool: &PgPool, me: Uuid, link: &str, tab: &str, dong_bo: bool) -> Result<Nguon, String> {
+    if link.starts_with(DAU_TAM) {
+        return doc_tab(pool, me, link, tab).await;
+    }
+    let id = sheets::parse_sheet_input(link)?;
+    if dong_bo {
+        ban_sao::dong_bo(pool, &id, tab, false).await?;
+    }
+    tu_sheet(&id, ban_sao::hoac_dong_bo(pool, &id, tab, false).await?)
+}
+
 /// Nhiều tab, nhiều file nối thành một bảng; một tab thì giữ nguyên.
 pub async fn doc_nhieu(pool: &PgPool, me: Uuid, chon: &[(String, String)]) -> Result<Nguon, String> {
+    nhieu(chon, |l, t| doc_tab(pool, me, l, t)).await
+}
+
+/// Như `doc_nhieu`, đọc trong database (nguồn của mã QR, form).
+pub async fn doc_nhieu_db(pool: &PgPool, me: Uuid, chon: &[(String, String)], dong_bo: bool) -> Result<Nguon, String> {
+    nhieu(chon, |l, t| doc_tab_db(pool, me, l, t, dong_bo)).await
+}
+
+async fn nhieu<'a, F: std::future::Future<Output = Result<Nguon, String>>>(chon: &'a [(String, String)], doc: impl Fn(&'a str, &'a str) -> F) -> Result<Nguon, String> {
     if chon.is_empty() || chon.len() > TAB_NOI {
         return Err(format!("Chọn từ 1 đến {TAB_NOI} tab."));
     }
     let mut ds = Vec::new();
     let mut o = 0;
     for (link, tab) in chon {
-        let n = doc_tab(pool, me, link, tab).await?;
+        let n = doc(link, tab).await?;
         o += n.luoi.len() * n.rong();
         if o > O_TOI_DA {
             return Err(format!("Các tab cộng lại quá lớn. Tối đa {O_TOI_DA} ô."));
@@ -211,9 +222,12 @@ pub async fn doc_db(pool: &PgPool, ma: &str, me: &AuthUser, quyen: &[String]) ->
     };
     if let Some(id) = ma.strip_prefix("bang:") {
         let id = Uuid::parse_str(id).map_err(|_| khong_co())?;
-        let (ten, cot): (String, Json<Vec<CotBang>>) = sqlx::query_as("SELECT ten, cot FROM cd_bang WHERE id = $1").bind(id).fetch_optional(pool).await.map_err(loi_db)?.ok_or_else(khong_co)?;
-        let dong: Vec<(i32, Json<Vec<String>>)> =
-            sqlx::query_as("SELECT stt, o FROM cd_bang_dong WHERE bang_id = $1 ORDER BY stt LIMIT $2").bind(id).bind(DONG_TOI_DA as i64 + 1).fetch_all(pool).await.map_err(loi_db)?;
+        let (dau, dong): (Option<(String, Json<Vec<CotBang>>)>, Vec<(i32, Json<Vec<String>>)>) = tokio::try_join!(
+            sqlx::query_as("SELECT ten, cot FROM cd_bang WHERE id = $1").bind(id).fetch_optional(pool),
+            sqlx::query_as("SELECT stt, o FROM cd_bang_dong WHERE bang_id = $1 ORDER BY stt LIMIT $2").bind(id).bind(DONG_TOI_DA as i64 + 1).fetch_all(pool)
+        )
+        .map_err(loi_db)?;
+        let (ten, cot) = dau.ok_or_else(khong_co)?;
         // Vị trí trong lưới → số thứ tự dòng trong bảng (dòng đã trả lại thì số bị bỏ trống)
         let stt: Vec<i32> = dong.iter().map(|d| d.0).collect();
         let luoi = std::iter::once(cot.0.into_iter().map(|c| c.ten).collect()).chain(dong.into_iter().map(|d| d.1 .0)).collect();

@@ -54,7 +54,6 @@ pub fn DanhSachPage() -> impl IntoView {
     let moi = RwSignal::new(0u32);
     let loc = Memo::new(move |_| Loc { tim: tim.get(), loai: loai.get(), nhom: nhom.get(), kho: kho.get(), muc: muc.get(), trang: trang.get() });
     let data = Resource::new(move || (loc.get(), moi.get(), hang.theo_doi()), |(l, ..)| vattu_danh_sach(l));
-    let lua = Resource::new(move || moi.get(), |_| vattu_lua_chon());
     let phieu = RwSignal::new(None::<MoPhieu>);
     let them = RwSignal::new(None::<bool>);
     let (mo_kho, mo_sheet, mo_cach) = ( RwSignal::new(false), RwSignal::new(false), RwSignal::new(false));
@@ -75,6 +74,9 @@ pub fn DanhSachPage() -> impl IntoView {
     let xem = XemNhanh::new();
     let navigate = StoredValue::new(use_navigate());
     let chon = move |nhan: &'static str, v: RwSignal<String>, ds: Vec<(String, String)>| {
+        // Đang chọn mà không còn dữ liệu thì vẫn hiện để bỏ chọn được
+        let dang = v.get_untracked();
+        let ds = if dang.is_empty() || ds.iter().any(|d| d.0 == dang) { ds } else { ds.into_iter().chain([(dang.clone(), dang)]).collect() };
         view! {
             <select class=format!("{CHON} max-md:max-w-none max-md:w-full") aria-label=nhan on:change=move |e| { v.set(event_target_value(&e)); trang.set(1); }>
                 <option value="" selected=move || v.with(|v| v.is_empty())>{nhan}</option>
@@ -83,10 +85,12 @@ pub fn DanhSachPage() -> impl IntoView {
         }
     };
     let co_dinh = |ds: &[(&str, &str)]| ds.iter().map(|(k, t)| (k.to_string(), t.to_string())).collect::<Vec<_>>();
-    let ds_loai = co_dinh(&LOAI);
+    let ds_loai = StoredValue::new(co_dinh(&LOAI));
     let ds_muc = Muc::ALL.iter().map(|m| (m.ma(), m.ten())).chain([("lech", "Kiểm kê lệch")]).map(|(k, t)| (k.to_string(), t.to_string())).collect::<Vec<_>>();
+    let ds_muc = StoredValue::new(ds_muc);
     view! {
         <div class="flex flex-col gap-3 px-1 pt-2 text-ui-ink md:gap-4 md:px-0 md:pt-3.5">
+            <div class="dau-co-dinh flex flex-col gap-3 md:gap-4">
             <header class="flex flex-wrap items-center gap-2 md:gap-3">
                 <h1 class="m-0 mr-auto text-2xl font-bold md:text-[1.75rem]">{crate::giao_dien::ten_muc("/vat-tu", "Danh sách vật tư")}</h1>
                 <ExportButtons query=xuat feature="vattu.export" path="/vat-tu/xuat" />
@@ -105,17 +109,20 @@ pub fn DanhSachPage() -> impl IntoView {
             </header>
             <div class="grid grid-cols-2 gap-2 md:flex md:flex-wrap md:items-center">
                 <input type="search" class="col-span-2 h-9 min-w-0 rounded-lg border border-ui-line-strong bg-ui-surface px-3 text-[0.8125rem] text-ui-ink md:w-72" aria-label="Tìm" placeholder="Tìm mã, tên, quy cách" prop:value=move || go.get() on:input=move |e| go.set(event_target_value(&e)) />
-                {chon("Mọi loại", loai, ds_loai)}
-                {chon("Mọi tình trạng", muc, ds_muc)}
                 <Transition fallback=|| ()>
                     {move || Suspend::new(async move {
-                        let l = lua.await.unwrap_or_default();
+                        // Bộ lọc có điều kiện (chốt 17/12/2026): chỉ hiện giá trị còn dữ liệu theo các ô kia
+                        let c = data.await.map(|t| t.con).unwrap_or_default();
+                        let con = |tat_ca: StoredValue<Vec<(String, String)>>, co: &[String], dang: RwSignal<String>| tat_ca.with_value(|d| d.iter().filter(|x| co.contains(&x.0) || dang.with_untracked(|v| *v == x.0)).cloned().collect::<Vec<_>>());
                         view! {
-                            {chon(crate::giao_dien::tat_ca(crate::giao_dien::NHOM_VAT_TU, "Mọi nhóm"), nhom, l.nhom.into_iter().map(|n| (n.clone(), n)).collect())}
-                            {chon("Mọi kho", kho, l.kho.into_iter().map(|k| (k.id, k.ten)).collect())}
+                            {chon("Mọi loại", loai, con(ds_loai, &c.loai, loai))}
+                            {chon("Mọi tình trạng", muc, con(ds_muc, &c.muc, muc))}
+                            {chon(crate::giao_dien::tat_ca(crate::giao_dien::NHOM_VAT_TU, "Mọi nhóm"), nhom, c.nhom.into_iter().map(|n| (n.clone(), n)).collect())}
+                            {chon("Mọi kho", kho, c.kho)}
                         }
                     })}
                 </Transition>
+            </div>
             </div>
             <Transition fallback=|| view! { <div class="h-[20rem] rounded-xl border border-ui-line bg-ui-surface" aria-busy="true"></div> }>
                 {move || Suspend::new(async move {
@@ -171,7 +178,7 @@ pub fn DanhSachPage() -> impl IntoView {
                             view! {
                                 <div class="flex items-center justify-between gap-2 rounded-xl border border-ui-line bg-ui-surface px-4 py-2 text-sm"><span class="font-semibold">{dau}</span><NutAnHien mo/></div>
                                 {move || mo.get().then(|| view! {
-                                    <div class="hidden overflow-x-auto rounded-xl border border-ui-line bg-ui-surface px-1.5 pb-1.5 md:block" tabindex="0" role="region" aria-label="Bảng vật tư">
+                                    <div class="bang-cuon hidden rounded-xl border border-ui-line bg-ui-surface px-1.5 pb-1.5 md:block" tabindex="0" role="region" aria-label="Bảng vật tư">
                                         <table class="w-full min-w-[62rem] border-collapse text-[0.8125rem]">
                                             <thead class="text-xs text-ui-muted"><tr>
                                                 {[("Ảnh", ""), (crate::giao_dien::cot_vt("ID HANG", "Mã"), ""), (crate::giao_dien::cot_vt("TÊN VẬT TƯ", "Tên vật tư"), "w-[24%]"), (crate::giao_dien::cot_vt("QUY CÁCH", "Quy cách"), "w-[20%]"), (crate::giao_dien::ten_cot(crate::giao_dien::NHOM_VAT_TU, "Nhóm"), ""), (crate::giao_dien::cot_vt("DVT", "ĐVT"), ""), ("Còn", "text-right"), ("Tối thiểu", "text-right"), ("Tình trạng", ""), ("", "")].map(|(t, c)| view! { <th scope="col" class=format!("{DAU_COT} whitespace-nowrap {c}")>{t}</th> }).collect_view()}

@@ -133,6 +133,11 @@ async fn tim_loc_va_doi_cot_tim() {
         assert_eq!(t.xem(tim(s)).await.0, kq, "tìm {s:?}");
     }
     assert_eq!(t.xem(LocMuc { loai: "Nước".into(), ..Default::default() }).await.0, ["VT-02"]);
+    // Bộ lọc có điều kiện: ô Loại theo ô tìm, không theo chính nó
+    let loai = async |l: LocMuc| super::muc::trang(&t.p, &LocMuc { ds: t.ds.to_string(), ..l }).await.unwrap().unwrap().loai;
+    let het = loai(LocMuc::default()).await;
+    assert!(het.len() > 1 && loai(LocMuc { loai: "Nước".into(), ..Default::default() }).await == het);
+    assert_eq!(loai(tim("ống nước")).await, ["Nước"]);
     // bật "Dùng để tìm" cho Đơn vị tính: tìm được ngay, không cần đồng bộ lại
     let h = danh_sach::mot(&t.p, t.ds).await.unwrap().unwrap();
     let mut c = h.cot();

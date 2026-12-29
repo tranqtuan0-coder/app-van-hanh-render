@@ -162,6 +162,11 @@ async fn report_rules_and_visibility() {
     assert_eq!(all.items[0].priority, "URGENT");
     assert_eq!(all.items[2].priority, "MONTHLY");
     assert_eq!(all.counts.open, 3);
+    // Bộ lọc có điều kiện: ô Hạng mục theo ô tìm, không theo chính nó
+    let hm = async |f: RepairFilter| repo::list(p, &w.tech_a, &f).await.unwrap().hang_muc;
+    let mot = all.hang_muc[0].0.clone();
+    assert_eq!(hm(RepairFilter { category_id: mot, ..tab_filter("OPEN") }).await, hm(tab_filter("OPEN")).await);
+    assert!(hm(RepairFilter { search: "không phiếu nào có".into(), ..tab_filter("OPEN") }).await.is_empty());
     // Người xem thường chỉ thấy của bộ phận mình
     let mine = repo::list(p, &w.bep, &tab_filter("OPEN")).await.unwrap();
     assert_eq!(mine.total, 2);

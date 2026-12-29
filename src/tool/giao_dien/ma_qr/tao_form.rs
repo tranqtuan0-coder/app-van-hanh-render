@@ -96,17 +96,19 @@ fn TaoForm(mau: MauChiTiet, id: String, goc: FormChiTiet, ban: Option<i32>) -> i
             Err(e) => toasts.push(false, err_text(&e)),
         }
     });
+    // Form mới: người tạo phải tự chọn đăng nhập. Form đã có thì đổi ở Sửa mẫu
+    let dang_nhap = RwSignal::new(None::<bool>);
+    let moi = k.with_value(|k| k.1.is_empty());
+    let doi = crate::components::ui::da_doi(move || (ten.get(), ch.get()));
+    let sua = !moi && ban.is_none();
     let navigate = StoredValue::new(use_navigate());
     let luu = Action::new(move |_: &()| async move {
         let (mau, id) = k.get_value();
-        let la_moi = id.is_empty();
-        match tool_qrf_luu(mau.clone(), id, ten.get_untracked(), ch.get_untracked(), tu.get_value()).await {
+        match tool_qrf_luu(mau.clone(), id, ten.get_untracked(), ch.get_untracked(), tu.get_value(), dang_nhap.get_untracked()).await {
             Ok(r) => {
                 toasts.push(r.ok, r.message);
                 if r.ok {
-                    // Form mới: sang Sửa mẫu, đã tick sẵn, để chọn đăng nhập
-                    let toi = if la_moi { href(&[("sua", &mau), ("gan", &r.ma)]) } else { href(&[("mau", &mau)]) };
-                    navigate.with_value(|n| n(&toi, Default::default()));
+                    navigate.with_value(|n| n(&href(&[("mau", &mau)]), Default::default()));
                 }
             }
             Err(e) => toasts.push(false, err_text(&e)),
@@ -146,12 +148,18 @@ fn TaoForm(mau: MauChiTiet, id: String, goc: FormChiTiet, ban: Option<i32>) -> i
                         <button type="button" class=NUT_CHINH data-testid="kiem-form" disabled=move || kiem.pending().get() on:click=move |_| { kiem.dispatch(()); }>{move || if kiem.pending().get() { "Đang kiểm tra…" } else { "Kiểm tra" }}</button>
                     </div>
                     {move || kq.get().map(|k| view! { <div data-testid="ket-qua-kiem">{cac_muc(k.muc)}</div> })}
+                    {moi.then(|| view! {
+                        <div class="flex flex-wrap items-center gap-2 text-sm" data-testid="chon-dang-nhap">
+                            <span class="font-semibold">"Người quét mã"</span>
+                            <super::tao_mau::ChonDangNhap ten=ten gia=dang_nhap dat=Callback::new(move |v| dang_nhap.set(v)) />
+                        </div>
+                    })}
                     <div class="flex flex-wrap items-center justify-end gap-3">
                         <label class="flex items-center gap-2 text-sm">
                             <input type="checkbox" class="size-4" data-testid="dong-y" disabled=move || !dat() prop:checked=move || dong_y.get() on:change=move |ev| dong_y.set(event_target_checked(&ev)) />
                             "Tôi đã xem mẫu và đồng ý"
                         </label>
-                        <button type="button" class=NUT_CHINH data-testid="luu-form" disabled=move || !dat() || !dong_y.get() || luu.pending().get() on:click=move |_| { luu.dispatch(()); }>{move || if luu.pending().get() { "Đang lưu…" } else { "Lưu form" }}</button>
+                        <button type="button" class=NUT_CHINH data-testid="luu-form" disabled=move || (sua && !doi.get()) || !dat() || !dong_y.get() || (moi && dang_nhap.get().is_none()) || luu.pending().get() on:click=move |_| { luu.dispatch(()); }>{move || if luu.pending().get() { "Đang lưu…" } else { "Lưu form" }}</button>
                     </div>
                 </section>
             </div>

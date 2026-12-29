@@ -84,10 +84,13 @@ fn loc_lai(loc: RwSignal<LocMuc>, f: impl FnOnce(&mut LocMuc)) {
 #[component]
 fn OChon(nhan: &'static str, dang: String, lua: Vec<(String, String)>, on_chon: Callback<String>) -> impl IntoView {
     let co = dang.is_empty();
+    // Đang chọn mà không còn dữ liệu thì vẫn hiện để bỏ chọn được
+    let them = (!co && !lua.iter().any(|x| x.0 == dang)).then(|| (dang.clone(), dang.clone()));
+    let lua = lua.into_iter().chain(them);
     view! {
         <select class=CHON aria-label=nhan on:change=move |ev| on_chon.run(event_target_value(&ev))>
             <option value="" selected=co>{nhan}</option>
-            {lua.into_iter().map(|(v, t)| { let s = v == dang; view! { <option value=v selected=s>{t}</option> } }).collect_view()}
+            {lua.map(|(v, t)| { let s = v == dang; view! { <option value=v selected=s>{t}</option> } }).collect_view()}
         </select>
     }
 }

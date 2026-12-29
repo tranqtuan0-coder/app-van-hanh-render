@@ -279,13 +279,17 @@ pub fn kind_class(kind: &str) -> &'static str {
 // ---------------------------------------------------------------- Bảng "DANH MỤC HỒ SƠ"
 
 /// Một ô của bảng, độc lập với dạng JSON của Google.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Cell {
     /// Chữ hiển thị.
+    #[serde(rename = "t", skip_serializing_if = "String::is_empty")]
     pub text: String,
     /// Giá trị số (ngày thì là số thứ tự ngày của Sheets).
+    #[serde(rename = "n", skip_serializing_if = "Option::is_none")]
     pub number: Option<f64>,
     /// Link của chip file Drive trong ô (nếu có).
+    #[serde(rename = "l", skip_serializing_if = "Option::is_none")]
     pub chip_uri: Option<String>,
 }
 

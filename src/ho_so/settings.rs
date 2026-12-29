@@ -11,6 +11,10 @@ const LABEL_CLASS: &str = "mb-1.5 block text-xs font-medium text-slate-300";
 const SUBMIT_CLASS: &str = "h-11 rounded-xl bg-cyan-400 px-5 text-sm font-semibold text-slate-950 transition hover:bg-cyan-300 disabled:cursor-not-allowed disabled:opacity-60";
 const SECONDARY_CLASS: &str = "h-11 rounded-xl border border-white/10 px-5 text-sm text-slate-200 transition hover:bg-white/5 hover:text-white disabled:cursor-not-allowed disabled:opacity-60";
 
+/// Chu kỳ chọn được (phút), khớp `server::sync_schedule::INTERVAL_CHOICES`.
+const CHU_KY: [(i32, &str); 9] =
+    [(5, "Mỗi 5 phút"), (15, "Mỗi 15 phút"), (30, "Mỗi 30 phút"), (60, "Mỗi 1 giờ"), (180, "Mỗi 3 giờ"), (360, "Mỗi 6 giờ"), (720, "Mỗi 12 giờ"), (1440, "Mỗi 1 ngày"), (10080, "Mỗi 7 ngày")];
+
 /// `loaded` do trang Cài đặt dữ liệu tạo (cùng lý do với `SuaChuaSourcePanel`, L032).
 #[component]
 pub fn HoSoSourcePanel(loaded: Resource<Result<SettingsView, ServerFnError>>) -> impl IntoView {
@@ -33,12 +37,14 @@ fn Form(v: SettingsView) -> impl IntoView {
     let folder = RwSignal::new(v.o.folder.clone());
     let hd_folder = RwSignal::new(v.o.hd_folder.clone());
     let soon = RwSignal::new(v.o.soon_days.to_string());
+    let chu_ky = RwSignal::new(v.o.chu_ky);
+    let lan = RwSignal::new(v.dong_bo.clone());
     let (thieu_dm, thieu_hd) = (RwSignal::new(false), RwSignal::new(false));
     let busy = RwSignal::new(false);
     let note = RwSignal::new(None::<(bool, String)>);
     let lines = RwSignal::new(Vec::<CheckLine>::new());
     // Lưu chỉ sáng khi có thay đổi so với đã lưu (task-ccdc-cai-dat.md, 21/12/2026)
-    let nay = move || CaiDatHoSo { danh_muc: danh_muc.get(), huong_dan: huong_dan.get(), folder: folder.get(), hd_folder: hd_folder.get(), soon_days: soon.with(|s| s.trim().parse().unwrap_or(0)) };
+    let nay = move || CaiDatHoSo { danh_muc: danh_muc.get(), huong_dan: huong_dan.get(), folder: folder.get(), hd_folder: hd_folder.get(), soon_days: soon.with(|s| s.trim().parse().unwrap_or(0)), chu_ky: chu_ky.get() };
     let goc = RwSignal::new(untrack(nay));
     let doi = Memo::new(move |_| goc.with(|g| *g != nay()));
 
@@ -58,6 +64,8 @@ fn Form(v: SettingsView) -> impl IntoView {
                     folder.set(s.o.folder);
                     hd_folder.set(s.o.hd_folder);
                     soon.set(s.o.soon_days.to_string());
+                    chu_ky.set(s.o.chu_ky);
+                    lan.set(s.dong_bo);
                     goc.set(untrack(nay));
                     note.set(Some((true, "Đã lưu.".into())));
                 }
@@ -74,6 +82,41 @@ fn Form(v: SettingsView) -> impl IntoView {
             busy.set(false);
             match r {
                 Ok(l) => lines.set(l),
+                Err(e) => note.set(Some((false, err_text(&e)))),
+            }
+        });
+    };
+    // Chốt 21/12/2026: "Đồng bộ app" chỉ sáng sau khi Kiểm tra dữ liệu thấy có nội dung mới
+    let co_moi = RwSignal::new(false);
+    Effect::new(move |_| if doi.get() { co_moi.set(false) });
+    let kiem = move |_| {
+        busy.set(true);
+        note.set(None);
+        co_moi.set(false);
+        spawn_local(async move {
+            let r = hoso_kiem_tra_du_lieu().await;
+            busy.set(false);
+            match r {
+                Ok(k) => {
+                    co_moi.set(k.code == crate::api::ban_sao::CO_MOI);
+                    note.set(Some((k.ok, k.message)));
+                }
+                Err(e) => note.set(Some((false, err_text(&e)))),
+            }
+        });
+    };
+    let dong_bo = move |_| {
+        busy.set(true);
+        note.set(None);
+        spawn_local(async move {
+            let r = hoso_dong_bo().await;
+            busy.set(false);
+            match r {
+                Ok(s) => {
+                    co_moi.set(false);
+                    note.set(s.dong_bo.iter().all(|d| d.loi.is_empty()).then(|| (true, "Đã đồng bộ.".into())));
+                    lan.set(s.dong_bo);
+                }
                 Err(e) => note.set(Some((false, err_text(&e)))),
             }
         });
@@ -106,13 +149,31 @@ fn Form(v: SettingsView) -> impl IntoView {
                     <label class=LABEL_CLASS for="hs-soon">"Sắp hết hạn khi còn ≤ (ngày)"</label>
                     <input id="hs-soon" class=INPUT_CLASS type="number" min="1" max="365" prop:value=move || soon.get() on:input=move |ev| soon.set(event_target_value(&ev)) />
                 </div>
+                <div>
+                    <label class=LABEL_CLASS for="hs-chu-ky">"Tự đồng bộ Google Sheet"</label>
+                    <select id="hs-chu-ky" class=INPUT_CLASS on:change=move |ev| chu_ky.set(event_target_value(&ev).parse().ok().filter(|m| *m > 0))>
+                        <option value="0" selected=move || chu_ky.get().is_none()>"Tắt (chỉ khi bấm Đồng bộ app)"</option>
+                        {CHU_KY.into_iter().map(|(m, nhan)| view! { <option value=m.to_string() selected=move || chu_ky.get() == Some(m)>{nhan}</option> }).collect_view()}
+                    </select>
+                </div>
             </div>
         </div>
+        <ul class="mt-4 space-y-1 text-xs text-slate-300" data-testid="hs-dong-bo">
+            {move || lan.get().into_iter().map(|d| view! {
+                <li>
+                    <span class="font-semibold text-white">{d.ten}</span>
+                    {if d.luc.is_empty() { ": chưa đồng bộ".to_string() } else { format!(": đồng bộ {} · {} dòng trên Sheet", d.luc, d.so_dong) }}
+                    {(!d.loi.is_empty()).then(|| view! { <span class="block break-words text-rose-300">"✖ "{d.loi}</span> })}
+                </li>
+            }).collect_view()}
+        </ul>
         <div class="mt-4 flex flex-wrap gap-3">
             <button type="button" class=SUBMIT_CLASS disabled=move || busy.get() || !doi.get() || thieu_dm.get() || thieu_hd.get() on:click=save>
                 {move || if busy.get() { "Đang xử lý…" } else { "Lưu" }}
             </button>
             <button type="button" class=SECONDARY_CLASS disabled=move || busy.get() on:click=check>"Kiểm tra kết nối"</button>
+            <button type="button" class=SECONDARY_CLASS data-testid="kiem-tra-du-lieu" disabled=move || busy.get() || doi.get() || lan.with(Vec::is_empty) on:click=kiem>"Kiểm tra dữ liệu"</button>
+            <button type="button" class=SECONDARY_CLASS data-testid="dong-bo-app" disabled=move || busy.get() || doi.get() || !co_moi.get() on:click=dong_bo>"Đồng bộ app"</button>
         </div>
         {move || note.get().map(|(ok, m)| view! {
             <p class=if ok { "mt-4 rounded-xl border border-emerald-400/30 bg-emerald-400/10 px-3.5 py-2.5 text-sm text-emerald-200" } else { "mt-4 rounded-xl border border-rose-400/30 bg-rose-400/10 px-3.5 py-2.5 text-sm text-rose-200" } role="alert">{m}</p>

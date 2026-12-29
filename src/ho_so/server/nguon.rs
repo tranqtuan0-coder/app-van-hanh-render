@@ -1,7 +1,6 @@
 //! Nguồn Google Sheet của Hồ sơ do Admin chọn: đọc tab, đổi tiêu đề theo cách ghép cột, đề nghị cách ghép.
 
-use super::google::{GErr, Google, Grid};
-use super::service::sa_email;
+use super::google::{Google, Grid};
 use crate::api::ghep_cot::CotCan;
 use crate::ho_so::logic::{Cell, CHO_CHON};
 use crate::server::ghep_cot::{self, Nguon, O};
@@ -19,12 +18,18 @@ impl O for Cell {
     }
 }
 
-/// Đọc tab của nguồn. Đã ghép cột thì tiêu đề được đổi sang tên chuẩn; trả kèm hàng tiêu đề (`None` = chưa ghép, tự tìm).
+/// Mở Google Sheet đọc tab của nguồn: chỉ dùng khi app sắp ghi một dòng và khi Kiểm tra kết nối.
 pub async fn doc(g: &Google, sheet_id: &str, n: &Nguon) -> Result<(Grid, Option<usize>), String> {
-    let mut grid = g.grid(sheet_id, &n.tab).await.map_err(|e| match e {
-        GErr::BadRange => format!("Trong file không có tab \"{}\". {CHO_CHON} tab.", n.tab),
-        e => e.message(sa_email().as_deref()),
-    })?;
+    ap(super::ban_sao::doc_google(g, sheet_id, &n.tab).await?, sheet_id, n)
+}
+
+/// Bản trong database của tab. Các trang chỉ dùng hàm này.
+pub async fn doc_kho(chinh: &sqlx::PgPool, sheet_id: &str, n: &Nguon) -> Result<(Grid, Option<usize>), String> {
+    ap(super::ban_sao::lay(chinh, sheet_id, &n.tab).await?, sheet_id, n)
+}
+
+/// Đã ghép cột thì tiêu đề được đổi sang tên chuẩn; trả kèm hàng tiêu đề (`None` = chưa ghép, tự tìm).
+fn ap(mut grid: Grid, sheet_id: &str, n: &Nguon) -> Result<(Grid, Option<usize>), String> {
     if n.ghep.is_empty() {
         return Ok((grid, None));
     }

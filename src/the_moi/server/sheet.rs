@@ -291,6 +291,12 @@ pub async fn dong_bo_ngay(u: &AuthUser, so: i32) -> Result<MutationResult, Serve
     })
 }
 
+pub async fn kiem_tra(so: i32) -> Result<MutationResult, ServerFnError> {
+    let Some(t) = super::the(so).await? else { return Ok(MutationResult::failure("Thẻ này không còn.")) };
+    let cho = super::tinh_trang(&t).await.map_err(hong)?.cho;
+    Ok(crate::api::ban_sao::ket_qua_kiem((cho > 0).then(|| format!("{cho} dòng chưa có trên Google Sheet"))))
+}
+
 /// Nút ở hàng nguồn trong Cài đặt dữ liệu.
 pub async fn bam_tay(source_id: &str, commit: bool, xac_nhan: bool) -> Result<SyncPreview, ServerFnError> {
     nguon_chung::bam_tay(source_id, commit, crate::the_tu_tao::la_khoa, |me, src| async move { the_nguon::chay_nguon(p(), me, &src, commit, xac_nhan, false).await }).await

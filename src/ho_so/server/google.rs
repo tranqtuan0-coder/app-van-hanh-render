@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use crate::server::gui_drive::NguoiGui;
@@ -102,7 +103,7 @@ pub struct Google {
     nguoi_gui: Option<NguoiGui>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Grid {
     /// Mã tab (gid) dùng khi ghi ô.
     pub gid: i64,

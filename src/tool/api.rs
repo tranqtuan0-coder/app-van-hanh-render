@@ -400,11 +400,11 @@ pub async fn tool_qrf_kiem(mau: String, id: String, ten: String, cau_hinh: CauHi
 }
 
 #[server(prefix = "/api/tool", input = server_fn::codec::Json)]
-pub async fn tool_qrf_luu(mau: String, id: String, ten: String, cau_hinh: CauHinhForm, tu_ban: String) -> Result<KetQua, ServerFnError> {
+pub async fn tool_qrf_luu(mau: String, id: String, ten: String, cau_hinh: CauHinhForm, tu_ban: String, dang_nhap: Option<bool>) -> Result<KetQua, ServerFnError> {
     let me = crate::api::auth::require_editor().await?;
     let quyen = crate::api::auth::allowed_features(&me).await.map_err(loi_db)?;
     let k = qr::form::kiem(pool(), &me, &quyen, &mau, &id, &ten, &cau_hinh).await.map_err(loi_db)?;
-    qr::form::luu(pool(), &me, &id, &ten, k, &tu_ban).await.map_err(loi_db)
+    qr::form::luu(pool(), &me, &id, &ten, k, &tu_ban, dang_nhap).await.map_err(loi_db)
 }
 
 #[server(prefix = "/api/tool")]

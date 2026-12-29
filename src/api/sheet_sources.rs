@@ -22,18 +22,16 @@ pub const VAT_TU: &str = "vat_tu";
 
 /// Mục của nguồn Vật tư ở Cài đặt dữ liệu, như Bảo trì. Loại nguồn trong database vẫn là `VAT_TU`; mục suy ra từ các cột đã chọn.
 pub const VT_KIEM_KE: &str = "vat_tu.kiem_ke";
-pub const VT_NHAP_XUAT: &str = "vat_tu.nhap_xuat";
 
+/// Chỉ có hai mục: Danh sách vật tư và Kiểm kê (người dùng 29/12/2026). Nguồn nhập, xuất kho cũng là số lượng theo ngày nên nằm ở Kiểm kê.
 /// Nguồn chưa ghép cột (thêm từ bản cũ, chưa đồng bộ lần nào) thì theo tên.
 pub fn muc_vat_tu(ghep: &crate::api::ghep_cot::Ghep, ten: &str) -> &'static str {
     use crate::components::ui::text_fold::fold;
     let co = |k: &str| ghep.get(k).is_some_and(|v| crate::api::ghep_cot::la_cot(v));
     let ten: String = fold(ten).to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect();
     let theo_ten = |ds: &[&str]| ghep.is_empty() && ds.iter().any(|t| ten.contains(t));
-    if co("SL KIỂM KÊ") || theo_ten(&["kiemke"]) {
+    if ["SL KIỂM KÊ", "SL NHẬP", "SL XUẤT"].into_iter().any(co) || (co("SỐ LƯỢNG") && co("NGÀY KIỂM KÊ")) || theo_ten(&["kiemke", "nhapkho", "xuatkho", "nhapxuat"]) {
         VT_KIEM_KE
-    } else if co("SL NHẬP") || co("SL XUẤT") || (co("SỐ LƯỢNG") && co("NGÀY KIỂM KÊ")) || theo_ten(&["nhapkho", "xuatkho", "nhapxuat"]) {
-        VT_NHAP_XUAT
     } else {
         VAT_TU
     }
@@ -648,10 +646,10 @@ mod tests {
     fn nguon_vat_tu_ve_dung_muc() {
         let g = |ds: &[(&str, &str)]| ds.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
         assert_eq!(muc_vat_tu(&g(&[("ID HANG", "Mã"), ("SL KIỂM KÊ", "Đếm"), ("NGÀY KIỂM KÊ", "Ngày")]), "Sheet1"), VT_KIEM_KE);
-        assert_eq!(muc_vat_tu(&g(&[("ID HANG", "Mã"), ("SỐ LƯỢNG", "SL"), ("NGÀY KIỂM KÊ", "Ngày")]), "Sheet1"), VT_NHAP_XUAT);
+        assert_eq!(muc_vat_tu(&g(&[("ID HANG", "Mã"), ("SỐ LƯỢNG", "SL"), ("NGÀY KIỂM KÊ", "Ngày")]), "Sheet1"), VT_KIEM_KE);
         // Đã chọn cột thì theo cột, không theo tên tab; chuỗi rỗng là không lấy cột đó
         assert_eq!(muc_vat_tu(&g(&[("ID HANG", "Mã"), ("SL KIỂM KÊ", "")]), "KIỂM KÊ"), VAT_TU);
-        assert_eq!([("'KIEMKE'!A:Z", VT_KIEM_KE), ("'Kiểm kê T12'!A:Z", VT_KIEM_KE), ("'XUẤT KHO'!A:Z", VT_NHAP_XUAT), ("'DMVATTU'!A:Z", VAT_TU)].map(|(t, m)| muc_vat_tu(&g(&[]), t) == m), [true; 4]);
+        assert_eq!([("'KIEMKE'!A:Z", VT_KIEM_KE), ("'Kiểm kê T12'!A:Z", VT_KIEM_KE), ("'XUẤT KHO'!A:Z", VT_KIEM_KE), ("'DMVATTU'!A:Z", VAT_TU)].map(|(t, m)| muc_vat_tu(&g(&[]), t) == m), [true; 4]);
     }
 
     #[test]

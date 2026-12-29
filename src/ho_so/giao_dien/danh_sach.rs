@@ -78,7 +78,12 @@ fn ListBody(v: ListView, add: RwSignal<Option<String>>, loc: Loc) -> impl IntoVi
     let can_add = v.can_add;
     let c = v.counts.clone();
     let soon_days = v.soon_days;
-    let kinds = v.kinds.clone();
+    let kinds = StoredValue::new(v.kinds.clone());
+    // Bộ lọc có điều kiện (chốt 17/12/2026): chỉ hiện loại còn hồ sơ theo tình trạng và ô tìm đang chọn
+    let kinds = move || {
+        let (f, k, needle) = (filter.get(), kind.get(), q.get());
+        kinds.with_value(|ks| ks.iter().filter(|x| **x == k || rows.with_value(|rs| rs.iter().any(|r| r.matches(&f, x, &needle)))).cloned().collect::<Vec<_>>())
+    };
 
     let shown = move || {
         let f = filter.get();
@@ -123,7 +128,7 @@ fn ListBody(v: ListView, add: RwSignal<Option<String>>, loc: Loc) -> impl IntoVi
             />
             <select class="hs-sel" aria-label=crate::giao_dien::ten_cot(crate::giao_dien::LOAI_HO_SO, "Loại hồ sơ") on:change=move |ev| kind.set(event_target_value(&ev))>
                 <option value="">{format!("{}: Tất cả", crate::giao_dien::ten_cot(crate::giao_dien::LOAI_HO_SO, "Loại hồ sơ"))}</option>
-                {kinds.into_iter().map(|k| view! { <option value=k.clone() selected=kind.get_untracked() == k>{k.clone()}</option> }).collect_view()}
+                {move || kinds().into_iter().map(|k| view! { <option value=k.clone() selected=kind.get_untracked() == k>{k.clone()}</option> }).collect_view()}
             </select>
             <div class="hs-xuat"><ExportButtons query=export feature="hoso.export" path="/ho-so/xuat" /></div>
             {move || show_add().then(|| view! {

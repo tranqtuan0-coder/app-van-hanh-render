@@ -48,7 +48,7 @@ fn href(p: &[(&str, &str)]) -> String {
 enum Xem {
     Mau,
     /// (mẫu đang sửa, mẫu lấy cài đặt, bản, form vừa tạo cần gắn)
-    Sua(String, String, Option<i32>, String),
+    Sua(String, String, Option<i32>),
     /// (mẫu, form đang sửa, form lấy cài đặt, bản)
     Form(String, String, String, Option<i32>),
     Gui(String),
@@ -85,9 +85,9 @@ pub fn MaQrPage() -> impl IntoView {
             let lay = |k: &str| m.get(k).unwrap_or_default();
             let ban = lay("ban").parse().ok();
             if !lay("tao").is_empty() {
-                Xem::Sua(String::new(), lay("tu"), ban, String::new())
+                Xem::Sua(String::new(), lay("tu"), ban)
             } else if !lay("sua").is_empty() {
-                Xem::Sua(lay("sua"), lay("sua"), ban, lay("gan"))
+                Xem::Sua(lay("sua"), lay("sua"), ban)
             } else if lay("form") == "moi" {
                 Xem::Form(lay("mau"), String::new(), lay("tu"), ban)
             } else if !lay("form").is_empty() {
@@ -105,7 +105,7 @@ pub fn MaQrPage() -> impl IntoView {
     let ds = Resource::new(move || (xem.get() == Xem::Mau, moi.get()), |(co, _)| async move { if co { tool_qr_mau().await } else { Ok(Vec::new()) } });
     let mot = Resource::new(
         move || match xem.get() {
-            Xem::Sua(_, tu, ban, _) if !tu.is_empty() => Some((tu, ban)),
+            Xem::Sua(_, tu, ban) if !tu.is_empty() => Some((tu, ban)),
             _ => None,
         },
         |k| async move { match k { Some((id, ban)) => tool_qr_mot(id, ban).await, None => Ok(None) } },
@@ -160,14 +160,14 @@ pub fn MaQrPage() -> impl IntoView {
                 })}
             </Transition>
         }.into_any(),
-        Xem::Sua(id, tu, ban, gan) => view! {
+        Xem::Sua(id, tu, ban) => view! {
             <Suspense fallback=|| view! { <TableSkeleton /> }>
                 {move || {
-                    let (id, tu, gan) = (id.clone(), tu.clone(), gan.clone());
+                    let (id, tu) = (id.clone(), tu.clone());
                     Suspend::new(async move {
                         match mot.await {
                             Ok(None) if !tu.is_empty() => khong_co(),
-                            Ok(m) => view! { <tao_mau::TaoMau id=id goc=m.unwrap_or_default() tu_ban=ban gan=gan /> }.into_any(),
+                            Ok(m) => view! { <tao_mau::TaoMau id=id goc=m.unwrap_or_default() tu_ban=ban /> }.into_any(),
                             Err(e) => view! { <ErrorNotice title="Không tải được mẫu này." message=err_text(&e) /> }.into_any(),
                         }
                     })

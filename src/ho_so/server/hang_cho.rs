@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::types::{Json, Uuid};
 use sqlx::PgPool;
 
+use super::ban_sao;
 use super::google::Google;
 use super::service::{self, today_vn};
 use super::store;
@@ -206,10 +207,13 @@ async fn lam(pool: &PgPool, g: &Google, viec: &ViecCho, tep: &[u8], da_tai: &mut
                 }
             }
             tracing::info!("ho_so: {}", a.message);
+            // Dòng vừa ghi hiện ngay trên app; đọc hỏng thì lần tự đồng bộ sau đọc lại
+            let _ = ban_sao::dong_bo_tab(pool, &Ok(g.clone()), &s.danh_muc.sheet_id, &s.danh_muc.tab).await;
         }
         ViecCho::HuongDan { yeu_cau, nhom, thiet_bi } => {
             let (m, _) = huong_dan::add(g, &s, yeu_cau, nhom, thiet_bi, tep, today_vn(), da_tai, co_moi_hon, None).await?;
             tracing::info!("ho_so/huong_dan: {m}");
+            let _ = ban_sao::dong_bo_tab(pool, &Ok(g.clone()), s.hd_sheet(), &s.huong_dan.tab).await;
         }
     }
     Ok(())

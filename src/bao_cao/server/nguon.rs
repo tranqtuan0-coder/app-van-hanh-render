@@ -323,13 +323,16 @@ async fn doc_het(u: &AuthUser, kh: &KetHop, can: &[String], ky: KyBaoCao, cu: Op
     let p = crate::server::db::pool();
     for (n, r) in can_ngoai.iter().zip(join_all(can_ngoai.iter().map(|n| ngoai::doc(p, n, moi))).await) {
         match r {
-            Ok(b) => {
+            Ok((b, luc)) => {
                 let mut b = (*b).clone();
                 chon_cot_ngay(&mut b, &n.cot_ngay);
                 let nay = loc_ky(&b, ky);
                 let mut bao = khoang_ngay(&b);
                 if nay.dong.is_empty() && n.la_tep() && !b.dong.is_empty() {
                     bao = format!("File không có số của {}. {bao}. Chọn file mới.", ky.ten());
+                }
+                if !luc.is_empty() {
+                    bao = format!("{bao}{}Google Sheet đồng bộ {luc}", if bao.is_empty() { "" } else { " · " });
                 }
                 d.bao.insert(n.khoa(), bao);
                 d.nay.insert(n.khoa(), Arc::new(nay));

@@ -99,6 +99,7 @@ pub fn FormBaoTri(
         }
     });
     let pending = action.pending();
+    let doi = crate::components::ui::da_doi(move || (chosen.get().map(|d| d.code), [date, form, content, by, note].map(|s| s.get()), helpers.get()));
     let show_error = move |message: String| {
         error.set(Some(message));
         set_timeout(|| scroll_into_view(".fixed p[role=alert]:not(.hidden)"), std::time::Duration::from_millis(50));
@@ -209,7 +210,7 @@ pub fn FormBaoTri(
                 </p>
                 <DialogActions>
                     <button type="button" class=CANCEL on:click=move |_| on_close.run(())>"Hủy"</button>
-                    <button type="submit" data-main="" class=SUBMIT disabled=move || pending.get()>
+                    <button type="submit" data-main="" class=SUBMIT disabled=move || pending.get() || (la_sua && !doi.get())>
                         {move || if pending.get() { "Đang lưu…" } else if la_sua { "Lưu" } else { "Thêm" }}
                     </button>
                 </DialogActions>

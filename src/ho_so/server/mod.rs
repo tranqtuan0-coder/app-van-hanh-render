@@ -1,6 +1,7 @@
 //! Mã chỉ chạy trên server của Hồ sơ kỹ thuật.
 
 pub mod auth;
+pub mod ban_sao;
 pub mod google;
 pub mod hang_cho;
 pub mod nguon;

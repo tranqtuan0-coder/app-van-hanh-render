@@ -163,16 +163,16 @@ pub async fn trang(pool: &PgPool, l: &LocMuc) -> Result<Option<TrangMuc>, sqlx::
     let ten = ten_nguon(&nguon);
     let cot = h.cot();
     let muc = doc(&data, h.id, l, &cho, MOI_TRANG, (l.trang.max(1) - 1).saturating_mul(MOI_TRANG)).await?.into_iter().map(|m| doi(&cot, &ten, m)).collect();
-    let chon = |c: &'static str| {
-        sqlx::query_scalar::<_, String>(match c {
-            "loai" => "SELECT DISTINCT loai FROM dlc_muc WHERE danh_sach_id = $1 AND loai IS NOT NULL ORDER BY 1 LIMIT $2",
-            _ => "SELECT DISTINCT du_an FROM dlc_muc WHERE danh_sach_id = $1 AND du_an IS NOT NULL ORDER BY 1 LIMIT $2",
-        })
-        .bind(h.id)
-        .bind(LUA_CHON_TOI_DA)
-        .fetch_all(&data)
+    // Mỗi ô lọc chỉ còn giá trị có dữ liệu theo các ô khác
+    let chon = async |c: &str, l: LocMuc| {
+        let mut q = QueryBuilder::new(format!("SELECT DISTINCT m.{c}"));
+        dieu_kien(&mut q, h.id, &l, (l.tinh_trang == TinhTrang::ChoGhi).then_some(&cho));
+        theo_tinh_trang(&mut q, l.tinh_trang);
+        q.push(format!(" AND m.{c} IS NOT NULL ORDER BY 1 LIMIT ")).push_bind(LUA_CHON_TOI_DA);
+        q.build_query_scalar::<String>().fetch_all(&data).await
     };
-    let (loai, du_an) = (chon("loai").await?, chon("du_an").await?);
+    let loai = chon("loai", LocMuc { loai: String::new(), ..l.clone() }).await?;
+    let du_an = chon("du_an", LocMuc { du_an: String::new(), ..l.clone() }).await?;
     let ds: DanhSach = danh_sach::doi(&h, nguon.into_iter().map(|n| n.1).collect(), dem.1, dem.2);
     Ok(Some(TrangMuc { danh_sach: ds, muc, dem: dem.into(), loai, du_an }))
 }

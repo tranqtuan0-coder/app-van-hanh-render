@@ -1363,7 +1363,7 @@ Ghi mọi lỗi từ lúc build đến lúc deploy tính năng. Quy tắc ghi: `
 ### L068. Admin quét mã QR báo "chưa có quyền dùng form nào": Đã sửa, chờ người dùng xác nhận
 - **Ngày ghi:** 28/12/2026. Người dùng: "Tôi là admin mà còn không có quyền dùng form của mình thì các tài khoản khác làm sao dùng???"
 - **Nguyên nhân (đọc code):** Admin luôn qua mọi kiểm tra quyền (`apps::evaluate`), nên câu này chỉ hiện khi mẫu không có form nào đang gắn. Lưu form xong app chuyển sang Sửa mẫu và phải lưu mẫu lần nữa thì form mới được gắn; rời trang trước đó thì form không bao giờ hiện khi quét. `pages/quet_qr.rs` lại gom mọi trường hợp không có form vào một câu "chưa có quyền".
-- **Cách sửa:** `form::luu` gắn form mới vào mẫu trong cùng một lần ghi, chưa chọn đăng nhập thì chỉ người có tài khoản mở được; `migrations/0089` gắn các form chưa gắn lần nào; `server/quet_qr.rs` báo riêng từng lý do.
+- **Cách sửa:** `form::luu` gắn form mới vào mẫu trong cùng một lần ghi, người tạo chọn đăng nhập ngay lúc lưu (29/12/2026; trước đó tự đặt sẵn, trái mục chốt, L073); `migrations/0089` gắn các form chưa gắn lần nào; `server/quet_qr.rs` báo riêng từng lý do.
 - **Phòng lại:** câu báo "không có quyền" chỉ dùng khi đã xét quyền và thấy thiếu, và phải nói thiếu quyền gì. Việc cần hai lần lưu ở hai trang thì gộp thành một.
 
 ### L067. Chuyển đổi dữ liệu: bấm "Cùng món" thì trang tải lại, bảng thu lại: Đã sửa, chờ người dùng xác nhận
@@ -1410,4 +1410,12 @@ Ghi mọi lỗi từ lúc build đến lúc deploy tính năng. Quy tắc ghi: `
 - **Triệu chứng (đo với database trễ 200 ms mỗi vòng):** trang chọn việc 2,7 đến 3,7 giây, trang form 3,8 đến 5,9 giây lần đầu; quét trong app thì cộng cả hai.
 - **Nguyên nhân:** (1) `quet_qr::quet` và `form_gui::tim` hỏi database từng câu nối tiếp, mỗi câu tốn 2 đến 3 vòng (kiểm kết nối, chuẩn bị câu, chạy câu); câu ghi lịch sử quét cũng bắt người quét chờ. (2) Quét trong app xong thì `hard_navigate`: tải lại cả app rồi hỏi lại từ đầu. (3) `form_gui::mo` đọc hết bảng nguồn, Google Sheet xong mới trả form.
 - **Cách sửa:** các câu chạy cùng lúc (`quet_qr::tim_ma`, `try_join!`), ghi lịch sử sau khi trả lời; chuyển trang tại chỗ bằng `use_navigate`; ô lấy từ nguồn để `cho`, form hiện ngay rồi gọi `quet_du_lieu_form`.
-- **Phòng lại:** trang mở từ điện thoại không chờ Google Sheet; câu hỏi database không phụ thuộc nhau thì chạy cùng lúc.
+- **Bổ sung 29/12/2026:** người dùng: "Đã có database. Sao lại hỏi google sheet". Form QR và nguồn ngoài của Báo cáo đọc thẳng Google Sheet, trái quy tắc đã chốt ở `docs/giao-dien/quan-tri.md`. Sửa: đọc bảng `ban_sao_sheet` (`server/ban_sao.rs`).
+- **Phòng lại:** không gọi `sheets::fetch_*` trong hàm người dùng chờ, trừ lúc thêm nguồn, đồng bộ; đọc bảng của nhóm nào thì qua `routing::pool_or` của nhóm đó; câu hỏi database không phụ thuộc nhau thì chạy cùng lúc.
+
+### L073 — Code làm khác mục người dùng đã chốt
+
+- **Ngày ghi:** 29/12/2026. Người dùng: "Tất cả các yêu cầu tôi chốt đều bị tự ý thay đổi"
+- **Triệu chứng:** 7 mục chốt bị làm khác, bảng ở `docs/doi-chieu-chot.md`. Phần lớn là quy tắc "mọi trang, mọi nút" chốt 17 đến 21/12: trang viết sau ngày đó không theo.
+- **Nguyên nhân:** trước khi viết code chỉ đọc docs của thẻ đang làm, không đọc các quy tắc chung nằm ở file khác; sửa lỗi L068 thì đổi luôn cách chạy đã chốt.
+- **Phòng lại:** `docs/quy-trinh-repo.md` mục 5.4: danh sách quy tắc chung phải so trước khi viết và trước khi merge.

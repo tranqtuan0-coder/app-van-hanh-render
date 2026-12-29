@@ -591,11 +591,18 @@ pub async fn list(main: &PgPool, a: &Actor, f: &RepairFilter) -> Result<RepairRo
     cq.push(") FROM facility_repairs r WHERE true");
     visibility(&mut cq, a);
 
+    let mut hq = QueryBuilder::<Postgres>::new(
+        "SELECT c.id::text, c.name FROM facility_repairs r JOIN repair_categories c ON c.id = r.category_id LEFT JOIN equipment_lookup e ON e.id = r.equipment_id",
+    );
+    list_where(&mut hq, a, &RepairFilter { category_id: String::new(), ..f.clone() });
+    hq.push(" GROUP BY c.id, c.name, c.sort_order ORDER BY c.sort_order, c.name");
+
     // Đếm và đọc trang đang xem cùng lúc; chỉ đọc lại khi trang xin vượt trang cuối (vừa lọc bớt dòng)
     let asked = f.page.max(1);
-    let (total, c, mut items): (i64, (i64, i64, i64, i64), Vec<RepairItem>) = tokio::try_join!(
+    let (total, c, hang_muc, mut items): (i64, (i64, i64, i64, i64), Vec<(String, String)>, Vec<RepairItem>) = tokio::try_join!(
         count_qb.build_query_scalar().fetch_one(pool),
         cq.build_query_as().fetch_one(pool),
+        hq.build_query_as().fetch_all(pool),
         read_items(main, a, f, SHORT, page_size, asked.saturating_sub(1).saturating_mul(page_size)),
     )?;
     let page = asked.min(((total + page_size - 1) / page_size).max(1));
@@ -610,6 +617,7 @@ pub async fn list(main: &PgPool, a: &Actor, f: &RepairFilter) -> Result<RepairRo
         page_size,
         counts: RepairCounts { open: c.0, in_progress: c.1, waiting: c.2, closed: c.3 },
         me: Me { id: a.id.to_string(), is_admin: a.is_admin, can_handle: a.can_handle },
+        hang_muc,
     })
 }
 

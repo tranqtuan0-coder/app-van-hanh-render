@@ -147,7 +147,7 @@ pub fn BangPhieu(ds: Vec<Phieu>, co_ten: bool, on_sua: Callback<Phieu>, on_xoa: 
         dau.insert(2, crate::giao_dien::cot_vt("TÊN VẬT TƯ", "Vật tư"));
     }
     view! {
-        <div class="hidden overflow-x-auto px-1.5 pb-1.5 md:block" tabindex="0" role="region" aria-label="Các lần nhập, xuất, kiểm kê">
+        <div class="bang-cuon hidden px-1.5 pb-1.5 md:block" tabindex="0" role="region" aria-label="Các lần nhập, xuất, kiểm kê">
             <table class="w-full min-w-[46rem] border-collapse text-[0.8125rem]">
                 <thead class="text-xs text-ui-muted"><tr>{dau.into_iter().map(|t| view! { <th scope="col" class=format!("{DAU_COT} whitespace-nowrap")>{t}</th> }).collect_view()}</tr></thead>
                 <tbody>{ds.iter().map(|p| view! {

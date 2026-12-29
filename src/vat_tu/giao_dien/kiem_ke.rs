@@ -56,6 +56,7 @@ pub fn KiemKePage() -> impl IntoView {
                     let dang2 = dang.clone();
                     let kho_ghi = StoredValue::new(dang.clone());
                     view! {
+                        <div class="dau-co-dinh flex flex-col gap-3 md:gap-4">
                         <header class="flex flex-wrap items-center gap-2 md:gap-3">
                             <h1 class="m-0 mr-auto text-2xl font-bold md:text-[1.75rem]">{crate::giao_dien::ten_muc("/vat-tu/kiem-ke", "Kiểm kê")}</h1>
                             {(ghi && co_kho).then(|| view! { <button type="button" class=NUT_CHINH data-testid="them-kiem" on:click=move |_| them.set(Some(MoPhieu { viec: "KIEM", vat_tu: None, kho: dang2.clone(), sua: None }))>"+ Kiểm kê"</button> })}
@@ -70,6 +71,7 @@ pub fn KiemKePage() -> impl IntoView {
                             <span class="rounded-full bg-ui-beo-bg px-3 py-1 text-center text-xs font-semibold text-ui-beo-ink" data-testid="da-dem">{move || format!("Đã đếm {} / {}", fmt_int(da_dem() as i64), fmt_int(tong as i64))}</span>
                             {move || (lech() > 0).then(|| view! { <span class="rounded-full bg-ui-warn-bg px-3 py-1 text-center text-xs font-semibold text-ui-warn-ink">{format!("{} mục lệch", lech())}</span> })}
                         </div>
+                        </div>
                         {if tong == 0 {
                             view! { <p class=TRONG>{if co_kho { "Kho này chưa có vật tư" } else { "Chưa có kho" }}</p> }.into_any()
                         } else {
@@ -77,7 +79,7 @@ pub fn KiemKePage() -> impl IntoView {
                                 <section class="rounded-xl border border-ui-line bg-ui-surface">
                                     <div class="flex items-center justify-between gap-2 px-4 py-2 text-sm"><span class="font-semibold">{format!("{} · {} vật tư", b.kho, fmt_int(tong as i64))}</span><NutAnHien mo/></div>
                                     {move || mo.get().then(|| view! {
-                                        <div class="px-1.5 pb-1.5 md:overflow-x-auto">
+                                        <div class="bang-cuon px-1.5 pb-1.5 max-md:max-h-none! max-md:overflow-visible!">
                                             <table class="w-full border-collapse text-[0.8125rem] max-md:block md:min-w-[68rem]">
                                                 <thead class="text-xs text-ui-muted max-md:hidden"><tr>{["Ảnh", crate::giao_dien::cot_vt("TÊN VẬT TƯ", "Vật tư"), crate::giao_dien::cot_vt("DVT", "ĐVT"), "Đầu tháng", "Nhập", "Xuất", "Theo sổ", "Đếm được", "Lệch", "Tình trạng", "Người kiểm"].map(|t| view! { <th scope="col" class=format!("{DAU_COT} whitespace-nowrap")>{t}</th> }).collect_view()}</tr></thead>
                                                 <tbody class="max-md:block">{ds.get_value().into_iter().map(|d| view! { <Dong d kho=kho_ghi ghi toasts xem /> }).collect_view()}</tbody>

@@ -160,6 +160,9 @@ pub struct RepairRows {
     pub page_size: i64,
     pub counts: RepairCounts,
     pub me: Me,
+    /// Hạng mục còn có phiếu theo tab, kỳ, ô tìm đang chọn: (id, tên)
+    #[serde(default)]
+    pub hang_muc: Vec<(String, String)>,
 }
 
 impl RepairRows {
@@ -720,7 +723,7 @@ mod tests {
 
     #[test]
     fn page_count() {
-        let rows = |total, size| RepairRows { items: vec![], total, page: 1, page_size: size, counts: RepairCounts::default(), me: Me::default() };
+        let rows = |total, size| RepairRows { items: vec![], total, page: 1, page_size: size, counts: RepairCounts::default(), me: Me::default(), hang_muc: vec![] };
         assert_eq!(rows(0, 20).total_pages(), 1);
         assert_eq!(rows(41, 20).total_pages(), 3);
     }

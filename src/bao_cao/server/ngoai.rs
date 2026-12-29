@@ -1,4 +1,4 @@
-//! Nguồn bên ngoài của báo cáo: đọc Google Sheet theo link, đọc tab của file Excel, CSV giữ cùng báo cáo. Chỉ đọc.
+//! Nguồn bên ngoài của báo cáo: đọc bản của Google Sheet đã đồng bộ trong database (`server/ban_sao.rs`), đọc tab của file Excel, CSV giữ cùng báo cáo. Chỉ đọc.
 
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex};
@@ -13,6 +13,7 @@ use crate::api::nhieu_bang::{TabChon, TepXem, DAU_TAM};
 use crate::bao_cao::ghep::{doc_ngoai, gop_csv, gop_excel, gop_sheet};
 use crate::bao_cao::ket_hop::{NguonNgoai, DAU_TEP};
 use crate::bao_cao::tinh::Bang;
+use crate::server::ban_sao;
 use crate::server::auth::users::AuthUser;
 use crate::server::nhieu_bang;
 use crate::server::sheets::{self, GoogleApp};
@@ -20,7 +21,7 @@ use crate::server::sheets::{self, GoogleApp};
 /// Cùng khóa Google với các chỗ dán link khác (Dữ liệu chung, Chuyển đổi dữ liệu).
 const KHOA: GoogleApp = GoogleApp::CommonData;
 
-type Nho = HashMap<(String, String), (Instant, Arc<Bang>)>;
+type Nho = HashMap<(String, String), (Instant, Arc<Bang>, String)>;
 static NHO: LazyLock<Mutex<Nho>> = LazyLock::new(Default::default);
 const GIU_TOI_DA: usize = 12;
 
@@ -48,19 +49,21 @@ pub async fn them(p: &PgPool, u: &AuthUser, t: &TabChon) -> Result<NguonNgoai, S
         return Ok(n);
     }
     n.link = sheets::parse_sheet_input(&t.link)?;
+    ban_sao::dong_bo(p, &n.link, &n.tab, true).await?;
     doc(p, &n, true).await?;
     Ok(n)
 }
 
-/// Cả bảng, chưa lọc theo kỳ. `moi` = đọc lại, không dùng bản vừa giữ.
-pub async fn doc(p: &PgPool, n: &NguonNgoai, moi: bool) -> Result<Arc<Bang>, String> {
+/// Cả bảng, chưa lọc theo kỳ, kèm giờ đồng bộ nếu là Google Sheet. `moi` = đọc lại, không dùng bản vừa giữ.
+pub async fn doc(p: &PgPool, n: &NguonNgoai, moi: bool) -> Result<(Arc<Bang>, String), String> {
     let khoa = (n.link.clone(), n.tab.clone());
     if !moi {
         let nho = NHO.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some((_, b)) = nho.get(&khoa).filter(|(luc, _)| luc.elapsed() < GIU) {
-            return Ok(b.clone());
+        if let Some((_, b, luc)) = nho.get(&khoa).filter(|(luc, ..)| luc.elapsed() < GIU) {
+            return Ok((b.clone(), luc.clone()));
         }
     }
+    let mut luc = String::new();
     let luoi = match n.link.strip_prefix(DAU_TEP) {
         Some(id) => {
             let het = || "File này không còn giữ trong báo cáo. Chọn lại file.".to_string();
@@ -68,18 +71,17 @@ pub async fn doc(p: &PgPool, n: &NguonNgoai, moi: bool) -> Result<Arc<Bang>, Str
         }
         None => {
             let id = sheets::parse_sheet_input(&n.link)?;
-            let v = format!("'{}'", n.tab.replace('\'', "''"));
-            let (chu, that) = tokio::try_join!(sheets::fetch_values(KHOA, &id, &v), sheets::fetch_cells(KHOA, &id, &v))
-                .map_err(|e| sheets::user_message(&e, &id, &v, sheets::service_account_email(KHOA).as_deref()))?;
-            gop_sheet(chu, &that)
+            let b = ban_sao::hoac_dong_bo(p, &id, &n.tab, true).await?;
+            luc = b.luc;
+            gop_sheet(b.luoi, &b.that.unwrap_or_default())
         }
     };
     let b = tokio::task::spawn_blocking(move || doc_ngoai(luoi)).await.unwrap_or_else(|_| Err("Không đọc được bảng này.".into()))?;
     let b = Arc::new(b);
     let mut nho = NHO.lock().unwrap_or_else(|e| e.into_inner());
-    nho.retain(|_, (luc, _)| luc.elapsed() < GIU);
+    nho.retain(|_, (luc, ..)| luc.elapsed() < GIU);
     if nho.len() < GIU_TOI_DA {
-        nho.insert(khoa, (Instant::now(), b.clone()));
+        nho.insert(khoa, (Instant::now(), b.clone(), luc.clone()));
     }
-    Ok(b)
+    Ok((b, luc))
 }

@@ -72,6 +72,7 @@ fn trang(m: DangMo) -> impl IntoView {
     let giu = crate::giao_dien::giu;
     view! {
         <div class=format!("mau-{} flex flex-col gap-3 px-1 pt-2 text-ui-ink md:gap-4 md:px-0 md:pt-3.5", m.khoa())>
+            <div class="dau-co-dinh flex flex-col gap-3 md:gap-4">
             <header class="flex flex-wrap items-center gap-2 md:gap-3">
                 <h1 class="m-0 mr-auto text-2xl font-bold md:text-[1.75rem]">{ten(m.duong(""), "Danh sách")}</h1>
                 <ExportButtons query=xuat feature=m.tinh_nang("export") path=giu(&m.duong("/xuat")) />
@@ -80,6 +81,7 @@ fn trang(m: DangMo) -> impl IntoView {
             <div class="flex flex-col gap-2 md:flex-row md:items-center">
                 <PeriodSelect app=m.khoa() />
                 <input type="search" class="h-11 min-w-0 rounded-lg border border-ui-line-strong bg-ui-surface px-3 text-sm text-ui-ink md:w-72" aria-label="Tìm" placeholder="Tìm" prop:value=move || go.get() on:input=move |e| go.set(event_target_value(&e)) />
+            </div>
             </div>
             <Transition fallback=|| view! { <div class="h-[20rem] rounded-xl border border-ui-line bg-ui-surface" aria-busy="true"></div> }>
                 {move || Suspend::new(async move {

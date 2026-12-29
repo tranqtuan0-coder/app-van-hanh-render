@@ -47,11 +47,11 @@ pub const GROUPS: &[GroupDef] = &[
         default_name: "Kho CC-DC cho sự kiện",
         tables: &["ccdc_thiet_bi", "ccdc_tieu_chuan", "ccdc_tieu_chuan_so_luong", "ccdc_sanh", "ccdc_loai_su_kien", "ccdc_bo_phan_cach_tinh", "ccdc_he_so", "ccdc_tu_khoa", "ccdc_tu_khoa_dung_cu", "ccdc_nhom"],
     },
-    GroupDef { code: "ho_so", app: "Hồ sơ", default_name: "Hồ sơ", tables: &["ho_so_log"] },
+    GroupDef { code: "ho_so", app: "Hồ sơ", default_name: "Hồ sơ", tables: &["ho_so_log", "ho_so_ban_sao"] },
     GroupDef { code: "huong_dan_van_hanh", app: "Hồ sơ", default_name: "Hướng dẫn vận hành", tables: &[] },
     GroupDef { code: "so_lieu_nang_luong", app: "Năng Lượng", default_name: "Số liệu năng lượng", tables: &["nang_luong_ngay"] },
     GroupDef { code: "vat_tu", app: "Vật tư", default_name: "Vật tư", tables: &["vat_tu", "vat_tu_cach", "vat_tu_kho", "vat_tu_phieu", "vat_tu_anh"] },
-    GroupDef { code: "bang_dung_chung", app: "Dữ liệu chung", default_name: "Bảng dùng chung", tables: &["dlc_muc", "dlc_lan", "dlc_cu"] },
+    GroupDef { code: "bang_dung_chung", app: "Dữ liệu chung", default_name: "Bảng dùng chung", tables: &["dlc_muc", "dlc_lan", "dlc_cu", "ban_sao_sheet"] },
     GroupDef {
         code: SYSTEM_GROUP,
         app: "Hệ thống",

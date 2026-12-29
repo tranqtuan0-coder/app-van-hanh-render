@@ -39,7 +39,15 @@ pub fn MotThe(t: TheQuanLy, reload: Callback<()>) -> impl IntoView {
             reload.run(());
         }
     });
-    let ban = dong_bo.pending();
+    // Chốt 21/12/2026: "Đồng bộ sheet" chỉ sáng sau khi Kiểm tra dữ liệu thấy có nội dung mới
+    let kiem = Action::new(move |_: &()| the_moi_kiem_tra(so));
+    Effect::new(move |_| match kiem.value().get() {
+        Some(Ok(r)) => toasts.push(r.ok, r.message),
+        Some(Err(e)) => toasts.push(false, err_text(&e)),
+        None => {}
+    });
+    let co_moi = move || kiem.value().with(|k| matches!(k, Some(Ok(k)) if k.code == crate::api::ban_sao::CO_MOI));
+    let ban = Signal::derive(move || dong_bo.pending().get() || kiem.pending().get());
     let noi = match kieu {
         KieuNoi::App => "Lưu trong app".to_string(),
         KieuNoi::GhiSheet => format!("Lưu trong app, ghi ra Google Sheet, tab {}", t.the.noi.tab),
@@ -77,7 +85,10 @@ pub fn MotThe(t: TheQuanLy, reload: Callback<()>) -> impl IntoView {
                 <A href=format!("{DUONG}&the={k}&sua=1") attr:class=format!("{NUT_CHINH} inline-flex items-center no-underline") attr:data-testid="sua-the">"Sửa thẻ"</A>
                 <a class=format!("{NUT_PHU} inline-flex items-center no-underline") href=format!("/the/{k}/tong-quan")>"Mở thẻ"</a>
                 <button type="button" class=NUT_PHU data-testid="nut-dua-vao" on:click=move |_| mo_dua.set(true)>"Đưa dữ liệu vào"</button>
-                {(kieu != KieuNoi::App).then(|| view! { <button type="button" class=NUT_PHU data-testid="dong-bo" disabled=move || ban.get() on:click=move |_| { dong_bo.dispatch(()); }>{move || if ban.get() { "Đang đồng bộ…" } else { "Đồng bộ ngay" }}</button> })}
+                {(kieu == KieuNoi::GhiSheet).then(|| view! {
+                    <button type="button" class=NUT_PHU data-testid="kiem-tra-du-lieu" disabled=move || ban.get() on:click=move |_| { kiem.dispatch(()); }>{move || if kiem.pending().get() { "Đang kiểm tra…" } else { "Kiểm tra dữ liệu" }}</button>
+                    <button type="button" class=NUT_PHU data-testid="dong-bo-sheet" disabled=move || ban.get() || !co_moi() on:click=move |_| { kiem.clear(); dong_bo.dispatch(()); }>{move || if dong_bo.pending().get() { "Đang đồng bộ…" } else { "Đồng bộ sheet" }}</button>
+                })}
                 <button type="button" class=format!("{NUT_XOA} md:ml-auto") data-testid="xoa-the" on:click=move |_| hoi.set(true)>"Xóa thẻ"</button>
             </div>
         </section>

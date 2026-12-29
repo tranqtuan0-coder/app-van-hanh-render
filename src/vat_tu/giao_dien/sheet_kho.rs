@@ -42,12 +42,13 @@ pub fn CacKho(on_dong: Callback<()>, on_doi: Callback<()>) -> impl IntoView {
         let (a, b, k2) = (k.id.clone(), (k.id.clone(), k.ten.clone()), k.clone());
         let phu = if k.so_phieu > 0 { format!("{} lượt ghi", crate::components::format::fmt_int(k.so_phieu)) } else { "Chưa dùng".into() };
         let ten = k.ten.clone();
+        let ten_cu = StoredValue::new(k.ten.clone());
         view! {
             <li class="flex items-center gap-2 border-t border-ui-line-soft py-2 first:border-t-0">
                 {move || if sua.with(|s| s.as_ref().is_some_and(|s| s.0 == a)) {
                     view! {
                         <input type="text" class=O aria-label="Tên kho" prop:value=move || sua.with(|s| s.as_ref().map(|s| s.1.clone()).unwrap_or_default()) on:input=move |e| sua.update(|s| if let Some(s) = s { s.1 = event_target_value(&e) }) />
-                        <button type="button" class=NUT_CHINH disabled=move || ban.get() on:click=move |_| if let Some((id, ten)) = sua.get_untracked() { if ten.trim().is_empty() { loi.set(Some("Nhập tên kho.".into())) } else { gui(id, ten) } }>"Lưu"</button>
+                        <button type="button" class=NUT_CHINH disabled=move || ban.get() || sua.with(|s| s.as_ref().is_some_and(|s| ten_cu.with_value(|t| s.1.trim() == t))) on:click=move |_| if let Some((id, ten)) = sua.get_untracked() { if ten.trim().is_empty() { loi.set(Some("Nhập tên kho.".into())) } else { gui(id, ten) } }>"Lưu"</button>
                     }.into_any()
                 } else {
                     let (b, k2) = (b.clone(), k2.clone());

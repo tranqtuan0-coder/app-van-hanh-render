@@ -253,6 +253,13 @@ pub async fn the_moi_dua_vao(so: i32, link: String, tab: String) -> Result<Mutat
     server::sheet::dua_vao(&user, so, &link, &tab).await
 }
 
+/// "Kiểm tra dữ liệu" của thẻ ghi ra Google Sheet: còn dòng nào chưa lên Sheet không.
+#[server]
+pub async fn the_moi_kiem_tra(so: i32) -> Result<MutationResult, ServerFnError> {
+    crate::api::auth::require_admin().await?;
+    server::sheet::kiem_tra(so).await
+}
+
 /// Đọc hoặc ghi Google Sheet của thẻ ngay, không đợi lịch.
 #[server]
 pub async fn the_moi_dong_bo(so: i32) -> Result<MutationResult, ServerFnError> {

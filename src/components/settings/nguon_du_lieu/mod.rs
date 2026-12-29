@@ -17,6 +17,7 @@ mod ket_qua_kiem_tra;
 mod menu_nguon;
 mod nhan_khop_cot;
 mod nhom_nguon;
+mod o_ban_sao;
 mod o_bao_tri;
 mod o_du_lieu_chung;
 mod o_lich_tiec;
@@ -227,6 +228,7 @@ pub fn DataSourcesPanel() -> impl IntoView {
                     })}
                 </Transition>
                 {(tab == AppTab::LichTiec).then(|| view! { <KhungMail /> })}
+                {(tab == AppTab::DuLieuChung).then(|| view! { <o_ban_sao::OBanSao /> })}
             }
             .into_any(),
         })}

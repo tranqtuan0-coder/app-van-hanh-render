@@ -166,7 +166,7 @@ async fn update_runs_on_the_extra_database_holding_the_group() {
         assert!(!has_table(&w.main, t).await, "bảng {t} phải bị xóa ở database chính");
     }
     assert!(versions(&w.main, "tiec").await.is_empty());
-    assert_eq!(versions(&w.main, "ho_so").await, vec![1]);
+    assert_eq!(versions(&w.main, "ho_so").await, base("ho_so"));
     // section D still reads the sizes (a dropped table counts 0)
     assert_eq!(transfer::group_bytes(&w.main, group("tiec").unwrap()).await.unwrap(), 0);
 

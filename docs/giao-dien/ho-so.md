@@ -95,7 +95,7 @@ Trang mới, bố cục giống Danh sách hồ sơ.
   10. Ngày cập nhật ghi vào Sheet dạng số ngày (như Hồ sơ ghi ngày) — cột nên định dạng Ngày trong Sheet.
   11. Hướng dẫn chưa có file: nút "Xem hướng dẫn ▸" mờ. File không xem được trong app: trang xem có nút "Tải file ⬇". Chỉ mở được file nằm dưới thư mục gốc Hồ sơ (cùng điều kiện với file hồ sơ).
   12. Không ghi bảng `ho_so_log` (bảng chỉ nhận renew/new_item, thêm loại phải có migration); chỉ ghi log server.
-  13. Đọc Sheet mỗi lần mở trang (không nhớ tạm 1 giờ như Danh sách hồ sơ) để thêm xong thấy ngay.
+  13. ~~Đọc Sheet mỗi lần mở trang~~: từ 29/12/2026 đọc bản trong database; app thêm file xong thì đồng bộ lại ngay nên vẫn thấy liền.
   14. ~~Menu Hồ sơ chưa có mục Tổng quan~~: đã có 23/12/2026 (`tong-quan.md`).
   15. Font Be Vietnam Pro, chữ thường chỉ áp cho trang này (`.ho-so .hd`); ~~trang Hồ sơ cũ vẫn font Inter~~ trang Hồ sơ cũng đã dùng Be Vietnam Pro.
 

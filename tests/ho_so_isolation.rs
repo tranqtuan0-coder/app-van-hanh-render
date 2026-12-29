@@ -12,7 +12,10 @@ const DOORS: [&str; 6] = ["api", "pages", "ui", "http", "sync", "bao_cao"];
 
 /// Phần còn lại của ứng dụng mà gói Hồ sơ kỹ thuật được phép dùng (đường dẫn `crate::<nhóm>::<module>`).
 /// Muốn bám thêm vào module khác phải thêm dòng ở đây, để việc đó là có chủ ý.
-const ALLOWED_OUTWARD: [&str; 34] = [
+const ALLOWED_OUTWARD: [&str; 37] = [
+    "api::ban_sao", // câu kết quả Kiểm tra dữ liệu, dùng chung
+    "server::ban_sao", // so bản trong database với Google Sheet
+    "api::equipment", // kiểu kết quả của nút bấm (MutationResult)
     // Tên thẻ, tên mục do Admin đặt ở Cài đặt giao diện
     "giao_dien::ten_cot", // nhãn bộ lọc theo tên cột trong file
     "giao_dien::tat_ca",

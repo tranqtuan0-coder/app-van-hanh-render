@@ -57,17 +57,21 @@ pub(super) fn LichSu(lan: Memo<String>) -> impl IntoView {
                 </div>
                 <div class="flex flex-wrap items-center gap-1.5">
                     <input type="search" class=O_NHAP placeholder="Tên bảng" aria-label="Tên bảng" on:change=move |ev| loc.update(|l| (l.bang, l.trang) = (event_target_value(&ev), 1)) />
-                    <select class=CHON aria-label="Việc" on:change=move |ev| loc.update(|l| (l.viec, l.trang) = (event_target_value(&ev), 1))>
-                        <option value="">"Mọi việc"</option>{VIEC.map(|(m, t)| view! { <option value=m>{t}</option> }).collect_view()}
-                    </select>
                     <Suspense fallback=|| ()>{move || Suspend::new(async move {
-                        let ng = ds.await.map(|d| d.nguoi).unwrap_or_default();
-                        (ng.len() > 1).then(|| view! {
+                        let (ng, viec) = ds.await.map(|d| (d.nguoi, d.viec)).unwrap_or_default();
+                        let (dang, dang_ng) = loc.with_untracked(|l| (l.viec.clone(), l.nguoi.clone()));
+                        view! {
+                            <select class=CHON aria-label="Việc" on:change=move |ev| loc.update(|l| (l.viec, l.trang) = (event_target_value(&ev), 1))>
+                                <option value="">"Mọi việc"</option>
+                                {VIEC.into_iter().filter(|(m, _)| dang == *m || viec.iter().any(|v| v == m)).map(|(m, t)| view! { <option value=m selected=dang == m>{t}</option> }).collect_view()}
+                            </select>
+                            {(ng.len() > 1 || !dang_ng.is_empty()).then(|| view! {
                             <select class=CHON aria-label="Người làm" on:change=move |ev| loc.update(|l| (l.nguoi, l.trang) = (event_target_value(&ev), 1))>
                                 <option value="">"Mọi người làm"</option>
                                 {ng.into_iter().map(|n| { let c = loc.with_untracked(|l| l.nguoi == n); view! { <option value=n.clone() selected=c>{n.clone()}</option> } }).collect_view()}
                             </select>
-                        })
+                            })}
+                        }
                     })}</Suspense>
                     <label class="flex items-center gap-1.5 text-[0.8125rem]">"Từ" <DateInput value=tu id="cd-tu" /></label>
                     <label class="flex items-center gap-1.5 text-[0.8125rem]">"đến" <DateInput value=den id="cd-den" /></label>

@@ -54,8 +54,13 @@ where
     loc(&mut q, l);
     q.push(" ORDER BY h.luc DESC, h.mau_id LIMIT ").push_bind(MOI_TRANG as i64).push(" OFFSET ").push_bind((l.trang.max(1) - 1).saturating_mul(MOI_TRANG as i64));
     let r: Vec<R> = q.build_query_as().fetch_all(pool).await?;
-    let mau = sqlx::query_as(&format!("SELECT DISTINCT m.id::text, m.ten{} ORDER BY 2 LIMIT 500", b.from())).fetch_all(pool).await?;
-    let nguoi = sqlx::query_scalar(&format!("SELECT DISTINCT h.nguoi{} ORDER BY 1 LIMIT 200", b.from())).fetch_all(pool).await?;
+    // Mỗi ô lọc chỉ còn giá trị có dữ liệu theo các ô khác
+    let mut q = QueryBuilder::new(format!("SELECT DISTINCT m.id::text, m.ten{}", b.from()));
+    loc(&mut q, &LocQr { mau: String::new(), ..l.clone() });
+    let mau = q.push(" ORDER BY 2 LIMIT 500").build_query_as().fetch_all(pool).await?;
+    let mut q = QueryBuilder::new(format!("SELECT DISTINCT h.nguoi{}", b.from()));
+    loc(&mut q, &LocQr { nguoi: String::new(), ..l.clone() });
+    let nguoi = q.push(" ORDER BY 1 LIMIT 200").build_query_scalar().fetch_all(pool).await?;
     Ok(TrangLs { dong: r.into_iter().map(doi).collect(), tong, mau, nguoi })
 }
 

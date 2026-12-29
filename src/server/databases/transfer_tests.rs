@@ -27,6 +27,8 @@ async fn world() -> Option<World> {
     let main = PgPoolOptions::new().max_connections(6).connect(&url).await.expect("kết nối database thử");
     sqlx::raw_sql("DROP SCHEMA public CASCADE; CREATE SCHEMA public;").execute(&main).await.unwrap();
     crate::server::db::run_migrations(&main).await.expect("chạy migration");
+    // Như lúc app khởi động: bảng riêng của nhóm nằm ở migrations_nhom
+    crate::server::databases::group_migrations::run_bundled_on(&main, "ho_so").await.expect("chạy migration nhóm");
     let target = PgPoolOptions::new().max_connections(4).connect(&turl).await.expect("kết nối database đích");
     sqlx::raw_sql("DROP SCHEMA public CASCADE; CREATE SCHEMA public;").execute(&target).await.unwrap();
     std::env::set_var("DATABASE_URL", &url);

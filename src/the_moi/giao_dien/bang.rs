@@ -96,7 +96,7 @@ pub fn bang_dong(mo: MoDong, t: &TheTuTao, ds: Vec<DongXem>) -> impl IntoView {
         }
     };
     view! {
-        <div class="hidden overflow-x-auto md:block" tabindex="0" role="region" aria-label="Bảng dữ liệu">
+        <div class="bang-cuon hidden md:block" tabindex="0" role="region" aria-label="Bảng dữ liệu">
             <table class="w-full border-collapse text-[0.8125rem]">
                 <thead class="text-xs text-ui-muted"><tr>{dau}</tr></thead>
                 <tbody>{ds.get_value().into_iter().map(hang).collect_view()}</tbody>

@@ -133,6 +133,11 @@ async fn admin_xem_het_lich_su_nguoi_khac_chi_xem_cua_minh() {
     assert!(lich_su::mot_lan(&p, &a, &lb.lan[0].id, 1, 50).await.unwrap().is_some());
     let loc = LocLichSu { bang: "của b".into(), viec: "bang_moi".into(), ..Default::default() };
     assert_eq!(lich_su::cac_lan(&p, &a, &loc, 50).await.unwrap().tong, 1);
+    // Bộ lọc có điều kiện: mỗi ô chỉ còn giá trị có dữ liệu theo ô kia
+    let l = lich_su::cac_lan(&p, &a, &LocLichSu { nguoi: "sua".into(), ..Default::default() }, 50).await.unwrap();
+    assert_eq!((l.nguoi.len(), l.viec), (2, vec!["bang_moi".to_string()]));
+    let l = lich_su::cac_lan(&p, &a, &LocLichSu { viec: "file".into(), ..Default::default() }, 50).await.unwrap();
+    assert_eq!((l.nguoi.len(), l.viec.len()), (0, 1));
 }
 
 #[tokio::test]

@@ -45,7 +45,7 @@ pub fn ten_loai(ma: &str) -> &'static str {
 }
 
 /// Số còn ở một kho.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct ConKho {
     pub kho_id: String,
     pub kho: String,
@@ -98,6 +98,19 @@ pub struct TrangVatTu {
     pub so_trang: usize,
     /// Có vật tư nào trong app chưa (để phân biệt "chưa có" với "không tìm thấy")
     pub tat_ca: usize,
+    pub con: ConLoc,
+}
+
+/// Bộ lọc có điều kiện (chốt 17/12/2026): mỗi ô chỉ còn giá trị có dữ liệu theo các ô khác đang chọn.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ConLoc {
+    pub loai: Vec<String>,
+    pub nhom: Vec<String>,
+    /// (id, tên)
+    pub kho: Vec<(String, String)>,
+    pub muc: Vec<String>,
+    pub viec: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -163,6 +176,7 @@ pub struct TrangPhieu {
     pub trang: i64,
     pub so_trang: i64,
     pub ky: String,
+    pub con: ConLoc,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

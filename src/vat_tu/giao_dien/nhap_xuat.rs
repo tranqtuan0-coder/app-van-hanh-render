@@ -52,7 +52,6 @@ pub fn NhapXuatPage() -> impl IntoView {
     });
     let moi = RwSignal::new(0u32);
     let data = Resource::new(move || (loc.get(), moi.get(), hang.theo_doi()), |(l, ..)| vattu_phieu(l));
-    let lua = Resource::new(|| (), |_| vattu_lua_chon());
     let xuat = Signal::derive(move || {
         let l = loc.get();
         let ma = crate::components::anh::nen::tham_so;
@@ -71,6 +70,7 @@ pub fn NhapXuatPage() -> impl IntoView {
     let nut = move |v: &'static str, ten: &'static str, lop: &'static str| view! { <button type="button" class=lop on:click=move |_| phieu.set(Some(MoPhieu { viec: v, vat_tu: None, kho: kho.get_untracked(), sua: None }))>{ten}</button> };
     view! {
         <div class="flex flex-col gap-3 px-1 pt-2 text-ui-ink md:gap-4 md:px-0 md:pt-3.5">
+            <div class="dau-co-dinh flex flex-col gap-3 md:gap-4">
             <header class="flex flex-wrap items-center gap-2 md:gap-3">
                 <h1 class="m-0 mr-auto text-2xl font-bold md:text-[1.75rem]">{crate::giao_dien::ten_muc("/vat-tu/nhap-xuat", "Nhập, xuất")}</h1>
                 <ExportButtons query=xuat feature="vattu.export" path="/vat-tu/xuat" />
@@ -84,21 +84,31 @@ pub fn NhapXuatPage() -> impl IntoView {
                 <PeriodSelect app="vattu" compact=true />
                 <div class="grid grid-cols-2 gap-2 md:contents">
                     <input type="search" class="col-span-2 h-9 min-w-0 rounded-lg border border-ui-line-strong bg-ui-surface px-3 text-[0.8125rem] text-ui-ink md:w-64" aria-label="Tìm" placeholder="Tìm vật tư, dùng cho" prop:value=move || go.get() on:input=move |e| go.set(event_target_value(&e)) />
-                    <select class=format!("{CHON} max-md:w-full max-md:max-w-none") aria-label="Việc" on:change=move |e| { viec.set(event_target_value(&e)); trang.set(1); }>
-                        {[("", "Mọi việc"), ("NHAP", "Nhập"), ("XUAT", "Xuất"), ("CHUYEN", "Chuyển kho"), ("KIEM", "Kiểm kê")].map(|(k, t)| view! { <option value=k selected=move || viec.with(|v| v == k)>{t}</option> }).collect_view()}
-                    </select>
                     <Transition fallback=|| ()>
                         {move || Suspend::new(async move {
-                            let ds = lua.await.unwrap_or_default().kho;
+                            // Bộ lọc có điều kiện (chốt 17/12/2026): chỉ hiện giá trị còn dữ liệu theo các ô kia
+                            let c = data.await.map(|t| t.con).unwrap_or_default();
+                            let (viec_dang, kho_dang) = (viec.get_untracked(), kho.get_untracked());
+                            let mut ds = c.kho;
+                            if !kho_dang.is_empty() && !ds.iter().any(|k| k.0 == kho_dang) {
+                                let ten = vattu_lua_chon().await.unwrap_or_default().kho.into_iter().find(|k| k.id == kho_dang).map_or("Kho đang chọn".into(), |k| k.ten);
+                                ds.push((kho_dang, ten));
+                            }
+                            let ds_viec = [("NHAP", "Nhập"), ("XUAT", "Xuất"), ("CHUYEN", "Chuyển kho"), ("KIEM", "Kiểm kê")].into_iter().filter(|(k, _)| viec_dang == *k || c.viec.iter().any(|v| v == k)).collect::<Vec<_>>();
                             view! {
+                                <select class=format!("{CHON} max-md:w-full max-md:max-w-none") aria-label="Việc" on:change=move |e| { viec.set(event_target_value(&e)); trang.set(1); }>
+                                    <option value="" selected=move || viec.with(|v| v.is_empty())>"Mọi việc"</option>
+                                    {ds_viec.into_iter().map(|(k, t)| view! { <option value=k selected=move || viec.with(|v| v == k)>{t}</option> }).collect_view()}
+                                </select>
                                 <select class=format!("{CHON} max-md:w-full max-md:max-w-none") aria-label="Kho" on:change=move |e| { kho.set(event_target_value(&e)); trang.set(1); }>
                                     <option value="" selected=move || kho.with(|v| v.is_empty())>"Mọi kho"</option>
-                                    {ds.into_iter().map(|k| { let i = k.id.clone(); view! { <option value=k.id selected=move || kho.with(|v| *v == i)>{k.ten}</option> } }).collect_view()}
+                                    {ds.into_iter().map(|(id, ten)| { let i = id.clone(); view! { <option value=id selected=move || kho.with(|v| *v == i)>{ten}</option> } }).collect_view()}
                                 </select>
                             }
                         })}
                     </Transition>
                 </div>
+            </div>
             </div>
             <Transition fallback=|| view! { <div class="h-[16rem] rounded-xl border border-ui-line bg-ui-surface" aria-busy="true"></div> }>
                 {move || Suspend::new(async move {

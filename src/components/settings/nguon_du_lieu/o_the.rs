@@ -5,7 +5,7 @@ use leptos::prelude::*;
 use super::chung::{ShareInfo, ROW_GRID};
 use super::form_nguon::FormTarget;
 use super::nhom_nguon::NhomNguon;
-use crate::api::sheet_sources::{SheetSourceItem, VAT_TU, VT_KIEM_KE, VT_NHAP_XUAT};
+use crate::api::sheet_sources::{SheetSourceItem, VAT_TU, VT_KIEM_KE};
 
 #[component]
 pub(super) fn OThe(
@@ -18,16 +18,7 @@ pub(super) fn OThe(
     sync_target: RwSignal<Option<SheetSourceItem>>,
     on_changed: Callback<()>,
 ) -> impl IntoView {
-    // Nhập, xuất chỉ hiện khi đã có nguồn đó: thêm ở Danh sách vật tư, app nhận ra theo cột
-    let nhom: Vec<(&'static str, Option<&'static str>)> = if kind != VAT_TU {
-        vec![(kind, None)]
-    } else {
-        let mut ds = vec![(VAT_TU, Some("Danh sách vật tư")), (VT_KIEM_KE, None)];
-        if items.iter().any(|i| i.muc == VT_NHAP_XUAT) {
-            ds.push((VT_NHAP_XUAT, None));
-        }
-        ds
-    };
+    let nhom: Vec<(&'static str, Option<&'static str>)> = if kind != VAT_TU { vec![(kind, None)] } else { vec![(VAT_TU, Some("Danh sách vật tư")), (VT_KIEM_KE, None)] };
     view! {
         <div class="overflow-x-auto" data-testid="o-the">
             <div class="min-w-[61.25rem]">

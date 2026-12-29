@@ -27,6 +27,12 @@ pub mod stat_tile;
 pub mod text_fold;
 pub mod tong_quan;
 
+/// Nút Lưu chỉ sáng khi có thay đổi (người dùng chốt 21/12/2026): `true` khi nội dung đang nhập khác lúc mở form.
+pub fn da_doi<T: PartialEq + Send + Sync + 'static>(nay: impl Fn() -> T + Send + Sync + 'static) -> leptos::prelude::Memo<bool> {
+    let goc = leptos::prelude::untrack(&nay);
+    leptos::prelude::Memo::new(move |_| nay() != goc)
+}
+
 pub use cong_tac::CongTac;
 pub use mau::mau_theo_ten;
 pub use muc_so::{chu_thich_muc, Muc};

@@ -56,6 +56,7 @@ pub fn FormMuc(ds: DanhSach, muc: Option<Muc>, #[prop(optional)] goi_y: Vec<(Str
         async move { if tool { tool_dlc_sua_muc(muc).await } else { dlc_luu_muc(muc).await } }
     });
     let ban = luu.pending();
+    let doi = crate::components::ui::da_doi(move || o.with_value(|o| o.iter().map(|x| x.1.get()).collect::<Vec<_>>()));
     Effect::new(move |_| match luu.value().get() {
         Some(Ok(r)) if r.ok => {
             toasts.push(true, r.message);
@@ -114,7 +115,7 @@ pub fn FormMuc(ds: DanhSach, muc: Option<Muc>, #[prop(optional)] goi_y: Vec<(Str
                 <p class=format!("mt-4 {ERROR_CLASS}") class:hidden=move || error.get().is_none() role="alert">{move || error.get()}</p>
                 <div class="mt-5 flex justify-end gap-2">
                     <button type="button" class=CANCEL_CLASS on:click=move |_| on_close.run(())>"Hủy"</button>
-                    <button type="submit" class=SUBMIT_CLASS disabled=move || ban.get() data-testid="nut-luu-muc">
+                    <button type="submit" class=SUBMIT_CLASS disabled=move || ban.get() || (sua && !doi.get()) data-testid="nut-luu-muc">
                         {move || if ban.get() { "Đang lưu…" } else if sua { "Lưu" } else { "Thêm mục" }}
                     </button>
                 </div>

@@ -12,7 +12,8 @@ const DOORS: [&str; 6] = ["api", "pages", "ui", "http", "sync", "bao_cao"];
 
 /// Phần còn lại của ứng dụng mà gói thẻ tự tạo được phép dùng (đường dẫn `crate::<nhóm>::<module>`).
 /// Kết thúc bằng `::` = được dùng cả nhóm. Muốn bám thêm vào module khác phải thêm dòng ở đây, để việc đó là có chủ ý.
-const ALLOWED_OUTWARD: [&str; 43] = [
+const ALLOWED_OUTWARD: [&str; 44] = [
+    "api::ban_sao", // câu kết quả Kiểm tra dữ liệu, dùng chung
     // Nguồn Google Sheet ở Cài đặt dữ liệu, database giữ thẻ
     "api::sheet_sync",
     "server::databases",

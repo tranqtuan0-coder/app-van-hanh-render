@@ -21,6 +21,7 @@ async fn dung() -> Option<(PgPool, AuthUser)> {
     let p = PgPoolOptions::new().max_connections(4).connect(&url).await.expect("kết nối database thử");
     sqlx::raw_sql("DROP SCHEMA public CASCADE; CREATE SCHEMA public;").execute(&p).await.unwrap();
     crate::server::db::run_migrations(&p).await.expect("chạy migration");
+    crate::server::databases::group_migrations::run_bundled_on(&p, crate::server::du_lieu_chung::NHOM).await.expect("cập nhật nhóm");
     let id: Uuid = sqlx::query_scalar("INSERT INTO users (username, full_name, password_hash, role) VALUES ('quan', 'quan', 'x', 'ADMIN') RETURNING id").fetch_one(&p).await.unwrap();
     let me = AuthUser { id, username: "quan".into(), full_name: "quan".into(), role: Role::Admin, must_change_password: false, department_id: None, xem_thu: false };
     sqlx::raw_sql(
@@ -126,6 +127,12 @@ async fn quet_va_xem_truoc_khi_in() {
     assert!(!quet(&p, Some(&a), "XXXXXX", "TB-2", &["bao_sua"]).await.unwrap().loi.is_empty());
     let ls = lich_su::cac_quet(&p, &LocQr::default()).await.unwrap();
     assert_eq!(ls.dong.iter().map(|d| d.ma.as_str()).collect::<Vec<_>>(), ["TB-50", "TB-2"]);
+    // Bộ lọc có điều kiện: mỗi ô chỉ còn giá trị có dữ liệu theo ô kia, ngày đang chọn
+    assert_eq!((ls.mau.len(), ls.nguoi.len()), (1, 1));
+    let l = lich_su::cac_quet(&p, &LocQr { nguoi: "không ai".into(), ..Default::default() }).await.unwrap();
+    assert_eq!((l.mau.len(), l.nguoi.len()), (0, 1));
+    let l = lich_su::cac_quet(&p, &LocQr { den: "2020-01-01".into(), ..Default::default() }).await.unwrap();
+    assert_eq!((l.mau.len(), l.nguoi.len()), (0, 0));
 
     let y = |ma: &[&str], cach| YeuCauIn { mau: id.clone(), ma: ma.iter().map(|s| s.to_string()).collect(), cach, tem: CaiTem::default() };
     let x = tai::xem(&p, &y(&["TB-1", "TB-2", "MẤT"], Cach::In), GOC).await.unwrap();
@@ -169,7 +176,7 @@ fn cau_hinh_form() -> CauHinhForm {
 
 async fn luu_form(p: &PgPool, me: &AuthUser, mau: &str, id: &str, ten: &str, c: &CauHinhForm, tu: &str) -> crate::tool::kieu::KetQua {
     let k = form::kiem(p, me, &[], mau, id, ten, c).await.unwrap();
-    form::luu(p, me, id, ten, k, tu).await.unwrap()
+    form::luu(p, me, id, ten, k, tu, id.is_empty().then_some(true)).await.unwrap()
 }
 
 #[tokio::test]
@@ -424,7 +431,16 @@ async fn form_tao_xong_quet_la_dung_duoc() {
     let q = quet(&p, Some(&a), &ngan, "TB-2", &["bao_sua"]).await.unwrap();
     assert!(q.loi.contains("chưa có form nào") && !q.loi.contains("quyền"), "{}", q.loi);
 
-    // Lưu form là gắn luôn. Chưa chọn đăng nhập thì chỉ người có tài khoản mở được, tài khoản nào cũng vậy
+    // Người tạo phải tự chọn đăng nhập (chốt 17/12, 24/12); chưa chọn thì không lưu
+    let luu_dn = |ten: &'static str, dn| { let (p, a, mau_id) = (p.clone(), a.clone(), mau_id.clone()); async move {
+        let k = form::kiem(&p, &a, &[], &mau_id, "", ten, &cau_hinh_form()).await.unwrap();
+        form::luu(&p, &a, "", ten, k, "", dn).await.unwrap()
+    } };
+    let r = luu_dn("Báo hỏng", None).await;
+    assert!(!r.ok && r.message.contains("Chưa chọn đăng nhập"), "{}", r.message);
+    assert_eq!(sqlx::query_scalar::<_, i64>("SELECT count(*) FROM qr_form").fetch_one(&p).await.unwrap(), 0);
+
+    // Lưu form là gắn luôn. Bắt buộc đăng nhập thì tài khoản nào cũng mở được
     let f = luu_form(&p, &a, &mau_id, "", "Kiểm máy", &cau_hinh_form(), "").await.ma;
     let b = AuthUser { role: Role::Viewer, ..a.clone() };
     for ai in [&a, &b] {
@@ -453,4 +469,77 @@ async fn form_tao_xong_quet_la_dung_duoc() {
     assert!(luu(&p, &a, &mau_id, "Mẫu", &CauHinh { form: vec![], ..cau_hinh() }, "").await.ok);
     sqlx::raw_sql(SUA).execute(&p).await.unwrap();
     assert!(quet(&p, Some(&a), &ngan, "TB-2", &[]).await.unwrap().tu_tao.is_empty());
+
+    assert!(luu_dn("Báo hỏng", Some(false)).await.ok);
+    assert_eq!(quet(&p, None, &ngan, "TB-2", &[]).await.unwrap().tu_tao.len(), 1);
+}
+
+/// Người dùng 29/12/2026: "Đã có database. Sao lại hỏi google sheet". Máy thử không có khóa Google: đọc được là đọc từ database.
+#[tokio::test]
+async fn nguon_google_sheet_doc_trong_database() {
+    use crate::server::ban_sao::{self, BanSao};
+    let Some((p, a)) = dung().await else { return };
+    let r = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    let sheet = "q12345678901234567890123456789012345678901";
+    let ban = |khu: &str| BanSao { ten_file: "Kho".into(), ten_tab: "Máy".into(), luoi: vec![r(&["ID", "Tên", "Khu"]), r(&["TB-1", "Quạt", khu])], ..Default::default() };
+    ban_sao::luu(&p, sheet, "Máy", &Ok(ban("Bếp"))).await.unwrap();
+    let nguon = NguonQr { loai: Loai::Sheet, link: format!("https://docs.google.com/spreadsheets/d/{sheet}/edit"), tab: "Máy".into(), ..Default::default() };
+    let ch = CauHinh { nguon, cot_ma: "ID".into(), cot_ten: "Tên".into(), form: vec![], ..cau_hinh() };
+    let id = luu(&p, &a, "", "Sheet", &ch, "").await;
+    assert!(id.ok, "{}", id.message);
+    let ngan: String = sqlx::query_scalar("SELECT ma_ngan FROM qr_mau").fetch_one(&p).await.unwrap();
+    let hien = CauHinhForm { o: vec![O { ten: "Khu".into(), loai: LoaiO::Hien, cot: "Khu".into(), ..Default::default() }, O { ten: "Ghi chú".into(), loai: LoaiO::Chu, ..Default::default() }], ..Default::default() };
+    let f = luu_form(&p, &a, &id.ma, "", "Xem", &hien, "").await;
+    assert!(f.ok, "{}", f.message);
+    let khu = || async { form_gui::du_lieu(&p, Some(&a), &ngan, "TB-1", &f.ma).await.unwrap()[0].gia_tri.clone() };
+    assert_eq!(khu().await, "Bếp");
+
+    // Không mở được Sheet: giữ bản cũ, ghi lý do; Đọc lại nguồn cũng giữ danh sách cũ
+    assert!(ban_sao::dong_bo(&p, sheet, "Máy", false).await.is_err());
+    let d = ban_sao::ds(&p).await.unwrap().remove(0);
+    assert!(!d.loi.is_empty() && !d.luc.is_empty());
+    assert_eq!((d.ten.as_str(), d.so_dong, d.dung_o), ("Kho › Máy", 1, vec!["Mã QR: Sheet".to_string()]));
+    let k = mau::doc_lai(&p, &a, &[], &id.ma, GOC).await.unwrap();
+    assert!(!k.ok && k.message.contains("Giữ danh sách cũ"), "{}", k.message);
+    // Có bản mới thì lần quét sau thấy
+    ban_sao::luu(&p, sheet, "Máy", &Ok(ban("Kho"))).await.unwrap();
+    super::form_doc::quen();
+    assert_eq!(khu().await, "Kho");
+
+    // Tab chưa đồng bộ lần nào mà đọc hỏng thì không giữ dòng nào; bản không còn ai dùng thì bỏ sau một ngày
+    assert!(ban_sao::dong_bo(&p, sheet, "Khác", false).await.is_err());
+    sqlx::query("UPDATE ban_sao_sheet SET dau_luc = now() - interval '2 days'").execute(&p).await.unwrap();
+    assert_eq!((ban_sao::ds(&p).await.unwrap().len(), ban_sao::bo_thua(&p).await.unwrap().len()), (1, 0));
+    assert!(mau::xoa(&p, &a, &id.ma).await.unwrap().ok);
+    sqlx::query("UPDATE qr_form SET da_xoa = true").execute(&p).await.unwrap();
+    assert_eq!(ban_sao::bo_thua(&p).await.unwrap(), [sheet]);
+    assert!(ban_sao::ds(&p).await.unwrap().is_empty());
+}
+
+/// Người dùng 29/12/2026: "Nguồn database có nhiều nguồn. Chọn đúng nguồn cho từng loại".
+#[tokio::test]
+async fn ban_sao_sheet_o_database_cua_nhom() {
+    use crate::server::{ban_sao::{self, BanSao}, databases::routing, du_lieu_chung::NHOM};
+    let Ok(dich) = std::env::var("TEST_TARGET_DATABASE_URL") else { return };
+    let Some((p, _)) = dung().await else { return };
+    let k = PgPoolOptions::new().max_connections(2).connect(&dich).await.unwrap();
+    sqlx::raw_sql("DROP SCHEMA public CASCADE; CREATE SCHEMA public;").execute(&k).await.unwrap();
+    crate::server::db::run_migrations(&k).await.unwrap();
+    crate::server::databases::group_migrations::run_bundled_on(&k, crate::server::du_lieu_chung::NHOM).await.expect("cập nhật nhóm");
+    // Database chính không còn bảng này: đọc, ghi nhầm chỗ là lỗi ngay
+    sqlx::raw_sql("DROP TABLE ban_sao_sheet").execute(&p).await.unwrap();
+    sqlx::query("WITH d AS (INSERT INTO data_databases (name, url, host, db_name, provider) VALUES ('Đích', $1, 'x', 'x', 'x') RETURNING id) INSERT INTO data_group_locations (code, database_id) SELECT $2, id FROM d").bind(&dich).bind(NHOM).execute(&p).await.unwrap();
+    routing::load(&p).await.unwrap();
+    let id = "s12345678901234567890123456789012345678901";
+    let b = BanSao { ten_tab: "Máy".into(), luoi: vec![vec!["ID".into()], vec!["A".into()]], ..Default::default() };
+    let kq = async {
+        ban_sao::luu(&p, id, "Máy", &Ok(b)).await?;
+        ban_sao::dat_chu_ky(&p, id, "Máy", None).await?;
+        let doc = ban_sao::lay(&p, id, "Máy", false).await?.map(|b| b.luoi.len());
+        let ds = ban_sao::ds(&p).await.map_err(|e| e.to_string())?;
+        Ok::<_, String>((doc, ds.len(), ds[0].chu_ky, ban_sao::bo_thua(&p).await?.len()))
+    }
+    .await;
+    routing::set(NHOM, None);
+    assert_eq!(kq.unwrap(), (Some(2), 1, None, 0));
 }

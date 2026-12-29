@@ -1,3 +1,5 @@
+//! Chỉ đọc database, không mở Google Sheet (`server/ban_sao.rs`).
+//!
 //! Đọc nguồn cho ô Hiện dữ liệu và Bảng lịch sử, theo mã. Mỗi nguồn chỉ giữ các cột form cần, trong bộ nhớ tối đa 1 phút, để
 //! nhiều người quét liền nhau không phải đọc lại cả bảng.
 
@@ -100,20 +102,27 @@ fn trong_kho(k: &Khoa) -> Option<Ket> {
     kho.get(k).map(|x| x.1.clone())
 }
 
+/// Vừa đồng bộ xong: lần quét sau lấy bản mới.
+pub fn quen() {
+    KHO.lock().unwrap_or_else(|e| e.into_inner()).clear();
+}
+
 /// Đọc theo quyền của người lưu form lần cuối.
 async fn doc(pool: &PgPool, nguoi: Option<Uuid>, n: &NguonQr, cot_ma: &str, can: &[String]) -> Result<Rut, String> {
     let loi = |e: sqlx::Error| {
         tracing::error!("form mã QR: {e}");
         "Không đọc được dữ liệu.".to_string()
     };
-    let me = match nguoi {
-        Some(id) => users::theo_id(pool, id).await.map_err(loi)?,
-        None => None,
+    let ai = async {
+        match nguoi {
+            Some(id) => users::theo_id(pool, id).await,
+            None => Ok(None),
+        }
     };
+    let (me, anh) = tokio::try_join!(ai, crate::server::apps::snapshot(pool)).map_err(loi)?;
     let Some(me) = me else { return Err("Tài khoản lưu form này không còn hoạt động.".into()) };
-    let anh = crate::server::apps::snapshot(pool).await.map_err(loi)?;
     let quyen = crate::server::apps::allowed_feature_keys(&anh, &crate::server::apps::Who::of(&me));
-    rut(&doc_nguon(pool, &me, &quyen, n).await?, cot_ma, can)
+    rut(&doc_nguon(pool, &me, &quyen, n, false).await?, cot_ma, can)
 }
 
 pub struct CanDoc<'a> {

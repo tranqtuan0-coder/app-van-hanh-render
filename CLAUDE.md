@@ -26,5 +26,6 @@ Dự án: app nội bộ quản lý kỹ thuật (Rust, Leptos 0.8, axum, sqlx 0
 - **Kích thước trong class viết bằng rem, không viết px** (chữ to dần từ màn hình 1600 px; 13px = `0.8125rem`).
 - Code tối ưu ngay khi viết; giữ `RUSTFLAGS="--cfg erase_components"` trong `Dockerfile` và hai bước dựng lần lượt (người dùng yêu cầu RAM khi dựng tối đa **4 GB**, phần code lớn phải đo trước khi merge). App chia 6 khối `src/nen.rs` → `src/the.rs` → `src/the_hai.rs`; `src/ho_tro.rs` → `src/khoi_bao_cao.rs` → `src/lib.rs`, khối dưới không gọi ngược lên khối trên: `docs/quy-trinh-repo.md` mục 5.1.
 - **Nhận yêu cầu nào của người dùng là ghi ngay vào Sổ yêu cầu ở `docs/viec-con-lai.md`**: nguyên văn, chia bước, trạng thái từng bước (người dùng yêu cầu 27/12/2026).
+- **Trước khi viết code và trước khi merge: so với mục chốt trong docs**, gồm bảng quy tắc áp mọi trang ở `docs/quy-trinh-repo.md` mục 5.4. Muốn làm khác thì hỏi người dùng trước (L073).
 - **Trước mỗi lần merge phải đo tốc độ với database ở xa** (`docs/quy-trinh-repo.md` mục 5.1, L062).
 - **Xong mỗi phần (merge vào `main`) hoặc có câu trả lời mới của người dùng: cập nhật `docs/tien-do.md` ngay.**

@@ -63,8 +63,14 @@ fn Body(v: HdView, open: RwSignal<Option<Mo>>, loc: Loc) -> impl IntoView {
     let show_add = move || can_add && feature_visible(features, Some("hoso.guide_add"));
     let Loc { group, device, q } = loc;
     let rows = StoredValue::new(v.rows.clone());
-    let total = v.rows.len();
     let co_nhom = v.co_nhom;
+    // Bộ lọc có điều kiện (chốt 17/12/2026): mỗi ô chỉ còn giá trị có hướng dẫn theo các ô kia
+    let devices = StoredValue::new(v.devices.clone());
+    let devices = move || {
+        let (g, d, s) = (group.get(), device.get(), q.get());
+        devices.with_value(|ds| ds.iter().filter(|x| x.0 == d || rows.with_value(|rs| !filter(rs, &g, &x.0, &s).is_empty())).cloned().collect::<Vec<_>>())
+    };
+    let dem = move |g: &str| rows.with_value(|rs| filter(rs, g, &device.get(), &q.get()).len());
 
     let head = view! {
         <div class="hd-head">
@@ -78,7 +84,7 @@ fn Body(v: HdView, open: RwSignal<Option<Mo>>, loc: Loc) -> impl IntoView {
             />
             <select class="hd-in hd-dev" aria-label=crate::giao_dien::ten_cot(crate::giao_dien::THIET_BI_HUONG_DAN, "Thiết bị") on:change=move |ev| device.set(event_target_value(&ev))>
                 <option value="">{crate::giao_dien::tat_ca(crate::giao_dien::THIET_BI_HUONG_DAN, "Tất cả thiết bị")}</option>
-                {v.devices.iter().map(|(c, l)| view! { <option value=c.clone() selected=device.get_untracked() == *c>{l.clone()}</option> }).collect_view()}
+                {move || devices().into_iter().map(|(c, l)| view! { <option value=c.clone() selected=device.get_untracked() == c>{l}</option> }).collect_view()}
             </select>
             {move || show_add().then(|| view! {
                 <button type="button" class="hd-add" on:click=move |_| open.set(Some(Mo::Moi(nhom_co.get_value())))>
@@ -104,10 +110,14 @@ fn Body(v: HdView, open: RwSignal<Option<Mo>>, loc: Loc) -> impl IntoView {
         return view! { {head}<p class="hs-note err" role="alert">{p}</p> }.into_any();
     }
 
-    let chip = move |label: String, key: String, n: usize, tone: String| {
+    let chip = move |label: String, key: String, tone: String| {
+        let n = dem(&key);
+        if n == 0 && !key.is_empty() && group.get() != key {
+            return None;
+        }
         let k2 = key.clone();
         let k3 = key.clone();
-        view! {
+        Some(view! {
             <button
                 type="button"
                 class=move || format!("hd-g {tone}{}", if group.get() == k2 { " on" } else { "" })
@@ -117,14 +127,13 @@ fn Body(v: HdView, open: RwSignal<Option<Mo>>, loc: Loc) -> impl IntoView {
                 <span>{label}</span>
                 <b>{n}</b>
             </button>
-        }
+        })
     };
-    let mut chips: Vec<AnyView> =
-        v.groups.iter().enumerate().map(|(i, (g, n))| chip(g.clone(), g.clone(), *n, format!("t{}", i % TONES)).into_any()).collect();
-    if v.other > 0 {
-        chips.push(chip("Chưa ghi".into(), OTHER.into(), v.other, "tx".into()).into_any());
-    }
-    chips.push(chip("Tất cả".into(), String::new(), total, "all".into()).into_any());
+    let nhom = StoredValue::new(v.groups.iter().map(|g| g.0.clone()).collect::<Vec<_>>());
+    let chips = move || {
+        let ds = nhom.get_value().into_iter().enumerate().map(|(i, g)| (g.clone(), g, format!("t{}", i % TONES)));
+        ds.chain([("Chưa ghi".into(), OTHER.into(), "tx".into()), ("Tất cả".into(), String::new(), "all".into())]).filter_map(|(l, k, t)| chip(l, k, t)).collect_view()
+    };
 
     view! {
         {head}

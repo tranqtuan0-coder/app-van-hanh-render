@@ -160,6 +160,7 @@ pub fn FormPhieu(mo: MoPhieu, on_dong: Callback<()>, on_xong: Callback<()>) -> i
         }
     });
     let ban = luu.pending();
+    let doi = crate::components::ui::da_doi(move || [kho, kho_den, so, dung_cho, tinh_trang, ghi_chu].map(|s| s.get()));
     Effect::new(move |_| match luu.value().get() {
         Some(Ok(r)) if r.ok => {
             let ten = chon.with_untracked(|c| c.as_ref().map(|v| v.ten.clone()).unwrap_or_default());
@@ -238,7 +239,7 @@ pub fn FormPhieu(mo: MoPhieu, on_dong: Callback<()>, on_xong: Callback<()>) -> i
                 {move || hoi_chot.get().zip(so.with(|s| doc_so(s))).map(|(theo_so, dem)| view! { <ChonChot dem theo_so ban chon=Callback::new(move |c| { chot.set(c); loi.set(None); hoi_chot.set(None); luu.dispatch(()); }) /> })}
                 <DialogActions>
                     <button type="button" class=NUT_PHU on:click=move |_| on_dong.run(())>"Hủy"</button>
-                    <button type="submit" data-main="" class=NUT_CHINH disabled=move || ban.get() data-testid="luu-phieu">{move || if ban.get() { "Đang lưu…" } else { "Lưu" }}</button>
+                    <button type="submit" data-main="" class=NUT_CHINH disabled=move || ban.get() || (la_sua && !doi.get()) data-testid="luu-phieu">{move || if ban.get() { "Đang lưu…" } else { "Lưu" }}</button>
                 </DialogActions>
             </form>
         </Dialog>

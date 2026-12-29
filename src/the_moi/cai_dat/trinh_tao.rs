@@ -37,6 +37,7 @@ pub fn TrinhTao(goc: Option<TheQuanLy>) -> impl IntoView {
         the_moi_luu(l)
     });
     let ban = luu.pending();
+    let doi = crate::components::ui::da_doi(move || t.d.with(|d| d.l.clone()));
     Effect::new(move |_| match luu.value().get() {
         Some(Ok(r)) if r.ok => {
             bo_nhap();
@@ -133,7 +134,7 @@ pub fn TrinhTao(goc: Option<TheQuanLy>) -> impl IntoView {
                 let ok = t.d.with_untracked(luu_nhap);
                 toasts.push(ok, if ok { "Đã lưu nháp trên máy này" } else { "Trình duyệt không cho lưu nháp" });
             }>"Lưu nháp"</button> })}
-            <button type="button" class=format!("{NUT_CHINH} ml-auto") data-testid="tiep" disabled=move || ban.get() on:click=move |_| tiep()>
+            <button type="button" class=format!("{NUT_CHINH} ml-auto") data-testid="tiep" disabled=move || ban.get() || (sua && t.buoc.get() == 5 && !doi.get()) on:click=move |_| tiep()>
                 {move || match () {
                     _ if ban.get() => "Đang lưu…",
                     _ if t.buoc.get() < 5 => "Tiếp ›",
