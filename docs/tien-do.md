@@ -21,9 +21,9 @@
 | Mục | Trạng thái |
 |---|---|
 | Repo dev `techvvk2025/technical-dev`, nhánh `main` | Mới nhất, mọi việc đã xong đều ở đây |
-| Repo deploy `tranqtuan0-coder/app-van-hanh-render`, nhánh `main` | Bản có mã `6ff1801` (đẩy 29/12/2026, người dùng: "Mege qua app vận hành"; trước đó `a0e5614`). Chỉ đẩy khi người dùng yêu cầu |
+| Repo deploy `tranqtuan0-coder/app-van-hanh-render`, nhánh `main` | Bản có mã `4aad284` (đẩy 29/12/2026, người dùng đồng ý; trước đó `6ff1801`). Chỉ đẩy khi người dùng yêu cầu |
 | Repo deploy cũ `techvvk2025/technical` | `c8fc477`, không đẩy nữa |
-| Render | Lần cuối người dùng báo: đang chạy `d9cd1dc` (23/12/2026), hết phút build (L045). Bản có mã `6ff1801` có build hay không: [Chưa xác minh], Claude không xem được Render, người dùng xem ở tab Events |
+| Render | Lần cuối người dùng báo: đang chạy `d9cd1dc` (23/12/2026), hết phút build (L045). Bản có mã `4aad284` có build hay không: [Chưa xác minh], Claude không xem được Render, người dùng xem ở tab Events |
 
 ## 2. Đang làm
 
