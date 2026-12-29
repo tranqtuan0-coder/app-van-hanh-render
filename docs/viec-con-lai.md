@@ -11,6 +11,7 @@
 
 | Ngày | Yêu cầu (nguyên văn) | Các bước |
 |---|---|---|
+| 29/12 | "Tôi có 1 con bot zalo, làm sao add vào app để trả lời nội dung của tôi" (câu hỏi, chưa phải lệnh viết code) | ✓ Tra cách nối, xem code: app chưa có phần nào về Zalo · ○ Người dùng chọn: loại bot, ai được hỏi, trả lời theo mẫu câu hay AI · ○ Viết code |
 | 29/12 | "Tôi đang nghi ngờ phiên làm việc này đã bỏ đi bước đọc lại yêu cầu đã chốt. Tất cả các yêu cầu tôi chốt đều bị tự ý thay đổi" | ✓ Dừng merge, đọc lại các mục chốt trong docs · ✓ Tìm ra 4 chỗ làm khác (dưới) · ✓ Đối chiếu, lập bảng đúng / sai: `doi-chieu-chot.md` (7 mục sai) · ✓ Sửa 7 mục về đúng chốt, test, thử trình duyệt, đo tốc độ, đo RAM · ✓ Merge |
 | 29/12 | "Nguồn database có nhiều nguồn. Chọn đúng nguồn cho từng loại" | ✓ Soát quét mã, form, Đổi ID, Tool hỗ trợ, Báo cáo: đã đọc đúng database của từng nhóm dữ liệu · ✓ Bảng giữ Google Sheet của mã QR, báo cáo đặt vào nhóm Bảng dùng chung, có test khi nhóm nằm ở database khác · ✓ Merge |
 | 29/12 | "Đã có database. Sao lại hỏi google sheet. Thống nhất mỗi dữ liệu đều có database riêng. Google sheet là chi mở khi đồng bộ thôi." | ✓ Form quét mã, nguồn ngoài của Báo cáo đọc bản trong database, tự đồng bộ ngầm, Admin xem và bấm ở Cài đặt dữ liệu › Dữ liệu chung · ✓ Thử trình duyệt, tắt hẳn Google form vẫn đủ dữ liệu · ✓ Hồ sơ, Hướng dẫn vận hành, ô Hồ sơ ở Trang chủ đọc database (lần soát trước bỏ sót) · ✓ Test, merge |
