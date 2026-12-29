@@ -41,9 +41,7 @@
 
 ## 4. Đã thử trên trình duyệt (29/12/2026)
 
-Tắt hẳn Google: Trang chủ, Tổng quan Hồ sơ, Danh sách hồ sơ vẫn đủ số. Hồ sơ: "Đồng bộ app" mờ, bấm "Kiểm tra dữ liệu" báo "Không có gì mới" thì vẫn mờ, thêm một dòng trên Sheet thì sáng. Form QR: chưa chọn đăng nhập thì không lưu được, bấm Hủy ở cảnh báo "Không cần" vẫn không lưu được. Vật tư: chọn Hết thì ô Nhóm chỉ còn nhóm có vật tư hết. Nút Lưu ở sửa vật tư, sửa phiếu nhập xuất, đổi tên kho, sửa lần bảo trì, sửa lần sửa chữa, sửa thẻ, sửa dòng của thẻ, sửa mẫu QR: mờ khi chưa đổi.
-
-Chưa thử trên trình duyệt: sửa mục Dữ liệu chung.
+Tắt hẳn Google: Trang chủ, Tổng quan Hồ sơ, Danh sách hồ sơ vẫn đủ số. Hồ sơ: "Đồng bộ app" mờ, bấm "Kiểm tra dữ liệu" báo "Không có gì mới" thì vẫn mờ, thêm một dòng trên Sheet thì sáng. Form QR: chưa chọn đăng nhập thì không lưu được, bấm Hủy ở cảnh báo "Không cần" vẫn không lưu được. Vật tư: chọn Hết thì ô Nhóm chỉ còn nhóm có vật tư hết. Nút Lưu ở sửa vật tư, sửa phiếu nhập xuất, đổi tên kho, sửa lần bảo trì, sửa lần sửa chữa, sửa thẻ, sửa dòng của thẻ, sửa mục Dữ liệu chung, sửa mẫu QR, sửa form QR: mờ khi chưa đổi, đổi thì sáng.
 
 ## 5. Chưa so
 
