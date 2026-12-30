@@ -71,7 +71,7 @@ fn da_gui(g: &Goi) -> Vec<(String, String)> {
 }
 
 fn tin(ai: &str, ten: &str, chu: &str) -> Tin {
-    Tin { zalo_id: ai.into(), ten: ten.into(), chat: format!("chat-{ai}"), chu: Some(chu.into()), ma_tin: String::new() }
+    Tin { zalo_id: ai.into(), ten: ten.into(), chat: format!("chat-{ai}"), nhom: false, chu: Some(chu.into()), ma_tin: String::new() }
 }
 
 #[tokio::test]
@@ -182,12 +182,12 @@ fn khong_du_quyen_thi_khong_tra_so_lieu() {
 fn doc_tin_cua_zalo() {
     let m = json!({ "message_id": "m1", "text": " Tiệc hôm nay ", "from": { "id": "z1", "display_name": "An" }, "chat": { "id": "c1", "chat_type": "PRIVATE" } });
     let than = json!({ "event_name": "message.text.received", "message": m });
-    let y = Tin { zalo_id: "z1".into(), ten: "An".into(), chat: "c1".into(), chu: Some(" Tiệc hôm nay ".into()), ma_tin: "m1".into() };
+    let y = Tin { zalo_id: "z1".into(), ten: "An".into(), chat: "c1".into(), nhom: false, chu: Some(" Tiệc hôm nay ".into()), ma_tin: "m1".into() };
     assert_eq!(doc_tin(&than), Some(y.clone()));
     assert_eq!(doc_tin(&json!({ "ok": true, "result": than })), Some(y), "có bọc result hay không đều đọc được");
     let mut nhom = than.clone();
     nhom["message"]["chat"]["chat_type"] = "GROUP".into();
-    assert_eq!(doc_tin(&nhom), None, "nhóm có người lạ: không trả lời");
+    assert!(doc_tin(&nhom).unwrap().nhom, "tin trong nhóm phải nhận ra là nhóm");
     let anh = json!({ "event_name": "message.image.received", "message": { "from": { "id": "z1" }, "chat": { "id": "c1" } } });
     assert_eq!(doc_tin(&anh).unwrap().chu, None);
     assert_eq!(doc_tin(&json!({ "event_name": "la" })), None);
@@ -238,7 +238,7 @@ fn bao_cao_tu_gui_dung_mot_lan_moi_luot() {
         assert_eq!(so.len(), 2, "{so:?}");
         assert!(so.iter().any(|s| s.0 == "chat-z1") && so.iter().any(|s| s.0 == "chat-z2"));
         assert!(so.iter().all(|s| s.1.starts_with("Báo cáo sáng") && s.1.contains("Gửi trễ") && s.1.contains("Năng Lượng chưa có nguồn") && s.1.contains("vật tư")), "{so:?}");
-        assert!(xem(&p).await.unwrap().bao_cao[0].gan_nhat.contains("Đã gửi 2 người"));
+        assert!(xem(&p).await.unwrap().bao_cao[0].gan_nhat.contains("Đã gửi 2 người."));
         bao_cao::tick(&p).await;
         assert_eq!(da_gui(&g).len(), 2, "lượt đã gửi thì thôi");
 
@@ -319,5 +319,97 @@ fn bao_cao_xem_truoc_va_gui_thu() {
         assert!(xem(&p).await.unwrap().bao_cao.is_empty(), "thử thì không lưu");
         bo(&p, ai, "z2").await.unwrap();
         assert!(bao_cao::thu(&p, &u, &b, true).await.unwrap_err().contains("nhắn"), "chưa có mình trong bot");
+    });
+}
+
+fn tin_nhom(ai: &str, chu: &str) -> Tin {
+    Tin { chat: "nhom-kt".into(), nhom: true, ..tin(ai, "Ai đó", chu) }
+}
+
+#[test]
+fn nhom_chi_nguoi_duoc_chi_dinh_goi_bot() {
+    chay(async {
+        let Some((p, ai, nv, g)) = co_nguoi().await else { return };
+        // Nhóm lạ: chỉ báo mã, một lần; không thêm ai vào danh sách người
+        xu_ly(&p, tin_nhom("z1", "@Bot Thử vật tư sắp hết")).await;
+        xu_ly(&p, tin_nhom("z9", "@Bot Thử vật tư sắp hết")).await;
+        let mut n = xem(&p).await.unwrap().nhom;
+        let so = da_gui(&g);
+        assert_eq!((n.len(), so.len(), xem(&p).await.unwrap().nguoi.len()), (1, 1, 2), "{so:?}");
+        assert!(!n[0].duyet && so[0].0 == "nhom-kt" && so[0].1.contains(&n[0].ma));
+
+        let mut n = n.remove(0);
+        assert!(nhom::luu(&p, ai, &n).await.is_err(), "phải đặt tên nhóm");
+        (n.ten, n.goi) = ("Tổ Kỹ thuật".into(), vec!["z1".into()]);
+        nhom::luu(&p, ai, &n).await.unwrap();
+        let c = xem(&p).await.unwrap().nhom;
+        assert!(c.len() == 1 && c[0].duyet && c[0].ten == "Tổ Kỹ thuật" && c[0].goi == ["z1"]);
+        assert_eq!(da_gui(&g).last().unwrap().0, "nhom-kt", "báo trong nhóm là đã thêm");
+
+        // Người được chỉ định gọi thì trả lời vào nhóm; người khác, kể cả admin gốc và người lạ, thì im
+        g.lock().unwrap().clear();
+        xu_ly(&p, tin_nhom("z1", "@Bot Thử vật tư sắp hết")).await;
+        let so = da_gui(&g);
+        assert!(so.len() == 1 && so[0].0 == "nhom-kt" && so[0].1.contains("vật tư"), "{so:?}");
+        for z in ["z2", "z9"] {
+            xu_ly(&p, tin_nhom(z, "@Bot Thử vật tư sắp hết")).await;
+        }
+        assert_eq!(da_gui(&g).len(), 1);
+
+        // Vẫn theo quyền của người gọi
+        crate::server::apps::set_roles(&p, ai, "vattu", &["ADMIN".to_string()]).await.unwrap();
+        xu_ly(&p, tin_nhom("z1", "@Bot Thử vật tư sắp hết")).await;
+        assert!(da_gui(&g).last().unwrap().1.contains("chưa có quyền"));
+        // Tin nhóm không được đổi cuộc trò chuyện riêng của người đó
+        xu_ly(&p, tin("z1", "An", "trợ giúp")).await;
+        assert_eq!(da_gui(&g).last().unwrap().0, "chat-z1");
+
+        // Tài khoản khóa, hoặc bỏ khỏi danh sách được gọi: im
+        let so = da_gui(&g).len();
+        sqlx::query("UPDATE users SET is_active = false WHERE id = $1").bind(nv).execute(&p).await.unwrap();
+        xu_ly(&p, tin_nhom("z1", "@Bot Thử trợ giúp")).await;
+        sqlx::query("UPDATE users SET is_active = true WHERE id = $1").bind(nv).execute(&p).await.unwrap();
+        n.goi.clear();
+        nhom::luu(&p, ai, &n).await.unwrap();
+        xu_ly(&p, tin_nhom("z1", "@Bot Thử trợ giúp")).await;
+        assert_eq!(da_gui(&g).len(), so);
+
+        nhom::bo(&p, ai, "nhom-kt").await.unwrap();
+        assert!(xem(&p).await.unwrap().nhom.is_empty());
+    });
+}
+
+#[test]
+fn bao_cao_gui_vao_nhom() {
+    chay(async {
+        let Some((p, ai, _, g)) = co_nguoi().await else { return };
+        xu_ly(&p, tin_nhom("z9", "@Bot Thử")).await;
+        let mut b = bao_cao(&["nang_luong", "sap_het"], &["z1"]);
+        b.nhom = vec!["nhom-kt".into()];
+        b.nguoi.clear();
+        assert!(bao_cao::luu(&p, ai, &b).await.is_err(), "nhóm chưa được thêm thì không nhận báo cáo");
+        let mut n = xem(&p).await.unwrap().nhom.remove(0);
+        n.ten = "Tổ Kỹ thuật".into();
+        nhom::luu(&p, ai, &n).await.unwrap();
+        g.lock().unwrap().clear();
+
+        b.nguoi = vec!["z1".into()];
+        bao_cao::luu(&p, ai, &b).await.unwrap();
+        assert_eq!(xem(&p).await.unwrap().bao_cao[0].nhom, ["nhom-kt"]);
+        // Nhân viên không có quyền Vật tư, nhóm vẫn nhận đủ phần admin gốc đã chọn
+        crate::server::apps::set_roles(&p, ai, "vattu", &["ADMIN".to_string()]).await.unwrap();
+        den_gio(&p, "5 seconds").await;
+        bao_cao::tick(&p).await;
+        let so = da_gui(&g);
+        let cua = |z: &str| so.iter().find(|s| s.0 == z).unwrap().1.clone();
+        assert!(so.len() == 2 && cua("nhom-kt").contains("vật tư") && !cua("chat-z1").contains("vật tư"), "{so:?}");
+        assert!(xem(&p).await.unwrap().bao_cao[0].gan_nhat.contains("Đã gửi 1 người, 1 nhóm"));
+
+        // Admin đặt báo cáo bị khóa: không gửi vào nhóm, nêu lý do
+        sqlx::query("UPDATE users SET is_active = false WHERE id = $1").bind(ai).execute(&p).await.unwrap();
+        den_gio(&p, "5 seconds").await;
+        bao_cao::tick(&p).await;
+        assert_eq!(da_gui(&g).len(), 3);
+        assert!(xem(&p).await.unwrap().bao_cao[0].gan_nhat.contains("Tổ Kỹ thuật:"));
     });
 }

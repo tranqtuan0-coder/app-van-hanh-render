@@ -29,6 +29,21 @@ pub struct ZaloCaiDat {
     /// Tài khoản đang dùng app: (id, tên)
     pub tai_khoan: Vec<(String, String)>,
     pub bao_cao: Vec<ZaloBaoCao>,
+    /// Nhóm chờ thêm đứng trước
+    pub nhom: Vec<ZaloNhom>,
+}
+
+/// Nhóm chat đã mời bot vào.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ZaloNhom {
+    pub chat: String,
+    pub ten: String,
+    /// Mã bot đã báo trong nhóm
+    pub ma: String,
+    /// `false` = chờ admin gốc thêm
+    pub duyet: bool,
+    /// `ZaloNguoi::zalo_id` của người được gọi bot trong nhóm
+    pub goi: Vec<String>,
 }
 
 /// Các phần chọn được cho báo cáo tự gửi: (mã, tên).
@@ -60,6 +75,8 @@ pub struct ZaloBaoCao {
     pub gio: String,
     /// `ZaloNguoi::zalo_id` của người nhận
     pub nguoi: Vec<String>,
+    /// `ZaloNhom::chat` của nhóm nhận
+    pub nhom: Vec<String>,
     pub bat: bool,
     /// Chỉ để hiện: lần gửi tới, lần gửi gần nhất và kết quả
     pub lan_toi: String,
@@ -133,4 +150,17 @@ pub async fn zalo_bao_cao_xoa(id: String) -> Result<(), ServerFnError> {
 pub async fn zalo_bao_cao_thu(bc: ZaloBaoCao, gui: bool) -> Result<Vec<String>, ServerFnError> {
     let u = crate::api::auth::require_root_admin().await?;
     crate::server::zalo::bao_cao::thu(crate::server::db::pool(), &u, &bc, gui).await.map_err(ServerFnError::new)
+}
+
+/// Thêm nhóm đang chờ, hoặc sửa tên và người được gọi bot của nhóm đã thêm.
+#[server(input = server_fn::codec::Json)]
+pub async fn zalo_nhom_luu(nhom: ZaloNhom) -> Result<(), ServerFnError> {
+    let u = crate::api::auth::require_root_admin().await?;
+    crate::server::zalo::nhom::luu(crate::server::db::pool(), u.id, &nhom).await.map_err(ServerFnError::new)
+}
+
+#[server]
+pub async fn zalo_nhom_bo(chat: String) -> Result<(), ServerFnError> {
+    let u = crate::api::auth::require_root_admin().await?;
+    crate::server::zalo::nhom::bo(crate::server::db::pool(), u.id, &chat).await.map_err(ServerFnError::new)
 }

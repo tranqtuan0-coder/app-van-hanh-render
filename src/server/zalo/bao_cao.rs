@@ -1,6 +1,7 @@
 //! Báo cáo bot tự gửi theo lịch (người dùng chốt 29/12/2026: tin chữ). Mỗi báo cáo giữ sẵn giờ gửi lần tới (`ke_tiep`); vòng lặp nền
 //! giành lượt bằng cách dời `ke_tiep` sang lần sau rồi mới gửi, nên không gửi hai lần. App ngủ (Render miễn phí) qua nhiều lượt thì khi thức
-//! dậy chỉ gửi một tin, ghi rõ giờ hẹn. Người nhận chỉ thấy phần họ có quyền xem trong app.
+//! dậy chỉ gửi một tin, ghi rõ giờ hẹn. Người nhận chỉ thấy phần họ có quyền xem trong app; nhóm nhận mọi phần
+//! đã chọn (theo quyền của admin gốc lưu báo cáo sau cùng).
 
 use std::collections::HashMap;
 
@@ -16,6 +17,7 @@ use crate::server::auth::users::{self, AuthUser};
 
 /// Gửi sau giờ hẹn quá bấy nhiêu phút thì ghi rõ là trễ.
 const TRE: i64 = 10;
+const NHOM_THIEU_ADMIN: &str = "tài khoản admin đặt báo cáo này không còn dùng được, mở báo cáo rồi Lưu lại";
 
 fn vn() -> FixedOffset {
     FixedOffset::east_opt(7 * 3600).expect("UTC+7 hợp lệ")
@@ -50,18 +52,18 @@ fn ke_tiep(kieu: KyTin, thu: i16, ngay: i16, phut: i16, sau: DateTime<Utc>) -> D
         .unwrap_or(sau + Duration::days(1))
 }
 
-type Dong = (Uuid, String, Vec<String>, String, i16, i16, i16, bool, Option<DateTime<Utc>>, Option<DateTime<Utc>>, String, Vec<String>);
+type Dong = (Uuid, String, Vec<String>, String, i16, i16, i16, bool, Option<DateTime<Utc>>, Option<DateTime<Utc>>, String, Vec<String>, Vec<String>);
 
 pub(super) async fn doc(p: &PgPool) -> Result<Vec<ZaloBaoCao>, sqlx::Error> {
     let ds: Vec<Dong> = sqlx::query_as(
         "SELECT b.id, b.ten, b.noi_dung, b.kieu, b.thu, b.ngay, b.phut, b.bat, b.ke_tiep, b.gui_luc, b.ket_qua, \
-         ARRAY(SELECT n.zalo_id FROM zalo_bao_cao_nguoi n WHERE n.bao_cao = b.id ORDER BY 1) FROM zalo_bao_cao b ORDER BY b.tao_luc, b.id",
+         ARRAY(SELECT n.zalo_id FROM zalo_bao_cao_nguoi n WHERE n.bao_cao = b.id ORDER BY 1), ARRAY(SELECT n.chat FROM zalo_bao_cao_nhom n WHERE n.bao_cao = b.id ORDER BY 1) FROM zalo_bao_cao b ORDER BY b.tao_luc, b.id",
     )
     .fetch_all(p)
     .await?;
     Ok(ds
         .into_iter()
-        .map(|(id, ten, noi_dung, kieu, thu, ngay, phut, bat, toi, gui, ket_qua, nguoi)| ZaloBaoCao {
+        .map(|(id, ten, noi_dung, kieu, thu, ngay, phut, bat, toi, gui, ket_qua, nguoi, nhom)| ZaloBaoCao {
             id: id.to_string(),
             ten,
             noi_dung,
@@ -70,6 +72,7 @@ pub(super) async fn doc(p: &PgPool) -> Result<Vec<ZaloBaoCao>, sqlx::Error> {
             ngay,
             gio: format!("{:02}:{:02}", phut / 60, phut % 60),
             nguoi,
+            nhom,
             bat,
             lan_toi: toi.map(viet_gio).unwrap_or_default(),
             gan_nhat: gui.map(|g| format!("{}. {ket_qua}", viet_gio(g))).unwrap_or_default(),
@@ -96,15 +99,15 @@ pub async fn luu(p: &PgPool, ai: Uuid, bc: &ZaloBaoCao) -> Result<(), String> {
     if !(0..=6).contains(&bc.thu) || !(1..=31).contains(&bc.ngay) {
         return Err("Chọn lịch gửi.".into());
     }
-    if bc.bat && bc.nguoi.is_empty() {
-        return Err("Chọn ít nhất một người nhận.".into());
+    if bc.bat && bc.nguoi.is_empty() && bc.nhom.is_empty() {
+        return Err("Chọn ít nhất một người hoặc một nhóm nhận.".into());
     }
     let toi = bc.bat.then(|| ke_tiep(ky, bc.thu, bc.ngay, phut, Utc::now()));
     let cu: Option<Uuid> = if bc.id.is_empty() { None } else { Some(bc.id.parse().map_err(|_| "Yêu cầu không hợp lệ.")?) };
     let mut tx = p.begin().await.map_err(loi_db)?;
     let id: Option<Uuid> = sqlx::query_scalar(match cu {
-        None => "INSERT INTO zalo_bao_cao (id, ten, noi_dung, kieu, thu, ngay, phut, bat, ke_tiep) VALUES (COALESCE($1, gen_random_uuid()), $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id",
-        Some(_) => "UPDATE zalo_bao_cao SET ten = $2, noi_dung = $3, kieu = $4, thu = $5, ngay = $6, phut = $7, bat = $8, ke_tiep = $9 WHERE id = $1 RETURNING id",
+        None => "INSERT INTO zalo_bao_cao (id, ten, noi_dung, kieu, thu, ngay, phut, bat, ke_tiep, nguoi_dat) VALUES (COALESCE($1, gen_random_uuid()), $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id",
+        Some(_) => "UPDATE zalo_bao_cao SET ten = $2, noi_dung = $3, kieu = $4, thu = $5, ngay = $6, phut = $7, bat = $8, ke_tiep = $9, nguoi_dat = $10 WHERE id = $1 RETURNING id",
     })
     .bind(cu)
     .bind(&ten)
@@ -115,6 +118,7 @@ pub async fn luu(p: &PgPool, ai: Uuid, bc: &ZaloBaoCao) -> Result<(), String> {
     .bind(phut)
     .bind(bc.bat)
     .bind(toi)
+    .bind(ai)
     .fetch_optional(&mut *tx)
     .await
     .map_err(loi_db)?;
@@ -126,8 +130,10 @@ pub async fn luu(p: &PgPool, ai: Uuid, bc: &ZaloBaoCao) -> Result<(), String> {
         .execute(&mut *tx)
         .await
         .map_err(loi_db)?;
-    if bc.bat && them.rows_affected() == 0 {
-        return Err("Người nhận không còn trong bot. Tải lại trang rồi chọn lại.".into());
+    sqlx::query("DELETE FROM zalo_bao_cao_nhom WHERE bao_cao = $1").bind(id).execute(&mut *tx).await.map_err(loi_db)?;
+    let nhom = sqlx::query("INSERT INTO zalo_bao_cao_nhom (bao_cao, chat) SELECT $1, chat FROM zalo_nhom WHERE duyet AND chat = ANY($2)").bind(id).bind(&bc.nhom).execute(&mut *tx).await.map_err(loi_db)?;
+    if bc.bat && them.rows_affected() + nhom.rows_affected() == 0 {
+        return Err("Người nhận, nhóm nhận không còn trong bot. Tải lại trang rồi chọn lại.".into());
     }
     ghi_nhat_ky(&mut tx, ai, if cu.is_some() { "UPDATE" } else { "CREATE" }, format!("Đặt báo cáo Zalo tự gửi: {ten} ({})", if bc.bat { bc.lich() } else { "đang tắt".into() })).await?;
     tx.commit().await.map_err(loi_db)?;
@@ -232,15 +238,25 @@ async fn gui_den_han(p: &PgPool) -> Result<(), sqlx::Error> {
 }
 
 async fn gui_mot(p: &PgPool, token: &str, id: Uuid, dau: &str, phan: &[String], ky: KyTin) -> Result<String, sqlx::Error> {
-    let nguoi: Vec<(String, String, Uuid)> =
-        sqlx::query_as("SELECT z.ten, z.chat, z.user_id FROM zalo_bao_cao_nguoi n JOIN zalo_nguoi z USING (zalo_id) WHERE n.bao_cao = $1 AND z.user_id IS NOT NULL ORDER BY z.ten, z.zalo_id").bind(id).fetch_all(p).await?;
+    // Nhóm (cột cuối `true`) lấy số theo quyền của admin gốc đã đặt báo cáo
+    let nguoi: Vec<(String, String, Option<Uuid>, bool)> = sqlx::query_as(
+        "SELECT z.ten, z.chat, z.user_id, false FROM zalo_bao_cao_nguoi n JOIN zalo_nguoi z USING (zalo_id) WHERE n.bao_cao = $1 AND z.user_id IS NOT NULL \
+         UNION ALL SELECT g.ten, g.chat, b.nguoi_dat, true FROM zalo_bao_cao_nhom n JOIN zalo_nhom g USING (chat) JOIN zalo_bao_cao b ON b.id = n.bao_cao WHERE n.bao_cao = $1 ORDER BY 4, 1, 2",
+    )
+    .bind(id)
+    .fetch_all(p)
+    .await?;
     if nguoi.is_empty() {
         return Ok("Không còn người nhận.".into());
     }
     // Một tài khoản dùng nhiều Zalo thì chỉ soạn một lần
     let mut da_soan: HashMap<Uuid, Result<Vec<String>, String>> = HashMap::new();
-    let (mut duoc, mut hong) = (0, Vec::new());
-    for (ten, chat, user_id) in nguoi {
+    let (mut duoc, mut duoc_nhom, mut hong) = (0, 0, Vec::new());
+    for (ten, chat, user_id, la_nhom) in nguoi {
+        let Some(user_id) = user_id else {
+            hong.push(format!("{ten}: {NHOM_THIEU_ADMIN}"));
+            continue;
+        };
         if let std::collections::hash_map::Entry::Vacant(o) = da_soan.entry(user_id) {
             o.insert(match users::theo_id(p, user_id).await? {
                 None => Err("tài khoản không còn dùng được".into()),
@@ -251,6 +267,7 @@ async fn gui_mot(p: &PgPool, token: &str, id: Uuid, dau: &str, phan: &[String], 
             });
         }
         let kq = match &da_soan[&user_id] {
+            Err(_) if la_nhom => Err(NHOM_THIEU_ADMIN.to_string()),
             Err(e) => Err(e.clone()),
             Ok(tin) => {
                 let mut kq = Ok(());
@@ -264,11 +281,12 @@ async fn gui_mot(p: &PgPool, token: &str, id: Uuid, dau: &str, phan: &[String], 
             }
         };
         match kq {
+            Ok(()) if la_nhom => duoc_nhom += 1,
             Ok(()) => duoc += 1,
             Err(e) => hong.push(format!("{ten}: {e}")),
         }
     }
-    let mut ra = format!("Đã gửi {duoc} người.");
+    let mut ra = if duoc_nhom > 0 { format!("Đã gửi {duoc} người, {duoc_nhom} nhóm.") } else { format!("Đã gửi {duoc} người.") };
     if !hong.is_empty() {
         ra.push_str(&format!(" Chưa gửi được: {}.", hong.join("; ").trim_end_matches('.')));
     }

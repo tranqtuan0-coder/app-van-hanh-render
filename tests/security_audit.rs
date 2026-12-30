@@ -274,6 +274,8 @@ const ROOT: &[&str] = &[
     "zalo_bao_cao_luu",
     "zalo_bao_cao_xoa",
     "zalo_bao_cao_thu",
+    "zalo_nhom_luu",
+    "zalo_nhom_bo",
     "gui_drive_luu_ma",
     "gui_drive_chon",
     "list_databases",

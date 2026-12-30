@@ -9,8 +9,13 @@ use crate::components::toast::Toasts;
 use crate::components::ui::form_chung::{CauLoi, HoiXoa, NHAN, NUT_CHINH, NUT_NHO, NUT_PHU, O};
 use crate::components::ui::{da_doi, err_text, CongTac, Dialog, DialogActions};
 
-const CHON: &str = "flex min-h-9 cursor-pointer items-center gap-2.5 text-sm";
-const O_CHON: &str = "m-0 size-[1.125rem] accent-ui-accent-2";
+pub(super) const CHON: &str = "flex min-h-9 cursor-pointer items-center gap-2.5 text-sm";
+pub(super) const O_CHON: &str = "m-0 size-[1.125rem] accent-ui-accent-2";
+
+/// Người đã thêm vào bot: (zalo_id, tên kèm tài khoản app).
+pub(super) fn da_them(c: &ZaloCaiDat) -> Vec<(String, String)> {
+    c.nguoi.iter().filter(|n| !n.user_id.is_empty()).map(|n| (n.zalo_id.clone(), if n.tai_khoan == n.ten { ten_zalo(&n.ten) } else { format!("{} ({})", ten_zalo(&n.ten), n.tai_khoan) })).collect()
+}
 
 #[component]
 pub(super) fn BaoCaoTuGui(c: ZaloCaiDat, mo: RwSignal<bool>) -> impl IntoView {
@@ -21,9 +26,8 @@ pub(super) fn BaoCaoTuGui(c: ZaloCaiDat, mo: RwSignal<bool>) -> impl IntoView {
     let xoa = RwSignal::new(None::<(String, String)>);
     let loi_xoa = RwSignal::new(None::<String>);
     // Chỉ người đã thêm mới nhận được
-    let nguoi: Vec<(String, String)> =
-        c.nguoi.iter().filter(|n| !n.user_id.is_empty()).map(|n| (n.zalo_id.clone(), if n.tai_khoan == n.ten { ten_zalo(&n.ten) } else { format!("{} ({})", ten_zalo(&n.ten), n.tai_khoan) })).collect();
-    let nguoi = StoredValue::new(nguoi);
+    let nguoi = StoredValue::new(da_them(&c));
+    let nhom = StoredValue::new(c.nhom.iter().filter(|n| n.duyet).map(|n| (n.chat.clone(), n.ten.clone())).collect::<Vec<_>>());
     let bat_tat = move |mut b: ZaloBaoCao| {
         if ban.get_untracked() {
             return;
@@ -83,7 +87,7 @@ pub(super) fn BaoCaoTuGui(c: ZaloCaiDat, mo: RwSignal<bool>) -> impl IntoView {
                                     <CongTac on=b.bat busy=ban label=format!("Tự gửi {}", b.ten) on_click=Callback::new(move |()| bat_tat(b1.clone())) />
                                     <span class="flex min-w-56 flex-1 flex-col gap-0.5">
                                         <b class="[overflow-wrap:anywhere]">{b.ten.clone()}</b>
-                                        <span>{b.lich()}" · "{b.nguoi.len()}" người nhận"</span>
+                                        <span>{b.lich()}" · "{b.nguoi.len()}" người nhận"{(!b.nhom.is_empty()).then(|| format!(", {} nhóm", b.nhom.len()))}</span>
                                         <span class="text-xs text-ui-muted">{phan}</span>
                                         {(!b.lan_toi.is_empty()).then(|| view! { <span class="text-xs text-ui-muted">"Lần tới: "{b.lan_toi}</span> })}
                                         {(!b.gan_nhat.is_empty()).then(|| view! { <span class="text-xs text-ui-muted [overflow-wrap:anywhere]">"Gần nhất: "{b.gan_nhat}</span> })}
@@ -96,7 +100,7 @@ pub(super) fn BaoCaoTuGui(c: ZaloCaiDat, mo: RwSignal<bool>) -> impl IntoView {
                     </ul>
                 </details>
             })}
-            {move || sua.get().map(|b| view! { <FormBaoCao b nguoi dong=Callback::new(move |()| sua.set(None)) xong=Callback::new(move |()| { sua.set(None); mo.set(true); d.refetch() }) /> })}
+            {move || sua.get().map(|b| view! { <FormBaoCao b nguoi nhom dong=Callback::new(move |()| sua.set(None)) xong=Callback::new(move |()| { sua.set(None); mo.set(true); d.refetch() }) /> })}
             {move || xoa.get().map(|(_, ten)| view! {
                 <HoiXoa tieu_de="Xóa báo cáo tự gửi" noi_dung=format!("Xóa hẳn 1 báo cáo: {ten}. Bot thôi gửi báo cáo này.") ban loi=loi_xoa on_dong=Callback::new(move |()| xoa.set(None)) on_xoa=bam_xoa />
             })}
@@ -105,7 +109,7 @@ pub(super) fn BaoCaoTuGui(c: ZaloCaiDat, mo: RwSignal<bool>) -> impl IntoView {
 }
 
 #[component]
-fn FormBaoCao(b: ZaloBaoCao, nguoi: StoredValue<Vec<(String, String)>>, dong: Callback<()>, xong: Callback<()>) -> impl IntoView {
+fn FormBaoCao(b: ZaloBaoCao, nguoi: StoredValue<Vec<(String, String)>>, nhom: StoredValue<Vec<(String, String)>>, dong: Callback<()>, xong: Callback<()>) -> impl IntoView {
     let toasts = expect_context::<Toasts>();
     let tieu_de = if b.id.is_empty() { "Thêm báo cáo tự gửi" } else { "Sửa báo cáo tự gửi" };
     let moi = b.id.is_empty();
@@ -244,6 +248,23 @@ fn FormBaoCao(b: ZaloBaoCao, nguoi: StoredValue<Vec<(String, String)>>, dong: Ca
                         }.into_any()
                     }}
                 </fieldset>
+                {(!nhom.with_value(Vec::is_empty)).then(|| view! {
+                    <fieldset class="m-0 border-0 p-0" data-testid="nhom-nhan">
+                        <legend class=NHAN>"Nhóm nhận"</legend>
+                        <div class="grid max-h-48 grid-cols-1 gap-x-4 overflow-y-auto md:grid-cols-2">
+                            {nhom.get_value().into_iter().map(|(z, ten)| {
+                                let z2 = z.clone();
+                                view! {
+                                    <label class=CHON>
+                                        <input type="checkbox" class=O_CHON prop:checked=move || f.with(|b| b.nhom.contains(&z)) on:change=move |ev| { let co = event_target_checked(&ev); f.update(|b| bat_ds(&mut b.nhom, &z2, co)) } />
+                                        <span class="[overflow-wrap:anywhere]">{ten}</span>
+                                    </label>
+                                }
+                            }).collect_view()}
+                        </div>
+                        {move || f.with(|b| !b.nhom.is_empty()).then(|| view! { <p class="m-0 mt-1 text-ui-warn-ink">"Cả nhóm sẽ thấy nội dung này."</p> })}
+                    </fieldset>
+                })}
                 <label class=CHON>
                     <input type="checkbox" class=O_CHON prop:checked=move || f.with(|b| b.bat) on:change=move |ev| { let co = event_target_checked(&ev); f.update(|b| b.bat = co) } />
                     "Tự gửi theo lịch"

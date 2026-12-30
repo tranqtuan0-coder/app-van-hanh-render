@@ -2,11 +2,12 @@
 //! không dùng AI. Nằm ở khối ứng dụng vì cần số liệu của mọi thẻ.
 //! - Admin gốc dán Bot Token một lần ở Cài đặt dữ liệu › Kết nối, mục G; app báo địa chỉ `POST /zalo/webhook` của mình cho Zalo.
 //! - Ai nhắn lần đầu thì vào danh sách chờ, bot báo mã 4 số; admin gốc chọn tài khoản app cho người đó. Một lần, sau đó hỏi mãi.
-//! - Mỗi câu hỏi xét lại tài khoản còn dùng được không và quyền xem hiện tại. Không trả lời trong nhóm.
+//! - Mỗi câu hỏi xét lại tài khoản còn dùng được không và quyền xem hiện tại. Trong nhóm: `nhom.rs`.
 //! Token nằm trong địa chỉ gọi Zalo: lỗi của reqwest phải bỏ địa chỉ trước khi ghi log.
 
 pub mod bao_cao;
 mod hoi;
+pub mod nhom;
 #[cfg(test)]
 mod pg_tests;
 mod tra_loi;
@@ -92,7 +93,7 @@ pub async fn xem(p: &PgPool) -> Result<ZaloCaiDat, String> {
     )
     .fetch_all(p);
     let tai_khoan = sqlx::query_as::<_, (Uuid, String)>("SELECT id, full_name FROM users WHERE is_active AND deleted_at IS NULL ORDER BY full_name, id").fetch_all(p);
-    let (bot, nguoi, tai_khoan, bao_cao) = futures_util::try_join!(bot, nguoi, tai_khoan, bao_cao::doc(p)).map_err(loi_db)?;
+    let (bot, nguoi, tai_khoan, bao_cao, nhom) = futures_util::try_join!(bot, nguoi, tai_khoan, bao_cao::doc(p), nhom::doc(p)).map_err(loi_db)?;
     let co_bot = bot.is_some();
     let (ten, dia_chi, loi) = bot.unwrap_or_default();
     Ok(ZaloCaiDat {
@@ -106,6 +107,7 @@ pub async fn xem(p: &PgPool) -> Result<ZaloCaiDat, String> {
             .collect(),
         tai_khoan: tai_khoan.into_iter().map(|(id, ten)| (id.to_string(), ten)).collect(),
         bao_cao,
+        nhom,
     })
 }
 
@@ -196,17 +198,18 @@ struct Tin {
     zalo_id: String,
     ten: String,
     chat: String,
+    nhom: bool,
     /// `None` = ảnh, nhãn dán...
     chu: Option<String>,
     ma_tin: String,
 }
 
-/// `None` = không phải tin nhắn riêng của một người.
+/// `None` = không phải tin nhắn của một người.
 fn doc_tin(v: &Value) -> Option<Tin> {
     let v = if v["event_name"].is_string() { v } else { &v["result"] };
     let m = &v["message"];
     let chu = |v: &Value, dai: usize| v.as_str().map(|s| s.chars().take(dai).collect::<String>()).filter(|s| !s.is_empty());
-    if !v["event_name"].as_str()?.starts_with("message.") || m["chat"]["chat_type"].as_str().is_some_and(|t| t.eq_ignore_ascii_case("group")) {
+    if !v["event_name"].as_str()?.starts_with("message.") {
         return None;
     }
     let ai = &m["from"];
@@ -214,6 +217,7 @@ fn doc_tin(v: &Value) -> Option<Tin> {
         zalo_id: chu(&ai["id"], 100)?,
         ten: chu(&ai["display_name"], 100).or_else(|| chu(&ai["name"], 100)).unwrap_or_default(),
         chat: chu(&m["chat"]["id"], 100)?,
+        nhom: m["chat"]["chat_type"].as_str().is_some_and(|t| t.eq_ignore_ascii_case("group")),
         chu: chu(&m["text"], 300),
         ma_tin: chu(&m["message_id"], 100).unwrap_or_default(),
     })
@@ -277,14 +281,21 @@ async fn xu_ly(p: &PgPool, t: Tin) {
     }
 }
 
+fn ma_moi() -> String {
+    format!("{:04}", u32::from_le_bytes(random_bytes()) % 10_000)
+}
+
 async fn cau_tra_loi(p: &PgPool, t: &Tin) -> Result<Option<(String, String)>, sqlx::Error> {
+    if t.nhom {
+        let Some((token, ten)) = sqlx::query_as::<_, (String, String)>("SELECT token, ten FROM zalo_bot").fetch_optional(p).await? else { return Ok(None) };
+        return Ok(nhom::cau_tra_loi(p, t, &ten).await?.map(|c| (token, c)));
+    }
     let (bot, nguoi) = futures_util::try_join!(
         sqlx::query_scalar::<_, String>("SELECT token FROM zalo_bot").fetch_optional(p),
         sqlx::query_scalar::<_, Option<Uuid>>("SELECT user_id FROM zalo_nguoi WHERE zalo_id = $1").bind(&t.zalo_id).fetch_optional(p),
     )?;
     let Some(token) = bot else { return Ok(None) };
     let Some(user_id) = nguoi.flatten() else {
-        let ma = format!("{:04}", u32::from_le_bytes(random_bytes()) % 10_000);
         // Người chờ đã đầy thì thôi nhận người mới; mỗi người chỉ được trả lời lại sau `TRA_LAI` phút
         let ma: Option<String> = sqlx::query_scalar(
             "INSERT INTO zalo_nguoi (zalo_id, ten, ma, chat, tra_luc) SELECT $1, $2, $3, $6, now() \
@@ -294,7 +305,7 @@ async fn cau_tra_loi(p: &PgPool, t: &Tin) -> Result<Option<(String, String)>, sq
         )
         .bind(&t.zalo_id)
         .bind(&t.ten)
-        .bind(ma)
+        .bind(ma_moi())
         .bind(CHO_TOI_DA)
         .bind(TRA_LAI)
         .bind(&t.chat)

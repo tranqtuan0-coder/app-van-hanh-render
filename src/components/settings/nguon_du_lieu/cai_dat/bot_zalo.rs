@@ -4,6 +4,7 @@ use leptos::prelude::*;
 
 use super::bao_cao_zalo::BaoCaoTuGui;
 use super::chung::FGCtx;
+use super::nhom_zalo::NhomZalo;
 use crate::api::zalo::{zalo_bo, zalo_luu, zalo_them, zalo_xoa, ZaloCaiDat, ZaloNguoi};
 use crate::components::equipment_table::TableSkeleton;
 use crate::components::toast::Toasts;
@@ -15,6 +16,7 @@ const BUOC: &[&str] = &[
     "Chép Bot Token Zalo đã gửi lúc tạo bot, dán vào ô trên, bấm Lưu. Token như mật khẩu, đừng gửi cho ai.",
     "Mỗi người mở bot trên Zalo và nhắn một tin bất kỳ. Bot trả lời một mã 4 số.",
     "Người đó hiện ở danh sách Chờ thêm. Đối chiếu mã, chọn tài khoản app, bấm Thêm. Mỗi người chỉ làm một lần.",
+    "Đưa bot vào nhóm: trong Zalo Bot Creator chọn bot, Mời Bot vào nhóm, trưởng nhóm bấm link rồi xác nhận. Trong nhóm gõ @ chọn tên bot, gửi một tin; bot báo mã và nhóm hiện ở phần Nhóm.",
 ];
 
 /// Việc cần hỏi lại trước khi làm.
@@ -34,6 +36,7 @@ pub(super) fn BotZalo() -> impl IntoView {
     // Giữ danh sách đang mở sau mỗi lần đổi
     let mo = RwSignal::new(false);
     let mo_bc = RwSignal::new(false);
+    let mo_nhom = RwSignal::new(false);
     let xong = move |r: Result<(), ServerFnError>, cau: &str| {
         match r {
             Ok(()) => toasts.push(true, cau),
@@ -103,6 +106,7 @@ pub(super) fn BotZalo() -> impl IntoView {
                             <ol class="mb-0 mt-2 flex list-decimal flex-col gap-1.5 pl-5">{BUOC.iter().map(|b| view! { <li>{*b}</li> }).collect_view()}</ol>
                         </details>
                         {(c.co_bot || !c.bao_cao.is_empty()).then(|| view! { <BaoCaoTuGui c=c.clone() mo=mo_bc /> })}
+                        {(c.co_bot || !c.nhom.is_empty()).then(|| view! { <NhomZalo c=c.clone() mo=mo_nhom /> })}
                         {(c.co_bot || !c.nguoi.is_empty()).then(|| view! {
                             <Nguoi c=c mo them bo=Callback::new(move |(z, ten)| hoi.set(Some(Hoi::BoNguoi(z, ten)))) tai=Callback::new(move |()| d.refetch()) />
                         })}
