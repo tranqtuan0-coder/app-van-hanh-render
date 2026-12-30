@@ -452,7 +452,8 @@ pub fn khoa_nhap(l: &Luot, dem: &mut HashMap<String, usize>) -> String {
 
 /// Xem trước hoặc ghi, trong một giao dịch.
 pub async fn chay(pool: &PgPool, mut b: Bang, cung: &[String], ghi: bool) -> Result<KetQuaDoc, sqlx::Error> {
-    let mut tx = pool.begin().await?;
+    let mut c = nhieu_bang::ket_noi_rieng(pool).await?;
+    let mut tx = sqlx::Connection::begin(&mut *c).await?;
     if ghi {
         sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('vat_tu_ma', 0))").execute(&mut *tx).await?;
     }

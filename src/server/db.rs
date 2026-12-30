@@ -57,8 +57,6 @@ pub fn tuy_chon(toi_da: u32) -> PgPoolOptions {
         // sqlx tự ping lúc trả kết nối nhưng không giới hạn giờ: kết nối chết giữ chỗ trong pool tới khi hệ điều hành bỏ cuộc.
         // Chỉ kiểm thêm trong lúc mạng vừa có chuyện, bình thường không tốn thêm vòng đi về nào
         .after_release(|conn, _| {
-            // Kết nối giữ lại vùng đệm bằng lượt dữ liệu lớn nhất từng chuyển: không nhả thì mỗi lần đưa file lớn vào là bộ nhớ cộng dồn
-            sqlx::Connection::shrink_buffers(conn);
             Box::pin(async move {
                 if vua_dut(Duration::ZERO) {
                     con_song(conn).await?;

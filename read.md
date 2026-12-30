@@ -1457,5 +1457,6 @@ Ghi mọi lỗi từ lúc build đến lúc deploy tính năng. Quy tắc ghi: `
 
 - **Triệu chứng (đo 30/12/2026):** đưa file 100.000 dòng × 10 cột vào Vật tư 5 lần liên tiếp, máy chủ giữ 375, 570, 737, 818, 870 MB. Render gói miễn phí có 512 MB chung cho cả app.
 - **Nguyên nhân:** mỗi kết nối database giữ vùng đệm bằng lượt dữ liệu lớn nhất từng chuyển (sqlx không tự nhả), và bộ cấp phát bộ nhớ của Linux không trả lại phần đã dùng xong.
-- **Sửa:** `server/db.rs::tuy_chon` nhả vùng đệm khi trả kết nối (`shrink_buffers`); `Dockerfile` đặt `MALLOC_ARENA_MAX=2`, `MALLOC_TRIM_THRESHOLD_=131072`. Đo lại 5 lần: 259, 300, 300, 315, 315 MB, cao nhất 383 MB.
+- **Sửa:** chỗ chuyển cả bảng dùng kết nối riêng, xong thì đóng (`server/nhieu_bang.rs::ket_noi_rieng`); `Dockerfile` đặt `MALLOC_ARENA_MAX=1`, `MALLOC_TRIM_THRESHOLD_=131072`. Đo lại 5 lần: 240, 258, 262, 261, 261 MB, cao nhất 330 MB.
+- **Đã thử, không dùng:** `shrink_buffers` ở mọi kết nối (`db.rs`): tác động mọi trang trong khi chỉ chỗ đưa file lớn cần. Trang Cài đặt dữ liệu thỉnh thoảng mở lần đầu 7–8 giây trong trình duyệt thử, có hay không có dòng này đều gặp; máy chủ trả trang đó 1,2–2,5 giây (55 lượt), chưa rõ nguyên nhân phía trình duyệt.
 - **Quy tắc:** nâng mức dữ liệu thì đo bộ nhớ ít nhất 5 lượt liên tiếp trên cùng một máy chủ, không đo một lượt rồi kết luận.

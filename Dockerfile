@@ -48,7 +48,7 @@ COPY --from=builder /app/target/release/hash.txt /app/hash.txt
 COPY --from=builder /app/Cargo.toml /app/Cargo.toml
 
 # Trả lại bộ nhớ đã dùng xong cho máy: đưa file 100.000 dòng × 10 cột vào Vật tư, bộ nhớ không cộng dồn nữa (read.md L078)
-ENV MALLOC_ARENA_MAX=2 MALLOC_TRIM_THRESHOLD_=131072
+ENV MALLOC_ARENA_MAX=1 MALLOC_TRIM_THRESHOLD_=131072
 ENV LEPTOS_ENV=PROD \
     LEPTOS_OUTPUT_NAME=maintenance_dashboard \
     LEPTOS_SITE_ROOT=site \

@@ -238,6 +238,14 @@ pub async fn xem(pool: &PgPool, app: GoogleApp, nguoi: Uuid, links: &str, nhan: 
     ra
 }
 
+/// Kết nối riêng cho lượt chuyển cả bảng, dùng xong thì đóng. Kết nối giữ vùng đệm bằng lượt lớn nhất từng chuyển:
+/// trả về dùng chung thì mỗi lần đưa file lớn vào là bộ nhớ cộng dồn (read.md L078).
+pub async fn ket_noi_rieng(pool: &PgPool) -> Result<sqlx::pool::PoolConnection<sqlx::Postgres>, sqlx::Error> {
+    let mut c = pool.acquire().await?;
+    c.close_on_drop();
+    Ok(c)
+}
+
 /// Nội dung đủ của một tab: (tên file, lưới chữ).
 pub async fn doc(pool: &PgPool, app: GoogleApp, nguoi: Uuid, link: &str, tab: &str) -> Result<(String, Luoi), String> {
     if link.starts_with(DAU_TAM) {
@@ -246,7 +254,7 @@ pub async fn doc(pool: &PgPool, app: GoogleApp, nguoi: Uuid, link: &str, tab: &s
             .bind(id)
             .bind(nguoi)
             .bind(tab)
-            .fetch_optional(pool)
+            .fetch_optional(&mut *ket_noi_rieng(pool).await.map_err(he_thong)?)
             .await
             .map_err(he_thong)?;
         let (ten, l) = r.map(|(t, l)| (t, l.0)).ok_or("File này đã hết hạn giữ tạm. Chọn lại file.")?;
@@ -263,7 +271,8 @@ pub async fn doc(pool: &PgPool, app: GoogleApp, nguoi: Uuid, link: &str, tab: &s
 
 /// Giữ tạm một file, trả mã `tam:<id>`.
 pub async fn giu(pool: &PgPool, nguoi: Uuid, ten: &str, tab: &[(String, Luoi)]) -> Result<String, sqlx::Error> {
-    let mut tx = pool.begin().await?;
+    let mut c = ket_noi_rieng(pool).await?;
+    let mut tx = sqlx::Connection::begin(&mut *c).await?;
     sqlx::query("DELETE FROM bang_tam WHERE luc < now() - interval '6 hours' OR id IN (SELECT id FROM bang_tam WHERE nguoi_id = $1 ORDER BY luc DESC OFFSET $2)")
         .bind(nguoi)
         .bind(GIU_TOI_DA - 1)
