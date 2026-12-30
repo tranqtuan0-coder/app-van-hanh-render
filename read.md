@@ -1452,3 +1452,10 @@ Ghi mọi lỗi từ lúc build đến lúc deploy tính năng. Quy tắc ghi: `
 - **Nguyên nhân:** lấy một câu góp ý suy rộng ra toàn app, không đọc lại mục chốt trước khi viết.
 - **Cách sửa:** trả ba file về nguyên bản (chưa merge).
 - **Phòng lại:** bốn bước ở `docs/quy-trinh-repo.md` mục 5.4.
+
+### L078 — Đưa file lớn vào nhiều lần thì bộ nhớ cộng dồn
+
+- **Triệu chứng (đo 30/12/2026):** đưa file 100.000 dòng × 10 cột vào Vật tư 5 lần liên tiếp, máy chủ giữ 375, 570, 737, 818, 870 MB. Render gói miễn phí có 512 MB chung cho cả app.
+- **Nguyên nhân:** mỗi kết nối database giữ vùng đệm bằng lượt dữ liệu lớn nhất từng chuyển (sqlx không tự nhả), và bộ cấp phát bộ nhớ của Linux không trả lại phần đã dùng xong.
+- **Sửa:** `server/db.rs::tuy_chon` nhả vùng đệm khi trả kết nối (`shrink_buffers`); `Dockerfile` đặt `MALLOC_ARENA_MAX=2`, `MALLOC_TRIM_THRESHOLD_=131072`. Đo lại 5 lần: 259, 300, 300, 315, 315 MB, cao nhất 383 MB.
+- **Quy tắc:** nâng mức dữ liệu thì đo bộ nhớ ít nhất 5 lượt liên tiếp trên cùng một máy chủ, không đo một lượt rồi kết luận.
