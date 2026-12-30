@@ -180,6 +180,7 @@ pub fn TuSheet(on_dong: Callback<()>, on_doi: Callback<()>) -> impl IntoView {
                 {ket_qua}
                 <CauLoi loi />
                 <DialogActions>
+                    <Show when=move || !n.ban.get() && n.so_chon() == 0 && n.tep.with(|t| !t.is_empty())><span class="self-center text-[0.8125rem] text-ui-muted">"Tick tab cần lấy"</span></Show>
                     <button type="button" class=NUT_PHU on:click=move |_| on_dong.run(())>"Đóng"</button>
                     {move || if ghi_duoc() {
                         view! { <button type="button" data-main="" class=NUT_CHINH disabled=move || ban.get() data-testid="sheet-ghi" on:click=move |_| chay(true)>{move || if ban.get() { "Đang đưa vào…" } else { "Đưa vào app" }}</button> }.into_any()

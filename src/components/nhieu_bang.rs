@@ -181,7 +181,7 @@ pub fn ChonNhieuBang(
                         } />
                     <span class="min-w-0 [overflow-wrap:anywhere]">
                         <b class=if hong { "font-medium text-ui-muted" } else { "font-semibold text-ui-ink" }>{t.ten}</b>
-                        <span class="block text-xs text-ui-muted">{if hong { t.loi } else { t.kieu }}</span>
+                        <span class=format!("block text-xs {}", if hong { "font-semibold text-ui-late-ink" } else { "text-ui-muted" })>{if hong { format!("Không chọn được: {}", t.loi) } else { t.kieu }}</span>
                     </span>
                 </label>
                 {move || kem.filter(|_| co.get()).map(|k| k.run(chon.get_value()))}
@@ -194,7 +194,7 @@ pub fn ChonNhieuBang(
     let mot_tep = move |f: TepXem| {
         let (l1, l2) = (f.link.clone(), f.link.clone());
         let duoc: Vec<Khoa> = f.tab.iter().filter(|t| t.loi.is_empty()).map(|t| (f.link.clone(), t.ten.clone())).collect();
-        let (nhieu, so) = (duoc.len() > 1, f.tab.len());
+        let (nhieu, so, so_hong) = (duoc.len() > 1, f.tab.len(), f.tab.len() - duoc.len());
         let duoc = StoredValue::new(duoc);
         let het = Memo::new(move |_| duoc.with_value(|d| n.chon.with(|c| d.iter().all(|k| c.contains(k)))));
         let loi_tep = f.loi.clone();
@@ -204,7 +204,7 @@ pub fn ChonNhieuBang(
                 <div class="flex flex-wrap items-center gap-2 pb-1.5">
                     <span class="rounded-md bg-ui-chip px-2 py-0.5 text-xs font-semibold text-ui-ink-2">{if f.la_file() { "File" } else { "Google Sheet" }}</span>
                     <b class="min-w-0 flex-1 text-sm text-ui-ink [overflow-wrap:anywhere]">{f.ten}</b>
-                    {(so > 0).then(|| view! { <span class="text-xs text-ui-muted">{format!("{so} tab")}</span> })}
+                    {(so > 0).then(|| view! { <span class="text-xs text-ui-muted">{if so_hong > 0 { format!("{so} tab, {so_hong} tab không chọn được") } else { format!("{so} tab") }}</span> })}
                     {nhieu.then(|| view! { <button type="button" class=NHO disabled=move || ban.get() data-testid="tick-het" on:click=move |_| {
                         let bat = !het.get_untracked();
                         n.chon.update(|c| { c.retain(|k| k.0 != l1); if bat { c.extend(duoc.get_value()); } });

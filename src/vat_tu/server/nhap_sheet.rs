@@ -27,7 +27,6 @@ use crate::server::sheets::GoogleApp;
 use crate::vat_tu::api::{HaiTen, KetQuaDoc, TabVao, LOAI, TINH_TRANG};
 use crate::vat_tu::logic::{doc_so, gon};
 
-const DONG_TOI_DA: usize = 20_000;
 const TAB_TOI_DA: usize = 30;
 const KHOA: GoogleApp = GoogleApp::VatTu;
 
@@ -236,11 +235,18 @@ pub fn nhan_tab(tab: &str, luoi: &[Vec<String>]) -> TabXem {
     }
 }
 
+const CHUA_CO_DONG: &str = "Bảng này chưa có dòng nào.";
+
+/// Tab chỉ có hàng tiêu đề, chọn chung với tab khác: ghi vào danh sách bỏ qua kèm lý do, các tab còn lại vẫn đưa vào được.
+fn bo_tab_trong(tab: &str, hang: usize, loi: &str, so_tab: usize) -> Option<Bang> {
+    (so_tab > 1 && loi == CHUA_CO_DONG).then(|| Bang { bo: vec![(tab.to_string(), hang.max(1), loi.to_string())], ..Default::default() })
+}
+
 /// Đọc lưới chữ của một tab. `loai`: loại của vật tư mới. `Err` = câu báo.
 pub fn phan_tich(tab: &str, loai: &str, luoi: &[Vec<String>], hom_nay: chrono::NaiveDate) -> Result<Bang, String> {
     let (dau, c, kieu) = kieu_bang(tab, luoi)?;
-    if luoi.len() - dau > DONG_TOI_DA {
-        return Err(format!("Bảng quá lớn (hơn {DONG_TOI_DA} dòng)."));
+    if let Some(m) = nhieu_bang::qua_muc(nhieu_bang::co(luoi)) {
+        return Err(m);
     }
     let (danh_muc, kiem_ke) = (kieu == "Danh mục", kieu == "Kiểm kê");
     let mut b = Bang::default();
@@ -324,7 +330,7 @@ pub fn phan_tich(tab: &str, loai: &str, luoi: &[Vec<String>], hom_nay: chrono::N
         }
     }
     if b.muc.is_empty() && b.luot.is_empty() && b.bo.is_empty() {
-        return Err("Bảng này chưa có dòng nào.".into());
+        return Err(CHUA_CO_DONG.into());
     }
     Ok(b)
 }
@@ -601,7 +607,10 @@ pub async fn doc(user: &AuthUser, chon: &[TabVao], cung: &[String], ghi: bool) -
                 b.luot.iter_mut().for_each(|x| x.tab = ten.clone());
                 ds.push(b);
             }
-            Err(e) => return hong(format!("Tab {ten}: {e}")),
+            Err(e) => match bo_tab_trong(&ten, *hang as usize, &e, chon.len()) {
+                Some(b) => ds.push(b),
+                None => return hong(format!("Tab {ten}: {e}")),
+            },
         }
         cac_ten.push(ten);
     }
@@ -643,6 +652,16 @@ mod tests {
         let l = crate::server::ghep_cot::ap(luoi(&[&["Mã hàng", "Tên", "Số lượng", "Ngày", "Kho"], &["A1", "Bơm", "3", "01/12/2026", "B1"]]), VAT_TU, 1, &ghep).unwrap();
         let b = phan_tich("Sheet1", "VT", &l, nay()).unwrap();
         assert_eq!((b.luot.len(), b.luot[0].viec, b.luot[0].so), (1, "KIEM", 3.0));
+    }
+
+    /// Một tab rỗng không được chặn các tab tốt đã tick chung.
+    #[test]
+    fn tab_rong_khong_chan_tab_khac() {
+        let loi = phan_tich("Trống", "VT", &luoi(&[&["ID HANG", "TÊN VẬT TƯ"]]), nay()).unwrap_err();
+        let b = gop(vec![bo_tab_trong("Trống", 1, &loi, 2).unwrap(), phan_tich("DM", "VT", &luoi(&[&["ID HANG", "TÊN VẬT TƯ"], &["A1", "Ổ cắm"]]), nay()).unwrap()]);
+        assert_eq!((b.muc.len(), b.bo), (1, vec![("Trống".to_string(), 1, CHUA_CO_DONG.to_string())]));
+        assert!(bo_tab_trong("Trống", 1, &loi, 1).is_none(), "chọn mỗi tab đó thì báo lỗi");
+        assert!(bo_tab_trong("DM", 1, "Chọn cột cho Mã vật tư", 2).is_none(), "lỗi khác vẫn phải sửa");
     }
 
     #[test]

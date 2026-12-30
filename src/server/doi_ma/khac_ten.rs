@@ -132,7 +132,7 @@ async fn doc(main: &PgPool) -> Result<Bo, sqlx::Error> {
     let cho = cac(Noi::SuaChua, sua).chain(cac(Noi::MaQr, qr)).chain(cac(Noi::DuLieuChung, muc)).collect();
     Ok(Bo {
         an: ds.iter().filter(|d| d.3).map(|d| d.1.to_uppercase()).collect(),
-        ds: ds.into_iter().filter(|d| !d.3).map(|(id, ma, ten, _)| Tb { id, ma, ten, nhom: String::new(), vi_tri: String::new() }).collect(),
+        ds: ds.into_iter().filter(|d| !d.3).map(|(id, ma, ten, _)| Tb { id, ma, ten, nhom: String::new(), loai: String::new(), vi_tri: String::new() }).collect(),
         bang,
         cho,
         nhan: nhan.into_iter().map(|(t, ma_khac, ten)| KhoaKhac { thiet_bi: t.to_string(), ma_khac, ten }).collect(),
@@ -351,7 +351,7 @@ mod tests {
 
     #[test]
     fn gom_dung_cho_khac() {
-        let tb = |n: u8, ma: &str, ten: &str| Tb { id: Uuid::from_bytes([n; 16]), ma: ma.into(), ten: ten.into(), nhom: String::new(), vi_tri: String::new() };
+        let tb = |n: u8, ma: &str, ten: &str| Tb { id: Uuid::from_bytes([n; 16]), ma: ma.into(), ten: ten.into(), nhom: String::new(), loai: String::new(), vi_tri: String::new() };
         let ds = [tb(1, "B1", "Bơm nước"), tb(2, "A2", "Quạt"), tb(3, "A3", "Loa"), tb(4, "A4", "Loa")];
         let bang = BangMa::thu(&[("A1", "B1", "A1"), ("B1", "B1", "A1")]);
         let c = |noi, ma: &str, ten: &str| Cho { noi, id: Uuid::nil(), nguon: Uuid::nil(), ma: ma.into(), ten: ten.into() };

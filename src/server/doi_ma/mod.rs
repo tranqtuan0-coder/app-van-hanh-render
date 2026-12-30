@@ -4,6 +4,7 @@
 //! - `kiem`: luật kiểm tra và gợi ý, không đụng database.
 //! - `chay`: xem trước, đổi, làm tiếp, trả lại như cũ, lịch sử.
 //! - `khac_ten`: cùng thiết bị mà tên, ID ghi khác nhau: báo, đổi đồng loạt, chấp nhận.
+//! - `thieu`: dòng trên Google Sheet chưa vào app (trống ID, trùng ID…): liệt kê, ghi ID vào đúng ô rồi đồng bộ.
 //! - `tep`: nhận file Excel, trả file tải về.
 //!
 //! ID cũ được nhớ ở `ma_thiet_bi` (khối nền), nơi đồng bộ Sheet, quét QR, tìm kiếm cùng đọc.
@@ -13,5 +14,6 @@ pub mod khac_ten;
 pub mod kiem;
 pub mod soan;
 pub mod tep;
+pub mod thieu;
 #[cfg(test)]
 mod pg_tests;

@@ -1436,3 +1436,19 @@ Ghi mọi lỗi từ lúc build đến lúc deploy tính năng. Quy tắc ghi: `
 - **Đã thử sai:** đưa Resource từ thân mục lên `CaiDatPanel`: vẫn hỏng vì cả khung bị dựng lại.
 - **Cách sửa:** `FGCtx` tạo ở `DataSourcesPanel`, chỉ đọc khi đang ở ô Kết nối.
 - **Phòng lại:** Resource của trang Cài đặt dữ liệu tạo ở `DataSourcesPanel`. Thêm mục mới thì mở thẳng `?muc=<chữ>` để thử.
+
+### L076 — Danh sách thiết bị thiếu dòng mà không ai biết; nút đổi ID mờ mà không nói vì sao
+
+- **Ngày ghi:** 30/12/2026. Người dùng báo: "tổng tôi có là 1089 thiết bị. lấy chỉ được 995 thiết bị, không có chõ nào để sửa hay kiểm tra"; "nút xem trước và đổi cũng không hiện sáng"; "sao không làm ngay từ đầu đi. đợi lỗi rồi mới làm".
+- **Triệu chứng:** đồng bộ báo xong nhưng app ít hơn Sheet; nút Xem trước và đổi mờ.
+- **Nguyên nhân:** dòng trùng ID không được nhận (luật 3a) nhưng chỉ ghi là "cảnh báo", không cộng vào số dòng bị bỏ. Ở trang Đổi ID, một dòng lỗi khóa cả bảng; chữ ghi chú ở cột ID mới được nhận làm ID nên sinh hàng loạt "Trùng ID mới". Lúc viết chỉ thử bằng dữ liệu sạch.
+- **Cách sửa:** trùng ID là lỗi; khung "Google Sheet và app có khớp không" liệt kê từng dòng, sửa ID tại chỗ; đổi các dòng đúng, dòng lỗi nằm lại; chữ ghi chú không nhận làm ID.
+- **Phòng lại:** quy tắc "Nút đang mờ" ở `docs/quy-trinh-repo.md` mục 5.4. Tính năng nhận dữ liệu phải thử với dòng trống, trùng, chữ lạ, và so số dòng vào với số dòng ra.
+
+### L077 — Sửa một tool lại đi sửa sang chỗ khác
+
+- **Ngày ghi:** 30/12/2026. Người dùng: "Tool nào chưa hoàn thiện sửa tool đó. Không viết tràn lan qua chỗ khác"; "Tại sao tự ý làm. Câu tôi yêu cầu trước khi viết code đâu."
+- **Triệu chứng:** người dùng báo nút mờ ở Đổi ID; Claude thêm câu báo vào cả cài đặt Hồ sơ, Sửa chữa, cửa sổ thêm nguồn.
+- **Nguyên nhân:** lấy một câu góp ý suy rộng ra toàn app, không đọc lại mục chốt trước khi viết.
+- **Cách sửa:** trả ba file về nguyên bản (chưa merge).
+- **Phòng lại:** bốn bước ở `docs/quy-trinh-repo.md` mục 5.4.

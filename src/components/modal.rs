@@ -19,13 +19,13 @@ pub fn Modal(
         <div class="fixed inset-0 z-[60] flex items-center justify-center p-4" role="dialog" aria-modal="true">
             // Lớp nền: bấm vào để đóng
             <div class="absolute inset-0 bg-slate-950/70 backdrop-blur-sm" on:click=move |_| on_close.run(())></div>
-            <div class=format!("relative max-h-[calc(100dvh-2rem)] w-full {width} animate-fade-up overflow-y-auto rounded-3xl border border-white/10 bg-slate-900 p-6 shadow-2xl")>
-                <div class="mb-5 flex items-start justify-between gap-4">
+            <div class=format!("relative max-h-[calc(100dvh-2rem)] w-full {width} scroll-pt-20 animate-fade-up overflow-y-auto rounded-3xl border border-white/10 bg-slate-900 px-6 pb-6 shadow-2xl")>
+                <div class="sticky top-0 z-20 -mx-6 mb-5 flex items-start justify-between gap-4 bg-slate-900 px-6 pb-3 pt-6">
                     <h2 class="text-lg font-semibold text-white">{title}</h2>
                     <button
                         type="button"
                         aria-label="Đóng"
-                        class="rounded-full p-1.5 text-slate-400 transition hover:bg-white/10 hover:text-white"
+                        class="shrink-0 rounded-lg border border-white/20 bg-white/10 p-1.5 text-white transition hover:border-rose-400 hover:text-rose-300"
                         on:click=move |_| on_close.run(())
                     >
                         <Icon kind=IconKind::Close class="size-5" />

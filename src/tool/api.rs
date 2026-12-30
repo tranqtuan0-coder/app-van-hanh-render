@@ -501,7 +501,7 @@ pub async fn tool_ca_tra_lai(id: String, van_tra: bool) -> Result<KetQua, Server
 use crate::server::doi_ma as dm;
 #[cfg(feature = "ssr")]
 use super::kieu_doi_ma::{KEM_COT, KEM_DOAN};
-use super::kieu_doi_ma::{CotDoi, DongLan, LanDoi, LocDoi, TrangDoi, XemDoi};
+use super::kieu_doi_ma::{CotDoi, DongLan, DongThieu, TrangThieu, LanDoi, LocDoi, TrangDoi, XemDoi};
 
 #[server(prefix = "/api/tool")]
 pub async fn tool_dm_trang(loc: LocDoi) -> Result<TrangDoi, ServerFnError> {
@@ -591,6 +591,20 @@ pub async fn tool_dm_tu_sheet(id: String, ma_cu: String) -> Result<KetQua, Serve
         Ok(KetQua { ok: true, message: if them { format!("Đã thêm thiết bị {ma_moi}.") } else { format!("Đã ghi nhận {ma_moi} là thiết bị mới, lượt đồng bộ tới sẽ thêm.") }, ..Default::default() })
     })
     .await
+}
+
+/// Mở Google Sheet, so với app: dòng nào chưa nhận, vì sao; thiết bị nào chỉ có trong app.
+#[server(prefix = "/api/tool", output = leptos::server_fn::codec::Json)]
+pub async fn tool_dm_thieu(dau: String) -> Result<TrangThieu, ServerFnError> {
+    let me = crate::api::auth::require_editor().await?;
+    dm::thieu::xem(pool(), me.id, &dau).await.map_err(loi_db)
+}
+
+/// Ghi ID vào ô ID của các dòng đã xem rồi đồng bộ. Chạy trong tác vụ riêng: người dùng đóng trang thì vẫn ghi cho xong.
+#[server(prefix = "/api/tool", input = leptos::server_fn::codec::Json)]
+pub async fn tool_dm_thieu_ghi(ds: Vec<DongThieu>) -> Result<KetQua, ServerFnError> {
+    let me = crate::api::auth::require_admin().await?;
+    crate::api::du_lieu_chung::chay_het(async move { dm::thieu::ghi(pool(), &me, ds).await }).await
 }
 
 #[server(prefix = "/api/tool")]

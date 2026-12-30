@@ -22,7 +22,7 @@ use crate::state::UserContext;
 const XUAT: &str = "/tool/doi-ma/xuat";
 const O_DAU_MA: &str = "h-9 w-28 rounded-lg border border-ui-line-strong bg-ui-surface px-2.5 font-mono text-sm uppercase text-ui-ink";
 const LAN_MOI_TRANG: i64 = 20;
-const XEM: [(&str, &str); 4] = [("", "Tất cả"), ("doi", "Có thay đổi"), ("loi", "Lỗi"), ("nhac", "Cần xem")];
+const XEM: [(&str, &str); 3] = [("", "Tất cả"), ("doi", "Có thay đổi"), ("loi", "Lỗi")];
 
 #[derive(Clone, Copy)]
 struct Ctx {
@@ -106,13 +106,15 @@ pub fn DoiMaPage() -> impl IntoView {
                     <BoLoc ctx=ctx />
                     <BangSoan ctx=ctx />
                     <div class="flex flex-wrap items-center justify-end gap-2">
-                        <Show when=move || ctx.dem(|t| t.so_loi).gt(&0)><span class=format!("{NHAN} {DO}")>{move || format!("{} dòng lỗi", ctx.dem(|t| t.so_loi))}</span></Show>
+                        <Show when=move || ctx.dem(|t| t.so_loi).gt(&0)><button type="button" class=format!("{NHAN} {DO} cursor-pointer") data-testid="toi-dong-loi" on:click=move |_| ctx.loc.update(|l| (l.xem, l.trang) = ("loi".into(), 1))>{move || format!("{} dòng lỗi chưa đổi, xem và sửa", ctx.dem(|t| t.so_loi))}</button></Show>
+                        <Show when=move || admin.get() && ctx.bang.with(|b| matches!(b, Some(Ok(t)) if t.so_doi == 0))><span class="text-[0.8125rem] text-ui-muted">"Chưa có ID hoặc tên mới nào"</span></Show>
                         <Show when=move || !admin.get()><span class="text-[0.8125rem] text-ui-muted">"Admin bấm đổi"</span></Show>
-                        <button type="button" class=NUT_CHINH data-testid="nut-xem-truoc" disabled=move || !admin.get() || ctx.dem(|t| t.so_doi) == 0 || (ctx.dem(|t| t.so_loi) > 0) on:click=move |_| hoi_doi.set(true)>
-                            {move || match ctx.dem(|t| t.so_doi) { 0 => "Xem trước và đổi".to_string(), n => format!("Xem trước và đổi {n} thiết bị") }}
+                        <button type="button" class=NUT_CHINH data-testid="nut-xem-truoc" disabled=move || !admin.get() || ctx.dem(|t| t.so_doi - t.so_loi) == 0 on:click=move |_| hoi_doi.set(true)>
+                            {move || match ctx.dem(|t| t.so_doi - t.so_loi) { 0 => "Xem trước và đổi".to_string(), n => format!("Xem trước và đổi {n} thiết bị") }}
                         </button>
                     </div>
                 </section>
+                <super::thieu::Thieu so=Signal::derive(move || ctx.bang.with(|b| match b { Some(Ok(t)) => t.thieu, _ => 0 })) dau=dau_ma admin=admin xong=Callback::new(move |k| ctx.xong(k)) />
                 <super::khac_ten::KhacTen moi=ctx.moi admin=admin xong=Callback::new(move |k| ctx.xong(k)) />
                 <LichSu ctx=ctx admin=admin />
             </div>
@@ -129,8 +131,15 @@ pub fn DoiMaPage() -> impl IntoView {
 #[component]
 fn BoLoc(ctx: Ctx) -> impl IntoView {
     let loc = ctx.loc;
-    let nhom = Memo::new(move |_| ctx.bang.with(|b| match b { Some(Ok(t)) => t.nhom.clone(), _ => vec![] }));
-    let so = move |k: &str| match k { "" => ctx.dem(|t| t.tat_ca), "doi" => ctx.dem(|t| t.so_doi), "loi" => ctx.dem(|t| t.so_loi), _ => ctx.dem(|t| t.so_nhac) };
+    // Ô lọc: (khóa tên cột trong file, tên gốc, nhãn "tất cả", các mục, chỗ giữ giá trị). Cột đang lọc được ghép vào ID gợi ý.
+    type Cua = fn(&mut LocDoi) -> &mut String;
+    type Muc = fn(&TrangDoi) -> &Vec<String>;
+    let o_loc: [(&'static str, &'static str, &'static str, Muc, Cua); 3] = [
+        (crate::giao_dien::NHOM, "Nhóm thiết bị", "Mọi nhóm", |t| &t.nhom, |l| &mut l.nhom),
+        (crate::giao_dien::LOAI, "Loại", "Mọi loại", |t| &t.loai, |l| &mut l.loai),
+        (crate::giao_dien::VI_TRI, "Vị trí", "Mọi vị trí", |t| &t.vi_tri, |l| &mut l.vi_tri),
+    ];
+    let so = move |k: &str| match k { "" => ctx.dem(|t| t.tat_ca), "doi" => ctx.dem(|t| t.so_doi), _ => ctx.dem(|t| t.so_loi) };
     view! {
         <div class="flex flex-wrap items-center gap-1.5">
             {XEM.map(|(k, ten)| view! {
@@ -140,11 +149,26 @@ fn BoLoc(ctx: Ctx) -> impl IntoView {
                 </button>
             }).collect_view()}
             <input type="search" class=O_NHAP placeholder="Tìm ID, tên, vị trí" aria-label="Tìm" on:change=move |ev| loc.update(|l| (l.tim, l.trang) = (event_target_value(&ev), 1)) />
-            <select class=CHON aria-label=crate::giao_dien::ten_cot(crate::giao_dien::NHOM, "Nhóm thiết bị") on:change=move |ev| loc.update(|l| (l.nhom, l.trang) = (event_target_value(&ev), 1))>
-                <option value="">{crate::giao_dien::tat_ca(crate::giao_dien::NHOM, "Mọi nhóm")}</option>
-                {move || nhom.get().into_iter().map(|n| { let c = loc.with_untracked(|l| l.nhom == n); view! { <option value=n.clone() selected=c>{n.clone()}</option> } }).collect_view()}
-            </select>
+            {o_loc.map(|(cot, goc, het, muc, cua)| {
+                let ds = Memo::new(move |_| ctx.bang.with(|b| match b { Some(Ok(t)) => muc(t).clone(), _ => vec![] }));
+                let dang = move || loc.with(|l| cua(&mut l.clone()).clone());
+                view! {
+                    <select class=format!("{CHON} max-w-56") aria-label=crate::giao_dien::ten_cot(cot, goc) on:change=move |ev| loc.update(|l| { *cua(l) = event_target_value(&ev); l.trang = 1; })>
+                        <option value="">{crate::giao_dien::tat_ca(cot, het)}</option>
+                        {move || ds.get().into_iter().map(|n| { let c = untrack(dang) == n; view! { <option value=n.clone() selected=c>{n.clone()}</option> } }).collect_view()}
+                    </select>
+                }
+            }).collect_view()}
         </div>
+    }
+}
+
+/// Ô có chữ mới: nền xanh là sẽ áp dụng, viền đỏ là đang lỗi nên chưa đổi.
+fn mau_moi(trong: bool, dung: bool) -> &'static str {
+    match (trong, dung) {
+        (true, _) => "",
+        (_, true) => "!bg-ui-count-1-bg font-semibold",
+        _ => "!border-ui-count-3-ink",
     }
 }
 
@@ -164,24 +188,20 @@ fn BangSoan(ctx: Ctx) -> impl IntoView {
         2 => view! { <p class="m-0 py-4 text-center text-sm text-ui-muted">"Không có thiết bị nào."</p> }.into_any(),
         _ => view! {
             <div class="bang-cuon overflow-x-auto"><table class=BANG data-testid="bang-doi-ma">
-                {dau_bang(&["ID đang dùng", "Tên đang dùng", "ID mới", "Tên mới", ""])}
+                {dau_bang(&["ID đang dùng", "Tên đang dùng", "ID mới (sẽ áp dụng)", "Tên mới (sẽ áp dụng)", ""])}
                 <tbody><For each=move || khoa.get() key=|id| id.clone() children=move |id| {
                     let k = id.clone();
                     let d = Memo::new(move |truoc: Option<&DongDoi>| ctx.bang.with(|b| match b { Some(Ok(t)) => t.dong.iter().find(|x| x.id == k).cloned(), _ => None }).or_else(|| truoc.cloned()).unwrap_or_default());
                     let id = StoredValue::new(id);
                     let khong_doi = d.get_untracked();
                     view! { <tr>
-                        <td class=format!("{TD} whitespace-nowrap font-mono")>{move || d.with(|d| d.ma.clone())}</td>
-                        <td class=TD><div>{khong_doi.ten.clone()}</div><div class="text-xs text-ui-muted">{[khong_doi.nhom.clone(), khong_doi.vi_tri.clone()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ")}</div></td>
-                        <td class=TD><input type="text" maxlength="32" class=format!("{O_NHAP} w-48 font-mono uppercase placeholder:font-sans placeholder:normal-case") aria-label=format!("ID mới của {}", khong_doi.ma) placeholder="Giữ nguyên"
+                        <td class=move || format!("{TD} whitespace-nowrap font-mono {}", if d.with(|d| d.ma_moi.is_empty()) { "" } else { "text-ui-muted line-through" })>{move || d.with(|d| d.ma.clone())}</td>
+                        <td class=TD><div class=move || if d.with(|d| d.ten_moi.is_empty()) { "" } else { "text-ui-muted line-through" }>{khong_doi.ten.clone()}</div><div class="text-xs text-ui-muted">{[khong_doi.nhom.clone(), khong_doi.vi_tri.clone()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ")}</div></td>
+                        <td class=TD><input type="text" maxlength="32" class=move || format!("{O_NHAP} {} w-48 font-mono uppercase placeholder:font-sans placeholder:normal-case", mau_moi(d.with(|d| d.ma_moi.is_empty()), d.with(|d| d.loi.is_empty()))) aria-label=format!("ID mới của {}", khong_doi.ma) placeholder="Giữ nguyên"
                             prop:value=move || d.with(|d| d.ma_moi.clone()) on:change=move |ev| { sua.dispatch((id.get_value(), event_target_value(&ev), d.with_untracked(|d| d.ten_moi.clone()))); } /></td>
-                        <td class=TD><input type="text" maxlength="200" class=format!("{O_NHAP} w-full min-w-56") aria-label=format!("Tên mới của {}", khong_doi.ma) placeholder="Giữ nguyên"
+                        <td class=TD><input type="text" maxlength="200" class=move || format!("{O_NHAP} {} w-full min-w-56", mau_moi(d.with(|d| d.ten_moi.is_empty()), d.with(|d| d.loi.is_empty()))) aria-label=format!("Tên mới của {}", khong_doi.ma) placeholder="Giữ nguyên"
                             prop:value=move || d.with(|d| d.ten_moi.clone()) on:change=move |ev| { sua.dispatch((id.get_value(), d.with_untracked(|d| d.ma_moi.clone()), event_target_value(&ev))); } /></td>
-                        <td class=format!("{TD} min-w-44 text-xs")>{move || d.with(|d| if !d.loi.is_empty() {
-                            Some(view! { <span class="rounded-md bg-ui-count-3-bg px-2 py-1 font-semibold text-ui-count-3-ink" role="alert">{d.loi.clone()}</span> })
-                        } else {
-                            (!d.nhac.is_empty()).then(|| view! { <span class="rounded-md bg-ui-count-2-bg px-2 py-1 font-semibold text-ui-count-2-ink" role="note">{d.nhac.clone()}</span> })
-                        })}</td>
+                        <td class=format!("{TD} min-w-44 text-xs")>{move || d.with(|d| (!d.loi.is_empty()).then(|| view! { <span class="rounded-md bg-ui-count-3-bg px-2 py-1 font-semibold text-ui-count-3-ink" role="alert">{d.loi.clone()}</span> }))}</td>
                     </tr> }
                 } /></tbody>
             </table></div>
@@ -212,7 +232,7 @@ fn NhanBang(sheet: bool, ctx: Ctx, xong: Callback<()>) -> impl IntoView {
             let dang = lay(&mut { dang }).as_ref().map(|c| c.o);
             view! {
                 <label class="flex min-w-0 flex-col gap-1 text-xs font-semibold">{ten}
-                    <select class=format!("{CHON} w-full font-normal") aria-label=format!("Cột {ten} của tab {}", t.with_value(|t| t.tab.ten.clone())) disabled=move || n.ban.get()
+                    <select class=format!("{CHON} w-full !max-w-none font-normal") aria-label=format!("Cột {ten} của tab {}", t.with_value(|t| t.tab.ten.clone())) disabled=move || n.ban.get()
                         on:change=move |e| {
                             let v = event_target_value(&e).parse::<usize>().ok().and_then(|o| ds2.iter().find(|c| c.o == o).cloned());
                             let mut c = untrack(|| t.with_value(cot_cua));
@@ -220,14 +240,22 @@ fn NhanBang(sheet: bool, ctx: Ctx, xong: Callback<()>) -> impl IntoView {
                             cot.update(|m| { m.insert(t.with_value(|t| (t.link.clone(), t.tab.ten.clone())), c); });
                         }>
                         <option value="" selected=dang.is_none()>"Chọn cột"</option>
-                        {ds.iter().map(|c| view! { <option value=c.o.to_string() selected=dang == Some(c.o)>{c.ten.clone()}</option> }).collect_view()}
+                        {ds.iter().map(|c| { let vd = c.mau.iter().find(|m| !m.is_empty()).map(|m| format!(" (ví dụ: {})", m.chars().take(24).collect::<String>())).unwrap_or_default(); view! { <option value=c.o.to_string() selected=dang == Some(c.o)>{format!("{}{vd}", c.ten)}</option> } }).collect_view()}
                     </select>
                 </label>
             }
         };
         view! {
             <div class="flex w-full flex-col gap-1.5 pl-6" data-testid="chon-cot-doi">
-                <div class="grid grid-cols-3 gap-2">{o("ID đang dùng", |c| &mut c.cu)}{o("ID mới", |c| &mut c.moi)}{o("Tên mới", |c| &mut c.ten)}</div>
+                <div class="grid grid-cols-3 gap-2">{o("ID đang dùng", |c| &mut c.cu)}{o("ID mới (sẽ áp dụng)", |c| &mut c.moi)}{o("Tên mới (sẽ áp dụng)", |c| &mut c.ten)}</div>
+                {move || { let c = t.with_value(cot_cua); let v = c.vi_du(); c.thieu().is_empty().then(|| if v.is_empty() {
+                    view! { <p class="m-0 text-xs text-ui-muted">"Mấy dòng đầu của file chưa có ID mới, tên mới."</p> }.into_any()
+                } else {
+                    view! { <ul class="m-0 flex list-none flex-col gap-1 p-0 text-xs" data-testid="vi-du-doi">{v.into_iter().map(|(cu, moi, ten)| view! { <li class="flex flex-wrap items-center gap-1.5 [overflow-wrap:anywhere]">
+                        {if moi.is_empty() || moi == cu { view! { <span class="font-mono">{cu}</span><span class="text-ui-muted">"giữ ID"</span> }.into_any() } else { view! { <s class="font-mono text-ui-muted">{cu}</s>"→"<span class=format!("{NHAN} {XANH} font-mono")>{moi}</span> }.into_any() }}
+                        {(!ten.is_empty()).then(|| view! { <span>"tên mới: "<b>{ten}</b></span> })}
+                    </li> }).collect_view()}</ul> }.into_any()
+                }) }}
                 {move || Some(t.with_value(cot_cua).thieu()).filter(|m| !m.is_empty()).map(|m| view! { <p class="m-0 text-xs font-semibold text-ui-count-2-ink" role="status">{m}</p> })}
             </div>
         }.into_any()
@@ -235,16 +263,23 @@ fn NhanBang(sheet: bool, ctx: Ctx, xong: Callback<()>) -> impl IntoView {
     let du = move || n.so_chon() > 0 && n.da_chon().iter().all(|t| cot_cua(t).thieu().is_empty());
     let nhan = move |_| {
         leptos::task::spawn_local(async move {
+            // File có dòng bị bỏ qua thì để khung mở cho người dùng đọc lý do
+            let bo_qua = StoredValue::new(false);
             let (duoc, hong) = n.lam_tung_tab(true, |t| async move {
                 let cot = untrack(|| cot_cua(&t));
                 match tool_dm_nhan(t.link, t.tab.ten, cot).await {
-                    Ok(k) if k.ok => Ok(k.message),
+                    Ok(k) if k.ok => {
+                        if k.message.contains("Bỏ qua") { bo_qua.set_value(true); }
+                        Ok(k.message)
+                    }
                     Ok(k) => Err(k.message),
                     Err(e) => Err(err_text(&e)),
                 }
             }).await;
             if hong == 0 {
                 ctx.toasts.push(true, format!("Đã đưa {duoc} tab vào bảng đang soạn."));
+            }
+            if hong == 0 && !bo_qua.get_value() {
                 xong.run(());
             } else {
                 ctx.moi.update(|m| *m += 1);
@@ -280,11 +315,23 @@ fn XemTruoc(ctx: Ctx, mo: RwSignal<bool>) -> impl IntoView {
                     Some(Err(e)) => view! { <ErrorNotice title="Không xem trước được." message=err_text(&e) /> }.into_any(),
                     Some(Ok(x)) => {
                         let (chan, dau) = (x.chan.clone(), x.dau.clone());
+                        let (ds, con) = (x.dong.clone(), x.so_tb.saturating_sub(x.dong.len()));
                         let khong_chan = chan.is_empty();
                         view! {
+                            {(!ds.is_empty()).then(|| view! {
+                                <div class="bang-cuon max-h-64 overflow-auto"><table class=BANG data-testid="xem-cu-moi">
+                                    {dau_bang(&["Đang dùng", "Sẽ đổi thành"])}
+                                    <tbody>{ds.into_iter().map(|d| { let (ma, ten) = (d.ma_cu != d.ma_moi, d.ten_cu != d.ten_moi); view! { <tr>
+                                        <td class=TD><div class="font-mono">{d.ma_cu}</div><div>{d.ten_cu}</div></td>
+                                        <td class=TD><div class=if ma { "font-mono font-bold text-ui-count-1-ink" } else { "font-mono text-ui-muted" }>{d.ma_moi}</div><div class=if ten { "font-bold text-ui-count-1-ink" } else { "text-ui-muted" }>{d.ten_moi}</div></td>
+                                    </tr> } }).collect_view()}</tbody>
+                                </table></div>
+                                {(con > 0).then(|| view! { <p class="m-0 text-[0.8125rem] text-ui-muted">{format!("Còn {con} thiết bị nữa.")}</p> })}
+                            })}
                             <div>
                                 {dong("Đổi ID", format!("{} thiết bị", x.so_ma))}
                                 {dong("Đổi tên", format!("{} thiết bị", x.so_ten))}
+                                {(x.so_loi > 0).then(|| dong("Dòng lỗi, chưa đổi", format!("{} thiết bị", x.so_loi)))}
                                 {dong("Lịch sử bảo trì theo ID mới", format!("{} lần", x.bao_tri))}
                                 {dong("Lịch sử sửa chữa theo ID mới", format!("{} lần", x.sua_chua))}
                                 {dong("Ảnh thiết bị", x.anh.to_string())}

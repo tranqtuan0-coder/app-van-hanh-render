@@ -392,6 +392,7 @@ fn PreviewBody(p: SyncPreview) -> impl IntoView {
     });
 
     let issues = issues_section(&p.issues, p.issues_truncated);
+    let sua_id = p.kind == "equipment" && p.error_rows > 0;
 
     view! {
         {headline}
@@ -402,6 +403,7 @@ fn PreviewBody(p: SyncPreview) -> impl IntoView {
             <Stat label="Không đổi" value=p.unchanged_rows />
             <Stat label="Bỏ qua (lỗi)" value=p.error_rows />
         </div>
+        {sua_id.then(|| view! { <p class="mt-2 text-xs"><a class="text-cyan-300 hover:text-cyan-200" href="/tool/doi-ma#chua-vao-app">"Xem và sửa ID các dòng bị bỏ qua →"</a></p> })}
         {columns}
         {changes}
         {new_items}

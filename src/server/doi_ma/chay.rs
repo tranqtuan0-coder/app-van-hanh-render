@@ -19,7 +19,7 @@ use crate::server::ghi_sheet::{self, logic::{MA, TEN}};
 use crate::server::ma_thiet_bi::DANG_DOI;
 use crate::server::sheet_sync::parse::fingerprint;
 use crate::tool::kieu::KetQua;
-use crate::tool::kieu_doi_ma::{DongLan, LanDoi, XemDoi};
+use crate::tool::kieu_doi_ma::{DongLan, LanDoi, XemDoi, XEM_TOI_DA};
 
 /// Các cột của một lần đổi, để gửi cả lô trong một câu lệnh.
 struct Lo {
@@ -52,11 +52,17 @@ fn dau(ds: &[Doi]) -> String {
     fingerprint(&v.iter().map(String::as_str).collect::<Vec<_>>())
 }
 
+/// Dòng lỗi không giữ chân cả bảng: chỉ đổi các dòng đúng (người dùng, 30/12/2026: "nút xem trước và đổi cũng không hiện sáng").
+/// Lỗi xét theo ID đang dùng nên bỏ dòng lỗi ra thì các dòng còn lại vẫn đúng.
+fn se_doi(b: &Bo) -> Vec<Doi> {
+    b.doi.iter().filter(|d| !b.loi.contains_key(&d.id)).cloned().collect()
+}
+
 fn chan(b: &Bo) -> String {
     if b.doi.is_empty() {
         "Chưa có thiết bị nào thay đổi.".into()
-    } else if !b.loi.is_empty() {
-        format!("Còn {} dòng lỗi. Sửa hết rồi mới đổi được.", b.loi.len())
+    } else if b.loi.len() == b.doi.len() {
+        "Mọi dòng thay đổi đều đang lỗi. Sửa ít nhất một dòng rồi đổi.".into()
     } else {
         String::new()
     }
@@ -69,7 +75,8 @@ async fn nguon(main: &PgPool) -> Result<Vec<(String, Uuid, String)>, sqlx::Error
 
 pub async fn xem(main: &PgPool, nguoi: Uuid) -> Result<XemDoi, sqlx::Error> {
     let b = soan::doc(main, nguoi).await?;
-    let ma: Vec<String> = b.doi.iter().filter(|d| d.ma_cu != d.ma_moi).map(|d| d.ma_cu.to_uppercase()).collect();
+    let ds = se_doi(&b);
+    let ma: Vec<String> = ds.iter().filter(|d| d.ma_cu != d.ma_moi).map(|d| d.ma_cu.to_uppercase()).collect();
     let dem = |sql: &'static str, p: PgPool| {
         let ma = ma.clone();
         async move { sqlx::query_scalar::<_, i64>(sql).bind(ma).fetch_one(&p).await }
@@ -83,15 +90,18 @@ pub async fn xem(main: &PgPool, nguoi: Uuid) -> Result<XemDoi, sqlx::Error> {
     )?;
     let so_ma = ma.len();
     Ok(XemDoi {
-        dau: dau(&b.doi),
+        dau: dau(&ds),
+        so_tb: ds.len(),
         so_ma,
-        so_ten: b.doi.iter().filter(|d| d.ten_cu != d.ten_moi).count(),
+        so_ten: ds.iter().filter(|d| d.ten_cu != d.ten_moi).count(),
         bao_tri,
         sua_chua,
         anh,
         qr,
         sheet: nguon.into_iter().filter(|n| so_ma > 0 || n.0 != ghi_sheet::SUA_CHUA).map(|n| n.2).collect(),
+        so_loi: b.loi.len(),
         chan: chan(&b),
+        dong: ds.iter().take(XEM_TOI_DA).map(|d| DongLan { ma_cu: d.ma_cu.clone(), ma_moi: d.ma_moi.clone(), ten_cu: d.ten_cu.clone(), ten_moi: d.ten_moi.clone() }).collect(),
     })
 }
 
@@ -108,10 +118,15 @@ pub async fn chay(main: &PgPool, me: &AuthUser, dau_da_xem: &str) -> Result<KetQ
     if !c.is_empty() {
         return Ok(KetQua::loi(c));
     }
-    if dau(&b.doi) != dau_da_xem {
+    let ds = se_doi(&b);
+    if dau(&ds) != dau_da_xem {
         return Ok(KetQua::loi("Bảng hoặc danh sách thiết bị vừa thay đổi. Xem lại rồi bấm đồng ý."));
     }
-    doi(main, me, &b.doi, None).await
+    let mut k = doi(main, me, &ds, None).await?;
+    if k.ok && !b.loi.is_empty() {
+        k.message += &format!(" Còn {} dòng lỗi nằm lại trong bảng.", b.loi.len());
+    }
+    Ok(k)
 }
 
 async fn doi(main: &PgPool, me: &AuthUser, ds: &[Doi], tra_lai_cua: Option<Uuid>) -> Result<KetQua, sqlx::Error> {

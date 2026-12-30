@@ -57,7 +57,7 @@ Khi người dùng nói "tạo tool", mặc định tool đó có đủ 3 bướ
 ## Đổi ID thiết bị (mục 4)
 
 > 🔒 **CHỐT (24/12/2026, người dùng: "Chọn a hết"):**
-> 1. **1a:** ID mẫu đủ 4 phần: bộ phận, nhóm, tên, 5 số. Ví dụ `KT-DI-MPD-00001`. Phần đầu do người dùng chọn hoặc gõ ở ô **Đầu mã** (28/12/2026, L064); đặt sẵn theo đầu mã đang dùng nhiều nhất, chưa có thì trống.
+> 1. **1a (đổi 30/12/2026):** ID mẫu = đầu mã + chữ cái đầu của nhóm + chữ cái đầu của các cột lọc khác đang chọn + 4 số, **không ghép tên thiết bị**. Người dùng: "id gì mà dài vậy. ghép cả tên thiết bị vào nữa… tec-dl-số thứ tự thiết bị trong nhóm. nếu người dùng chọn thêm 1 cột lọc nữa ví dụ lọc là văn phòng thì id mới là tec-dl-vp-0001". Mẫu 4 phần có tên (24/12) không dùng nữa. Phần đầu do người dùng chọn hoặc gõ ở ô **Đầu mã** (28/12/2026, L064); đặt sẵn theo đầu mã đang dùng nhiều nhất, chưa có thì trống.
 > 2. **2a:** App nhớ ID cũ: tem QR cũ quét được, dòng Sheet còn ID cũ vẫn về đúng thiết bị. Ghi ID mới lên Sheet: từ 28/12/2026 app tự ghi, không duyệt lần nữa (người dùng chốt 2a, xem `quan-tri.md`).
 > 3. **3a:** Hai ID cũ về cùng một ID mới thì chặn, báo dòng để sửa.
 
@@ -65,14 +65,35 @@ Khi người dùng nói "tạo tool", mặc định tool đó có đủ 3 bướ
 - **Đổi ở đâu:** danh sách thiết bị, lịch sử bảo trì, lịch sử sửa chữa, ảnh, mã QR, dòng đang chờ ghi Sheet. Phiếu MAINTENANCE REQUIRED đọc danh sách thiết bị nên theo ID mới; Sheet của MAINTENANCE REQUIRED giữ nguyên ID, tên cũ (người dùng, 25/12/2026: "Main không làm"; câu trả lời ngắn, Claude hiểu "Main" là Sheet MAINTENANCE REQUIRED, còn cột tên ở Sheet Lịch sử bảo trì thì làm, `dc1031c`). Sheet Danh sách thiết bị, Lịch sử bảo trì, Lịch sử sửa chữa đổi ID theo khi Admin duyệt. Đổi tên (ở đây hoặc ở form Sửa thiết bị) thì cột tên ở Sheet Lịch sử bảo trì cũng đổi theo khi duyệt; ô trống và ô công thức giữ nguyên (điểm tự chọn).
 - **Quyền:** `tool.doi_ma` soạn bảng (Biên tập trở lên, lúc đầu chỉ Admin có); bấm đổi, Làm tiếp, Trả lại chỉ Admin.
 - **Điểm tự chọn (Claude), chờ người dùng duyệt:**
-  1. Tên có số thứ tự ("Bơm số 1", "Bơm 2") thì bỏ phần số khi lấy chữ. Nhóm trống chữ lấy `CH`, tên trống chữ lấy `TB`.
+  1. Nhóm trống thì bỏ phần nhóm. Mỗi cột lọc lấy nhiều nhất 4 chữ cái; cột chỉ có một chữ lấy 2 chữ cái đầu. Bấm Gợi ý ID lại thì thay ID gợi ý lần trước, giữ ID gõ tay.
   2. Số thứ tự cấp theo thứ tự ID cũ; thiết bị đã đúng mẫu thì giữ nguyên, từng có ID đúng mẫu thì lấy lại ID đó.
-  3. Hai loại khác tên ra cùng chữ thì nhắc ở "Cần xem", không chặn.
+  3. Lời nhắc "Cùng chữ … với …" (5b, 19/12) đã gỡ 30/12/2026: ID không còn ghép tên.
   4. ID cũ, ID của thiết bị đã ẩn, ID chỉ còn trong lịch sử không cấp cho thiết bị khác.
   5. Sheet còn tên cũ của thiết bị đã đổi tên bằng tool thì đồng bộ giữ tên của app.
   6. Mỗi người một bảng đang soạn, tự lưu từng ô.
   7. Máy chủ dừng giữa lúc đổi thì đồng bộ, ghi Sheet tạm ngừng tới khi Admin bấm Làm tiếp.
   8. Trả lại: thiết bị đã đổi tiếp sau lần đó giữ nguyên, app báo ra.
+
+### Google Sheet và app có khớp không (30/12/2026)
+
+> Yêu cầu của người dùng: "tổng tôi có là 1089 thiết bị. lấy chỉ được 995 thiết bị, không có chõ nào để sửa hay kiểm tra. làm sao người dung biết bị lõi như thé nào"; "làm sao tôi biết được 2 nguồn file và app là gống nhau???"; "nút xem trước và đổi cũng không hiện sáng. người dùng không thể thao trác".
+
+- **Khung** ở trang Đổi ID thiết bị, thu gọn, tiêu đề có số dòng Sheet chưa vào app ở lượt đồng bộ gần nhất. Bấm **Kiểm tra dữ liệu** mới mở Google Sheet: mỗi nguồn có số dòng, số nhận được, chưa nhận được, chờ đồng bộ, khác nội dung; thiết bị chỉ có trong app; kết luận Hai bên khớp hoặc chưa khớp.
+- **Sửa ID tại chỗ:** dòng trống ID, trùng ID có ô ID mới điền sẵn gợi ý. Admin bấm ghi, xem danh sách, đồng ý thì app đọc lại Sheet, ghi vào đúng ô ID (ô khác giữ nguyên, ô công thức không ghi), đọc lại để kiểm rồi đồng bộ. Lỗi khác (thiếu tên, nhóm…) thì mở dòng đó trên Sheet để sửa.
+- **Dòng trùng ID** khi đồng bộ tính là lỗi (trước là cảnh báo), có lối tới khung này. Luật 3a (19/12/2026) giữ nguyên: còn trùng thì không nhận dòng nào.
+- **Dòng lỗi trong bảng Đổi ID** không khóa nút nữa: đổi các dòng đúng, dòng lỗi nằm lại trong bảng.
+- **Điểm tự chọn (Claude), chờ người dùng duyệt:**
+  1. Nhóm trùng ID: dòng cùng tên với thiết bị mang ID đó trong app giữ ID; app chưa có thì dòng đầu giữ. Người dùng gõ lại được.
+  2. Chữ có dấu ở ô ID mới ("VP cũ") coi là ghi chú khi mọi ID đang dùng đều không dấu: file thì bỏ qua và báo dòng, gõ tay thì báo lỗi.
+  3. Một file có một dòng không hợp lệ thì không ghi dòng nào của file đó.
+
+### Rõ bên cũ, bên sẽ áp dụng (30/12/2026)
+
+> Người dùng: "Hướng dẫn chọn id cũng không rõ ràng, người dùng không biết tên nào là tên mới được áp dụng mới. Toàn phải chọn bừa".
+
+- Chọn cột của file: mỗi cột kèm một ví dụ lấy từ file, dưới ô chọn có vài dòng "cũ → mới" đúng theo cột đang chọn.
+- Bảng soạn, Xem trước, khung Tên, ID khác nhau: tiêu đề ghi "đang dùng" và "sẽ áp dụng"; bên cũ gạch ngang, bên sẽ áp dụng tô màu.
+- Dòng của file bị bỏ qua: ghi số dòng và lý do ngay dưới tab, khung file giữ mở để đọc.
 
 ### Tên, ID khác nhau (25/12/2026)
 

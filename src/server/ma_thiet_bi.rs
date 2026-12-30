@@ -112,7 +112,12 @@ pub fn chu_dau(ten: &str, mot_chu: usize) -> String {
 
 /// `prefix-NNNNN` với số tiếp theo sau số lớn nhất đang dùng với cùng phần chữ `prefix`.
 pub fn so_tiep(prefix: &str, da_co: &[String]) -> String {
+    so_tiep_n(prefix, da_co, 5)
+}
+
+/// Như `so_tiep`, số có `n` chữ số.
+pub fn so_tiep_n(prefix: &str, da_co: &[String], n: usize) -> String {
     let dau = format!("{prefix}-");
     let max = da_co.iter().filter_map(|m| m.strip_prefix(dau.as_str())).filter_map(|n| n.parse::<u32>().ok()).max().unwrap_or(0);
-    format!("{prefix}-{:05}", max + 1)
+    format!("{prefix}-{:0n$}", max + 1)
 }

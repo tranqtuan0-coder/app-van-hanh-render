@@ -15,9 +15,8 @@ use crate::server::drive::{doc_link, Drive, Tin};
 use crate::api::nhieu_bang::{TabXem, TepXem, DAU_TAM, DUOI_BANG, TEP_TOI_DA};
 
 pub const MB_TOI_DA: usize = 10;
-const DONG_TOI_DA: usize = 20_000;
 const COT_TOI_DA: usize = 100;
-/// Số ô của cả file, để máy chủ không hết bộ nhớ.
+/// Số ô (dòng × cột) của một tab, và của cả file. Đo 30/12/2026: 1 triệu ô dùng 138 MB, 4 triệu ô dùng 435 MB bộ nhớ.
 const O_TOI_DA: usize = 1_000_000;
 /// Số file giữ tạm của một người.
 const GIU_TOI_DA: i64 = 30;
@@ -117,10 +116,60 @@ pub fn ke_cot(cot: &[String]) -> String {
     format!("{} cột: {dau}{}", cot.len(), if cot.len() > 6 { "…" } else { "" })
 }
 
-async fn mot_sheet(app: GoogleApp, id: &str) -> Result<(String, Vec<(String, Luoi)>), String> {
-    let (ten, tabs) = tokio::try_join!(sheets::ten_file(app, id), sheets::tabs(app, id)).map_err(|e| cau(&e, app, id, ""))?;
-    let dau = sheets::fetch_many(app, id, &tabs.iter().map(|t| format!("{}!A1:AZ{DAU}", vung(&t.0))).collect::<Vec<_>>()).await.map_err(|e| cau(&e, app, id, ""))?;
-    Ok((ten.chars().take(80).collect(), tabs.into_iter().map(|t| t.0).zip(dau).collect()))
+/// Đứng ở ô đầu của một tab không lấy được: phần sau là lý do cho người dùng. Tab đó hỏng thì các tab khác vẫn chọn được.
+const LY_DO: &str = "\u{1}ly-do:";
+
+fn khong_doc(ly_do: &str) -> Luoi {
+    vec![vec![format!("{LY_DO}{ly_do}")]]
+}
+
+fn ly_do(l: &[Vec<String>]) -> Option<&str> {
+    l.first()?.first()?.strip_prefix(LY_DO)
+}
+
+fn nhan_hoac_ly_do(file: &str, tab: &str, l: &[Vec<String>], nhan: &impl Fn(&str, &str, &[Vec<String>]) -> TabXem) -> TabXem {
+    ly_do(l).map_or_else(|| nhan(file, tab, l), |m| TabXem::khong_lay(tab, m))
+}
+
+/// Người dùng 30/12/2026: "dữ liệu dòng sẽ tăng lên nếu cột giảm". Mức tính theo số ô (dòng × cột), không theo riêng số dòng:
+/// 25 cột thì 40.000 dòng, 10 cột thì 100.000 dòng. Nơi khác cần mức này thì gọi hàm này, không đặt mức riêng.
+pub fn qua_muc((dong, cot): (usize, usize)) -> Option<String> {
+    let so = |n: usize| crate::components::format::fmt_int(n as i64);
+    if cot > COT_TOI_DA {
+        Some(format!("Tab này có {} cột, quá mức {COT_TOI_DA} cột.", so(cot)))
+    } else if dong * cot > O_TOI_DA {
+        Some(format!("Tab này có {} dòng, {cot} cột. Với {cot} cột, app lấy được tối đa {} dòng.", so(dong), so(O_TOI_DA / cot)))
+    } else {
+        None
+    }
+}
+
+/// Số dòng và số cột của một lưới đã đọc.
+pub fn co(luoi: &[Vec<String>]) -> (usize, usize) {
+    (luoi.len(), luoi.iter().map(Vec::len).max().unwrap_or(0))
+}
+
+/// Tab biểu đồ không có ô (0 dòng): hỏi Google vùng ô của nó thì cả lượt đọc bị từ chối, nên không hỏi.
+fn vung_dau(tabs: &[(String, usize)]) -> Vec<String> {
+    tabs.iter().filter(|t| t.1 > 0).map(|t| format!("{}!A1:AZ{DAU}", vung(&t.0))).collect()
+}
+
+fn rap(tabs: &[(String, usize)], dau: Vec<Luoi>) -> Vec<(String, Luoi)> {
+    let mut dau = dau.into_iter();
+    tabs.iter().map(|(t, dong)| (t.clone(), if *dong > 0 { dau.next().unwrap_or_default() } else { khong_doc("Tab này chỉ có biểu đồ hoặc ảnh, không có bảng.") })).collect()
+}
+
+async fn mot_sheet(app: GoogleApp, id: &str) -> Result<(String, Vec<(String, Luoi)>), sheets::SheetError> {
+    let (ten, tabs) = tokio::try_join!(sheets::ten_file(app, id), sheets::tabs(app, id))?;
+    let dau = sheets::fetch_many(app, id, &vung_dau(&tabs)).await?;
+    Ok((ten.chars().take(80).collect(), rap(&tabs, dau)))
+}
+
+/// Link Google Sheet nhưng file là Excel nằm trên Drive: tải về đọc như file Excel. Trả mã đọc được.
+async fn excel_tren_drive(pool: &PgPool, app: GoogleApp, nguoi: Uuid, id: &str) -> Result<String, String> {
+    let d = Drive::noi_bang(app).await?;
+    let t = d.tin(id).await?;
+    tai_ve(pool, nguoi, &d, id, &t).await
 }
 
 async fn mot_tam(pool: &PgPool, nguoi: Uuid, ma: &str) -> Result<(String, Vec<(String, Luoi)>), String> {
@@ -160,16 +209,29 @@ pub async fn xem(pool: &PgPool, app: GoogleApp, nguoi: Uuid, links: &str, nhan: 
             ra.push(hong(goc, format!("Tối đa {TEP_TOI_DA} file một lượt.")));
             continue;
         }
-        let id = match id {
+        let mut id = match id {
             Ok(id) => id,
             Err(e) => {
                 ra.push(hong(goc, e));
                 continue;
             }
         };
-        let doc = if id.starts_with(DAU_TAM) { mot_tam(pool, nguoi, &id).await } else { mot_sheet(app, &id).await };
+        let doc = if id.starts_with(DAU_TAM) {
+            mot_tam(pool, nguoi, &id).await
+        } else {
+            match mot_sheet(app, &id).await {
+                Err(sheets::SheetError::NotGoogleSheet) => match excel_tren_drive(pool, app, nguoi, &id).await {
+                    Ok(ma) => {
+                        id = ma;
+                        mot_tam(pool, nguoi, &id).await
+                    }
+                    Err(e) => Err(format!("File Excel trên Drive, app chưa tải được: {e}")),
+                },
+                r => r.map_err(|e| cau(&e, app, &id, "")),
+            }
+        };
         ra.push(match doc {
-            Ok((ten, tab)) => TepXem { tab: tab.iter().map(|(t, l)| nhan(&id, t, l)).collect(), ten, link: id, loi: String::new() },
+            Ok((ten, tab)) => TepXem { tab: tab.iter().map(|(t, l)| nhan_hoac_ly_do(&id, t, l, &nhan)).collect(), ten, link: id, loi: String::new() },
             Err(e) => hong(id, e),
         });
     }
@@ -187,7 +249,11 @@ pub async fn doc(pool: &PgPool, app: GoogleApp, nguoi: Uuid, link: &str, tab: &s
             .fetch_optional(pool)
             .await
             .map_err(he_thong)?;
-        return r.map(|(t, l)| (t, l.0)).ok_or_else(|| "File này đã hết hạn giữ tạm. Chọn lại file.".into());
+        let (ten, l) = r.map(|(t, l)| (t, l.0)).ok_or("File này đã hết hạn giữ tạm. Chọn lại file.")?;
+        return match ly_do(&l) {
+            Some(m) => Err(m.to_string()),
+            None => Ok((ten, l)),
+        };
     }
     let id = sheets::parse_sheet_input(link)?;
     let v = vung(tab);
@@ -217,18 +283,25 @@ pub fn tach_file(ten: &str, nd: Vec<u8>) -> Result<Vec<(String, Luoi)>, String> 
     let tab = if !DUOI_BANG.contains(&duoi.as_str()) {
         return Err("Chỉ nhận file Excel (.xlsx, .xlsm, .xls, .ods) hoặc CSV.".into());
     } else if ["csv", "txt"].contains(&duoi.as_str()) {
-        vec![("CSV".to_string(), doc_bang::doc_csv(&nd, DONG_TOI_DA)?)]
+        let l = doc_bang::doc_csv(&nd, O_TOI_DA)?;
+        vec![("CSV".to_string(), qua_muc(co(&l)).map_or(l, |m| khong_doc(&m)))]
     } else {
-        let b = doc_bang::doc_toi_da(nd, DONG_TOI_DA + 1, COT_TOI_DA)?;
-        if let Some(t) = b.trang.iter().find(|t| t.cat_bot) {
-            return Err(format!("Tab {} quá lớn. Tối đa {DONG_TOI_DA} dòng, {COT_TOI_DA} cột.", t.ten));
-        }
-        b.trang.into_iter().map(|t| (t.ten, t.dong)).collect()
+        let b = doc_bang::doc_theo_o(nd, COT_TOI_DA, O_TOI_DA)?;
+        b.trang.into_iter().map(|t| (t.ten, qua_muc(t.dai).map_or(t.dong, |m| khong_doc(&m)))).collect()
     };
-    if tab.iter().flat_map(|t| &t.1).map(Vec::len).sum::<usize>() > O_TOI_DA {
-        return Err(format!("File quá lớn. Tối đa {O_TOI_DA} ô."));
-    }
-    Ok(tab)
+    // Cả file cũng theo mức đó: tab nào làm vượt thì khóa tab đó, các tab trước vẫn lấy được
+    let mut tong = 0;
+    Ok(tab
+        .into_iter()
+        .map(|(ten, l)| {
+            let (d, c) = co(&l);
+            if tong + d * c > O_TOI_DA {
+                return (ten, khong_doc("Cộng với các tab trước thì file quá lớn. Tách tab này sang file riêng."));
+            }
+            tong += d * c;
+            (ten, l)
+        })
+        .collect())
 }
 
 #[derive(Deserialize)]
@@ -311,6 +384,63 @@ mod tests {
         assert_eq!(t, [("CSV".to_string(), luoi(&[&["Mã", "Tên"], &["1", "Bơm"]]))]);
         assert!(tach_file("a.pdf", vec![1]).is_err());
         assert!(tach_file("a.xlsx", vec![1]).is_err());
+    }
+
+    /// Người dùng 30/12/2026: "không đọc được file gửi. Không chọn được tab bên trong. Không hiện lý do". Một tab quá lớn thì chỉ tab đó không lấy được.
+    #[test]
+    fn tab_qua_lon_khong_lam_hong_ca_file() {
+        let mut wb = rust_xlsxwriter::Workbook::new();
+        let t = wb.add_worksheet();
+        t.set_name("Tổng hợp").unwrap();
+        t.write(0, 0, "Mã").unwrap();
+        t.write(1, COT_TOI_DA as u16 + 5, "x").unwrap();
+        let t = wb.add_worksheet();
+        t.set_name("Danh mục").unwrap();
+        for (c, v) in ["Mã", "Tên"].into_iter().enumerate() {
+            t.write(0, c as u16, v).unwrap();
+            t.write(1, c as u16, "A1").unwrap();
+        }
+        let f = tach_file("kho.xlsx", wb.save_to_buffer().unwrap()).unwrap();
+        let x: Vec<_> = f.iter().map(|(t, l)| nhan_hoac_ly_do("", t, l, &|_, t, l| nhan_chung(t, l))).collect();
+        assert_eq!(x[0].loi, "Tab này có 106 cột, quá mức 100 cột.");
+        assert_eq!((x[1].ten.as_str(), x[1].loi.as_str()), ("Danh mục", ""));
+    }
+
+    /// Người dùng 30/12/2026: "100000 dòng và 10 cột thì lại khác … dữ liệu dòng sẽ tăng lên nếu cột giảm. Bỏ giới hạn 20000 bằng 40000".
+    #[test]
+    fn dong_tang_khi_cot_giam() {
+        for duoc in [(40_000, 25), (100_000, 10), (200_000, 5), (10_000, 100), (0, 0)] {
+            assert_eq!(qua_muc(duoc), None, "{duoc:?}");
+        }
+        assert_eq!(qua_muc((100_000, 20)).unwrap(), "Tab này có 100.000 dòng, 20 cột. Với 20 cột, app lấy được tối đa 50.000 dòng.");
+        assert_eq!(qua_muc((3, 101)).unwrap(), "Tab này có 101 cột, quá mức 100 cột.");
+        let mut csv = "Mã,Tên\n".to_string();
+        (0..40_000).for_each(|i| csv.push_str(&format!("A{i},Tên {i}\n")));
+        assert_eq!(tach_file("a.csv", csv.into_bytes()).unwrap()[0].1.len(), 40_001);
+    }
+
+    /// Ô có công thức trả về rỗng ở xa bên phải: không tính là dữ liệu, tab vẫn đọc được.
+    #[test]
+    fn cong_thuc_rong_khong_tinh_la_qua_lon() {
+        let mut wb = rust_xlsxwriter::Workbook::new();
+        let t = wb.add_worksheet();
+        for (c, v) in ["Mã", "Tên"].into_iter().enumerate() {
+            t.write(0, c as u16, v).unwrap();
+            t.write(1, c as u16, "A1").unwrap();
+        }
+        t.write_formula(1, COT_TOI_DA as u16 + 40, rust_xlsxwriter::Formula::new(r#"=IF(A2="","x","")"#).set_result(" ")).unwrap();
+        let f = tach_file("kho.xlsx", wb.save_to_buffer().unwrap()).unwrap();
+        assert_eq!(f[0].1, luoi(&[&["Mã", "Tên"], &["A1", "A1"]]));
+    }
+
+    /// Tab chỉ có biểu đồ: Google từ chối vùng đọc của nó, các tab khác vẫn phải đọc được.
+    #[test]
+    fn tab_bieu_do_co_ly_do_rieng() {
+        let tabs = [("Biểu đồ".to_string(), 0), ("Kho".to_string(), 50)];
+        assert_eq!(vung_dau(&tabs), ["'Kho'!A1:AZ15"]);
+        let x = rap(&tabs, vec![luoi(&[&["Mã", "Tên"], &["1", "Bơm"]])]);
+        let x: Vec<_> = x.iter().map(|(t, l)| nhan_hoac_ly_do("", t, l, &|_, t, l| nhan_chung(t, l))).collect();
+        assert_eq!(x.iter().map(|t| (t.ten.as_str(), t.loi.as_str())).collect::<Vec<_>>(), [("Biểu đồ", "Tab này chỉ có biểu đồ hoặc ảnh, không có bảng."), ("Kho", "")]);
     }
 
     /// File giữ tạm: chỉ người gửi đọc được, đủ dòng, quá 6 giờ thì tự xóa khi có người gửi file mới.

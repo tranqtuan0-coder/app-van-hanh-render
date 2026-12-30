@@ -54,6 +54,18 @@ Chọn theo loại, theo nhóm, hoặc riêng từng vật tư (riêng > nhóm >
 - Hai dòng nhập, xuất giống hệt nhau tính là hai lượt; hai dòng kiểm kê giống hệt nhau tính một.
 - Loại của vật tư mới chọn riêng từng tab, có gợi ý theo tên tab, tên cột.
 
+### Không đọc được file, không chọn được tab (người dùng 30/12/2026)
+
+"Rồi thẻ vật tư cũng không đọc được file gửi. Không chọn được tab bên trong. Không hiện lý do để người dùng biết"; "Đầu tiên cái nút X này không có".
+
+- Một tab không lấy được thì chỉ khóa tab đó, các tab khác vẫn chọn được. Tab khóa ghi chữ đỏ "Không chọn được: …" kèm lý do; đầu file ghi "4 tab, 1 tab không chọn được".
+- File Excel nằm trên Drive dán bằng link Google Sheet: app tải về đọc như file Excel.
+- Tab chỉ có biểu đồ hoặc ảnh: khóa riêng tab đó.
+- Mức tối đa của một tab tính theo số ô, dòng tăng khi cột giảm (người dùng 30/12/2026): dòng × cột ≤ 1.000.000, tối đa 100 cột. 5 cột 200.000 dòng, 10 cột 100.000, 25 cột 40.000, 100 cột 10.000. Vượt thì khóa riêng tab đó, câu báo ghi số thật: "Tab này có 100.000 dòng, 20 cột. Với 20 cột, app lấy được tối đa 50.000 dòng." File tải lên tối đa 10 MB.
+- Tab chỉ có hàng tiêu đề mà tick chung với tab khác: vào danh sách bỏ qua kèm lý do, các tab còn lại vẫn đưa vào được.
+- Nút × nổi rõ, đứng yên cùng thanh tên khi cuộn: áp dụng cho mọi cửa sổ (`src/components/ui/dialog.rs`, `src/components/modal.rs`).
+- Khung chọn file và tab (`src/components/nhieu_bang.rs`, `src/server/nhieu_bang.rs`) dùng chung với Báo cáo, thẻ tự tạo, Tool hỗ trợ nên các chỗ đó cũng đọc được như trên. Riêng cửa sổ thêm nguồn tự đồng bộ vẫn không nhận file Excel trên Drive, như trước.
+
 ## Nguồn chia hai mục (người dùng 29/12/2026)
 
 "Vật tư có 2 mục, 1 là danh sách, 2 là kiểm kê. Kiểu như bảo trì". Cài đặt dữ liệu › Vật tư có nhóm Danh sách vật tư và nhóm Kiểm kê, mỗi nhóm một "+ Thêm nguồn". Nguồn vào nhóm nào theo cột đã chọn (`api/sheet_sources.rs::muc_vat_tu`), không theo tên file.

@@ -115,19 +115,20 @@ pub fn Dialog(
             <div class="absolute inset-0" on:click=move |_| on_close.run(())></div>
             <div
                 class=format!(
-                    "relative max-h-full w-full {width} overflow-y-auto overscroll-contain rounded-xl border border-ui-line bg-ui-surface text-ui-ink md:max-h-[calc(100dvh-2rem)] md:rounded-[14px] md:border-0 md:shadow-[0_20px_50px_rgba(0,0,0,0.2)]"
+                    "relative max-h-full w-full {width} scroll-pt-16 overflow-y-auto overscroll-contain rounded-xl border border-ui-line bg-ui-surface text-ui-ink md:max-h-[calc(100dvh-2rem)] md:rounded-[14px] md:border-0 md:shadow-[0_20px_50px_rgba(0,0,0,0.2)]"
                 )
                 role="dialog"
                 aria-modal="true"
                 aria-label=aria_title
             >
-                <div class="flex items-center justify-between gap-3 border-b border-ui-line-soft px-3 py-2 md:px-5 md:py-4">
+                // Người dùng 30/12/2026: "Các nút X phải được làm nổi và được giữ cùng thanh tên (đứng yên)"
+                <div class="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-ui-line-soft bg-ui-surface px-3 py-2 md:px-5 md:py-4">
                     <h2 class="m-0 text-[1.0625rem] font-bold md:text-lg leading-snug">{title}</h2>
                     {(!no_x).then(|| view! {
                         <button
                             type="button"
                             aria-label="Đóng"
-                            class="flex size-[2.375rem] shrink-0 items-center justify-center rounded-lg text-xl leading-none text-ui-ink-3 hover:bg-ui-chip-soft md:size-9"
+                            class="flex size-[2.375rem] shrink-0 items-center justify-center rounded-lg border border-ui-line-strong bg-ui-chip text-2xl font-bold leading-none text-ui-ink hover:border-ui-count-3-ink hover:bg-ui-count-3-bg hover:text-ui-count-3-ink md:size-9"
                             on:click=move |_| on_close.run(())
                         >
                             "×"

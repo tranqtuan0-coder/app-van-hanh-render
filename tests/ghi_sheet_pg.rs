@@ -792,3 +792,55 @@ async fn ghi_bu_dong_chua_len_sheet() {
     let tren = ghi_bu::khoa_cua(&sheet.bang(), 1, "equipment", &Default::default()).unwrap();
     assert_eq!(ghi_bu::so_voi(&pool, "equipment", &tren).await.unwrap().tong, 2);
 }
+
+/// Dòng trống ID, trùng ID trên Sheet: ghi ID vào đúng ô rồi đồng bộ thì mọi dòng vào app (30/12/2026).
+#[tokio::test]
+async fn ghi_id_dong_chua_vao_app() {
+    use maintenance_dashboard::server::doi_ma::thieu;
+    let Some((pool, ad)) = mo("thieu").await else { return };
+    let ds = nguon(&pool, "equipment").await;
+    let sheet = Gia::moi(&[
+        DAU,
+        &["A1", "ÂM THANH", "LOA", "Loa một", "Sảnh A", "", ""],
+        &["", "ÂM THANH", "LOA", "Loa hai", "Sảnh A", "", ""],
+        &["A2", "ÂM THANH", "LOA", "Loa ba", "Sảnh A", "", ""],
+        &["A2", "ÂM THANH", "MIXER", "Mixer", "Sảnh A", "", ""],
+        &["A3", "ÂM THANH", "LOA", "Loa bốn", "Sảnh A", "", ""],
+        &["A4", "ÂM THANH", "LOA", "Loa năm", "Sảnh A", "", ""],
+    ]);
+    let p = sync::run_rows(&pool, ad, &ds, &sheet.bang(), true).await.unwrap();
+    assert_eq!((p.new_rows, p.error_rows), (3, 3), "dòng trùng ID cũng là dòng lỗi: {}", p.message);
+    assert_eq!(thieu::dem(&pool).await.unwrap(), 3);
+
+    let ma = Default::default();
+    let mut bo = thieu::soi(&sheet.bang(), 1, &ma).unwrap().bo;
+    thieu::chon_giu(&mut bo, &Default::default());
+    thieu::goi_y("KT", &mut bo, vec!["A1".into(), "A2".into()]);
+    let chon: Vec<_> = bo.iter().filter(|d| !d.ma_moi.is_empty()).cloned().collect();
+    assert_eq!(chon.iter().map(|d| d.dong).collect::<Vec<_>>(), [3, 5], "một dòng giữ ID A2");
+
+    // ID đã có, dòng đã đổi, ô công thức: không ghi ô nào
+    let trong = std::collections::HashSet::new();
+    let mut sai = chon.clone();
+    sai[1].ma_moi = "a 1".into();
+    assert!(thieu::ghi_mot(&sheet, &ds, &sai, &ma, &trong).await.unwrap_err().contains("đã có rồi"));
+    let cam = std::collections::HashSet::from([maintenance_dashboard::server::import::text::khoa_id(&chon[0].ma_moi)]);
+    assert!(thieu::ghi_mot(&sheet, &ds, &chon, &ma, &cam).await.unwrap_err().contains("đã có rồi"));
+    sheet.dat(2, 3, "Loa khác");
+    assert!(thieu::ghi_mot(&sheet, &ds, &chon, &ma, &trong).await.unwrap_err().contains("Dòng 3"));
+    sheet.dat(2, 3, "Loa hai");
+    assert_eq!(sheet.so_lenh(), 0);
+
+    // Mất câu trả lời giữa đường: đọc lại thấy đã ghi thì là xong
+    let truoc = sheet.bang();
+    *sheet.mat_tra_loi.lock().unwrap() = true;
+    thieu::ghi_mot(&sheet, &ds, &chon, &ma, &trong).await.unwrap();
+    let mut mong = truoc;
+    (mong[2][0], mong[4][0]) = (chon[0].ma_moi.clone(), chon[1].ma_moi.clone());
+    assert_eq!(sheet.bang(), mong, "chỉ hai ô ID đổi");
+    thieu::ghi_nhat_ky(&pool, ad, ds.id, &chon).await.unwrap();
+
+    let p = sync::run_rows(&pool, ad, &ds, &sheet.bang(), true).await.unwrap();
+    assert_eq!((p.new_rows, p.error_rows, p.total_rows), (3, 0, 6));
+    assert_eq!(thieu::dem(&pool).await.unwrap(), 0);
+}

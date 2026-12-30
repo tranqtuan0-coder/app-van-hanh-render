@@ -216,6 +216,7 @@ fn row_level_block(item: &SheetSourceItem, d: &SourceIssues, rows: Vec<StoredIss
     // The server keeps at most 200 row problems per run and adds a marker row (row_no < 0) only when there were more.
     let capped = d.sync.issues.iter().any(|i| i.row_no < 0);
     let impact = (errors > 0).then(|| format!("{errors} dòng lỗi không được lưu; các dòng khác lưu bình thường."));
+    let sua_id = item.kind == "equipment" && rows.iter().any(|i| i.code == "duplicate" || i.code == "missing_id");
     let sheet_id = item.sheet_id.clone();
     let gid = d.sheet_gid;
     let body = rows
@@ -250,6 +251,7 @@ fn row_level_block(item: &SheetSourceItem, d: &SourceIssues, rows: Vec<StoredIss
         <div class="mt-4" data-testid="loi-tung-dong">
             <p class="mb-1.5 font-semibold text-slate-300">{head}</p>
             {impact.map(|t| view! { <p class="mb-1.5 text-slate-400">{t}</p> })}
+            {sua_id.then(|| view! { <p class="mb-1.5"><a class=LINK_CLASS href="/tool/doi-ma#chua-vao-app">"Xem và sửa ID ngay trong app →"</a></p> })}
             {capped.then(|| view! { <p class="mb-1.5 text-amber-300" data-testid="loi-bi-cat">"Hiển thị 200 dòng đầu; sheet còn lỗi khác chưa hiện. Sửa các lỗi này rồi đồng bộ lại để thấy phần còn lại."</p> })}
             <div class="overflow-x-auto rounded-xl border border-white/10">
                 <table class="min-w-full text-left">

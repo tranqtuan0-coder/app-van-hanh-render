@@ -47,6 +47,8 @@ COPY --from=builder /app/target/release/hash.txt /app/hash.txt
 # Leptos đọc cấu hình từ Cargo.toml; các biến LEPTOS_* bên dưới ghi đè khi cần
 COPY --from=builder /app/Cargo.toml /app/Cargo.toml
 
+# Trả lại bộ nhớ đã dùng xong cho máy: đưa file 100.000 dòng × 10 cột vào Vật tư, mức cao nhất 488 MB còn 360 MB (đo 30/12/2026)
+ENV MALLOC_ARENA_MAX=2 MALLOC_TRIM_THRESHOLD_=131072
 ENV LEPTOS_ENV=PROD \
     LEPTOS_OUTPUT_NAME=maintenance_dashboard \
     LEPTOS_SITE_ROOT=site \

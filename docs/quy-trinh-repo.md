@@ -310,6 +310,14 @@ Kiểm trước khi merge: đổi tên mọi cột trong file thử, thêm ngu�
 
 ### 5.4 So với mục chốt trước khi viết và trước khi merge (29/12/2026, L073)
 
+> 🔒 **NGƯỜI DÙNG YÊU CẦU PHẢI LÀM ĐÚNG NHƯ THẾ NÀY (30/12/2026):** "Tool nào chưa hoàn thiện sửa tool đó. Không viết tràn lan qua chỗ khác. Sửa đúng chỗ cần sửa"; "Tại sao tự ý làm. Câu tôi yêu cầu trước khi viết code đâu."
+>
+> 1. **Trước dòng code đầu tiên:** đọc mục chốt của đúng tool đang sửa, chép câu yêu cầu của người dùng vào Sổ yêu cầu (`viec-con-lai.md`), ghi ra các file sẽ sửa.
+> 2. **Mỗi thay đổi phải chỉ ra được câu yêu cầu của người dùng.** Không chỉ ra được thì không viết.
+> 3. **Thấy chỗ khác cũng có lỗi giống vậy thì báo, không sửa.** Người dùng đồng ý mới sửa.
+> 4. **Trước khi commit:** đọc `git diff --stat`, file nào ngoài tool đang sửa thì phải có lý do bằng câu của người dùng, không có thì trả lại như cũ.
+> 5. **Một luật chỉ viết ở một chỗ** ("Code không nằm rải rác nhiều thư mục. Sai chỗ nào sửa chỗ đó", 30/12/2026): sửa ngay trong file đang sai; nơi khác cần thì gọi hàm đó, không chép số hay luật sang thư mục khác.
+
 Trước khi viết code: đọc các dòng "chốt" của phần sắp làm trong `docs/giao-dien/` và các quy tắc áp mọi trang dưới đây. Trước khi merge: so lại từng dòng. Muốn làm khác mục chốt thì hỏi người dùng trước, kể cả khi đang sửa lỗi.
 
 | Quy tắc áp mọi trang | Ghi ở |
@@ -321,6 +329,7 @@ Trước khi viết code: đọc các dòng "chốt" của phần sắp làm tro
 | Trang có bảng: cố định khối đầu trang (`dau-co-dinh`) và hàng tiêu đề cột (`bang-cuon`) | `tong-quan.md` |
 | Bảng dài thu gọn sẵn, có Ẩn ▴ / Hiện ▾ | `task-ccdc-cai-dat.md` |
 | Không thêm cột, thêm tab vào Google Sheet; không ép cứng tên cột | `sua-chua.md`, mục 5.3 |
+| Ở tool đang làm: nút đang mờ thì ngay cạnh phải có câu ngắn nói vì sao và lối tới chỗ sửa; dòng lỗi không khóa các dòng đúng; dữ liệu bị bỏ qua phải liệt kê được kèm lý do. Thử bằng dữ liệu có lỗi (trống, trùng, chữ ghi chú, chọn nhầm cột) **trước khi** báo xong (người dùng, 30/12/2026: "sao không làm ngay từ đầu đi. đợi lỗi rồi mới làm", L076) | mục này |
 | Ô, thẻ tô màu theo nội dung | `tieu-chuan-thiet-ke.md` |
 
 ## 6. Cách viết hướng dẫn trong docs (bắt buộc)

@@ -4,13 +4,17 @@ use serde::{Deserialize, Serialize};
 
 pub const MOI_TRANG: usize = 50;
 
-/// Bộ lọc của bảng đang soạn. `xem`: rỗng = tất cả, "doi" = có thay đổi, "loi" = có lỗi, "nhac" = có lời nhắc.
+/// Bộ lọc của bảng đang soạn. `xem`: rỗng = tất cả, "doi" = có thay đổi, "loi" = có lỗi.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct LocDoi {
     #[serde(default)]
     pub tim: String,
     #[serde(default)]
     pub nhom: String,
+    #[serde(default)]
+    pub loai: String,
+    #[serde(default)]
+    pub vi_tri: String,
     #[serde(default)]
     pub xem: String,
     #[serde(default)]
@@ -28,8 +32,6 @@ pub struct DongDoi {
     pub ma_moi: String,
     pub ten_moi: String,
     pub loi: String,
-    /// Không chặn, chỉ nhắc
-    pub nhac: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -40,19 +42,24 @@ pub struct TrangDoi {
     pub tat_ca: usize,
     pub so_doi: usize,
     pub so_loi: usize,
-    pub so_nhac: usize,
+    /// Giá trị còn chọn được ở từng ô lọc
     pub nhom: Vec<String>,
+    pub loai: Vec<String>,
+    pub vi_tri: Vec<String>,
     /// Đầu mã đặt sẵn cho Gợi ý ID (đang dùng nhiều nhất; trống = người dùng chọn) và mã các bộ phận để chọn
     pub dau_ma: String,
     pub dau_ma_ds: Vec<String>,
     /// Lần đổi dở dang, phải làm tiếp trước khi đổi lần khác
     pub do_dang: bool,
+    /// Số dòng Google Sheet không nhận được ở lượt đồng bộ gần nhất
+    pub thieu: i64,
 }
 
 /// Xem trước: sẽ đổi những gì. `dau` = dấu của đúng bảng này, gửi lại khi bấm đồng ý.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct XemDoi {
     pub dau: String,
+    pub so_tb: usize,
     pub so_ma: usize,
     pub so_ten: usize,
     pub bao_tri: i64,
@@ -61,9 +68,15 @@ pub struct XemDoi {
     pub qr: i64,
     /// Các nguồn Google Sheet sẽ có dòng chờ duyệt
     pub sheet: Vec<String>,
+    /// Dòng lỗi: không đổi, nằm lại trong bảng đang soạn
+    pub so_loi: usize,
     /// Lý do chưa đổi được; rỗng = đổi được
     pub chan: String,
+    /// Từng thiết bị: cũ → mới (tối đa `XEM_TOI_DA` dòng đầu)
+    pub dong: Vec<DongLan>,
 }
+
+pub const XEM_TOI_DA: usize = 200;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct LanDoi {
@@ -129,6 +142,8 @@ pub struct LanKhac {
 pub struct OCot {
     pub o: usize,
     pub ten: String,
+    /// Nội dung vài dòng đầu dưới tiêu đề (cùng thứ tự dòng ở mọi cột), để người dùng thấy mình đang chọn gì
+    pub mau: Vec<String>,
 }
 
 /// Người dùng chọn cột nào của tab là nội dung nào; tên cột trong file đặt sao cũng được.
@@ -142,6 +157,13 @@ pub struct CotDoi {
 }
 
 impl CotDoi {
+    /// Vài dòng thật trong file theo cột đang chọn: (ID đang dùng, ID mới, tên mới). Dòng không có gì để đổi thì bỏ.
+    pub fn vi_du(&self) -> Vec<(String, String, String)> {
+        let o = |c: &Option<OCot>, i: usize| c.as_ref().and_then(|c| c.mau.get(i)).cloned().unwrap_or_default();
+        let n = self.cu.as_ref().map_or(0, |c| c.mau.len());
+        (0..n).map(|i| (o(&self.cu, i), o(&self.moi, i), o(&self.ten, i))).filter(|(c, m, t)| !c.is_empty() && !(m.is_empty() && t.is_empty())).take(3).collect()
+    }
+
     /// Còn thiếu gì; rỗng = đủ để đưa vào bảng.
     pub fn thieu(&self) -> &'static str {
         let ds: Vec<usize> = [&self.cu, &self.moi, &self.ten].into_iter().flatten().map(|c| c.o).collect();
@@ -155,6 +177,49 @@ impl CotDoi {
             ""
         }
     }
+}
+
+/// Một dòng của Google Sheet mà app không nhận.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct DongThieu {
+    /// Nguồn (`sheet_sources.id`) và số dòng trên Sheet
+    pub nguon: String,
+    pub dong: usize,
+    pub ma: String,
+    pub ten: String,
+    pub nhom: String,
+    pub vi_tri: String,
+    pub ly_do: String,
+    /// ID gợi ý; chỉ có khi `sua`
+    pub ma_moi: String,
+    /// Chỉ vướng ID (trống hoặc trùng): ghi ID mới là nhận được
+    pub sua: bool,
+    /// Trong nhóm trùng ID: dòng đề nghị giữ ID đang ghi
+    pub giu: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct NguonThieu {
+    pub id: String,
+    pub ten: String,
+    pub sheet_id: String,
+    pub gid: Option<i64>,
+    /// Số dòng có dữ liệu, số dòng nhận được
+    pub tong: usize,
+    pub nhan: usize,
+    /// Dòng nhận được nhưng app chưa có, và dòng có nội dung khác app (đồng bộ là khớp)
+    pub moi: usize,
+    pub khac: usize,
+    /// Không đọc được Sheet; rỗng = đọc được
+    pub loi: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct TrangThieu {
+    pub nguon: Vec<NguonThieu>,
+    pub dong: Vec<DongThieu>,
+    /// Thiết bị có trong app mà không file nào có
+    pub chi_app: Vec<String>,
 }
 
 /// Khóa trong `TabXem::kem`: các cột của tab và cột app đoán sẵn (JSON).

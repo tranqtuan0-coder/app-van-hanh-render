@@ -83,7 +83,7 @@ pub const GHI: &[&str] = &[
     "tool_cd_cho_ghi", "dlc_luu_muc", "dlc_xoa_muc", "tool_dlc_theo_ban_nay", "tool_dlc_sua_muc", "tool_dlc_xoa_muc", "tool_dlc_khoi_phuc", "tool_dlc_tra_ve",
     "tool_qrf_kiem", "tool_qrf_luu", "tool_qrf_xoa", "quet_gui_form", "tool_qr_nguon", "tool_qr_xem_tab", "tool_qr_tu_file", "tool_qr_kiem", "tool_qr_luu", "tool_qr_xoa", "tool_qr_doc_lai", "tool_qr_bat_tat", "tool_qrf_noi_luu", "tool_qrf_thu_lai",
     "tool_ca_mo", "tool_ca_ghi", "tool_ca_tra_lai",
-    "tool_dm_sua", "tool_dm_goi_y", "tool_dm_bo_het", "tool_dm_xem_tab", "tool_dm_nhan", "tool_dm_chay", "tool_dm_lam_tiep", "tool_dm_tra_lai", "tool_dm_khac_doi", "tool_dm_khac_nhan", "tool_dm_lay_ten", "tool_dm_khac_tra_lai", "nangluong_luu", "nangluong_kiem_luu", "nangluong_bo",
+    "tool_dm_sua", "tool_dm_goi_y", "tool_dm_bo_het", "tool_dm_xem_tab", "tool_dm_nhan", "tool_dm_chay", "tool_dm_thieu", "tool_dm_thieu_ghi", "tool_dm_lam_tiep", "tool_dm_tra_lai", "tool_dm_khac_doi", "tool_dm_khac_nhan", "tool_dm_lay_ten", "tool_dm_khac_tra_lai", "nangluong_luu", "nangluong_kiem_luu", "nangluong_bo",
     "vattu_ghi_phieu", "vattu_ghi_kiem", "vattu_sua_phieu", "vattu_luu", "vattu_xoa", "vattu_xoa_phieu", "vattu_xoa_anh", "vattu_luu_kho", "vattu_luu_cach", "vattu_xem_tab", "vattu_doc_sheet", "vattu_nguon_tab", "preview_vattu_sync", "commit_vattu_sync",
     "baocao_lay_anh", "baocao_xem_tab", "baocao_them_ngoai", "baocao_luu", "baocao_cap_nhat", "baocao_ky_moi", "baocao_xoa", "baocao_luu_mau", "baocao_xoa_mau", "baocao_luu_bang_mau", "baocao_xoa_bang_mau",
     "preview_the_sync", "commit_the_sync",

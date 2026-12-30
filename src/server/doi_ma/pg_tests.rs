@@ -59,16 +59,43 @@ async fn doi_id_roi_tra_lai() {
     soan::sua(&p, me.id, &ma_id("A3"), "x-9", "").await.unwrap();
     soan::goi_y(&p, me.id, &l, "kt").await.unwrap();
     let t = soan::trang(&p, me.id, &l).await.unwrap();
-    assert_eq!(t.dong.iter().map(|d| d.ma_moi.as_str()).collect::<Vec<_>>(), ["KT-DI-BOM-00001", "KT-DI-BOM-00002", "X-9"]);
-    assert_eq!((t.so_doi, t.so_loi, t.so_nhac, t.tat_ca), (3, 0, 0, 3));
+    assert_eq!(t.dong.iter().map(|d| d.ma_moi.as_str()).collect::<Vec<_>>(), ["KT-DI-0001", "KT-DI-0002", "X-9"]);
+    assert_eq!((t.so_doi, t.so_loi, t.tat_ca), (3, 0, 3));
+
+    // Thêm ô lọc: ID ghép thêm chữ của cột đó, thay ID gợi ý trước, giữ ID gõ tay
+    let lx = LocDoi { loai: "X".into(), ..l.clone() };
+    soan::goi_y(&p, me.id, &lx, "kt").await.unwrap();
+    let t2 = soan::trang(&p, me.id, &lx).await.unwrap();
+    assert_eq!(t2.dong.iter().map(|d| d.ma_moi.as_str()).collect::<Vec<_>>(), ["KT-DI-X-0001", "KT-DI-X-0002", "X-9"]);
+    assert_eq!((t2.nhom, t2.loai), (vec!["Điện".to_string()], vec!["X".to_string()]));
+    for (ma, moi) in [("A1", "KT-DI-0001"), ("A2", "KT-DI-0002")] {
+        soan::sua(&p, me.id, &ma_id(ma), moi, "").await.unwrap();
+    }
 
     // 3a: hai ID cũ về một ID mới thì chặn
-    soan::sua(&p, me.id, &ma_id("A2"), "KT-DI-BOM-00001", "").await.unwrap();
+    soan::sua(&p, me.id, &ma_id("A2"), "KT-DI-0001", "").await.unwrap();
     let t = soan::trang(&p, me.id, &LocDoi { xem: "loi".into(), ..l.clone() }).await.unwrap();
     assert_eq!((t.tong, t.dong[0].loi.as_str()), (2, "Trùng ID mới với A2"));
+    // Dòng đúng (A3) vẫn đổi được; bảng chỉ còn dòng lỗi thì chặn
+    let x = chay::xem(&p, me.id).await.unwrap();
+    assert_eq!((x.so_ma, x.so_loi, x.chan.as_str()), (1, 2, ""));
+    soan::sua(&p, me.id, &ma_id("A3"), "", "").await.unwrap();
     let x = chay::xem(&p, me.id).await.unwrap();
     assert!(!x.chan.is_empty() && !chay::chay(&p, &me, &x.dau).await.unwrap().ok);
     assert_eq!(hai(&p, TB).await, cap(&[("A1", "Bơm số 1"), ("A2", "Bơm số 2"), ("A3", "Máy phát điện")]));
+
+    // Chữ ghi chú ở ô ID mới: báo lỗi, Gợi ý ID điền mã thay; từ file thì không nhận
+    soan::bo_het(&p, me.id).await.unwrap();
+    soan::sua(&p, me.id, &ma_id("A1"), "VP cũ", "").await.unwrap();
+    let t = soan::trang(&p, me.id, &l).await.unwrap();
+    assert_eq!((t.so_loi, t.dong[0].loi.as_str()), (1, "Giống ghi chú, không giống ID"));
+    soan::goi_y(&p, me.id, &LocDoi { xem: "loi".into(), ..l.clone() }, "kt").await.unwrap();
+    let t = soan::trang(&p, me.id, &l).await.unwrap();
+    assert_eq!((t.so_loi, t.dong[0].ma_moi.as_str()), (0, "KT-DI-0001"));
+    let r = [["ID cũ", "Tên mới", "ID mới"], ["A1", "", "VP cũ"]];
+    let g = Nguon { id: Uuid::nil(), loai: Loai::Excel, ten: "x".into(), dia_chi: serde_json::json!({}), tieu_de: 0, luoi: r.iter().map(|r| r.iter().map(|c| c.to_string()).collect()).collect(), ..Default::default() };
+    let k = soan::nhan(&p, me.id, &g, &soan::doan_cot(&g.luoi, 0).2).await.unwrap();
+    assert_eq!((k.ok, k.message.as_str()), (false, "Bỏ qua 1 dòng: dòng 2: \"VP cũ\" ở cột ID mới giống ghi chú, không giống ID."));
 
     // Bảng từ Excel: dòng tiêu đề không nằm đầu, ID lạ và ID lặp thì báo dòng
     let r = [["Danh sách", "", ""], ["ID cũ", "Tên mới", "ID MỚI"], ["a2", "", ""], ["A1", "Bơm tầng 1", "B1"], ["Z9", "", "B2"], ["A1", "", "B3"]];
@@ -80,11 +107,15 @@ async fn doi_id_roi_tra_lai() {
     assert_eq!((k.ok, k.message.as_str()), (true, "Đã nhận 1 thiết bị. Bỏ qua 2 dòng: dòng 5: không có thiết bị Z9; dòng 6: A1 đã có ở dòng 4."));
 
     // File đặt tên cột kiểu khác: người dùng tự chọn cột, ID viết khác khoảng trắng vẫn nhận, dòng giống app thì bỏ qua
-    let c = |o: usize, ten: &str| Some(OCot { o, ten: ten.into() });
+    let c = |o: usize, ten: &str| Some(OCot { o, ten: ten.into(), ..Default::default() });
     let r = [["Mã tài sản", "ID THIẾT BỊ", "Tên máy"], ["K1", " a 1 ", "Bơm tầng 1"], ["", "A2", "Bơm số 2"]];
     let rieng = Nguon { luoi: r.iter().map(|r| r.iter().map(|c| c.to_string()).collect()).collect(), ..n.clone() };
     let (hang, cot, doan) = soan::doan_cot(&rieng.luoi, 0);
-    assert_eq!((hang, cot.len(), &doan), (0, 3, &CotDoi { cu: c(1, "ID THIẾT BỊ"), ..Default::default() }));
+    let cu = doan.cu.as_ref().unwrap();
+    assert_eq!((hang, cot.len(), cu.o, cu.ten.as_str(), &doan.moi, &doan.ten), (0, 3, 1, "ID THIẾT BỊ", &None, &None));
+    // Người dùng 30/12/2026: "không biết tên nào là tên mới được áp dụng" → chọn cột nào thì thấy ngay giá trị thật của cột đó
+    let thu = CotDoi { moi: Some(cot[0].clone()), ten: Some(cot[2].clone()), ..doan.clone() };
+    assert_eq!(thu.vi_du(), [("a 1".to_string(), "K1".to_string(), "Bơm tầng 1".to_string()), ("A2".into(), "".into(), "Bơm số 2".into())]);
     assert!(!soan::nhan(&p, me.id, &rieng, &doan).await.unwrap().ok, "chưa chọn cột ID mới, Tên mới");
     let chon = CotDoi { moi: c(0, "mã tài sản"), ten: c(2, "Tên máy"), ..doan };
     let k = soan::nhan(&p, me.id, &rieng, &chon).await.unwrap();
@@ -98,9 +129,15 @@ async fn doi_id_roi_tra_lai() {
     // Bảng đổi sau khi xem thì phải xem lại
     let x = chay::xem(&p, me.id).await.unwrap();
     assert_eq!((x.so_ma, x.so_ten, x.anh, x.qr), (1, 1, 1, 1));
+    assert_eq!((x.so_tb, x.dong.len()), (1, 1));
+    let d = &x.dong[0];
+    assert_eq!((d.ma_cu.as_str(), d.ma_moi.as_str(), d.ten_cu.as_str(), d.ten_moi.as_str()), ("A1", "B1", "Bơm số 1", "Bơm tầng 1"));
     soan::sua(&p, me.id, &ma_id("A2"), "B2", "").await.unwrap();
     assert!(!chay::chay(&p, &me, &x.dau).await.unwrap().ok);
+    soan::sua(&p, me.id, &ma_id("A3"), "A1", "").await.unwrap();
     let lan = doi(&p, &me).await;
+    assert_eq!(soan::trang(&p, me.id, &l).await.unwrap().so_loi, 1, "dòng lỗi nằm lại trong bảng");
+    soan::sua(&p, me.id, &ma_id("A3"), "", "").await.unwrap();
     assert_eq!(hai(&p, TB).await, cap(&[("B2", "Bơm số 2"), ("B1", "Bơm tầng 1"), ("A3", "Máy phát điện")]));
     assert_eq!(hai(&p, "SELECT ma, ten FROM qr_ma").await, cap(&[("B1", "Bơm tầng 1")]).to_vec());
     assert_eq!(hai(&p, "SELECT ma, '' FROM anh_thiet_bi").await, cap(&[("B1", "")]));

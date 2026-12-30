@@ -239,7 +239,7 @@ pub struct Mapping {
 }
 
 impl Mapping {
-    pub(crate) fn idx(&self, field: &str) -> Option<usize> {
+    pub fn idx(&self, field: &str) -> Option<usize> {
         self.matches.iter().find(|m| m.field == field).and_then(|m| m.found.as_ref().map(|(i, _, _)| *i))
     }
 
@@ -645,7 +645,7 @@ pub fn parse_equipment(rows: &[Vec<String>], header_row: i32, ma: &BangMa) -> Re
         if let Some(vi_tri) = trung.get(&khoa_id(&code)) {
             let khac: Vec<String> = vi_tri.iter().map(|v| header_row as usize + 1 + v).filter(|l| *l != line).map(|l| l.to_string()).collect();
             issues.push(
-                Issue::warning(line, format!("{code}: trùng ID với dòng {}, không nhận các dòng trùng (dữ liệu trong ứng dụng giữ nguyên)", khac.join(", ")))
+                Issue::error(line, format!("{code}: trùng ID với dòng {}, không nhận các dòng trùng (dữ liệu trong ứng dụng giữ nguyên)", khac.join(", ")))
                     .at(mapping.cell_ref("code", line), code.clone())
                     .with_code(IssueCode::Duplicate),
             );
@@ -1210,10 +1210,10 @@ mod tests {
         rows.push(r(&["A0010", "NƯỚC", "", "", "Bơm", "", "", "", "", "", "", "hàng quý"]));
         let p = parse_equipment(&rows, 1, &BangMa::default()).unwrap();
         let msgs: Vec<String> = p.issues.iter().map(|i| format!("{:?}:{}:{}", i.severity, i.line, i.message)).collect();
-        assert!(msgs.iter().any(|m| m.starts_with("Warning:6:") && m.contains("trùng ID")), "{msgs:?}");
+        assert!(msgs.iter().any(|m| m.starts_with("Error:6:") && m.contains("trùng ID")), "{msgs:?}");
         assert!(msgs.iter().any(|m| m.starts_with("Error:7:") && m.contains("NHÓM THIẾT BỊ")), "{msgs:?}");
         assert!(msgs.iter().any(|m| m.starts_with("Warning:8:") && m.contains("hàng quý")), "{msgs:?}");
-        assert!(msgs.iter().any(|m| m.starts_with("Warning:2:") && m.contains("trùng ID với dòng 6")), "{msgs:?}");
+        assert!(msgs.iter().any(|m| m.starts_with("Error:2:") && m.contains("trùng ID với dòng 6")), "{msgs:?}");
         assert_eq!(p.rows.iter().map(|r| r.code.as_str()).collect::<Vec<_>>(), ["A0002", "A0003", "A0010"], "3a: không nhận cả hai dòng trùng");
         assert!(p.trung.contains(&key("A0001")));
         assert!(parse_equipment(&equipment_sheet(), 0, &BangMa::default()).is_err());

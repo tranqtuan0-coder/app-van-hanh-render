@@ -26,8 +26,8 @@ pub async fn xuat(headers: HeaderMap, Query(q): Query<Loc>) -> Response {
     let dau = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
     let t = if q.lan.is_empty() {
         soan::het_dong(pool(), me.id).await.map(|ds| {
-            let dong = ds.into_iter().map(|d| vec![d.ma, d.ma_moi, d.ten_moi, d.ten, d.nhom, d.vi_tri, d.loi, d.nhac]).collect();
-            ("bang-doi-id", bang("Đổi ID", dau(&["ID cũ", "ID mới", "Tên mới", "Tên đang dùng", "Nhóm", "Vị trí", "Lỗi", "Nhắc"]), dong))
+            let dong = ds.into_iter().map(|d| vec![d.ma, d.ma_moi, d.ten_moi, d.ten, d.nhom, d.vi_tri, d.loi]).collect();
+            ("bang-doi-id", bang("Đổi ID", dau(&["ID cũ", "ID mới", "Tên mới", "Tên đang dùng", "Nhóm", "Vị trí", "Lỗi"]), dong))
         })
     } else {
         chay::mot_lan(pool(), &q.lan).await.map(|ds| {

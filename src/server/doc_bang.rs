@@ -15,6 +15,9 @@ pub struct Trang {
     pub dong: Vec<Vec<String>>,
     /// Bảng có nhiều hơn MAX_ROWS dòng hoặc MAX_COLS cột: phần thừa không hiện.
     pub cat_bot: bool,
+    /// Dòng cuối và cột cuối có nội dung, tính cả phần bị cắt
+    #[serde(skip)]
+    pub dai: (usize, usize),
 }
 
 #[derive(Debug, Serialize, PartialEq)]
@@ -40,16 +43,17 @@ fn o_chu(d: &calamine::Data) -> String {
 }
 
 pub fn doc(bytes: Vec<u8>) -> Result<BangTinh, String> {
-    doc_toi_da(bytes, MAX_ROWS, MAX_COLS)
+    doc_loc(bytes, MAX_ROWS, MAX_COLS, usize::MAX, None)
 }
 
-pub fn doc_toi_da(bytes: Vec<u8>, max_rows: usize, max_cols: usize) -> Result<BangTinh, String> {
-    doc_loc(bytes, max_rows, max_cols, None)
+/// Đọc theo số ô (dòng × cột), không giới hạn riêng số dòng. Trang vượt mức thì `cat_bot`, không có dòng nào.
+pub fn doc_theo_o(bytes: Vec<u8>, max_cols: usize, max_o: usize) -> Result<BangTinh, String> {
+    doc_loc(bytes, usize::MAX, max_cols, max_o, None)
 }
 
 /// Chỉ đọc trang tên `ten`.
 pub fn mot_trang(bytes: Vec<u8>, ten: &str, max_rows: usize, max_cols: usize) -> Result<Trang, String> {
-    doc_loc(bytes, max_rows, max_cols, Some(ten))?.trang.pop().ok_or_else(|| "Không đọc được trang này.".to_string())
+    doc_loc(bytes, max_rows, max_cols, usize::MAX, Some(ten))?.trang.pop().ok_or_else(|| "Không đọc được trang này.".to_string())
 }
 
 /// Giá trị và công thức của mọi ô trong trang `ten` có như nhau ở hai file không; khác thì trả về ô đầu tiên khác (đếm từ 0).
@@ -112,7 +116,7 @@ pub fn o_co_link(b: &[u8], ten: &str, max_rows: u32, max_cols: u32) -> Result<Ve
     Ok(ra)
 }
 
-fn doc_loc(bytes: Vec<u8>, max_rows: usize, max_cols: usize, chi: Option<&str>) -> Result<BangTinh, String> {
+fn doc_loc(bytes: Vec<u8>, max_rows: usize, max_cols: usize, max_o: usize, chi: Option<&str>) -> Result<BangTinh, String> {
     use calamine::Reader;
     let mut wb = calamine::open_workbook_auto_from_rs(Cursor::new(bytes))
         .map_err(|_| "Không đọc được file bảng tính này (file hỏng hoặc định dạng không hỗ trợ).".to_string())?;
@@ -120,19 +124,20 @@ fn doc_loc(bytes: Vec<u8>, max_rows: usize, max_cols: usize, chi: Option<&str>) 
     let mut trang = Vec::new();
     for ten in names.iter().filter(|n| chi.is_none_or(|c| c == n.as_str())).take(MAX_SHEETS) {
         let Ok(range) = wb.worksheet_range(ten) else {
-            trang.push(Trang { ten: ten.clone(), dong: vec![], cat_bot: false });
+            trang.push(Trang { ten: ten.clone(), dong: vec![], cat_bot: false, dai: (0, 0) });
             continue;
         };
-        // Bắt đầu từ A1 để số dòng/cột khớp với Excel
-        let (h, w) = match range.end() {
-            Some((r, c)) => (r as usize + 1, c as usize + 1),
-            None => (0, 0),
-        };
-        let cat_bot = h > max_rows || w > max_cols;
-        let (h, w) = (h.min(max_rows), w.min(max_cols));
-        let mut dong = vec![vec![String::new(); w]; h];
-        // `used_cells` đếm từ ô có dữ liệu đầu tiên, không phải từ A1
+        // Bắt đầu từ A1 để số dòng/cột khớp với Excel: `used_cells` đếm từ ô có dữ liệu đầu tiên, không phải từ A1
         let (r0, c0) = range.start().map_or((0, 0), |(r, c)| (r as usize, c as usize));
+        // Dòng cuối, cột cuối có nội dung; công thức trả về chuỗi rỗng không tính
+        let dai = range.used_cells().filter(|x| !matches!(x.2, calamine::Data::String(s) if s.trim().is_empty())).fold((0, 0), |d, (r, c, _)| (d.0.max(r + r0 + 1), d.1.max(c + c0 + 1)));
+        let cat_bot = dai.0 > max_rows || dai.1 > max_cols || dai.0 * dai.1 > max_o;
+        if cat_bot && max_o != usize::MAX {
+            trang.push(Trang { ten: ten.clone(), dong: vec![], cat_bot, dai });
+            continue;
+        }
+        let (h, w) = (dai.0.min(max_rows), dai.1.min(max_cols));
+        let mut dong = vec![vec![String::new(); w]; h];
         for (r, c, d) in range.used_cells() {
             let (r, c) = (r + r0, c + c0);
             if r < h && c < w {
@@ -147,7 +152,7 @@ fn doc_loc(bytes: Vec<u8>, max_rows: usize, max_cols: usize, chi: Option<&str>) 
         for r in dong.iter_mut() {
             r.truncate(rong);
         }
-        trang.push(Trang { ten: ten.clone(), dong, cat_bot });
+        trang.push(Trang { ten: ten.clone(), dong, cat_bot, dai });
     }
     Ok(BangTinh { trang, cat_bot_trang: names.len() > MAX_SHEETS })
 }

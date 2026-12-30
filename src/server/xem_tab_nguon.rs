@@ -9,7 +9,7 @@ use super::ghep_cot;
 use super::import::text::clean;
 use super::nhieu_bang::{ke_cot, nhan_chung, xem};
 use super::sheet_sources::{self, SheetSourceRow};
-use super::sheets::{column_letter, range_tab, GoogleApp};
+use super::sheets::{column_letter, range_tab, user_message, GoogleApp, SheetError};
 use crate::api::du_lieu_chung::{Cot, KIND};
 use crate::api::ghep_cot::CotCan;
 use crate::api::nhieu_bang::{TabXem, TepXem, DAU_TAM};
@@ -46,6 +46,11 @@ fn da_co<'a>(ds: &'a [SheetSourceRow], id: &str, tab: &str) -> Option<&'a str> {
 /// Nguồn khai không ghi tên tab thì app đọc tab đầu tiên của file.
 fn danh_dau(tep: &mut [TepXem], ds: &[SheetSourceRow]) {
     for f in tep {
+        if f.la_file() {
+            f.tab.clear();
+            f.loi = user_message(&SheetError::NotGoogleSheet, "", "", None);
+            continue;
+        }
         for (i, t) in f.tab.iter_mut().enumerate() {
             let dau = || ds.iter().find(|s| i == 0 && s.sheet_id == f.link && range_tab(&s.sheet_range).is_none()).map(|s| s.label.as_str());
             if let Some(ten) = da_co(ds, &f.link, &t.ten).or_else(dau) {

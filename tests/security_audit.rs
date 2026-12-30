@@ -133,6 +133,7 @@ const EDITOR: &[&str] = &[
     // Đổi ID thiết bị: chỉ sửa bảng đang soạn của chính người gọi
     "tool_dm_sua",
     "tool_dm_goi_y",
+    "tool_dm_thieu",
     "tool_dm_bo_het",
     "tool_dm_xem_tab",
     "tool_dm_nhan",
@@ -171,6 +172,7 @@ const ADMIN: &[&str] = &[
     "the_moi_kiem_tra",
     "tool_dm_chay",
     "tool_dm_tu_sheet",
+    "tool_dm_thieu_ghi",
     "tool_dm_lam_tiep",
     "tool_dm_tra_lai",
     "tool_dm_khac_doi",

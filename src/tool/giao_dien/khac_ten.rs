@@ -76,23 +76,31 @@ pub(super) fn KhacTen(moi: RwSignal<u32>, admin: Signal<bool>, xong: Callback<Re
                                 </label>
                             </Show>
                             <div class="bang-cuon overflow-x-auto"><table class=BANG data-testid="bang-khac-ten">
-                                {dau_bang(&["", "Danh sách thiết bị", "Nơi khác ghi", "Ở đâu", ""])}
+                                {dau_bang(&["", "Sẽ áp dụng (Danh sách thiết bị)", "Nơi khác đang ghi", "Ở đâu"])}
                                 <tbody>{t.dong.into_iter().map(|d| {
                                     let nhan_o = format!("Chọn {}", d.ma);
-                                    let (k1, k2, tb, ten_khac) = (d.khoa.clone(), d.khoa.clone(), d.khoa.thiet_bi.clone(), d.ten_khac.clone());
                                     let khac_id = !d.khoa.ma_khac.is_empty();
+                                    let (k1, k2) = (d.khoa.clone(), d.khoa.clone());
+                                    let (tb, ten_khac) = (d.khoa.thiet_bi.clone(), d.ten_khac.clone());
+                                    // Đã tick: bên này là tên, ID sẽ áp dụng, bên kia bị thay
+                                    let tick = Memo::new(move |_| chon.with(|c| c.contains(&k1)));
                                     view! { <tr>
-                                        <td class=TD><Show when=move || admin.get()><input type="checkbox" aria-label=nhan_o.clone() prop:checked={ let k = k1.clone(); move || chon.with(|c| c.contains(&k)) }
+                                        <td class=TD><Show when=move || admin.get()><input type="checkbox" aria-label=nhan_o.clone() prop:checked=move || tick.get()
                                             on:change={ let k = k2.clone(); move |ev| { let co = event_target_checked(&ev); chon.update(|c| { c.retain(|x| *x != k); if co { c.push(k.clone()); } }) } } /></Show></td>
-                                        <td class=TD><div class="font-mono">{d.ma.clone()}</div><div>{d.ten.clone()}</div></td>
+                                        <td class=move || format!("{TD} {}", if tick.get() { "bg-ui-count-1-bg" } else { "" })>
+                                            <div class="font-mono">{d.ma.clone()}</div><div class="font-semibold">{d.ten.clone()}</div>
+                                            <Show when=move || tick.get()><span class=format!("{NHAN} {XANH}")>"Sẽ áp dụng"</span></Show>
+                                        </td>
                                         <td class=TD>
-                                            {khac_id.then(|| view! { <div class="font-mono"><b>{d.khoa.ma_khac.clone()}</b>" "<span class=format!("{NHAN} {DO} font-sans")>"ID không có trong Danh sách"</span></div> })}
-                                            <div class=if khac_id { "" } else { "font-semibold" }>{d.ten_khac.clone()}</div>
+                                            <div class=move || if tick.get() { "text-ui-muted line-through" } else { "" }>
+                                                {khac_id.then(|| view! { <div class="font-mono">{d.khoa.ma_khac.clone()}</div> })}
+                                                <div class=if khac_id { "" } else { "font-semibold" }>{d.ten_khac.clone()}</div>
+                                            </div>
+                                            {if khac_id { view! { <span class=format!("{NHAN} {DO}")>"ID không có trong Danh sách"</span> }.into_any() } else { view! {
+                                                <Show when=move || !tick.get()><button type="button" class=NUT_PHU disabled=move || ban.get() on:click={ let v = (tb.clone(), ten_khac.clone()); move |_| { lay.dispatch(v.clone()); } }>"Lấy tên này"</button></Show>
+                                            }.into_any() }}
                                         </td>
                                         <td class=TD>{d.noi.iter().map(|(n, s)| view! { <div>{format!("{n}: {s}")}</div> }).collect_view()}</td>
-                                        <td class=format!("{TD} whitespace-nowrap text-right")>
-                                            {(!khac_id).then(|| view! { <button type="button" class=NUT_PHU disabled=move || ban.get() on:click=move |_| { lay.dispatch((tb.clone(), ten_khac.clone())); }>"Lấy tên này"</button> })}
-                                        </td>
                                     </tr> }
                                 }).collect_view()}</tbody>
                             </table></div>
