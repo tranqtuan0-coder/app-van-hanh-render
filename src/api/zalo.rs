@@ -42,8 +42,17 @@ pub struct ZaloNhom {
     pub ma: String,
     /// `false` = chờ admin gốc thêm
     pub duyet: bool,
-    /// `ZaloNguoi::zalo_id` của người được gọi bot trong nhóm
-    pub goi: Vec<String>,
+    /// Người đã gọi bot trong nhóm, chờ cho phép đứng trước
+    pub goi: Vec<ZaloNhomGoi>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ZaloNhomGoi {
+    pub zalo_id: String,
+    pub ten: String,
+    /// Tài khoản app; rỗng = chưa cho gọi
+    pub user_id: String,
+    pub tai_khoan: String,
 }
 
 /// Các phần chọn được cho báo cáo tự gửi: (mã, tên).

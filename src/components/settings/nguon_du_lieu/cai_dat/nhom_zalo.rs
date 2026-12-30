@@ -1,9 +1,8 @@
-//! Mục G, phần "Nhóm": thêm nhóm chat đã mời bot vào, chọn người được gọi bot trong nhóm.
+//! Mục G, phần "Nhóm": thêm nhóm chat đã mời bot vào, cho phép từng người đã gọi bot trong nhóm.
 
 use leptos::prelude::*;
 
-use super::bao_cao_zalo::{da_them, CHON, O_CHON};
-use super::bot_zalo::DONG;
+use super::bot_zalo::{ten_zalo, DONG};
 use super::chung::FGCtx;
 use crate::api::zalo::{zalo_nhom_bo, zalo_nhom_luu, ZaloCaiDat, ZaloNhom};
 use crate::components::toast::Toasts;
@@ -14,7 +13,7 @@ use crate::components::ui::{da_doi, err_text, Dialog, DialogActions};
 pub(super) fn NhomZalo(c: ZaloCaiDat, mo: RwSignal<bool>) -> impl IntoView {
     let d = expect_context::<FGCtx>().zalo;
     let toasts = expect_context::<Toasts>();
-    let nguoi = StoredValue::new(da_them(&c));
+    let tai_khoan = StoredValue::new(c.tai_khoan);
     let sua = RwSignal::new(None::<ZaloNhom>);
     let xoa = RwSignal::new(None::<ZaloNhom>);
     let ban = RwSignal::new(false);
@@ -69,12 +68,14 @@ pub(super) fn NhomZalo(c: ZaloCaiDat, mo: RwSignal<bool>) -> impl IntoView {
                     <summary class="cursor-pointer text-ui-accent" on:click=move |_| mo.update(|m| *m = !*m)>{format!("Nhóm đã thêm ({so_da})")}</summary>
                     <ul class="m-0 mt-1 list-none p-0">
                         {da.into_iter().map(|n| {
+                            let so_cho_goi = n.goi.iter().filter(|g| g.user_id.is_empty()).count();
                             let (n1, n2) = (n.clone(), n.clone());
                             view! {
                                 <li class=DONG>
                                     <span class="flex min-w-40 flex-1 flex-col gap-0.5">
                                         <b class="[overflow-wrap:anywhere]">{n.ten}</b>
-                                        <span class="text-xs text-ui-muted">{if n.goi.is_empty() { "Chưa ai được gọi bot".to_string() } else { format!("{} người được gọi bot", n.goi.len()) }}</span>
+                                        <span class="text-xs text-ui-muted">{format!("{} người được gọi bot", n.goi.len() - so_cho_goi)}</span>
+                                        {(so_cho_goi > 0).then(|| view! { <span class="text-xs font-semibold text-ui-warn-ink">{format!("{so_cho_goi} người chờ cho phép gọi bot")}</span> })}
                                     </span>
                                     <button type="button" class=NUT_NHO on:click=move |_| sua.set(Some(n1.clone()))>"Sửa"</button>
                                     <button type="button" class=NUT_NHO on:click=move |_| hoi_xoa(n2.clone())>"Xóa"</button>
@@ -84,7 +85,7 @@ pub(super) fn NhomZalo(c: ZaloCaiDat, mo: RwSignal<bool>) -> impl IntoView {
                     </ul>
                 </details>
             })}
-            {move || sua.get().map(|n| view! { <FormNhom n nguoi dong=Callback::new(move |()| sua.set(None)) xong=Callback::new(move |()| { sua.set(None); mo.set(true); d.refetch() }) /> })}
+            {move || sua.get().map(|n| view! { <FormNhom n tai_khoan dong=Callback::new(move |()| sua.set(None)) xong=Callback::new(move |()| { sua.set(None); mo.set(true); d.refetch() }) /> })}
             {move || xoa.get().map(|n| {
                 let so = bao_cao.with_value(|ds| ds.iter().filter(|b| b.nhom.contains(&n.chat)).count());
                 let ten = if n.duyet { n.ten } else { format!("có mã {}", n.ma) };
@@ -97,9 +98,10 @@ pub(super) fn NhomZalo(c: ZaloCaiDat, mo: RwSignal<bool>) -> impl IntoView {
 }
 
 #[component]
-fn FormNhom(n: ZaloNhom, nguoi: StoredValue<Vec<(String, String)>>, dong: Callback<()>, xong: Callback<()>) -> impl IntoView {
+fn FormNhom(n: ZaloNhom, tai_khoan: StoredValue<Vec<(String, String)>>, dong: Callback<()>, xong: Callback<()>) -> impl IntoView {
     let toasts = expect_context::<Toasts>();
     let (moi, ma) = (!n.duyet, n.ma.clone());
+    let goi = n.goi.clone();
     let f = RwSignal::new(n);
     let doi = da_doi(move || f.get());
     let ban = RwSignal::new(false);
@@ -138,37 +140,33 @@ fn FormNhom(n: ZaloNhom, nguoi: StoredValue<Vec<(String, String)>>, dong: Callba
                 </label>
                 <fieldset class="m-0 border-0 p-0">
                     <legend class=NHAN>"Người được gọi bot trong nhóm"</legend>
-                    {if nguoi.with_value(Vec::is_empty) {
-                        view! { <p class="m-0 text-ui-warn-ink">"Chưa có ai trong bot. Mỗi người nhắn riêng cho bot một tin rồi thêm ở danh sách Chờ thêm."</p> }.into_any()
-                    } else {
-                        view! {
-                            <div class="grid max-h-60 grid-cols-1 gap-x-4 overflow-y-auto md:grid-cols-2">
-                                {nguoi.get_value().into_iter().map(|(z, ten)| {
-                                    let z2 = z.clone();
-                                    view! {
-                                        <label class=CHON>
-                                            <input
-                                                type="checkbox"
-                                                class=O_CHON
-                                                prop:checked=move || f.with(|n| n.goi.contains(&z))
-                                                on:change=move |ev| {
-                                                    let co = event_target_checked(&ev);
-                                                    f.update(|n| {
-                                                        n.goi.retain(|x| *x != z2);
-                                                        if co {
-                                                            n.goi.push(z2.clone());
-                                                        }
-                                                    })
-                                                }
-                                            />
-                                            <span class="[overflow-wrap:anywhere]">{ten}</span>
-                                        </label>
-                                    }
-                                }).collect_view()}
-                            </div>
-                        }.into_any()
-                    }}
-                    {move || f.with(|n| !n.goi.is_empty()).then(|| view! { <p class="m-0 mt-1 text-ui-warn-ink">"Bot trả lời theo quyền của người gọi, cả nhóm sẽ thấy câu trả lời."</p> })}
+                    {goi.is_empty().then(|| view! { <p class="m-0 text-ui-warn-ink">"Chưa ai gọi bot. Người cần gọi gõ @ chọn tên bot trong nhóm, gửi một tin, rồi tải lại danh sách."</p> })}
+                    <ul class="m-0 max-h-72 list-none overflow-y-auto p-0" data-testid="nguoi-goi">
+                        {goi.into_iter().map(|g| {
+                            let ten = ten_zalo(&g.ten);
+                            // Tài khoản đang gắn nhưng đã khóa thì không có trong danh sách chọn
+                            let khoa = !g.user_id.is_empty() && !tai_khoan.with_value(|ds| ds.iter().any(|t| t.0 == g.user_id));
+                            let (cu, z) = (g.user_id.clone(), g.zalo_id);
+                            view! {
+                                <li class=DONG>
+                                    <span class="min-w-32 flex-1 font-semibold [overflow-wrap:anywhere]">{ten.clone()}</span>
+                                    <select
+                                        class="h-10 max-w-full rounded-lg border border-ui-line-strong bg-ui-surface px-2 text-sm"
+                                        aria-label=format!("Tài khoản app của {ten}")
+                                        on:change=move |ev| {
+                                            let v = event_target_value(&ev);
+                                            f.update(|n| if let Some(g) = n.goi.iter_mut().find(|g| g.zalo_id == z) { g.user_id = v })
+                                        }
+                                    >
+                                        <option value="" selected=cu.is_empty()>"Không cho gọi"</option>
+                                        {khoa.then(|| view! { <option value=cu.clone() selected=true>{format!("{} (đã khóa)", g.tai_khoan)}</option> })}
+                                        {tai_khoan.with_value(|ds| ds.iter().map(|(id, t)| view! { <option value=id.clone() selected=*id == cu>{t.clone()}</option> }).collect_view())}
+                                    </select>
+                                </li>
+                            }
+                        }).collect_view()}
+                    </ul>
+                    {move || f.with(|n| n.goi.iter().any(|g| !g.user_id.is_empty())).then(|| view! { <p class="m-0 mt-1 text-ui-warn-ink">"Bot trả lời theo quyền của tài khoản đã chọn, cả nhóm sẽ thấy câu trả lời."</p> })}
                 </fieldset>
                 <CauLoi loi />
                 <DialogActions>

@@ -10,13 +10,17 @@ CREATE TABLE zalo_nhom (
     tra_luc TIMESTAMPTZ
 );
 
--- Người được gọi bot trong nhóm
+-- Ai đã gọi bot trong nhóm. user_id trống = chờ admin gốc cho phép, bot im; có = được gọi, trả lời theo quyền của tài khoản đó.
+-- Không cần nhắn riêng cho bot trước, nên không nối với zalo_nguoi.
 CREATE TABLE zalo_nhom_goi (
     chat    TEXT NOT NULL REFERENCES zalo_nhom (chat) ON DELETE CASCADE,
-    zalo_id TEXT NOT NULL REFERENCES zalo_nguoi (zalo_id) ON DELETE CASCADE,
+    zalo_id TEXT NOT NULL,
+    ten     TEXT        NOT NULL DEFAULT '',
+    user_id UUID        REFERENCES users (id) ON DELETE CASCADE,
+    luc     TIMESTAMPTZ NOT NULL DEFAULT now(),
     PRIMARY KEY (chat, zalo_id)
 );
-CREATE INDEX zalo_nhom_goi_zalo ON zalo_nhom_goi (zalo_id);
+CREATE INDEX zalo_nhom_goi_user ON zalo_nhom_goi (user_id);
 
 CREATE TABLE zalo_bao_cao_nhom (
     bao_cao UUID NOT NULL REFERENCES zalo_bao_cao (id) ON DELETE CASCADE,

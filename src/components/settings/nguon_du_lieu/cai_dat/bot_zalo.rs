@@ -16,7 +16,7 @@ const BUOC: &[&str] = &[
     "Chép Bot Token Zalo đã gửi lúc tạo bot, dán vào ô trên, bấm Lưu. Token như mật khẩu, đừng gửi cho ai.",
     "Mỗi người mở bot trên Zalo và nhắn một tin bất kỳ. Bot trả lời một mã 4 số.",
     "Người đó hiện ở danh sách Chờ thêm. Đối chiếu mã, chọn tài khoản app, bấm Thêm. Mỗi người chỉ làm một lần.",
-    "Đưa bot vào nhóm: trong Zalo Bot Creator chọn bot, Mời Bot vào nhóm, trưởng nhóm bấm link rồi xác nhận. Trong nhóm gõ @ chọn tên bot, gửi một tin; bot báo mã và nhóm hiện ở phần Nhóm.",
+    "Đưa bot vào nhóm: trong Zalo Bot Creator chọn bot, Mời Bot vào nhóm, trưởng nhóm bấm link rồi xác nhận. Trong nhóm gõ @ chọn tên bot, gửi một tin; bot báo mã và nhóm hiện ở phần Nhóm. Ai cần gọi bot trong nhóm cũng gõ như vậy một lần để được cho phép, không phải nhắn riêng.",
 ];
 
 /// Việc cần hỏi lại trước khi làm.

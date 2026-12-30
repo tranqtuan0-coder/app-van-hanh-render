@@ -330,48 +330,61 @@ fn tin_nhom(ai: &str, chu: &str) -> Tin {
 fn nhom_chi_nguoi_duoc_chi_dinh_goi_bot() {
     chay(async {
         let Some((p, ai, nv, g)) = co_nguoi().await else { return };
-        // Nhóm lạ: chỉ báo mã, một lần; không thêm ai vào danh sách người
-        xu_ly(&p, tin_nhom("z1", "@Bot Thử vật tư sắp hết")).await;
+        // Nhóm lạ: chỉ báo mã, một lần; ai gọi thì ghi vào danh sách của nhóm, không cần nhắn riêng
         xu_ly(&p, tin_nhom("z9", "@Bot Thử vật tư sắp hết")).await;
+        xu_ly(&p, tin_nhom("z2", "@Bot Thử vật tư sắp hết")).await;
         let mut n = xem(&p).await.unwrap().nhom;
         let so = da_gui(&g);
         assert_eq!((n.len(), so.len(), xem(&p).await.unwrap().nguoi.len()), (1, 1, 2), "{so:?}");
         assert!(!n[0].duyet && so[0].0 == "nhom-kt" && so[0].1.contains(&n[0].ma));
+        assert!(n[0].goi.len() == 2 && n[0].goi.iter().all(|x| x.ten == "Ai đó" && x.user_id.is_empty()));
 
         let mut n = n.remove(0);
         assert!(nhom::luu(&p, ai, &n).await.is_err(), "phải đặt tên nhóm");
-        (n.ten, n.goi) = ("Tổ Kỹ thuật".into(), vec!["z1".into()]);
+        n.ten = "Tổ Kỹ thuật".into();
+        let dat = |n: &mut crate::api::zalo::ZaloNhom, u: &str| n.goi.iter_mut().find(|x| x.zalo_id == "z9").unwrap().user_id = u.into();
+        dat(&mut n, "khong-dung");
+        assert!(nhom::luu(&p, ai, &n).await.is_err());
+        dat(&mut n, &nv.to_string());
         nhom::luu(&p, ai, &n).await.unwrap();
         let c = xem(&p).await.unwrap().nhom;
-        assert!(c.len() == 1 && c[0].duyet && c[0].ten == "Tổ Kỹ thuật" && c[0].goi == ["z1"]);
+        assert!(c.len() == 1 && c[0].duyet && c[0].ten == "Tổ Kỹ thuật");
+        assert_eq!(c[0].goi.iter().map(|x| (x.zalo_id.as_str(), x.tai_khoan.as_str())).collect::<Vec<_>>(), [("z2", ""), ("z9", "Nhân Viên")], "chờ cho phép đứng trước");
         assert_eq!(da_gui(&g).last().unwrap().0, "nhom-kt", "báo trong nhóm là đã thêm");
 
-        // Người được chỉ định gọi thì trả lời vào nhóm; người khác, kể cả admin gốc và người lạ, thì im
+        // Người được cho phép gọi thì trả lời vào nhóm; người khác, kể cả admin gốc và người mới, thì im
         g.lock().unwrap().clear();
-        xu_ly(&p, tin_nhom("z1", "@Bot Thử vật tư sắp hết")).await;
+        xu_ly(&p, tin_nhom("z9", "@Bot Thử vật tư sắp hết")).await;
         let so = da_gui(&g);
         assert!(so.len() == 1 && so[0].0 == "nhom-kt" && so[0].1.contains("vật tư"), "{so:?}");
-        for z in ["z2", "z9"] {
+        for z in ["z2", "z8"] {
             xu_ly(&p, tin_nhom(z, "@Bot Thử vật tư sắp hết")).await;
         }
         assert_eq!(da_gui(&g).len(), 1);
+        assert!(xem(&p).await.unwrap().nhom[0].goi.iter().any(|x| x.zalo_id == "z8"), "người mới hiện ở danh sách chờ");
+        // Lưu danh sách cũ (chưa có z8) không làm mất z8
+        nhom::luu(&p, ai, &n).await.unwrap();
+        assert_eq!(xem(&p).await.unwrap().nhom[0].goi.len(), 3);
 
-        // Vẫn theo quyền của người gọi
+        // Được gọi trong nhóm không có nghĩa là hỏi riêng được
+        xu_ly(&p, tin("z9", "Ai đó", "vật tư sắp hết")).await;
+        assert!(da_gui(&g).last().unwrap().1.contains("chưa được thêm"));
+
+        // Vẫn theo quyền của tài khoản
         crate::server::apps::set_roles(&p, ai, "vattu", &["ADMIN".to_string()]).await.unwrap();
-        xu_ly(&p, tin_nhom("z1", "@Bot Thử vật tư sắp hết")).await;
+        xu_ly(&p, tin_nhom("z9", "@Bot Thử vật tư sắp hết")).await;
         assert!(da_gui(&g).last().unwrap().1.contains("chưa có quyền"));
-        // Tin nhóm không được đổi cuộc trò chuyện riêng của người đó
-        xu_ly(&p, tin("z1", "An", "trợ giúp")).await;
-        assert_eq!(da_gui(&g).last().unwrap().0, "chat-z1");
 
-        // Tài khoản khóa, hoặc bỏ khỏi danh sách được gọi: im
+        // Tài khoản khóa, hoặc thôi cho phép: im. Không cho phép bằng tài khoản đã khóa
         let so = da_gui(&g).len();
         sqlx::query("UPDATE users SET is_active = false WHERE id = $1").bind(nv).execute(&p).await.unwrap();
-        xu_ly(&p, tin_nhom("z1", "@Bot Thử trợ giúp")).await;
-        sqlx::query("UPDATE users SET is_active = true WHERE id = $1").bind(nv).execute(&p).await.unwrap();
-        n.goi.clear();
+        xu_ly(&p, tin_nhom("z9", "@Bot Thử trợ giúp")).await;
+        dat(&mut n, "");
         nhom::luu(&p, ai, &n).await.unwrap();
-        xu_ly(&p, tin_nhom("z1", "@Bot Thử trợ giúp")).await;
+        dat(&mut n, &nv.to_string());
+        assert!(nhom::luu(&p, ai, &n).await.is_err());
+        sqlx::query("UPDATE users SET is_active = true WHERE id = $1").bind(nv).execute(&p).await.unwrap();
+        xu_ly(&p, tin_nhom("z9", "@Bot Thử trợ giúp")).await;
         assert_eq!(da_gui(&g).len(), so);
 
         nhom::bo(&p, ai, "nhom-kt").await.unwrap();

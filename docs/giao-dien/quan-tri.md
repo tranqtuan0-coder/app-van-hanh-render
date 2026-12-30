@@ -237,10 +237,11 @@ Chỉ Admin thấy. Tab nằm sau nút "Dữ liệu chung" ở hàng nút số 4
     - App phải đang chạy mới gửi đúng giờ. Render miễn phí ngủ khi không ai mở app: tới lúc thức dậy mới gửi, ghi "Gửi trễ, hẹn lúc…"; ngủ qua nhiều lượt chỉ gửi một tin. Mỗi lượt được giành trong database trước khi gửi nên hai bản app cùng chạy không gửi đôi.
     - **Điểm tự chọn:** gửi lỗi thì không tự gửi lại (tránh nhận hai lần), ghi lý do ở "Gần nhất"; trễ quá 10 phút mới ghi là trễ; tiệc gửi hằng tuần, hằng tháng lấy 7 ngày từ hôm gửi; tháng ngắn thì ngày 29 đến 31 gửi vào ngày cuối tháng; tin quá 2000 ký tự thì tách thành nhiều tin.
   - **Nhóm** (người dùng chốt 30/12/2026: "Đồng ý. Riêng mục 4 thì cần chỉ định người gọi dc"). Code: `src/server/zalo/nhom.rs`, bảng `zalo_nhom`, `zalo_nhom_goi`, `zalo_bao_cao_nhom` (migration 0095).
-    - Trưởng nhóm cho bot vào nhóm, có người nhắc tên bot thì bot báo mã 4 số, nhóm hiện ở **Nhóm chờ thêm**. Admin gốc đặt tên nhóm, chọn **người được gọi bot** (trong người đã thêm vào bot), bấm Lưu.
-    - Trong nhóm bot **chỉ trả lời người được chỉ định**, theo quyền của người đó; ai khác gọi, kể cả admin gốc chưa được chọn, thì bot im. Cả nhóm thấy câu trả lời, form có ghi.
+    - Trưởng nhóm xác nhận cho bot vào nhóm (quy định của Zalo). Có người nhắc tên bot thì bot báo mã 4 số, nhóm hiện ở **Nhóm chờ thêm**. Admin gốc duyệt trong app, đặt tên nhóm.
+    - **Không phải nhắn riêng cho bot** (người dùng chốt 30/12/2026): ai gõ @tên bot trong nhóm thì hiện tên ở danh sách của nhóm, chờ cho phép. Admin gốc chọn tài khoản app cho người đó là được gọi; để "Không cho gọi" thì bot im. Được gọi trong nhóm không có nghĩa là hỏi riêng được, hỏi riêng vẫn phải thêm ở Chờ thêm.
+    - Trong nhóm bot **chỉ trả lời người được cho phép**, theo quyền của tài khoản đã chọn; ai khác gọi, kể cả admin gốc chưa tự cho phép mình, thì bot im. Cả nhóm thấy câu trả lời, form có ghi.
     - Báo cáo tự gửi chọn được **nhóm nhận**; form ghi "Cả nhóm sẽ thấy nội dung này". Nhóm nhận đúng các phần đã tick, theo quyền của admin gốc lưu báo cáo sau cùng.
-    - **Chưa xác minh:** ID một người trong nhóm và khi nhắn riêng có giống nhau không (khác nhau thì bot không nhận ra người được chỉ định); hạn mức gói miễn phí 3 nhóm, 50 người, 3.000 tin mỗi tháng (đọc từ một dự án mã nguồn mở, trang của Zalo không mở được từ máy viết code).
+    - **Chưa xác minh:** hạn mức gói miễn phí 3 nhóm, 50 người, 3.000 tin mỗi tháng (đọc từ một dự án mã nguồn mở, trang của Zalo không mở được từ máy viết code).
   - **Chưa thử với Zalo thật:** cách gọi Zalo đọc từ thư viện mã nguồn mở, trang tài liệu của Zalo không mở được từ máy viết code.
 - **Nhật ký:** thêm, thay, xóa khóa; đổi khóa cho ứng dụng; thêm, xóa database; chuyển dữ liệu; xóa bản cũ; sửa cấu hình mail đều ghi vào Nhật ký thay đổi.
 
