@@ -25,6 +25,33 @@ pub fn ket_qua(k: KetQua, gon: bool) -> String {
     }
 }
 
+/// Bảng thu gọn (mọi tiệc trong kỳ) thành dòng chữ, cùng số với màn hình và file Excel; cho bot Zalo.
+pub fn bang_gon(v: &CcdcView) -> crate::server::export::Table {
+    let mut headers = vec!["Thiết bị".to_string(), "Có trong kho".to_string()];
+    for c in &v.cot {
+        headers.extend([c.ten.clone(), format!("Kết quả {}", c.ten)]);
+    }
+    crate::server::export::Table {
+        sheet_name: String::new(),
+        preamble: vec![vec![v.nhan_ngay.clone()]],
+        rows: v
+            .hang
+            .iter()
+            .map(|h| {
+                let mut r = vec![h.ten.clone(), h.kho.to_string()];
+                for (s, k) in h.so.iter().zip(h.o_ket_qua()) {
+                    r.extend([s.unwrap_or(0).to_string(), ket_qua(k, false)]);
+                }
+                r
+            })
+            .collect(),
+        number_cols: std::iter::once(1).chain((0..v.cot.len()).map(|i| 2 + 2 * i)).collect(),
+        headers,
+        widths: vec![],
+        centered_from: None,
+    }
+}
+
 pub fn excel(v: &CcdcView) -> Result<Vec<u8>, String> {
     let xe = |e: rust_xlsxwriter::XlsxError| format!("không tạo được file Excel: {e}");
     let mut wb = Workbook::new();

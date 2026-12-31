@@ -29,7 +29,7 @@ pub enum Cau {
 }
 
 /// Từ của câu hỏi: (nguyên văn, bỏ dấu chữ thường).
-fn cac_tu(cau: &str) -> Vec<(&str, String)> {
+pub(super) fn cac_tu(cau: &str) -> Vec<(&str, String)> {
     cau.split_whitespace().map(|t| t.trim_matches(|c: char| "?!.,;:/\"'".contains(c))).filter(|t| !t.is_empty()).map(|t| (t, fold(t))).collect()
 }
 
@@ -46,10 +46,10 @@ fn ngay_ghi(t: &str, nay: NaiveDate) -> Option<NaiveDate> {
 /// Khoảng ngày để tìm phiếu BEO theo tên khi câu hỏi không nói ngày.
 const BEO_TOI: i64 = 60;
 /// Khoảng ngày dài nhất cho một câu hỏi về tiệc.
-const DAI_NHAT: i64 = 62;
+pub(super) const DAI_NHAT: i64 = 62;
 
 /// Bỏ mọi cụm `cum` khỏi `chu`; `true` = có cụm đó. `chu` luôn có dấu cách ở hai đầu.
-fn bo_cum(chu: &mut String, cum: &str) -> bool {
+pub(super) fn bo_cum(chu: &mut String, cum: &str) -> bool {
     let c = format!(" {cum} ");
     let co = chu.contains(&c);
     while chu.contains(&c) {
@@ -58,13 +58,13 @@ fn bo_cum(chu: &mut String, cum: &str) -> bool {
     co
 }
 
-fn so_chu(t: &str) -> Option<i64> {
+fn so_chu(t: &str, dai: i64) -> Option<i64> {
     const SO: [&str; 10] = ["mot", "hai", "ba", "bon", "nam", "sau", "bay", "tam", "chin", "muoi"];
-    t.parse().ok().or_else(|| SO.iter().position(|s| *s == t).map(|i| i as i64 + 1)).filter(|n| (1..=DAI_NHAT).contains(n))
+    t.parse().ok().or_else(|| SO.iter().position(|s| *s == t).map(|i| i as i64 + 1)).filter(|n| (1..=dai).contains(n))
 }
 
-/// Ngày nói trong câu (hôm nay, 7 ngày tới, tuần sau, thứ bảy, tháng 1, từ 1/1 đến 5/1...) và phần chữ còn lại, đã bỏ dấu.
-fn khoang_ngay(tu: &[(&str, String)], hom_nay: NaiveDate) -> (Option<(NaiveDate, NaiveDate)>, String) {
+/// Ngày nói trong câu (hôm nay, 7 ngày tới, tuần sau, thứ bảy, tháng 1, từ 1/1 đến 5/1...) và phần chữ còn lại, đã bỏ dấu. Dài nhất `dai` ngày.
+pub(super) fn khoang_ngay(tu: &[(&str, String)], hom_nay: NaiveDate, dai: i64) -> (Option<(NaiveDate, NaiveDate)>, String) {
     let ngay = |n: i64| hom_nay + Duration::days(n);
     let thu_hai = ngay(-i64::from(hom_nay.weekday().num_days_from_monday()));
     let thang = |lech: i32| {
@@ -85,12 +85,12 @@ fn khoang_ngay(tu: &[(&str, String)], hom_nay: NaiveDate) -> (Option<(NaiveDate,
         for c in ["tu", "den", "toi", "ngay"] {
             bo_cum(&mut chu, c);
         }
-        return (Some((*a, (*b).min(*a + Duration::days(DAI_NHAT)))), chu.trim().into());
+        return (Some((*a, (*b).min(*a + Duration::days(dai)))), chu.trim().into());
     }
     // "7 ngày tới", "2 tuần tới": tính cả hôm nay
     let ds: Vec<&str> = chu.split_whitespace().collect();
     for i in 0..ds.len().saturating_sub(1) {
-        let Some(n) = so_chu(ds[i]) else { continue };
+        let Some(n) = so_chu(ds[i], dai) else { continue };
         // "thứ 7 tuần sau" không phải 7 tuần
         if i > 0 && ds[i - 1] == "thu" {
             continue;
@@ -101,12 +101,18 @@ fn khoang_ngay(tu: &[(&str, String)], hom_nay: NaiveDate) -> (Option<(NaiveDate,
             _ => continue,
         };
         let mut het = i + 2;
+        // "7 ngày qua", "30 ngày gần đây": tính cả hôm nay
+        let qua = ds.get(het).is_some_and(|t| ["qua", "truoc", "gan", "vua"].contains(t));
+        while qua && ds.get(het).is_some_and(|t| ["qua", "truoc", "gan", "vua", "day", "nhat", "roi"].contains(t)) {
+            het += 1;
+        }
         while ds.get(het).is_some_and(|t| ["toi", "nua", "sap", "tiep", "theo", "sau"].contains(t)) {
             het += 1;
         }
         let bo_dau = if i > 0 && ds[i - 1] == "trong" { i - 1 } else { i };
         let con = [&ds[..bo_dau], &ds[het..]].concat().join(" ");
-        return (Some((hom_nay, ngay(moi.min(DAI_NHAT) - 1))), con);
+        let xa = moi.min(dai) - 1;
+        return (Some(if qua { (ngay(-xa), hom_nay) } else { (hom_nay, ngay(xa)) }), con);
     }
     let mut khoang = None;
     // Thứ trong tuần: ngày gần nhất tới đây, hoặc trong tuần đang nói
@@ -160,7 +166,7 @@ fn khoang_ngay(tu: &[(&str, String)], hom_nay: NaiveDate) -> (Option<(NaiveDate,
 
 /// "chi tiết tiệc 31/12 felix số 2", "beo ngày mai", "beo Ngọc Lan".
 fn hieu_beo(tu: &[(&str, String)], hom_nay: NaiveDate) -> Cau {
-    let (khoang, con) = khoang_ngay(tu, hom_nay);
+    let (khoang, con) = khoang_ngay(tu, hom_nay, DAI_NHAT);
     let mut con: Vec<&str> = con.split_whitespace().collect();
     let mut chon = None;
     if let Some(i) = (0..con.len().saturating_sub(1)).rfind(|i| con[*i] == "so" && con[i + 1].parse::<usize>().is_ok()) {
@@ -201,7 +207,7 @@ pub fn hieu(cau: &str, hom_nay: NaiveDate) -> Cau {
         return Cau::HoSo;
     }
     if co(&["tiec", "su kien", "event"]) {
-        let (khoang, con) = khoang_ngay(&tu, hom_nay);
+        let (khoang, con) = khoang_ngay(&tu, hom_nay, DAI_NHAT);
         if let Some((a, b)) = khoang {
             return Cau::Tiec(a, b);
         }
@@ -388,6 +394,8 @@ mod tests {
             ("gửi thông tin tiệc 7 ngày tới", t(nay, d(6, 1, 2027))),
             ("tiệc bảy ngày tới", t(nay, d(6, 1, 2027))),
             ("tiệc trong 3 ngày", t(nay, d(2, 1, 2027))),
+            ("tiệc 7 ngày qua", t(d(25, 12, 2026), nay)),
+            ("tiệc 2 tuần gần đây", t(d(18, 12, 2026), nay)),
             ("tiệc 2 tuần tới", t(nay, d(13, 1, 2027))),
             ("tiệc cuối tuần", t(d(2, 1, 2027), d(3, 1, 2027))),
             ("tiệc cuối tuần sau", t(d(9, 1, 2027), d(10, 1, 2027))),

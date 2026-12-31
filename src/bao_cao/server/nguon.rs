@@ -111,6 +111,14 @@ async fn mot_thang(u: &AuthUser, bo: &Khai, k: Period) -> Result<Option<Table>, 
     }
 }
 
+/// Bảng một tháng của một bộ số, đọc thẳng từ database (cho bot Zalo). `None` = không được xem hoặc không có bộ này.
+pub async fn bang_thang(u: &AuthUser, khoa: &str, k: Period) -> Result<Option<Table>, ServerFnError> {
+    match moi_bo().into_iter().find(|b| b.khoa == khoa) {
+        Some(b) if duoc(u, &b).await? => mot_thang(u, &b, k).await,
+        _ => Ok(None),
+    }
+}
+
 /// Giữ bảng vừa đọc trong hai phút: chỉnh slide gọi tính lại liên tục, số không cần đọc lại. Quyền xem kiểm trước mỗi lần lấy.
 pub const GIU: Duration = Duration::from_secs(120);
 const GIU_TOI_DA: usize = 48;

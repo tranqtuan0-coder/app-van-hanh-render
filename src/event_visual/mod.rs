@@ -62,5 +62,6 @@ pub mod khoi_dong {
 /// Bộ số cho thẻ Báo cáo, chỉ có trên server. Tự kiểm quyền xem của người gọi.
 #[cfg(feature = "ssr")]
 pub mod bao_cao {
+    pub use super::server::ccdc::{so_luong as ccdc, xuat::bang_gon as bang_ccdc};
     pub use super::server::xuat_file::bao_cao as bang;
 }

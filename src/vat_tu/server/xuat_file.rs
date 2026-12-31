@@ -111,6 +111,30 @@ pub async fn export_handler(Query(q): Query<Hoi>, headers: HeaderMap) -> Respons
     export::send(crate::server::db::pool(), user.id, &user.username, DATASET_SUPPLIES, ten, bang, xlsx, &nhat_ky).await
 }
 
+/// Bảng kiểm kê mọi kho trong tháng bắt đầu từ `dau` (cho bot Zalo; người gọi tự xét quyền `vattu.kiem`, `vattu.view`).
+pub async fn bang_kiem_ke(dau: chrono::NaiveDate) -> Result<Table, sqlx::Error> {
+    let p = super::du_lieu();
+    let kho: Vec<sqlx::types::Uuid> = sqlx::query_scalar("SELECT id FROM vat_tu_kho ORDER BY ten").fetch_all(&p).await?;
+    let so = |x: Option<f64>| x.map(viet_so).unwrap_or_default();
+    let mut rows = Vec::new();
+    for id in kho {
+        let (ten, dong) = doc::bang_kiem(&p, id, dau).await?;
+        rows.extend(dong.into_iter().map(|d| {
+            let lech = d.dem.zip(d.theo_so).map(|(a, b)| a - b);
+            vec![ten.clone(), d.ma, d.ten, d.dvt, so(d.truoc), so(Some(d.nhap)), so(Some(d.xuat)), so(d.theo_so), if d.dem.is_none() { "chưa đếm".into() } else { so(d.dem) }, so(lech), d.tinh_trang, d.nguoi, d.luc]
+        }));
+    }
+    Ok(Table {
+        sheet_name: String::new(),
+        preamble: vec![],
+        headers: ["Kho", "Mã", "Tên vật tư", "Đơn vị tính", "Đầu tháng", "Nhập", "Xuất", "Theo sổ", "Đếm được", "Chênh lệch", "Tình trạng", "Người đếm", "Lúc đếm"].map(String::from).to_vec(),
+        rows,
+        widths: vec![],
+        centered_from: None,
+        number_cols: vec![4, 5, 6, 7, 8, 9],
+    })
+}
+
 /// Bộ số cho thẻ Báo cáo: lần nhập, xuất trong kỳ; hoặc danh sách vật tư (số còn hiện tại). `None` = không được xem.
 pub async fn bao_cao(u: &AuthUser, bo: &str, k: Period) -> Result<Option<Table>, ServerFnError> {
     let p = super::du_lieu();

@@ -40,6 +40,19 @@ pub async fn ds(p: &PgPool) -> Result<Vec<TomTat>, sqlx::Error> {
         .collect())
 }
 
+/// Danh sách báo cáo cho bot Zalo (người gọi tự xét quyền `baocao.xem`).
+pub async fn bang_ds(p: &PgPool) -> Result<crate::server::export::Table, sqlx::Error> {
+    Ok(crate::server::export::Table {
+        sheet_name: String::new(),
+        preamble: vec![],
+        headers: ["Tên báo cáo", "Kỳ", "Số slide", "Người tạo", "Sửa lúc", "Số liệu lúc"].map(String::from).to_vec(),
+        rows: ds(p).await?.into_iter().map(|b| vec![b.ten, b.ky.ten(), b.so_slide.to_string(), b.nguoi, b.luc, b.so_luc]).collect(),
+        widths: vec![],
+        centered_from: None,
+        number_cols: vec![2],
+    })
+}
+
 pub async fn mot(p: &PgPool, id: Uuid) -> Result<Option<Luu>, sqlx::Error> {
     let r: Option<(Json<NoiDung>, Json<So>, i32, DateTime<Utc>)> = sqlx::query_as("SELECT noi_dung, du_lieu, ban, so_luc FROM bao_cao WHERE id = $1").bind(id).fetch_optional(p).await?;
     Ok(r.map(|(Json(noi), Json(so), ban, so_luc)| Luu { noi, so, ban, so_luc }))

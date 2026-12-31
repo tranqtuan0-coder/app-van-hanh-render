@@ -72,6 +72,11 @@ pub fn doi(h: &Hang, nguon: Vec<NguonTom>, so_muc: i64, so_trung: i64) -> DanhSa
     DanhSach { id: h.id.to_string(), ten: h.ten.clone(), cot: h.cot(), nguon, so_muc, so_trung }
 }
 
+/// (id, tên) của mọi danh sách.
+pub async fn ten(pool: &PgPool) -> Result<Vec<(Uuid, String)>, sqlx::Error> {
+    sqlx::query_as("SELECT id, ten FROM dlc_danh_sach ORDER BY tao_luc, ten").fetch_all(pool).await
+}
+
 pub async fn tat_ca(pool: &PgPool) -> Result<Vec<DanhSach>, sqlx::Error> {
     let hang: Vec<HangDb> = sqlx::query_as(&format!("{CHON} ORDER BY tao_luc, ten")).fetch_all(pool).await?;
     if hang.is_empty() {

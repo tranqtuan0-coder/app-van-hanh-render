@@ -5,6 +5,7 @@
 //! - Mỗi câu hỏi xét lại tài khoản còn dùng được không và quyền xem hiện tại. Trong nhóm: `nhom.rs`.
 //! Token nằm trong địa chỉ gọi Zalo: lỗi của reqwest phải bỏ địa chỉ trước khi ghi log.
 
+mod bang;
 pub mod bao_cao;
 mod hoi;
 pub mod nhom;
@@ -94,7 +95,7 @@ pub async fn xem(p: &PgPool) -> Result<ZaloCaiDat, String> {
     )
     .fetch_all(p);
     let tai_khoan = sqlx::query_as::<_, (Uuid, String)>("SELECT id, full_name FROM users WHERE is_active AND deleted_at IS NULL ORDER BY full_name, id").fetch_all(p);
-    let (bot, nguoi, tai_khoan, bao_cao, nhom, noi_dung) = futures_util::try_join!(bot, nguoi, tai_khoan, bao_cao::doc(p), nhom::doc(p), noi_dung::doc(p)).map_err(loi_db)?;
+    let (bot, nguoi, tai_khoan, bao_cao, nhom, noi_dung, bang) = futures_util::try_join!(bot, nguoi, tai_khoan, bao_cao::doc(p), nhom::doc(p), noi_dung::doc(p), bang::doc_ds(p)).map_err(loi_db)?;
     let co_bot = bot.is_some();
     let (ten, dia_chi, loi) = bot.unwrap_or_default();
     Ok(ZaloCaiDat {
@@ -110,6 +111,7 @@ pub async fn xem(p: &PgPool) -> Result<ZaloCaiDat, String> {
         bao_cao,
         nhom,
         noi_dung,
+        co: noi_dung::moi_noi_dung(&bang),
     })
 }
 

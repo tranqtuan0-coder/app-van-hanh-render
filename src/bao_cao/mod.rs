@@ -29,6 +29,13 @@ pub mod http {
     pub use super::server::tai::tai;
 }
 
+/// Bảng số liệu cho bot Zalo, chỉ có trên server.
+#[cfg(feature = "ssr")]
+pub mod bot {
+    pub use super::server::kho::bang_ds;
+    pub use super::server::nguon::bang_thang;
+}
+
 pub mod pages {
     pub use super::giao_dien::danh_sach::DanhSachPage;
     pub use super::giao_dien::soan::SoanPage;

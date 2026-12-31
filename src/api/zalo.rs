@@ -33,6 +33,20 @@ pub struct ZaloCaiDat {
     pub nhom: Vec<ZaloNhom>,
     /// Những nội dung đã chỉnh
     pub noi_dung: Vec<ZaloNoiDung>,
+    /// Mọi nội dung bot có
+    pub co: Vec<ZaloCo>,
+}
+
+/// Một nội dung bot có, đã gộp `BOT_CO` với các bảng tra cứu (`server/zalo/bang.rs`, gồm cả thẻ tự tạo).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ZaloCo {
+    pub ma: String,
+    pub ten: String,
+    pub cau: Vec<String>,
+    pub nguon: String,
+    /// (mã, tên); bảng tra cứu thì hỏi `zalo_cot` khi mở cửa sổ chọn
+    pub chi_tiet: Vec<(String, String)>,
+    pub bang: bool,
 }
 
 /// Nhóm chat đã mời bot vào.
@@ -68,7 +82,7 @@ pub struct BotCo {
     pub chi_tiet: &'static [(&'static str, &'static str)],
 }
 
-/// Mọi nội dung bot có. Câu "trợ giúp" và danh sách ở mục G cùng đọc ở đây.
+/// Các câu hỏi có lời trả lời riêng. Mọi bảng khác của app hỏi được theo tên: `server/zalo/bang.rs`.
 pub const BOT_CO: &[BotCo] = &[
     BotCo { ma: "viec", ten: "Việc cần xử lý", cau: &["việc hôm nay"], nguon: "Trang chủ", chi_tiet: &[] },
     BotCo { ma: "tiec", ten: "Tiệc", cau: &["tiệc hôm nay", "tiệc ngày mai", "tiệc 7 ngày tới", "tiệc tuần sau", "tiệc cuối tuần", "tiệc tháng này", "tiệc 31/12"], nguon: "Lịch tiệc", chi_tiet: &[("gio", "Giờ"), ("sanh", "Sảnh")] },
@@ -105,7 +119,7 @@ pub const BOT_CO: &[BotCo] = &[
         ma: "phieu_ct",
         ten: "Chi tiết phiếu sửa chữa",
         cau: &["phiếu SC-2026-000001"],
-        nguon: "Sửa chữa, phiếu chưa đóng",
+        nguon: "Sửa chữa",
         chi_tiet: &[
             ("trang_thai", "Trạng thái"),
             ("mo_ta", "Mô tả"),
@@ -275,7 +289,14 @@ pub async fn zalo_nhom_bo(chat: String) -> Result<(), ServerFnError> {
 #[server(input = server_fn::codec::Json)]
 pub async fn zalo_noi_dung_luu(nd: ZaloNoiDung) -> Result<(), ServerFnError> {
     let u = crate::api::auth::require_root_admin().await?;
-    crate::server::zalo::noi_dung::luu(crate::server::db::pool(), u.id, &nd).await.map_err(ServerFnError::new)
+    crate::server::zalo::noi_dung::luu(crate::server::db::pool(), &u, &nd).await.map_err(ServerFnError::new)
+}
+
+/// Các cột của một bảng tra cứu.
+#[server]
+pub async fn zalo_cot(ma: String) -> Result<Vec<String>, ServerFnError> {
+    let u = crate::api::auth::require_root_admin().await?;
+    crate::server::zalo::noi_dung::cot(crate::server::db::pool(), &u, &ma).await.map_err(ServerFnError::new)
 }
 
 /// Các tin bot sẽ trả lời câu này, theo quyền của người đang bấm. Không gửi gì vào Zalo.

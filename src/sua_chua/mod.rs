@@ -47,5 +47,5 @@ pub mod ui {
 #[cfg(feature = "ssr")]
 pub mod bao_cao {
     pub use super::server::http::anh;
-    pub use super::server::xuat_file::{bao_cao as bang, phieu_co_anh, thay_het};
+    pub use super::server::xuat_file::{bao_cao as bang, phieu_bao, phieu_co_anh, phieu_theo_ma, thay_het};
 }

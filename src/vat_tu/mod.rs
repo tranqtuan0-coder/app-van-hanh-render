@@ -39,5 +39,5 @@ pub mod sync {
 /// Bộ số cho thẻ Báo cáo, chỉ có trên server. Tự kiểm quyền xem của người gọi.
 #[cfg(feature = "ssr")]
 pub mod bao_cao {
-    pub use super::server::xuat_file::bao_cao as bang;
+    pub use super::server::xuat_file::{bang_kiem_ke, bao_cao as bang};
 }

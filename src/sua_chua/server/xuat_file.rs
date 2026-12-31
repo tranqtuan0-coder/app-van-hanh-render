@@ -177,10 +177,26 @@ pub async fn bao_cao(u: &AuthUser, bo: &str, k: Period) -> Result<Option<Table>,
     if bo != "suachua.phieu" || !thay_het(u).await? {
         return Ok(None);
     }
+    phieu_bao(u, k).await
+}
+
+/// Phiếu báo trong kỳ mà người này được xem, kể cả phiếu đã đóng (cho bot Zalo). `None` = không được xem.
+pub async fn phieu_bao(u: &AuthUser, k: Period) -> Result<Option<Table>, ServerFnError> {
+    if !crate::api::auth::feature_allowed(u, "suachua.view").await? {
+        return Ok(None);
+    }
     let a = super::service::actor(u).await.map_err(hong)?;
     let f = RepairFilter { tab: "ALL".into(), ky: Some(k.ky.param()), nam: Some(k.year), ..Default::default() };
     let (_, ds) = repo::reported_items(crate::server::db::pool(), &a, &f, MAX_ROWS).await.map_err(hong)?;
     Ok(Some(khung(&f, ds)))
+}
+
+/// Phiếu có mã này, kể cả đã đóng, nếu người này được xem (cho bot Zalo).
+pub async fn phieu_theo_ma(u: &AuthUser, ma: &str) -> Result<Option<RepairItem>, ServerFnError> {
+    let a = super::service::actor(u).await.map_err(hong)?;
+    let f = RepairFilter { tab: "ALL".into(), search: ma.into(), ..Default::default() };
+    let ds = repo::export_items(crate::server::db::pool(), &a, &f, 100).await.map_err(hong)?;
+    Ok(ds.into_iter().find(|p| p.code.eq_ignore_ascii_case(ma)))
 }
 
 /// Phiếu báo trong kỳ có ảnh lúc báo hoặc lúc xong: (phiếu, ảnh lúc báo, ảnh lúc xong). `None` = không được xem.

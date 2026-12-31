@@ -426,21 +426,22 @@ fn chi_tiet_beo_va_chon_noi_dung() {
         let t = hoi("beo nora").await;
         assert!(t.len() == 3 && t.iter().all(|x| x.chars().count() <= 2000) && t.concat().matches("Món thử").count() + t.concat().matches("rất dài").count() >= 399, "{}", t.len());
 
+        let goc = users::theo_id(&p, ai).await.unwrap().unwrap();
         // Bỏ chi tiết thì không gửi, cả trong báo cáo; tắt nội dung thì không trả lời và không kể ở trợ giúp
         let nd = |bat, tat: &[&str]| crate::api::zalo::ZaloNoiDung { ma: "beo".into(), bat, tat: tat.iter().map(|t| t.to_string()).collect() };
-        noi_dung::luu(&p, ai, &nd(true, &["thuc_don", "khach"])).await.unwrap();
+        noi_dung::luu(&p, &goc, &nd(true, &["thuc_don", "khach"])).await.unwrap();
         let t = hoi("beo felix").await;
         assert!(!t[0].contains("Súp cua") && !t[0].contains("dự phòng") && t[0].contains("Loa 2 cái"), "{t:?}");
         let u = users::theo_id(&p, ai).await.unwrap().unwrap();
         let t = bao_cao::thu(&p, &u, &bao_cao(&["beo"], &[]), false).await.unwrap().concat();
         assert!(t.contains("NGƯỜI THỬ A") && t.contains("NGƯỜI THỬ B") && !t.contains("Súp cua"), "{t}");
-        noi_dung::luu(&p, ai, &nd(false, &[])).await.unwrap();
+        noi_dung::luu(&p, &goc, &nd(false, &[])).await.unwrap();
         assert!(hoi("beo felix").await[0].contains("chưa bật"));
         assert!(!hoi("trợ giúp").await[0].contains("BEO"));
         assert!(hoi("abc xyz").await[0].starts_with("Nội dung có thể trả lời\nHỏi được các câu sau"));
         let het: Vec<&str> = crate::api::zalo::BOT_CO.iter().find(|b| b.ma == "beo").unwrap().chi_tiet.iter().map(|c| c.0).collect();
-        assert!(noi_dung::luu(&p, ai, &nd(true, &het)).await.is_err(), "phải còn ít nhất một chi tiết");
-        noi_dung::luu(&p, ai, &nd(true, &[])).await.unwrap();
+        assert!(noi_dung::luu(&p, &goc, &nd(true, &het)).await.is_err(), "phải còn ít nhất một chi tiết");
+        noi_dung::luu(&p, &goc, &nd(true, &[])).await.unwrap();
 
         // Cùng quyền với xem phiếu BEO
         crate::server::apps::set_roles(&p, ai, "events", &["ADMIN".to_string()]).await.unwrap();
@@ -455,6 +456,66 @@ fn chi_tiet_beo_va_chon_noi_dung() {
         // Phiếu sửa chữa không có mã đó
         let t = hoi("phiếu SC-2026-999999").await;
         assert!(t[0].contains("Không thấy phiếu"), "{t:?}");
+    });
+}
+
+#[test]
+fn tra_moi_bang_theo_quyen_va_cot_da_chon() {
+    chay(async {
+        let Some((p, ai, _, g)) = co_nguoi().await else { return };
+        for ma in ["thiet_bi", "lich_su_bao_tri", "lich_su_sua_chua", "phieu_yeu_cau", "tiec", "kho_cc_dc", "ho_so", "huong_dan_van_hanh", "so_lieu_nang_luong", "vat_tu", "bang_dung_chung"] {
+            crate::server::databases::group_migrations::run_bundled_on(&p, ma).await.unwrap();
+        }
+        let nay = crate::server::auto_plan::today_vn();
+        for (ma, lui) in [("ML-01", 0), ("ML-02", 40), ("BOM-01", 1)] {
+            sqlx::query("INSERT INTO maintenance_log_entries (equipment_code, performed_on, content, performed_by, sheet_name, origin, fingerprint) VALUES ($1, $2, $3, 'Thợ Thử', $1, 'manual', $1)")
+                .bind(ma)
+                .bind(nay - chrono::Duration::days(lui))
+                .bind(format!("Vệ sinh {ma}"))
+                .execute(&p)
+                .await
+                .unwrap();
+        }
+        let hoi = async |c: &str| {
+            g.lock().unwrap().clear();
+            xu_ly(&p, tin("z1", "An", c)).await;
+            da_gui(&g).into_iter().map(|x| x.1).collect::<Vec<_>>().join("\n")
+        };
+        let goc = users::theo_id(&p, ai).await.unwrap().unwrap();
+        let t = hoi("lịch sử bảo trì").await;
+        assert!(t.contains(": 2 dòng") && t.contains("Vệ sinh ML-01") && !t.contains("ML-02"), "30 ngày qua: {t}");
+        let t = hoi("lịch sử bảo trì ml").await;
+        assert!(t.contains(": 2 dòng") && t.contains("ML-02") && !t.contains("BOM"), "có chữ lọc thì 12 tháng: {t}");
+        let t = hoi("lịch sử bảo trì bom").await;
+        assert!(t.contains("▪ NỘI DUNG BẢO TRÌ: Vệ sinh BOM-01") && t.contains("Thợ Thử"), "{t}");
+        assert!(hoi("lịch sử bảo trì tuần kia").await.contains("chưa hiểu ngày"));
+
+        // Bỏ một cột, tắt cả bảng
+        let ma = "bang.ls_bao_tri";
+        let cot = noi_dung::cot(&p, &goc, ma).await.unwrap();
+        assert!(cot.iter().any(|c| c == "NGƯỜI THỰC HIỆN"), "{cot:?}");
+        let nd = |bat, tat: &[String]| crate::api::zalo::ZaloNoiDung { ma: ma.into(), bat, tat: tat.to_vec() };
+        noi_dung::luu(&p, &goc, &nd(true, &["NGƯỜI THỰC HIỆN".into(), "cột lạ".into()])).await.unwrap();
+        assert_eq!(xem(&p).await.unwrap().noi_dung[0].tat, ["NGƯỜI THỰC HIỆN"], "tên không phải cột thì không lưu");
+        assert!(!hoi("lịch sử bảo trì bom").await.contains("Thợ Thử"));
+        assert!(noi_dung::luu(&p, &goc, &nd(true, &cot)).await.is_err());
+        assert!(hoi("trợ giúp").await.contains("Lịch sử bảo trì"));
+        noi_dung::luu(&p, &goc, &nd(false, &[])).await.unwrap();
+        assert!(hoi("lịch sử bảo trì").await.contains("chưa bật") && !hoi("trợ giúp").await.contains("Lịch sử bảo trì"));
+        noi_dung::luu(&p, &goc, &nd(true, &[])).await.unwrap();
+
+        // Mọi bảng, mọi câu mẫu: app trống vẫn có câu trả lời, không báo lỗi hệ thống
+        for b in xem(&p).await.unwrap().co.into_iter().filter(|b| b.bang) {
+            for c in &b.cau {
+                let t = hoi(c).await;
+                assert!(t.starts_with(&b.ten) && !t.contains("Thử lại sau"), "{c}: {t}");
+            }
+        }
+
+        // Không có quyền: không trả lời, không kể tên bảng
+        crate::server::apps::set_roles(&p, ai, "maintenance", &["ADMIN".to_string()]).await.unwrap();
+        assert!(hoi("lịch sử bảo trì").await.contains("chưa có quyền"));
+        assert!(!hoi("trợ giúp").await.contains("Lịch sử bảo trì"));
     });
 }
 

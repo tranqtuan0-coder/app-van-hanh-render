@@ -23,7 +23,7 @@ pub const DOC: &[&str] = &[
     "preview_features_of", "current_user", "am_root_admin", "bong_bong_so", "bong_bong_nguoi_nhan", "can_xu_ly", "can_xu_ly_cai_dat",
     "list_databases", "list_data_groups", "data_transfer_status", "old_copy_info", "list_departments", "my_department", "head_candidates",
     "dlc_danh_sach", "dlc_nguon", "dlc_muc", "list_equipment", "equipment_filter_options", "get_equipment_detail", "sheet_cho_duyet",
-    "list_google_keys", "google_app_keys", "gui_drive_cua_toi", "zalo_xem", "zalo_hoi_thu", "gui_drive_cai_dat", "history_page", "history_filter_options", "history_device_options", "maintenance_overview",
+    "list_google_keys", "google_app_keys", "gui_drive_cua_toi", "zalo_xem", "zalo_hoi_thu", "zalo_cot", "gui_drive_cai_dat", "history_page", "history_filter_options", "history_device_options", "maintenance_overview",
     "maintenance_summary", "current_month", "monthly_page", "monthly_filter_options", "mua_hien_tai", "mua_cai_dat", "period_years",
     "repair_page", "repair_filter_options", "repair_device_options", "db_schema_warning", "list_accounts", "list_audit_actors",
     "list_audit_log", "nhat_ky_dem", "nhat_ky_thang", "list_sheet_sources", "sheet_source_issues", "equipment_maintenance_log",

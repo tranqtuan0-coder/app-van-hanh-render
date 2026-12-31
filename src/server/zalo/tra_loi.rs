@@ -3,6 +3,7 @@
 use chrono::{Datelike, NaiveDate};
 use leptos::prelude::ServerFnError;
 
+use super::bang::{self, BangCo};
 use super::hoi::{gon_tin, hieu, tach_tin, Cau};
 use super::noi_dung::{self, Chon};
 use crate::api::auth::feature_allowed;
@@ -24,19 +25,27 @@ const KE: usize = 10;
 
 const DA_TAT: &str = "Admin chưa bật nội dung này cho bot.";
 
-fn tro_giup(cai: &[ZaloNoiDung]) -> Vec<String> {
+async fn tro_giup(u: &AuthUser, cai: &[ZaloNoiDung], bang: &[BangCo]) -> Result<Vec<String>, ServerFnError> {
     let mut ra = vec!["Hỏi được các câu sau (gõ có dấu hay không đều được):".to_string()];
     ra.extend(BOT_CO.iter().filter(|b| noi_dung::cua(cai, b.ma).0).map(|b| format!("• {}: {}", b.ten, b.cau.join(", "))));
-    ra
+    let dau = ra.len();
+    for b in bang {
+        // Chỉ kể bảng người này xem được
+        if noi_dung::cua(cai, &b.ma).0 && b.duoc(u).await? {
+            ra.push(format!("• {}: {}", b.ten, b.co().cau.join(", ")));
+        }
+    }
+    if ra.len() > dau {
+        ra.insert(dau, "Tra bảng: gõ tên bảng, thêm ngày (hôm qua, tuần này, tháng 12, quý 4, năm 2026, từ 1/12 đến 15/12) và chữ cần tìm:".into());
+    }
+    Ok(ra)
 }
 
-/// Các tin trả lời, thường là một; phiếu BEO dài thì nhiều tin.
+/// Các tin trả lời, thường là một; phiếu BEO dài, bảng, "trợ giúp" thì có khi nhiều tin.
 pub async fn tra_loi(u: &AuthUser, cau: &str) -> Vec<String> {
-    let c = hieu(cau, today_vn());
-    let beo = matches!(c, Cau::Beo(..));
-    match tim(u, c).await {
-        Ok(d) if beo => tach_tin(&d),
-        Ok(d) => vec![gon_tin(&d)],
+    match tim(u, cau).await {
+        Ok((d, true)) => tach_tin(&d),
+        Ok((d, false)) => vec![gon_tin(&d)],
         Err(e) => {
             tracing::warn!("zalo: {e}");
             vec!["Chưa lấy được số liệu. Thử lại sau ít phút.".into()]
@@ -118,20 +127,42 @@ async fn duoc(u: &AuthUser, c: &Cau) -> Result<bool, ServerFnError> {
     feature_allowed(u, quyen).await
 }
 
-async fn tim(u: &AuthUser, c: Cau) -> Result<Vec<String>, ServerFnError> {
-    let cai = noi_dung::doc(db::pool()).await.map_err(loi)?;
+/// Các dòng trả lời; `true` = dài thì tách nhiều tin, không bớt dòng.
+async fn tim(u: &AuthUser, cau: &str) -> Result<(Vec<String>, bool), ServerFnError> {
+    let (nay, p) = (today_vn(), db::pool());
+    let (cai, ds) = futures_util::try_join!(noi_dung::doc(p), bang::doc_ds(p)).map_err(loi)?;
+    if let Some((b, h)) = bang::nhan(&ds, cau, nay) {
+        let (bat, chon) = noi_dung::cua(&cai, &b.ma);
+        if !bat {
+            return Ok((vec![DA_TAT.into()], false));
+        }
+        if !b.duoc(u).await? {
+            return Ok((vec![KHONG_QUYEN.into()], false));
+        }
+        return Ok(match bang::tra(u, p, b, &h, &chon, nay).await {
+            Ok(d) => (d.unwrap_or_else(|| vec![KHONG_QUYEN.into()]), true),
+            // Câu của từng thẻ viết cho người dùng (chưa có nguồn, thiếu cột, quá nhiều dòng...)
+            Err(e) => (vec![format!("{} chưa xem được. {}", b.ten, crate::components::ui::err_text(&e))], false),
+        });
+    }
+    let c = hieu(cau, nay);
     let Some(ma) = ma_cua(&c) else {
-        let mut ra = tro_giup(&cai);
+        let mut ra = tro_giup(u, &cai, &ds).await?;
         if c == Cau::KhongHieu {
             ra.insert(0, "Nội dung có thể trả lời".into());
         }
-        return Ok(ra);
+        return Ok((ra, true));
     };
     let (bat, chon) = noi_dung::cua(&cai, ma);
-    if !bat {
-        return Ok(vec![DA_TAT.into()]);
-    }
-    if duoc(u, &c).await? { lay(u, c, &chon).await } else { Ok(vec![KHONG_QUYEN.into()]) }
+    let nhieu_tin = matches!(c, Cau::Beo(..));
+    let ra = if !bat {
+        vec![DA_TAT.into()]
+    } else if duoc(u, &c).await? {
+        lay(u, c, &chon).await?
+    } else {
+        vec![KHONG_QUYEN.into()]
+    };
+    Ok((ra, nhieu_tin))
 }
 
 /// Người gọi đã xét quyền bằng `duoc`.
@@ -258,14 +289,13 @@ async fn beo(tu: NaiveDate, den: NaiveDate, tim: &str, thu: Option<usize>, chon:
 
 async fn phieu_ma(u: &AuthUser, ma: &str, chon: &Chon) -> Result<Vec<String>, ServerFnError> {
     use crate::sua_chua::api::{ten_trang_thai, ten_uu_tien};
-    let ds = crate::sua_chua::api::phieu_dang_mo(u, 500).await?.concat();
-    let Some(p) = ds.iter().find(|p| p.code.eq_ignore_ascii_case(ma)) else {
-        return Ok(vec![format!("Không thấy phiếu nào chưa đóng có mã {ma}, hoặc bạn không được xem phiếu này. Gõ \"phiếu chưa sửa\" để xem mã.")]);
+    let Some(p) = crate::sua_chua::bao_cao::phieu_theo_ma(u, ma).await? else {
+        return Ok(vec![format!("Không thấy phiếu nào có mã {ma}, hoặc bạn không được xem phiếu này. Gõ \"phiếu chưa sửa\" hoặc \"phiếu báo tháng này\" để xem mã.")]);
     };
     let mut ra = vec![format!("{} · {}", p.code, p.target)];
     let phan_hoi = p.reply.as_ref().map(|r| format!("{}: {}", r.head, r.text)).unwrap_or_default();
     for (ct, nhan, chu) in [
-        ("trang_thai", "Trạng thái", ten_trang_thai(&p.status, p.confirm_status.as_deref()).to_string()),
+        ("trang_thai", "Trạng thái", noi(&[ten_trang_thai(&p.status, p.confirm_status.as_deref()), &p.closed_at.as_deref().map(|l| format!("đóng {l}")).unwrap_or_default()])),
         ("mo_ta", "Mô tả", p.description.clone()),
         ("vi_tri", "Vị trí", p.location.clone()),
         ("so_luong", "Số lượng", format!("{} {}", p.quantity, p.unit)),

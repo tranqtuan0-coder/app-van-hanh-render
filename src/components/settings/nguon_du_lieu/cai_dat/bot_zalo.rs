@@ -107,7 +107,7 @@ pub(super) fn BotZalo() -> impl IntoView {
                             <summary class="cursor-pointer text-ui-accent">"Cách gắn bot và thêm người"</summary>
                             <ol class="mb-0 mt-2 flex list-decimal flex-col gap-1.5 pl-5">{BUOC.iter().map(|b| view! { <li>{*b}</li> }).collect_view()}</ol>
                         </details>
-                        <NoiDungZalo luu=c.noi_dung.clone() mo=mo_nd />
+                        <NoiDungZalo co=c.co.clone() luu=c.noi_dung.clone() mo=mo_nd />
                         {(c.co_bot || !c.bao_cao.is_empty()).then(|| view! { <BaoCaoTuGui c=c.clone() mo=mo_bc /> })}
                         {(c.co_bot || !c.nhom.is_empty()).then(|| view! { <NhomZalo c=c.clone() mo=mo_nhom /> })}
                         {(c.co_bot || !c.nguoi.is_empty()).then(|| view! {

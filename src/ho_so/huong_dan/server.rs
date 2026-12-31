@@ -112,6 +112,26 @@ pub async fn list(user: &AuthUser) -> Result<HdView, ServerFnError> {
     Ok(HdView { them_file: can_add && user.role.can_edit(), ..view_of(&guides, &names, can_add) })
 }
 
+/// Danh sách hướng dẫn cho bot Zalo (tự xét quyền xem). `Err` = câu cho người dùng.
+pub async fn bang(user: &AuthUser) -> Result<crate::server::export::Table, ServerFnError> {
+    let v = list(user).await?;
+    if !v.configured {
+        return Err(ServerFnError::new("Hồ sơ chưa có nguồn dữ liệu."));
+    }
+    if let Some(p) = v.problem {
+        return Err(ServerFnError::new(p));
+    }
+    Ok(crate::server::export::Table {
+        sheet_name: String::new(),
+        preamble: vec![],
+        headers: ["Tên hướng dẫn", "Nhóm", "ID thiết bị", "Tên thiết bị", "Phiên bản", "Ngày cập nhật", "Ghi chú", "File"].map(String::from).to_vec(),
+        rows: v.rows.into_iter().map(|r| vec![r.name, r.group, r.device, r.device_name, r.version, r.updated, r.note, if r.file_id.is_some() { "có, mở trong app" } else { "chưa có" }.into()]).collect(),
+        widths: vec![],
+        centered_from: None,
+        number_cols: vec![],
+    })
+}
+
 pub async fn options(user: &AuthUser) -> Result<HdOptions, ServerFnError> {
     require_feature(user, "hoso.guide_add").await?;
     let eq = equipment_pool();

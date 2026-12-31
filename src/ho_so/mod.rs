@@ -61,5 +61,6 @@ pub mod http {
 /// Bộ số cho thẻ Báo cáo, chỉ có trên server. Tự kiểm quyền xem của người gọi.
 #[cfg(feature = "ssr")]
 pub mod bao_cao {
+    pub use super::huong_dan::server::bang as bang_huong_dan;
     pub use super::server::xuat_file::bao_cao as bang;
 }
