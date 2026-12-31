@@ -12,6 +12,9 @@ pub static WAKE_ZALO: tokio::sync::Notify = tokio::sync::Notify::const_new();
 /// Đánh thức riêng tác vụ gửi file (`scheduler::vong_gui_file`).
 pub static WAKE_FILE: tokio::sync::Notify = tokio::sync::Notify::const_new();
 
+/// Dữ liệu của app vừa có thể đã đổi: tác vụ tự báo Zalo (`zalo::tu_bao`) so lại.
+pub static WAKE_BAO: tokio::sync::Notify = tokio::sync::Notify::const_new();
+
 pub fn wake() {
     WAKE.notify_one();
     WAKE_FILE.notify_one();

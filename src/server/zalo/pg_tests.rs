@@ -553,3 +553,138 @@ fn bao_cao_gui_vao_nhom() {
         assert!(xem(&p).await.unwrap().bao_cao[0].gan_nhat.contains("Tổ Kỹ thuật:"));
     });
 }
+
+fn tu_bao(noi_dung: &[&str], nguoi: &[&str], nhom: &[&str]) -> crate::api::zalo::ZaloTuBao {
+    let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect();
+    crate::api::zalo::ZaloTuBao { ten: "Có gì mới".into(), noi_dung: s(noi_dung), moi: true, sua: true, xoa: true, nguoi: s(nguoi), nhom: s(nhom), bat: true, ..Default::default() }
+}
+
+#[test]
+fn tu_bao_khi_co_thay_doi() {
+    chay(async {
+        let Some((p, ai, nv, g)) = co_nguoi().await else { return };
+        for c in ["phieu_yeu_cau", "tiec", "thiet_bi"] {
+            crate::server::databases::group_migrations::run_bundled_on(&p, c).await.unwrap();
+        }
+        for (sai, cau) in [(tu_bao(&[], &["z1"], &[]), "nội dung"), (tu_bao(&["bang.khong_co"], &["z1"], &[]), "nội dung"), (tu_bao(&["beo"], &[], &[]), "người")] {
+            assert!(tu_bao::luu(&p, ai, &sai).await.unwrap_err().contains(cau));
+        }
+        sqlx::query("INSERT INTO zalo_nhom (chat, ten, ma, duyet) VALUES ('nhom1', 'Tổ thử', '1234', true)").execute(&p).await.unwrap();
+        tu_bao::luu(&p, ai, &tu_bao(&["beo", "bang.phieu"], &["z1", "z2"], &["nhom1"])).await.unwrap();
+        let beo = |ten: &'static str, khach: i32| {
+            let p = p.clone();
+            async move {
+                sqlx::query("INSERT INTO events (slot, event_date, event_type, event_name, location, event_time, setup_time, guests_guaranteed, menu_text, technical, banner, guide_info, event_key) \
+                             VALUES (18, current_date + 1, 'Hội nghị', $1, 'Sảnh A', '08:00', '', $2, E'Súp\nCá', '', '', '', $1)").bind(ten).bind(khach).execute(&p).await.unwrap();
+            }
+        };
+        beo("Tiệc có sẵn", 100).await;
+        tu_bao::tick(&p).await;
+        assert!(da_gui(&g).is_empty(), "lần đầu chỉ nhớ, không báo những gì đã có: {:?}", da_gui(&g));
+        tu_bao::tick(&p).await;
+        assert!(da_gui(&g).is_empty(), "không đổi gì thì im");
+
+        // Hai bản app cùng chạy: mỗi người, mỗi nhóm một tin
+        beo("Tiệc mới thêm", 250).await;
+        tokio::join!(tu_bao::tick(&p), tu_bao::tick(&p));
+        let so = da_gui(&g);
+        assert_eq!(so.len(), 3, "{so:?}");
+        assert!(so.iter().all(|s| s.1.starts_with("Có gì mới\n\nPHIẾU BEO\nMới (1)") && s.1.contains("Tiệc mới thêm") && s.1.contains("250") && !s.1.contains("có sẵn")), "{so:?}");
+        assert!(so.iter().any(|s| s.0 == "nhom1"));
+        assert!(xem(&p).await.unwrap().tu_bao[0].gan_nhat.contains("Đã báo 2 người, 1 nhóm."));
+
+        // Sửa: nói đúng chỗ đổi. Chi tiết đã tắt thì đổi cũng không báo
+        g.lock().unwrap().clear();
+        sqlx::query("UPDATE events SET guests_guaranteed = 300, menu_text = E'Súp\nGà' WHERE event_name = 'Tiệc mới thêm'").execute(&p).await.unwrap();
+        tu_bao::tick(&p).await;
+        let t = da_gui(&g)[0].1.clone();
+        assert!(t.contains("Sửa (1)") && t.contains("250") && t.contains("→ 300") && t.contains("− Cá") && t.contains("+ Gà"), "{t}");
+        g.lock().unwrap().clear();
+        let goc = users::theo_id(&p, ai).await.unwrap().unwrap();
+        noi_dung::luu(&p, &goc, &crate::api::zalo::ZaloNoiDung { ma: "beo".into(), bat: true, tat: vec!["khach".into()] }).await.unwrap();
+        sqlx::query("UPDATE events SET guests_guaranteed = 999").execute(&p).await.unwrap();
+        tu_bao::tick(&p).await;
+        assert!(da_gui(&g).is_empty(), "{:?}", da_gui(&g));
+
+        // Người không được xem BEO thì không nhận; nhóm theo quyền admin gốc
+        crate::server::apps::set_roles(&p, ai, "events", &["ADMIN".to_string()]).await.unwrap();
+        sqlx::query("DELETE FROM events WHERE event_name = 'Tiệc có sẵn'").execute(&p).await.unwrap();
+        tu_bao::tick(&p).await;
+        let so = da_gui(&g);
+        assert!(so.len() == 2 && !so.iter().any(|s| s.0 == "chat-z1") && so[0].1.contains("Xóa (1)"), "{so:?}");
+
+        // Phiếu sửa chữa: người ngoài kỹ thuật chỉ nhận phiếu mình xem được
+        g.lock().unwrap().clear();
+        for (ma, mo_ta, ai) in [("SC-2026-000101", "Đèn của nhân viên", nv), ("SC-2026-000102", "Máy lạnh của người khác", ai)] {
+            phieu_moi(&p, ma, mo_ta, ai).await;
+        }
+        tu_bao::tick(&p).await;
+        let so = da_gui(&g);
+        let cua = |z: &str| so.iter().find(|s| s.0 == z).map(|s| s.1.clone()).unwrap_or_default();
+        assert!(cua("chat-z1").contains("Đèn của nhân viên") && !cua("chat-z1").contains("người khác"), "{so:?}");
+        assert!(cua("chat-z2").contains("Mới (2)") && cua("nhom1").contains("Mới (2)"), "{so:?}");
+
+        // Tắt thì im; bật lại nhớ từ đầu, không báo dồn những gì đổi lúc đang tắt
+        g.lock().unwrap().clear();
+        let mut m = xem(&p).await.unwrap().tu_bao[0].clone();
+        m.bat = false;
+        tu_bao::luu(&p, ai, &m).await.unwrap();
+        tu_bao::tick(&p).await;
+        phieu_moi(&p, "SC-2026-000103", "Lúc đang tắt", ai).await;
+        m.bat = true;
+        tu_bao::luu(&p, ai, &m).await.unwrap();
+        tu_bao::tick(&p).await;
+        tu_bao::tick(&p).await;
+        assert!(da_gui(&g).is_empty(), "{:?}", da_gui(&g));
+        tu_bao::xoa(&p, ai, m.id.parse().unwrap()).await.unwrap();
+        tu_bao::tick(&p).await;
+        let con: i64 = sqlx::query_scalar("SELECT count(*) FROM zalo_tu_bao_moc").fetch_one(&p).await.unwrap();
+        assert_eq!((con, xem(&p).await.unwrap().tu_bao.len()), (0, 0));
+    });
+}
+
+async fn phieu_moi(p: &PgPool, ma: &str, mo_ta: &str, ai: Uuid) {
+    sqlx::query("INSERT INTO facility_repairs (code, description, reported_by) VALUES ($1, $2, $3)").bind(ma).bind(mo_ta).bind(ai).execute(p).await.unwrap();
+}
+
+/// Sửa mục báo: bỏ người này, thêm nhóm kia thì danh sách nhận đúng như vừa chọn.
+#[test]
+fn tu_bao_sua_nguoi_nhan() {
+    chay(async {
+        let Some((p, ai, _, _g)) = co_nguoi().await else { return };
+        sqlx::query("INSERT INTO zalo_nhom (chat, ten, ma, duyet) VALUES ('n1', 'Tổ', '9', true), ('n2', 'Chờ', '8', false) ON CONFLICT DO NOTHING").execute(&p).await.unwrap();
+        tu_bao::luu(&p, ai, &tu_bao(&["beo"], &["z2"], &["n1"])).await.unwrap();
+        let mut m = xem(&p).await.unwrap().tu_bao.remove(0);
+        assert_eq!((m.nguoi.clone(), m.nhom.clone()), (vec!["z2".to_string()], vec!["n1".to_string()]));
+        m.nhom.clear();
+        tu_bao::luu(&p, ai, &m).await.unwrap();
+        let m2 = xem(&p).await.unwrap().tu_bao.remove(0);
+        assert_eq!((m2.nguoi.len(), m2.nhom.len()), (1, 0));
+        // Nhóm chưa duyệt không nhận được, và lưu hỏng thì giữ nguyên bản cũ
+        m.nguoi.clear();
+        m.nhom = vec!["n2".into()];
+        assert!(tu_bao::luu(&p, ai, &m).await.is_err());
+        assert_eq!(xem(&p).await.unwrap().tu_bao[0].nguoi, ["z2"]);
+    });
+}
+
+/// Mọi nội dung chọn được trên màn hình đều nhớ được mốc và lần sau không báo nhầm.
+#[test]
+fn tu_bao_theo_doi_duoc_moi_bang() {
+    chay(async {
+        let Some((p, ai, _, g)) = co_nguoi().await else { return };
+        for c in ["thiet_bi", "lich_su_bao_tri", "lich_su_sua_chua", "phieu_yeu_cau", "tiec", "kho_cc_dc", "ho_so", "huong_dan_van_hanh", "bang_dung_chung"] {
+            crate::server::databases::group_migrations::run_bundled_on(&p, c).await.unwrap();
+        }
+        let moi: Vec<String> = xem(&p).await.unwrap().co.into_iter().filter(|c| c.tu_bao_duoc()).map(|c| c.ma).collect();
+        assert!(moi.len() > 15 && moi.contains(&"beo".to_string()) && moi.contains(&"bang.thiet_bi".to_string()), "{moi:?}");
+        tu_bao::luu(&p, ai, &tu_bao(&moi.iter().map(String::as_str).collect::<Vec<_>>(), &["z2"], &[])).await.unwrap();
+        tu_bao::tick(&p).await;
+        let co: Vec<String> = sqlx::query_scalar("SELECT ma FROM zalo_tu_bao_moc").fetch_all(&p).await.unwrap();
+        let thieu: Vec<&String> = moi.iter().filter(|m| !co.contains(m)).collect();
+        // Hồ sơ, Hướng dẫn đọc từ Google Sheet: test không có nguồn thì chưa có mốc, và không báo sai
+        assert!(thieu.iter().all(|m| ["bang.ho_so", "bang.huong_dan"].contains(&m.as_str())), "{thieu:?}");
+        tu_bao::tick(&p).await;
+        assert!(da_gui(&g).is_empty(), "{:?}", da_gui(&g));
+    });
+}

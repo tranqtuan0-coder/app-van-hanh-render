@@ -6,6 +6,7 @@ use super::bao_cao_zalo::BaoCaoTuGui;
 use super::chung::FGCtx;
 use super::nhom_zalo::NhomZalo;
 use super::noi_dung_zalo::NoiDungZalo;
+use super::tu_bao_zalo::TuBao;
 use crate::api::zalo::{zalo_bo, zalo_luu, zalo_them, zalo_xoa, ZaloCaiDat, ZaloNguoi};
 use crate::components::equipment_table::TableSkeleton;
 use crate::components::toast::Toasts;
@@ -37,6 +38,7 @@ pub(super) fn BotZalo() -> impl IntoView {
     // Giữ danh sách đang mở sau mỗi lần đổi
     let mo = RwSignal::new(false);
     let mo_bc = RwSignal::new(false);
+    let mo_tb = RwSignal::new(false);
     let mo_nhom = RwSignal::new(false);
     let mo_nd = RwSignal::new(false);
     let xong = move |r: Result<(), ServerFnError>, cau: &str| {
@@ -109,6 +111,7 @@ pub(super) fn BotZalo() -> impl IntoView {
                         </details>
                         <NoiDungZalo co=c.co.clone() luu=c.noi_dung.clone() mo=mo_nd />
                         {(c.co_bot || !c.bao_cao.is_empty()).then(|| view! { <BaoCaoTuGui c=c.clone() mo=mo_bc /> })}
+                        {(c.co_bot || !c.tu_bao.is_empty()).then(|| view! { <TuBao c=c.clone() mo=mo_tb /> })}
                         {(c.co_bot || !c.nhom.is_empty()).then(|| view! { <NhomZalo c=c.clone() mo=mo_nhom /> })}
                         {(c.co_bot || !c.nguoi.is_empty()).then(|| view! {
                             <Nguoi c=c mo them bo=Callback::new(move |(z, ten)| hoi.set(Some(Hoi::BoNguoi(z, ten)))) tai=Callback::new(move |()| d.refetch()) />

@@ -12,9 +12,54 @@ use crate::components::ui::{da_doi, err_text, CongTac, Dialog, DialogActions};
 pub(super) const CHON: &str = "flex min-h-9 cursor-pointer items-center gap-2.5 text-sm";
 pub(super) const O_CHON: &str = "m-0 size-[1.125rem] accent-ui-accent-2";
 
+/// Thêm hoặc bỏ một mã trong danh sách đã chọn.
+pub(super) fn bat_ds(ds: &mut Vec<String>, ma: &str, co: bool) {
+    ds.retain(|x| x != ma);
+    if co {
+        ds.push(ma.to_string());
+    }
+}
+
 /// Người đã thêm vào bot: (zalo_id, tên kèm tài khoản app).
-fn da_them(c: &ZaloCaiDat) -> Vec<(String, String)> {
+pub(super) fn da_them(c: &ZaloCaiDat) -> Vec<(String, String)> {
     c.nguoi.iter().filter(|n| !n.user_id.is_empty()).map(|n| (n.zalo_id.clone(), if n.tai_khoan == n.ten { ten_zalo(&n.ten) } else { format!("{} ({})", ten_zalo(&n.ten), n.tai_khoan) })).collect()
+}
+
+/// Nhóm đã thêm: (chat, tên).
+pub(super) fn nhom_da_them(c: &ZaloCaiDat) -> Vec<(String, String)> {
+    c.nhom.iter().filter(|n| n.duyet).map(|n| (n.chat.clone(), n.ten.clone())).collect()
+}
+
+/// Các ô chọn người nhận, nhóm nhận. `da` = (người, nhóm) đang chọn; `doi` nhận (là nhóm, mã, chọn hay bỏ).
+#[component]
+pub(super) fn ChonNhan(nguoi: StoredValue<Vec<(String, String)>>, nhom: StoredValue<Vec<(String, String)>>, da: Signal<(Vec<String>, Vec<String>)>, doi: Callback<(bool, String, bool)>) -> impl IntoView {
+    let o = move |la_nhom: bool, (z, ten): (String, String)| {
+        let z2 = z.clone();
+        view! {
+            <label class=CHON>
+                <input type="checkbox" class=O_CHON prop:checked=move || da.with(|d| if la_nhom { &d.1 } else { &d.0 }.contains(&z)) on:change=move |ev| doi.run((la_nhom, z2.clone(), event_target_checked(&ev))) />
+                <span class="[overflow-wrap:anywhere]">{ten}</span>
+            </label>
+        }
+    };
+    const LUOI: &str = "grid max-h-48 grid-cols-1 gap-x-4 overflow-y-auto md:grid-cols-2";
+    view! {
+        <fieldset class="m-0 border-0 p-0">
+            <legend class=NHAN>"Người nhận"</legend>
+            {if nguoi.with_value(Vec::is_empty) {
+                view! { <p class="m-0 text-ui-warn-ink">"Chưa có ai trong bot. Thêm người ở danh sách Chờ thêm trước."</p> }.into_any()
+            } else {
+                view! { <div class=LUOI>{nguoi.get_value().into_iter().map(|n| o(false, n)).collect_view()}</div> }.into_any()
+            }}
+        </fieldset>
+        {(!nhom.with_value(Vec::is_empty)).then(|| view! {
+            <fieldset class="m-0 border-0 p-0" data-testid="nhom-nhan">
+                <legend class=NHAN>"Nhóm nhận"</legend>
+                <div class=LUOI>{nhom.get_value().into_iter().map(|n| o(true, n)).collect_view()}</div>
+                {move || da.with(|d| !d.1.is_empty()).then(|| view! { <p class="m-0 mt-1 text-ui-warn-ink">"Cả nhóm sẽ thấy nội dung này."</p> })}
+            </fieldset>
+        })}
+    }
 }
 
 #[component]
@@ -27,7 +72,7 @@ pub(super) fn BaoCaoTuGui(c: ZaloCaiDat, mo: RwSignal<bool>) -> impl IntoView {
     let loi_xoa = RwSignal::new(None::<String>);
     // Chỉ người đã thêm mới nhận được
     let nguoi = StoredValue::new(da_them(&c));
-    let nhom = StoredValue::new(c.nhom.iter().filter(|n| n.duyet).map(|n| (n.chat.clone(), n.ten.clone())).collect::<Vec<_>>());
+    let nhom = StoredValue::new(nhom_da_them(&c));
     let bat_tat = move |mut b: ZaloBaoCao| {
         if ban.get_untracked() {
             return;
@@ -123,12 +168,6 @@ fn FormBaoCao(b: ZaloBaoCao, nguoi: StoredValue<Vec<(String, String)>>, nhom: St
     let sua = move |doi: &dyn Fn(&mut ZaloBaoCao)| {
         f.update(|b| doi(b));
         mau.set(None);
-    };
-    let bat_ds = |ds: &mut Vec<String>, ma: &str, co: bool| {
-        ds.retain(|x| x != ma);
-        if co {
-            ds.push(ma.to_string());
-        }
     };
     let thu = move |gui: bool| {
         if ban.get_untracked() {
@@ -228,43 +267,7 @@ fn FormBaoCao(b: ZaloBaoCao, nguoi: StoredValue<Vec<(String, String)>>, nhom: St
                         <input type="time" class=O required prop:value=move || f.with(|b| b.gio.clone()) on:change=move |ev| { let v = event_target_value(&ev); sua(&|b| b.gio = v.clone()) } />
                     </label>
                 </div>
-                <fieldset class="m-0 border-0 p-0">
-                    <legend class=NHAN>"Người nhận"</legend>
-                    {if nguoi.with_value(Vec::is_empty) {
-                        view! { <p class="m-0 text-ui-warn-ink">"Chưa có ai trong bot. Thêm người ở danh sách Chờ thêm trước."</p> }.into_any()
-                    } else {
-                        view! {
-                            <div class="grid max-h-48 grid-cols-1 gap-x-4 overflow-y-auto md:grid-cols-2">
-                                {nguoi.get_value().into_iter().map(|(z, ten)| {
-                                    let z2 = z.clone();
-                                    view! {
-                                        <label class=CHON>
-                                            <input type="checkbox" class=O_CHON prop:checked=move || f.with(|b| b.nguoi.contains(&z)) on:change=move |ev| { let co = event_target_checked(&ev); f.update(|b| bat_ds(&mut b.nguoi, &z2, co)) } />
-                                            <span class="[overflow-wrap:anywhere]">{ten}</span>
-                                        </label>
-                                    }
-                                }).collect_view()}
-                            </div>
-                        }.into_any()
-                    }}
-                </fieldset>
-                {(!nhom.with_value(Vec::is_empty)).then(|| view! {
-                    <fieldset class="m-0 border-0 p-0" data-testid="nhom-nhan">
-                        <legend class=NHAN>"Nhóm nhận"</legend>
-                        <div class="grid max-h-48 grid-cols-1 gap-x-4 overflow-y-auto md:grid-cols-2">
-                            {nhom.get_value().into_iter().map(|(z, ten)| {
-                                let z2 = z.clone();
-                                view! {
-                                    <label class=CHON>
-                                        <input type="checkbox" class=O_CHON prop:checked=move || f.with(|b| b.nhom.contains(&z)) on:change=move |ev| { let co = event_target_checked(&ev); f.update(|b| bat_ds(&mut b.nhom, &z2, co)) } />
-                                        <span class="[overflow-wrap:anywhere]">{ten}</span>
-                                    </label>
-                                }
-                            }).collect_view()}
-                        </div>
-                        {move || f.with(|b| !b.nhom.is_empty()).then(|| view! { <p class="m-0 mt-1 text-ui-warn-ink">"Cả nhóm sẽ thấy nội dung này."</p> })}
-                    </fieldset>
-                })}
+                <ChonNhan nguoi nhom da=Signal::derive(move || f.with(|b| (b.nguoi.clone(), b.nhom.clone()))) doi=Callback::new(move |(la_nhom, z, co): (bool, String, bool)| f.update(|b| bat_ds(if la_nhom { &mut b.nhom } else { &mut b.nguoi }, &z, co))) />
                 <label class=CHON>
                     <input type="checkbox" class=O_CHON prop:checked=move || f.with(|b| b.bat) on:change=move |ev| { let co = event_target_checked(&ev); f.update(|b| b.bat = co) } />
                     "Tự gửi theo lịch"

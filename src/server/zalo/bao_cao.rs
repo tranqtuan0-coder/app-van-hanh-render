@@ -17,13 +17,13 @@ use crate::server::auth::users::{self, AuthUser};
 
 /// Gửi sau giờ hẹn quá bấy nhiêu phút thì ghi rõ là trễ.
 const TRE: i64 = 10;
-const NHOM_THIEU_ADMIN: &str = "tài khoản admin đặt báo cáo này không còn dùng được, mở báo cáo rồi Lưu lại";
+pub(super) const NHOM_THIEU_ADMIN: &str = "tài khoản admin đặt mục này không còn dùng được, mở mục này rồi Lưu lại";
 
 fn vn() -> FixedOffset {
     FixedOffset::east_opt(7 * 3600).expect("UTC+7 hợp lệ")
 }
 
-fn viet_gio(t: DateTime<Utc>) -> String {
+pub(super) fn viet_gio(t: DateTime<Utc>) -> String {
     t.with_timezone(&vn()).format("%H:%M %d/%m/%Y").to_string()
 }
 

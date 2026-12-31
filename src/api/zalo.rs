@@ -29,6 +29,7 @@ pub struct ZaloCaiDat {
     /// Tài khoản đang dùng app: (id, tên)
     pub tai_khoan: Vec<(String, String)>,
     pub bao_cao: Vec<ZaloBaoCao>,
+    pub tu_bao: Vec<ZaloTuBao>,
     /// Nhóm chờ thêm đứng trước
     pub nhom: Vec<ZaloNhom>,
     /// Những nội dung đã chỉnh
@@ -215,6 +216,32 @@ impl ZaloBaoCao {
     }
 }
 
+/// Bot tự báo khi nội dung đã chọn có thay đổi.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ZaloTuBao {
+    /// Rỗng = mục mới
+    pub id: String,
+    pub ten: String,
+    /// "beo" hoặc `ZaloCo::ma` của bảng
+    pub noi_dung: Vec<String>,
+    /// Báo khi có dòng mới, dòng sửa, dòng xóa
+    pub moi: bool,
+    pub sua: bool,
+    pub xoa: bool,
+    pub nguoi: Vec<String>,
+    pub nhom: Vec<String>,
+    pub bat: bool,
+    /// Chỉ để hiện: lần báo gần nhất và kết quả
+    pub gan_nhat: String,
+}
+
+impl ZaloCo {
+    /// Theo dõi được thay đổi: mọi bảng và phiếu BEO.
+    pub fn tu_bao_duoc(&self) -> bool {
+        self.bang || self.ma == "beo"
+    }
+}
+
 #[cfg(feature = "ssr")]
 fn ma(id: &str) -> Result<sqlx::types::Uuid, ServerFnError> {
     id.parse().map_err(|_| ServerFnError::new("Chọn tài khoản trước."))
@@ -271,6 +298,19 @@ pub async fn zalo_bao_cao_xoa(id: String) -> Result<(), ServerFnError> {
 pub async fn zalo_bao_cao_thu(bc: ZaloBaoCao, gui: bool) -> Result<Vec<String>, ServerFnError> {
     let u = crate::api::auth::require_root_admin().await?;
     crate::server::zalo::bao_cao::thu(crate::server::db::pool(), &u, &bc, gui).await.map_err(ServerFnError::new)
+}
+
+#[server(input = server_fn::codec::Json)]
+pub async fn zalo_tu_bao_luu(tb: ZaloTuBao) -> Result<(), ServerFnError> {
+    let u = crate::api::auth::require_root_admin().await?;
+    crate::server::zalo::tu_bao::luu(crate::server::db::pool(), u.id, &tb).await.map_err(ServerFnError::new)
+}
+
+#[server]
+pub async fn zalo_tu_bao_xoa(id: String) -> Result<(), ServerFnError> {
+    let u = crate::api::auth::require_root_admin().await?;
+    let id = id.parse().map_err(|_| ServerFnError::new("Yêu cầu không hợp lệ."))?;
+    crate::server::zalo::tu_bao::xoa(crate::server::db::pool(), u.id, id).await.map_err(ServerFnError::new)
 }
 
 /// Thêm nhóm đang chờ, hoặc sửa tên và người được gọi bot của nhóm đã thêm.

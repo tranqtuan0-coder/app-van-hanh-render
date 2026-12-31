@@ -35,6 +35,9 @@ enum Nguon {
     HuongDan,
     Dlc(Uuid),
     BaoCao,
+    ThietBi,
+    /// Phiếu BEO: chỉ dùng cho tự báo, câu hỏi về BEO có lời trả lời riêng
+    Beo,
 }
 
 /// Câu hỏi không nói ngày thì lấy khoảng nào.
@@ -115,6 +118,7 @@ fn moi_bang(dlc: &[(Uuid, String)]) -> Vec<BangCo> {
         .collect();
     let bt = "Bảo trì";
     v.extend([
+        b("thiet_bi", "Danh sách thiết bị", &["danh sách thiết bị"], &["danh sách thiết bị", "danh sách thiết bị máy lạnh"], bt, &["maintenance.equipment_view"], Nguon::ThietBi, "", Khong),
         b("kh_bao_tri", "Kế hoạch bảo trì", &["kế hoạch bảo trì", "lịch bảo trì"], &["kế hoạch bảo trì tháng này", "kế hoạch bảo trì máy lạnh"], bt, &["maintenance.overview"], Nguon::ThangBaoCao, "baotri.viec", SapToi),
         b("ls_bao_tri", "Lịch sử bảo trì", &["lịch sử bảo trì", "đã bảo trì"], &["lịch sử bảo trì tháng này", "lịch sử bảo trì máy lạnh"], bt, &["maintenance.history_view"], Nguon::LsBaoTri, "", VuaQua),
         b("ls_sua_chua", "Lịch sử sửa chữa", &["lịch sử sửa chữa", "đã sửa chữa"], &["lịch sử sửa chữa tháng này", "lịch sử sửa chữa máy bơm"], bt, &["maintenance.repairs"], Nguon::LsSuaChua, "", VuaQua),
@@ -145,6 +149,21 @@ fn moi_bang(dlc: &[(Uuid, String)]) -> Vec<BangCo> {
         v.push(b(&format!("dlc.{id}"), &format!("Dữ liệu chung: {ten}"), &[&mau], &[&mau, &format!("{mau} + chữ cần tìm")], "Dữ liệu chung", &["tool.dlc"], Nguon::Dlc(*id), "", Khong));
     }
     v
+}
+
+/// Phiếu BEO, để tự báo khi có phiếu mới hoặc phiếu cập nhật.
+pub(super) fn beo() -> BangCo {
+    BangCo {
+        ma: "beo".into(),
+        ten: "Phiếu BEO".into(),
+        goi: Vec::new(),
+        cau: Vec::new(),
+        the: "Lịch tiệc".into(),
+        quyen: vec!["events.beo".into()],
+        nguon: Nguon::Beo,
+        khoa: String::new(),
+        mac: MacDinh::SapToi,
+    }
 }
 
 pub(super) async fn doc_ds(p: &PgPool) -> Result<Vec<BangCo>, sqlx::Error> {
@@ -335,6 +354,8 @@ async fn doc(u: &AuthUser, p: &PgPool, b: &BangCo, khoang: Option<(NaiveDate, Na
         Nguon::HienTai => return crate::bao_cao::bot::bang_thang(u, &b.khoa, ky(nay)).await,
         Nguon::HuongDan => return crate::ho_so::bao_cao::bang_huong_dan(u).await.map(Some),
         Nguon::BaoCao => return crate::bao_cao::bot::bang_ds(p).await.map(Some).map_err(he_thong),
+        Nguon::ThietBi => return data::equipment(p, &ExportParams::default()).await.map(Some).map_err(xuat),
+        Nguon::Beo => return super::tra_loi::bang_beo(tu, den).await.map(Some),
         Nguon::KiemKe => return crate::vat_tu::bao_cao::bang_kiem_ke(tu.with_day(1).unwrap_or(tu)).await.map(Some).map_err(he_thong),
         Nguon::Dlc(id) => {
             use crate::server::du_lieu_chung::{muc, xuat_file};
@@ -378,6 +399,110 @@ async fn doc(u: &AuthUser, p: &PgPool, b: &BangCo, khoang: Option<(NaiveDate, Na
         }
     }
     Ok(ra)
+}
+
+/// Các dòng của một bảng, xếp theo kỳ đã đọc ("2026-12"; rỗng = bảng không theo ngày). So hai lần đọc chỉ so kỳ có ở cả hai, nên sang
+/// tháng mới không thành "có dòng mới".
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub(super) struct Moc {
+    pub cot: Vec<String>,
+    /// Cột số: đứng một mình thì phải kèm tên cột
+    pub so: Vec<usize>,
+    pub ky: std::collections::BTreeMap<String, Vec<Vec<String>>>,
+}
+
+/// Cột tự đổi theo ngày, không phải ai sửa: để trống trong `Moc`.
+const TU_DOI: &[&str] = &["Trễ (ngày)", "NHÓM HẠN", "CÒN (NGÀY)"];
+/// Cột chỉ để nhận ra dòng, không gửi.
+pub(super) const COT_AN: &str = "id phiếu";
+
+impl Moc {
+    fn them(&mut self, ky: String, t: Table) {
+        let o = |r: &Vec<String>, i: usize| match r.get(i) {
+            Some(_) if TU_DOI.contains(&t.headers[i].as_str()) => String::new(),
+            Some(g) if t.number_cols.contains(&i) => viet(&t, i, g),
+            // Giữ xuống dòng: ô dài thì so từng dòng
+            g => g.map(|g| g.trim().to_string()).unwrap_or_default(),
+        };
+        let dong = t.rows.iter().map(|r| (0..t.headers.len()).map(|i| o(r, i)).collect()).collect();
+        self.ky.insert(ky, dong);
+        (self.cot, self.so) = (t.headers, t.number_cols);
+    }
+}
+
+/// Số dòng nhiều nhất giữ lại để so một bảng.
+const MOC_TOI_DA: usize = 10_000;
+
+/// Đọc bảng để so với lần trước: bảng theo ngày thì vài tháng gần nhất (lịch tiệc, BEO: 12 tháng tới). `None` = không được xem.
+pub(super) async fn moc(u: &AuthUser, p: &PgPool, b: &BangCo, nay: NaiveDate) -> Result<Option<Moc>, ServerFnError> {
+    if !b.duoc(u).await? {
+        return Ok(None);
+    }
+    let dau = nay.with_day(1).unwrap_or(nay);
+    let thang = |k: i32| (if k < 0 { dau.checked_sub_months(chrono::Months::new(k.unsigned_abs())) } else { dau.checked_add_months(chrono::Months::new(k as u32)) }).unwrap_or(dau);
+    let ten = |d: NaiveDate| d.format("%Y-%m").to_string();
+    let mut m = Moc::default();
+    let (a, z) = match (b.nguon, b.mac) {
+        (Nguon::Beo, _) => {
+            // Một lần đọc cho 12 tháng tới
+            let Some(t) = doc(u, p, b, Some((dau, thang(12) - Duration::days(1))), "", nay).await? else { return Ok(None) };
+            let mut theo: std::collections::BTreeMap<String, Vec<Vec<String>>> = (0..12).map(|k| (ten(thang(k)), Vec::new())).collect();
+            for r in &t.rows {
+                if let Some(d) = r.get(1).and_then(|s| ngay_cua(s)) {
+                    theo.entry(ten(d)).or_default().push(r.clone());
+                }
+            }
+            for (k, rows) in theo {
+                m.them(k, Table { rows, headers: t.headers.clone(), number_cols: t.number_cols.clone(), sheet_name: String::new(), preamble: vec![], widths: vec![], centered_from: None });
+            }
+            return Ok(Some(m));
+        }
+        (Nguon::Ccdc, _) => {
+            let Some(t) = doc(u, p, b, Some((nay, nay)), "", nay).await? else { return Ok(None) };
+            m.them(nay.to_string(), t);
+            return Ok(Some(m));
+        }
+        (Nguon::KiemKe, _) => (0, 0),
+        (_, MacDinh::Khong) => {
+            let Some(t) = doc(u, p, b, None, "", nay).await? else { return Ok(None) };
+            m.them(String::new(), t);
+            (1, 0)
+        }
+        (_, MacDinh::SapToi) => (0, 1),
+        (_, MacDinh::PhaiCo) if b.khoa == "events.tiec" => (0, 11),
+        (_, MacDinh::PhaiCo) => (-1, 0),
+        _ => (-2, 0),
+    };
+    for nhom in (a..=z).collect::<Vec<_>>().chunks(4) {
+        let ds = nhom.iter().map(|k| {
+            let d = thang(*k);
+            async move { Ok::<_, ServerFnError>((ten(d), doc(u, p, b, Some((d, d)), "", nay).await?)) }
+        });
+        for (k, t) in futures_util::future::try_join_all(ds).await? {
+            let Some(t) = t else { return Ok(None) };
+            m.them(k, t);
+        }
+    }
+    if m.ky.values().map(Vec::len).sum::<usize>() > MOC_TOI_DA {
+        return Err(ServerFnError::new("Bảng quá nhiều dòng, chưa theo dõi được."));
+    }
+    Ok(Some(m))
+}
+
+/// Một dòng của bảng viết gọn trên một hàng.
+pub(super) fn dong_gon(cot: &[usize], ten: &[String], so: &[usize], r: &[String]) -> String {
+    cot.iter()
+        .filter_map(|i| Some((i, r.get(*i)?.trim())).filter(|x| !x.1.is_empty()))
+        .map(|(i, g)| {
+            let mut g = g.replace('\n', " ");
+            if g.chars().count() > O_DAI {
+                g = g.chars().take(O_DAI).collect::<String>() + "…";
+            }
+            // Số đứng một mình thì không biết là số gì
+            if so.contains(i) { format!("{} {g}", ten[*i]) } else { g }
+        })
+        .collect::<Vec<_>>()
+        .join(" · ")
 }
 
 /// Tên các cột, để chọn chi tiết.
@@ -449,19 +574,8 @@ pub(super) fn tin(b: &BangCo, h: &Hoi, khoang: Option<(NaiveDate, NaiveDate)>, m
     }
     let mut ra = vec![format!("{dau}: {tong} dòng{}", if trang > 1 { format!(", trang {}/{trang}", h.trang) } else { String::new() })];
     for (k, r) in t.rows.iter().enumerate().skip((h.trang - 1) * MOI_TRANG).take(MOI_TRANG) {
-        let o: Vec<String> = cot
-            .iter()
-            .filter_map(|i| Some((i, r.get(*i)?)).filter(|x| !x.1.trim().is_empty()))
-            .map(|(i, g)| {
-                let mut g = viet(&t, *i, g);
-                if g.chars().count() > O_DAI {
-                    g = g.chars().take(O_DAI).collect::<String>() + "…";
-                }
-                // Số đứng một mình thì không biết là số gì
-                if t.number_cols.contains(i) { format!("{} {g}", t.headers[*i]) } else { g }
-            })
-            .collect();
-        ra.push(format!("{}. {}", k + 1, o.join(" · ")));
+        let o: Vec<String> = r.iter().enumerate().map(|(i, g)| viet(&t, i, g)).collect();
+        ra.push(format!("{}. {}", k + 1, dong_gon(&cot, &t.headers, &t.number_cols, &o)));
     }
     let mut goi = vec!["\"dòng 1\" để xem đủ một dòng".to_string()];
     if h.trang < trang {

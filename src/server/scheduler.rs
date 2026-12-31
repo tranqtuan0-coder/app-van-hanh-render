@@ -27,6 +27,7 @@ const RUN_TIMEOUT: Duration = Duration::from_secs(180);
 pub fn spawn(pool: PgPool) {
     tokio::spawn(vong_gui_file(pool.clone()));
     tokio::spawn(vong_bao_cao_zalo(pool.clone()));
+    tokio::spawn(vong_tu_bao_zalo(pool.clone()));
     tokio::spawn(async move {
         // Đợi vài giây cho máy chủ lên hẳn rồi mới chạy lượt đầu
         tokio::time::sleep(Duration::from_secs(20)).await;
@@ -63,6 +64,18 @@ async fn vong_bao_cao_zalo(pool: PgPool) {
             _ = tokio::time::sleep(wait) => {}
             _ = sync_schedule::WAKE_ZALO.notified() => {}
         }
+    }
+}
+
+/// Tác vụ riêng: bot Zalo tự báo khi app có thay đổi. Chỉ so lại khi vừa có người ghi hoặc vừa qua một lượt đồng bộ nền, không hỏi
+/// database theo giờ (Neon được ngủ). Không cần khóa: mỗi thay đổi được giành ngay trên dòng mốc.
+async fn vong_tu_bao_zalo(pool: PgPool) {
+    tokio::time::sleep(Duration::from_secs(25)).await;
+    loop {
+        crate::server::zalo::tu_bao::tick(&pool).await;
+        sync_schedule::WAKE_BAO.notified().await;
+        // Gom các lần lưu liền nhau vào một tin
+        tokio::time::sleep(Duration::from_secs(20)).await;
     }
 }
 
@@ -103,6 +116,7 @@ pub async fn tick(pool: &PgPool) -> Duration {
     crate::server::ma_qr::form_ghi::tick(pool).await;
     crate::event_visual::sync::tu_quet_mail(pool).await;
     crate::server::nhat_ky::tick(pool).await;
+    crate::server::zalo::tu_bao::sau_luot_nen();
     let wait = next_wait(pool).await;
 
     nha_khoa(&mut conn, LOCK_KEY).await;

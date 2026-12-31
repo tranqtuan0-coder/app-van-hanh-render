@@ -118,7 +118,22 @@ fn ma_dung(s: &str) -> bool {
     s.len() == 32 && s.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
+/// Lớp trong cùng, mọi yêu cầu đều qua đây.
 pub async fn lop(request: Request, next: Next) -> Response {
+    let ghi = la_ghi(request.method(), request.uri().path());
+    let tra = lop_tien_do(request, next).await;
+    if ghi {
+        crate::server::sync_schedule::WAKE_BAO.notify_one();
+    }
+    tra
+}
+
+/// Yêu cầu có thể đã đổi dữ liệu của app.
+fn la_ghi(cach: &Method, path: &str) -> bool {
+    *cach == Method::POST && path != crate::server::auth::middleware::ZALO_WEBHOOK && cau_dau(path).is_some()
+}
+
+async fn lop_tien_do(request: Request, next: Next) -> Response {
     let m = request.headers().get("x-tien-do").and_then(|h| h.to_str().ok()).filter(|m| *request.method() == Method::POST && ma_dung(m)).map(String::from);
     let Some(m) = m else { return next.run(request).await };
     let Some(_don) = Don::mo(&m) else { return next.run(request).await };
@@ -171,6 +186,12 @@ mod tests {
 
     fn lay(m: &str) -> Option<Buoc> {
         KHO.lock().unwrap().get(m).and_then(|v| v.buoc.clone())
+    }
+
+    #[test]
+    fn yeu_cau_nao_la_ghi() {
+        assert!(la_ghi(&Method::POST, "/api/suachua_report123") && la_ghi(&Method::POST, "/sua-chua/anh"));
+        assert!(!la_ghi(&Method::POST, "/api/zalo_xem123") && !la_ghi(&Method::GET, "/sua-chua/anh") && !la_ghi(&Method::POST, "/zalo/webhook"));
     }
 
     #[test]

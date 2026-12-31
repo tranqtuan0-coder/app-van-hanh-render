@@ -231,30 +231,35 @@ fn beo_ten(b: &BeoBot) -> String {
     noi(&[&b.loai, &b.ten])
 }
 
-fn beo_dong(b: &BeoBot, chon: &Chon) -> Vec<String> {
-    let mut ra = vec![format!("{} · {}", fmt_full(b.ngay), beo_ten(b)).to_uppercase()];
+/// Từng chi tiết của phiếu: (mã trong `BOT_CO`, tên, nội dung).
+fn beo_o(b: &BeoBot) -> [(&'static str, &'static str, String); 14] {
     let khach = match (b.khach, b.khach_du_phong) {
         (None, None) => String::new(),
         (k, None | Some(0)) => k.map(|k| k.to_string()).unwrap_or_default(),
         (k, Some(d)) => format!("{} đảm bảo, {d} dự phòng", k.unwrap_or(0)),
     };
     let hop_dong = if b.hop_dong.is_empty() { String::new() } else { format!("{}, lần sửa {}", b.hop_dong, b.lan) };
-    for (ct, nhan, chu) in [
-        ("vi_tri", "Vị trí", b.vi_tri.as_str()),
-        ("gio", "Giờ sự kiện", &b.gio),
-        ("setup", "Giờ set up", &b.setup),
-        ("khach", "Số khách", &khach),
-        ("cu_the", "Cụ thể", &b.cu_the),
-        ("thuc_don", "Thực đơn", &b.thuc_don),
-        ("thuc_uong", "Thức uống", &b.thuc_uong),
-        ("sap_xep", "Sắp xếp", &b.sap_xep),
-        ("phuc_vu", "Hình thức phục vụ", &b.phuc_vu),
-        ("ky_thuat", "Kỹ thuật", &b.ky_thuat),
-        ("so_tam", "Số tấm", &b.so_tam),
-        ("bieu_ngu", "Biểu ngữ & phông màn", &b.bieu_ngu),
-        ("huong_dan", "Thông tin hướng dẫn", &b.huong_dan),
-        ("hop_dong", "Hợp đồng", &hop_dong),
-    ] {
+    [
+        ("vi_tri", "Vị trí", b.vi_tri.clone()),
+        ("gio", "Giờ sự kiện", b.gio.clone()),
+        ("setup", "Giờ set up", b.setup.clone()),
+        ("khach", "Số khách", khach),
+        ("cu_the", "Cụ thể", b.cu_the.clone()),
+        ("thuc_don", "Thực đơn", b.thuc_don.clone()),
+        ("thuc_uong", "Thức uống", b.thuc_uong.clone()),
+        ("sap_xep", "Sắp xếp", b.sap_xep.clone()),
+        ("phuc_vu", "Hình thức phục vụ", b.phuc_vu.clone()),
+        ("ky_thuat", "Kỹ thuật", b.ky_thuat.clone()),
+        ("so_tam", "Số tấm", b.so_tam.clone()),
+        ("bieu_ngu", "Biểu ngữ & phông màn", b.bieu_ngu.clone()),
+        ("huong_dan", "Thông tin hướng dẫn", b.huong_dan.clone()),
+        ("hop_dong", "Hợp đồng", hop_dong),
+    ]
+}
+
+fn beo_dong(b: &BeoBot, chon: &Chon) -> Vec<String> {
+    let mut ra = vec![format!("{} · {}", fmt_full(b.ngay), beo_ten(b)).to_uppercase()];
+    for (ct, nhan, chu) in beo_o(b) {
         let chu = chu.trim();
         // Phiếu không ghi thì không kể
         if chon.co(ct) && !chu.is_empty() {
@@ -262,6 +267,15 @@ fn beo_dong(b: &BeoBot, chon: &Chon) -> Vec<String> {
         }
     }
     ra
+}
+
+/// Phiếu BEO thành bảng, để so với lần trước. Cột đầu chỉ để nhận ra phiếu.
+pub(super) async fn bang_beo(tu: NaiveDate, den: NaiveDate) -> Result<crate::server::export::Table, ServerFnError> {
+    let ds = crate::event_visual::api::beo_cho_bot(tu, den).await?;
+    let mut headers = vec![bang::COT_AN.to_string(), "Ngày".into(), "Tiệc".into()];
+    headers.extend(BOT_CO.iter().filter(|b| b.ma == "beo").flat_map(|b| b.chi_tiet).map(|c| c.1.to_string()));
+    let rows = ds.iter().map(|b| [b.id.to_string(), fmt_full(b.ngay), beo_ten(b)].into_iter().chain(beo_o(b).into_iter().map(|o| o.2)).collect()).collect();
+    Ok(crate::server::export::Table { sheet_name: String::new(), preamble: vec![], headers, rows, widths: vec![], centered_from: None, number_cols: vec![] })
 }
 
 async fn beo(tu: NaiveDate, den: NaiveDate, tim: &str, thu: Option<usize>, chon: &Chon) -> Result<Vec<String>, ServerFnError> {

@@ -7,7 +7,7 @@ use super::{internal, pool, stage_info};
 
 #[derive(Clone, Debug, sqlx::FromRow)]
 pub struct BeoBot {
-    id: i64,
+    pub id: i64,
     pub ngay: NaiveDate,
     pub loai: String,
     pub ten: String,
