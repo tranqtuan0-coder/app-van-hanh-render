@@ -187,7 +187,8 @@ pub async fn dung_the(pool: &PgPool, today: Day) -> Result<TheTrangChu, sqlx::Er
 }
 
 /// Báo cáo năng lượng bot Zalo gửi theo lịch.
-pub async fn tin_dinh_ky(pool: &PgPool, ky: KyTin, today: Day) -> Result<Vec<String>, sqlx::Error> {
+/// `bo` = tên các đồng hồ không gửi.
+pub async fn tin_dinh_ky(pool: &PgPool, ky: KyTin, today: Day, bo: &[&str]) -> Result<Vec<String>, sqlx::Error> {
     // Kỳ đọc luôn kèm kỳ liền trước, nên đủ 14 ngày kể cả đầu tháng. Ngày 1 vẫn nói lũy kế của tháng vừa hết.
     let qua = tin::lui(today, 1);
     let p = if ky == KyTin::Thang { tin::thang_truoc(today) } else { Period { ky: Ky::Month(qua.month), year: qua.year } };
@@ -201,9 +202,11 @@ pub async fn tin_dinh_ky(pool: &PgPool, ky: KyTin, today: Day) -> Result<Vec<Str
         la.extend(kiem::doc_kiem(pool, &cd, ky_truoc(p)).await?.bat_thuong());
     }
     let cot = |f: usize| so.cot(f, FILES[f].tong);
-    let do_ = [("Điện", DIEN), ("W Cafe", W_CAFE), ("Nước", NUOC_CAP)];
+    let do_: Vec<_> = [("Điện", DIEN), ("W Cafe", W_CAFE), ("Nước", NUOC_CAP)].into_iter().filter(|d| !bo.contains(&d.0)).collect();
+    let ten_bo: Vec<&str> = [("Điện", DIEN), ("W Cafe", W_CAFE), ("Nước", NUOC_CAP)].iter().filter(|d| bo.contains(&d.0)).map(|d| FILES[d.1].ten).collect();
+    la.retain(|t| !ten_bo.contains(&t.dong.ten.as_str()));
     let luy_ke = if ky == KyTin::Thang { Vec::new() } else { do_.iter().map(|(ten, f)| o_so(ten, FILES[*f].don_vi, &cot(*f), p, today)).collect() };
-    let so_do = do_.map(|(ten, f)| tin::SoDo { ten, don_vi: FILES[f].don_vi, so: cot(f) });
+    let so_do: Vec<_> = do_.iter().map(|&(ten, f)| tin::SoDo { ten, don_vi: FILES[f].don_vi, so: cot(f) }).collect();
     Ok(tin::tin(ky, &so_do, &luy_ke, &la.into_iter().map(|t| t.dong).collect::<Vec<_>>(), today))
 }
 

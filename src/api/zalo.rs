@@ -31,6 +31,8 @@ pub struct ZaloCaiDat {
     pub bao_cao: Vec<ZaloBaoCao>,
     /// Nhóm chờ thêm đứng trước
     pub nhom: Vec<ZaloNhom>,
+    /// Những nội dung đã chỉnh
+    pub noi_dung: Vec<ZaloNoiDung>,
 }
 
 /// Nhóm chat đã mời bot vào.
@@ -50,9 +52,104 @@ pub struct ZaloNhom {
 pub struct ZaloNhomGoi {
     pub zalo_id: String,
     pub ten: String,
-    /// Tài khoản app; rỗng = chưa cho gọi
-    pub user_id: String,
-    pub tai_khoan: String,
+    /// Được gọi bot trong nhóm
+    pub cho: bool,
+}
+
+/// Một nội dung bot có.
+pub struct BotCo {
+    pub ma: &'static str,
+    pub ten: &'static str,
+    /// Các câu hỏi được
+    pub cau: &'static [&'static str],
+    /// Lấy số từ thẻ nào
+    pub nguon: &'static str,
+    /// Chi tiết bật, tắt được: (mã, tên)
+    pub chi_tiet: &'static [(&'static str, &'static str)],
+}
+
+/// Mọi nội dung bot có. Câu "trợ giúp" và danh sách ở mục G cùng đọc ở đây.
+pub const BOT_CO: &[BotCo] = &[
+    BotCo { ma: "viec", ten: "Việc cần xử lý", cau: &["việc hôm nay"], nguon: "Trang chủ", chi_tiet: &[] },
+    BotCo { ma: "tiec", ten: "Tiệc", cau: &["tiệc hôm nay", "tiệc ngày mai", "tiệc 7 ngày tới", "tiệc tuần sau", "tiệc cuối tuần", "tiệc tháng này", "tiệc 31/12"], nguon: "Lịch tiệc", chi_tiet: &[("gio", "Giờ"), ("sanh", "Sảnh")] },
+    BotCo {
+        ma: "beo",
+        ten: "Chi tiết tiệc (phiếu BEO)",
+        cau: &["beo hôm nay", "beo ngày mai", "beo 31/12", "beo 31/12 felix", "chi tiết tiệc hôm nay"],
+        nguon: "Lịch tiệc",
+        chi_tiet: &[
+            ("vi_tri", "Vị trí"),
+            ("gio", "Giờ sự kiện"),
+            ("setup", "Giờ set up"),
+            ("khach", "Số khách"),
+            ("cu_the", "Cụ thể"),
+            ("thuc_don", "Thực đơn"),
+            ("thuc_uong", "Thức uống"),
+            ("sap_xep", "Sắp xếp"),
+            ("phuc_vu", "Hình thức phục vụ"),
+            ("ky_thuat", "Kỹ thuật"),
+            ("so_tam", "Số tấm sân khấu, catwalk"),
+            ("bieu_ngu", "Biểu ngữ & phông màn"),
+            ("huong_dan", "Thông tin hướng dẫn"),
+            ("hop_dong", "Số hợp đồng, lần sửa"),
+        ],
+    },
+    BotCo {
+        ma: "phieu",
+        ten: "Phiếu chưa sửa",
+        cau: &["phiếu chưa sửa"],
+        nguon: "Sửa chữa",
+        chi_tiet: &[("cho", "Phiếu chờ xử lý"), ("dang", "Phiếu đang sửa"), ("duyet", "Phiếu chờ duyệt"), ("mo_ta", "Mô tả"), ("vi_tri", "Vị trí"), ("qua_han", "Quá hạn")],
+    },
+    BotCo {
+        ma: "phieu_ct",
+        ten: "Chi tiết phiếu sửa chữa",
+        cau: &["phiếu SC-2026-000001"],
+        nguon: "Sửa chữa, phiếu chưa đóng",
+        chi_tiet: &[
+            ("trang_thai", "Trạng thái"),
+            ("mo_ta", "Mô tả"),
+            ("vi_tri", "Vị trí"),
+            ("so_luong", "Số lượng"),
+            ("uu_tien", "Mức ưu tiên"),
+            ("nguoi_bao", "Người báo, bộ phận, lúc báo"),
+            ("nguoi_nhan", "Người nhận sửa"),
+            ("phan_hoi", "Phản hồi của kỹ thuật"),
+        ],
+    },
+    BotCo { ma: "bao_tri", ten: "Bảo trì trễ", cau: &["bảo trì trễ"], nguon: "Bảo trì", chi_tiet: &[("tre", "Danh sách trễ hạn"), ("sap_toi", "Danh sách 7 ngày tới")] },
+    BotCo {
+        ma: "ton",
+        ten: "Số còn của vật tư",
+        cau: &["tồn bóng đèn", "tồn VT0012"],
+        nguon: "Vật tư",
+        chi_tiet: &[("ma", "Mã"), ("quy_cach", "Quy cách"), ("kho", "Số còn từng kho"), ("toi_thieu", "Số tối thiểu")],
+    },
+    BotCo {
+        ma: "sap_het",
+        ten: "Vật tư sắp hết",
+        cau: &["vật tư sắp hết"],
+        nguon: "Vật tư",
+        chi_tiet: &[("ma", "Mã"), ("quy_cach", "Quy cách"), ("kho", "Số còn từng kho"), ("toi_thieu", "Số tối thiểu")],
+    },
+    BotCo { ma: "ho_so", ten: "Hồ sơ sắp hết hạn", cau: &["hồ sơ sắp hết hạn"], nguon: "Hồ sơ", chi_tiet: &[("loai", "Loại hồ sơ"), ("ngay", "Ngày hết hạn"), ("con", "Số ngày còn lại")] },
+    BotCo {
+        ma: "thiet_bi",
+        ten: "Thiết bị",
+        cau: &["thiết bị máy lạnh", "thiết bị KT-ML-0001"],
+        nguon: "Danh sách thiết bị",
+        chi_tiet: &[("nhom", "Nhóm"), ("vi_tri", "Vị trí"), ("tan_suat", "Tần suất bảo trì"), ("bao_tri", "Lần bảo trì gần nhất, lần tới")],
+    },
+    BotCo { ma: "nang_luong", ten: "Năng lượng", cau: &["điện nước"], nguon: "Năng Lượng", chi_tiet: &[("dien", "Điện"), ("w_cafe", "W Cafe"), ("nuoc", "Nước")] },
+];
+
+/// Cài đặt của một nội dung; chưa lưu lần nào = trả lời đủ.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ZaloNoiDung {
+    pub ma: String,
+    pub bat: bool,
+    /// Mã chi tiết không gửi
+    pub tat: Vec<String>,
 }
 
 /// Các phần chọn được cho báo cáo tự gửi: (mã, tên).
@@ -60,6 +157,7 @@ pub const NOI_DUNG: &[(&str, &str)] = &[
     ("nang_luong", "Năng lượng"),
     ("viec", "Việc cần xử lý"),
     ("tiec", "Tiệc"),
+    ("beo", "Chi tiết tiệc (phiếu BEO)"),
     ("phieu", "Phiếu chưa sửa"),
     ("bao_tri", "Bảo trì trễ"),
     ("sap_het", "Vật tư sắp hết"),
@@ -172,4 +270,17 @@ pub async fn zalo_nhom_luu(nhom: ZaloNhom) -> Result<(), ServerFnError> {
 pub async fn zalo_nhom_bo(chat: String) -> Result<(), ServerFnError> {
     let u = crate::api::auth::require_root_admin().await?;
     crate::server::zalo::nhom::bo(crate::server::db::pool(), u.id, &chat).await.map_err(ServerFnError::new)
+}
+
+#[server(input = server_fn::codec::Json)]
+pub async fn zalo_noi_dung_luu(nd: ZaloNoiDung) -> Result<(), ServerFnError> {
+    let u = crate::api::auth::require_root_admin().await?;
+    crate::server::zalo::noi_dung::luu(crate::server::db::pool(), u.id, &nd).await.map_err(ServerFnError::new)
+}
+
+/// Các tin bot sẽ trả lời câu này, theo quyền của người đang bấm. Không gửi gì vào Zalo.
+#[server]
+pub async fn zalo_hoi_thu(cau: String) -> Result<Vec<String>, ServerFnError> {
+    let u = crate::api::auth::require_root_admin().await?;
+    Ok(crate::server::zalo::tra_loi::tra_loi(&u, &cau.chars().take(300).collect::<String>()).await)
 }

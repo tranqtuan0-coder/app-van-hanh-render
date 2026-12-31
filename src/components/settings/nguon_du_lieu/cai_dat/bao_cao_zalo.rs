@@ -9,8 +9,8 @@ use crate::components::toast::Toasts;
 use crate::components::ui::form_chung::{CauLoi, HoiXoa, NHAN, NUT_CHINH, NUT_NHO, NUT_PHU, O};
 use crate::components::ui::{da_doi, err_text, CongTac, Dialog, DialogActions};
 
-const CHON: &str = "flex min-h-9 cursor-pointer items-center gap-2.5 text-sm";
-const O_CHON: &str = "m-0 size-[1.125rem] accent-ui-accent-2";
+pub(super) const CHON: &str = "flex min-h-9 cursor-pointer items-center gap-2.5 text-sm";
+pub(super) const O_CHON: &str = "m-0 size-[1.125rem] accent-ui-accent-2";
 
 /// Người đã thêm vào bot: (zalo_id, tên kèm tài khoản app).
 fn da_them(c: &ZaloCaiDat) -> Vec<(String, String)> {

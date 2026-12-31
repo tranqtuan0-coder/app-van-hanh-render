@@ -3,50 +3,75 @@
 use chrono::{Datelike, NaiveDate};
 use leptos::prelude::ServerFnError;
 
-use super::hoi::{gon_tin, hieu, Cau};
+use super::hoi::{gon_tin, hieu, tach_tin, Cau};
+use super::noi_dung::{self, Chon};
 use crate::api::auth::feature_allowed;
 use crate::api::equipment::EquipmentFilter;
+use crate::api::zalo::{ZaloNoiDung, BOT_CO};
+use crate::components::ui::text_fold::fold;
 use crate::components::ui::day::Day;
 use crate::components::ui::PeriodQuery;
+use crate::event_visual::api::BeoBot;
 use crate::server::auth::users::AuthUser;
 use crate::server::auto_plan::{self, fmt_full, fmt_short, today_vn};
 use crate::server::{can_xu_ly, db, equipment, maintenance_overview};
 use crate::nang_luong::api::KyTin;
 use crate::vat_tu::api::{Loc, VatTu};
 
-const TRO_GIUP: &str = "Hỏi được các câu sau (gõ có dấu hay không đều được):\n\
-    • việc hôm nay\n\
-    • tiệc hôm nay, tiệc ngày mai, tiệc tuần này, tiệc tuần sau, tiệc 31/12\n\
-    • phiếu chưa sửa\n\
-    • bảo trì trễ\n\
-    • tồn + tên hoặc mã vật tư. Ví dụ: tồn bóng đèn\n\
-    • vật tư sắp hết\n\
-    • hồ sơ sắp hết hạn\n\
-    • thiết bị + tên hoặc ID. Ví dụ: thiết bị máy lạnh\n\
-    • điện nước";
 const KHONG_QUYEN: &str = "Bạn chưa có quyền xem mục này trong app.";
 /// Số thiết bị, vật tư tối đa kể ra một lần.
 const KE: usize = 10;
 
-pub async fn tra_loi(u: &AuthUser, cau: &str) -> String {
+const DA_TAT: &str = "Admin chưa bật nội dung này cho bot.";
+
+fn tro_giup(cai: &[ZaloNoiDung]) -> Vec<String> {
+    let mut ra = vec!["Hỏi được các câu sau (gõ có dấu hay không đều được):".to_string()];
+    ra.extend(BOT_CO.iter().filter(|b| noi_dung::cua(cai, b.ma).0).map(|b| format!("• {}: {}", b.ten, b.cau.join(", "))));
+    ra
+}
+
+/// Các tin trả lời, thường là một; phiếu BEO dài thì nhiều tin.
+pub async fn tra_loi(u: &AuthUser, cau: &str) -> Vec<String> {
     let c = hieu(cau, today_vn());
+    let beo = matches!(c, Cau::Beo(..));
     match tim(u, c).await {
-        Ok(d) => gon_tin(&d),
+        Ok(d) if beo => tach_tin(&d),
+        Ok(d) => vec![gon_tin(&d)],
         Err(e) => {
             tracing::warn!("zalo: {e}");
-            "Chưa lấy được số liệu. Thử lại sau ít phút.".into()
+            vec!["Chưa lấy được số liệu. Thử lại sau ít phút.".into()]
         }
     }
+}
+
+/// Mã trong `BOT_CO`.
+fn ma_cua(c: &Cau) -> Option<&'static str> {
+    Some(match c {
+        Cau::TroGiup | Cau::KhongHieu => return None,
+        Cau::Viec => "viec",
+        Cau::Tiec(..) | Cau::ChuaRoNgay => "tiec",
+        Cau::Beo(..) => "beo",
+        Cau::Phieu => "phieu",
+        Cau::PhieuMa(_) => "phieu_ct",
+        Cau::BaoTri => "bao_tri",
+        Cau::Ton(_) => "ton",
+        Cau::SapHet => "sap_het",
+        Cau::HoSo => "ho_so",
+        Cau::ThietBi(_) => "thiet_bi",
+        Cau::NangLuong => "nang_luong",
+    })
 }
 
 /// Một phần của báo cáo tự gửi (`api::zalo::NOI_DUNG`). `None` = người này không có quyền xem.
 pub async fn phan(u: &AuthUser, ma: &str, ky: KyTin) -> Result<Option<Vec<String>>, ServerFnError> {
     let nay = today_vn();
+    let den = if ky == KyTin::Ngay { nay } else { nay + chrono::Duration::days(6) };
     let c = match ma {
         "nang_luong" => Cau::NangLuong,
         "viec" => Cau::Viec,
         // Gửi hằng ngày: tiệc hôm nay; hằng tuần, hằng tháng: 7 ngày từ hôm nay
-        "tiec" => Cau::Tiec(nay, if ky == KyTin::Ngay { nay } else { nay + chrono::Duration::days(6) }),
+        "tiec" => Cau::Tiec(nay, den),
+        "beo" => Cau::Beo(nay, den, String::new(), None),
         "phieu" => Cau::Phieu,
         "bao_tri" => Cau::BaoTri,
         "sap_het" => Cau::SapHet,
@@ -56,10 +81,18 @@ pub async fn phan(u: &AuthUser, ma: &str, ky: KyTin) -> Result<Option<Vec<String
     if !duoc(u, &c).await? {
         return Ok(None);
     }
+    let chon = noi_dung::cua(&noi_dung::doc(db::pool()).await.map_err(loi)?, ma).1;
     match c {
         Cau::Viec => Ok(can_xu_ly::load(u).await?.map(dong_viec)),
-        Cau::NangLuong => crate::nang_luong::api::tin_dinh_ky(db::pool(), ky, Day::from(nay)).await.map(Some).map_err(loi),
-        c => lay(u, c).await.map(Some),
+        Cau::NangLuong => crate::nang_luong::api::tin_dinh_ky(db::pool(), ky, Day::from(nay), &bo_dong_ho(&chon)).await.map(Some).map_err(loi),
+        Cau::Beo(tu, den, ..) => {
+            let ds = crate::event_visual::api::beo_cho_bot(tu, den).await?;
+            if ds.is_empty() {
+                return Ok(Some(vec!["Chi tiết tiệc: không có phiếu BEO nào.".into()]));
+            }
+            Ok(Some(ds.iter().flat_map(|b| [beo_dong(b, &chon), vec![String::new()]].concat()).collect()))
+        }
+        c => lay(u, c, &chon).await.map(Some),
     }
 }
 
@@ -71,8 +104,11 @@ async fn duoc(u: &AuthUser, c: &Cau) -> Result<bool, ServerFnError> {
     let quyen = match c {
         // `can_xu_ly::load` tự xét quyền từng ứng dụng
         Cau::TroGiup | Cau::KhongHieu | Cau::Viec => return Ok(true),
-        Cau::Tiec(..) => "events.week",
+        Cau::Tiec(..) | Cau::ChuaRoNgay => "events.week",
+        // Nội dung lấy từ phiếu BEO: cùng quyền với xem phiếu
+        Cau::Beo(..) => "events.beo",
         Cau::Phieu => "suachua.view",
+        Cau::PhieuMa(_) => "suachua.detail",
         Cau::BaoTri => "maintenance.overview",
         Cau::Ton(_) | Cau::SapHet => "vattu.view",
         Cau::HoSo => "hoso.view",
@@ -83,23 +119,37 @@ async fn duoc(u: &AuthUser, c: &Cau) -> Result<bool, ServerFnError> {
 }
 
 async fn tim(u: &AuthUser, c: Cau) -> Result<Vec<String>, ServerFnError> {
-    if duoc(u, &c).await? { lay(u, c).await } else { Ok(vec![KHONG_QUYEN.into()]) }
+    let cai = noi_dung::doc(db::pool()).await.map_err(loi)?;
+    let Some(ma) = ma_cua(&c) else {
+        let mut ra = tro_giup(&cai);
+        if c == Cau::KhongHieu {
+            ra.insert(0, "Nội dung có thể trả lời".into());
+        }
+        return Ok(ra);
+    };
+    let (bat, chon) = noi_dung::cua(&cai, ma);
+    if !bat {
+        return Ok(vec![DA_TAT.into()]);
+    }
+    if duoc(u, &c).await? { lay(u, c, &chon).await } else { Ok(vec![KHONG_QUYEN.into()]) }
 }
 
 /// Người gọi đã xét quyền bằng `duoc`.
-async fn lay(u: &AuthUser, c: Cau) -> Result<Vec<String>, ServerFnError> {
+async fn lay(u: &AuthUser, c: Cau, chon: &Chon) -> Result<Vec<String>, ServerFnError> {
     match c {
-        Cau::TroGiup => Ok(vec![TRO_GIUP.into()]),
-        Cau::KhongHieu => Ok(vec!["Bot chưa hiểu câu này.".into(), TRO_GIUP.into()]),
+        Cau::TroGiup | Cau::KhongHieu => Ok(Vec::new()),
+        Cau::ChuaRoNgay => Ok(vec!["Bot chưa hiểu ngày trong câu này. Gõ được: hôm nay, ngày mai, 7 ngày tới, thứ bảy, cuối tuần, tuần sau, tháng 1, 31/12, từ 1/1 đến 5/1.".into()]),
         Cau::Viec => Ok(can_xu_ly::load(u).await?.map_or_else(|| vec![KHONG_QUYEN.into()], dong_viec)),
-        Cau::Tiec(tu, den) => tiec(tu, den).await,
-        Cau::Phieu => phieu(u).await,
-        Cau::BaoTri => bao_tri().await,
-        Cau::Ton(t) => ton(t).await,
-        Cau::SapHet => sap_het().await,
-        Cau::HoSo => ho_so().await,
-        Cau::ThietBi(t) => thiet_bi(u, t).await,
-        Cau::NangLuong => nang_luong().await,
+        Cau::Tiec(tu, den) => tiec(tu, den, chon).await,
+        Cau::Beo(tu, den, chu, thu) => beo(tu, den, &chu, thu, chon).await,
+        Cau::Phieu => phieu(u, chon).await,
+        Cau::PhieuMa(ma) => phieu_ma(u, &ma, chon).await,
+        Cau::BaoTri => bao_tri(chon).await,
+        Cau::Ton(t) => ton(t, chon).await,
+        Cau::SapHet => sap_het(chon).await,
+        Cau::HoSo => ho_so(chon).await,
+        Cau::ThietBi(t) => thiet_bi(u, t, chon).await,
+        Cau::NangLuong => nang_luong(chon).await,
     }
 }
 
@@ -117,14 +167,14 @@ fn dong_viec(b: crate::api::can_xu_ly::TodoBox) -> Vec<String> {
     ra
 }
 
-async fn tiec(tu: NaiveDate, den: NaiveDate) -> Result<Vec<String>, ServerFnError> {
+async fn tiec(tu: NaiveDate, den: NaiveDate, chon: &Chon) -> Result<Vec<String>, ServerFnError> {
     let khoang = if tu == den { format!("ngày {}", fmt_full(tu)) } else { format!("{} đến {}", fmt_short(tu), fmt_full(den)) };
-    // Tối đa 7 ngày, nên nằm trong một hoặc hai tuần
-    let (t, s) = (tu.iso_week(), den.iso_week());
-    let mut cac_ngay = crate::event_visual::api::tuan_beo(Some(t.year()), Some(t.week())).await?.days;
-    if s != t {
-        cac_ngay.extend(crate::event_visual::api::tuan_beo(Some(s.year()), Some(s.week())).await?.days);
-    }
+    let dau = tu - chrono::Duration::days(tu.weekday().num_days_from_monday().into());
+    let tuan = (0..).map(|k| dau + chrono::Duration::days(7 * k)).take_while(|d| *d <= den).map(|d| {
+        let t = d.iso_week();
+        crate::event_visual::api::tuan_beo(Some(t.year()), Some(t.week()))
+    });
+    let cac_ngay: Vec<_> = futures_util::future::try_join_all(tuan).await?.into_iter().flat_map(|t| t.days).collect();
     let (tu, den) = (tu.to_string(), den.to_string());
     let ngay: Vec<_> = cac_ngay.iter().filter(|d| d.date >= tu && d.date <= den && !d.cards.is_empty()).collect();
     let tong: usize = ngay.iter().map(|d| d.cards.len()).sum();
@@ -136,71 +186,163 @@ async fn tiec(tu: NaiveDate, den: NaiveDate) -> Result<Vec<String>, ServerFnErro
         if tu != den {
             ra.push(format!("{} {} ({} tiệc)", d.label, d.display, d.cards.len()));
         }
-        ra.extend(d.cards.iter().map(|c| format!("• {}", noi(&[&c.time, &c.title, &c.hall_label]))));
+        ra.extend(d.cards.iter().map(|c| format!("• {}", noi(&[chon.neu("gio", &c.time), &c.title, chon.neu("sanh", &c.hall_label)]))));
     }
     Ok(ra)
 }
 
-async fn phieu(u: &AuthUser) -> Result<Vec<String>, ServerFnError> {
+/// Tên các đồng hồ không gửi (tên trong Năng Lượng).
+fn bo_dong_ho(chon: &Chon) -> Vec<&'static str> {
+    [("dien", "Điện"), ("w_cafe", "W Cafe"), ("nuoc", "Nước")].into_iter().filter(|d| !chon.co(d.0)).map(|d| d.1).collect()
+}
+
+fn beo_ten(b: &BeoBot) -> String {
+    noi(&[&b.loai, &b.ten])
+}
+
+fn beo_dong(b: &BeoBot, chon: &Chon) -> Vec<String> {
+    let mut ra = vec![format!("{} · {}", fmt_full(b.ngay), beo_ten(b)).to_uppercase()];
+    let khach = match (b.khach, b.khach_du_phong) {
+        (None, None) => String::new(),
+        (k, None | Some(0)) => k.map(|k| k.to_string()).unwrap_or_default(),
+        (k, Some(d)) => format!("{} đảm bảo, {d} dự phòng", k.unwrap_or(0)),
+    };
+    let hop_dong = if b.hop_dong.is_empty() { String::new() } else { format!("{}, lần sửa {}", b.hop_dong, b.lan) };
+    for (ct, nhan, chu) in [
+        ("vi_tri", "Vị trí", b.vi_tri.as_str()),
+        ("gio", "Giờ sự kiện", &b.gio),
+        ("setup", "Giờ set up", &b.setup),
+        ("khach", "Số khách", &khach),
+        ("cu_the", "Cụ thể", &b.cu_the),
+        ("thuc_don", "Thực đơn", &b.thuc_don),
+        ("thuc_uong", "Thức uống", &b.thuc_uong),
+        ("sap_xep", "Sắp xếp", &b.sap_xep),
+        ("phuc_vu", "Hình thức phục vụ", &b.phuc_vu),
+        ("ky_thuat", "Kỹ thuật", &b.ky_thuat),
+        ("so_tam", "Số tấm", &b.so_tam),
+        ("bieu_ngu", "Biểu ngữ & phông màn", &b.bieu_ngu),
+        ("huong_dan", "Thông tin hướng dẫn", &b.huong_dan),
+        ("hop_dong", "Hợp đồng", &hop_dong),
+    ] {
+        let chu = chu.trim();
+        // Phiếu không ghi thì không kể
+        if chon.co(ct) && !chu.is_empty() {
+            ra.push(if chu.contains('\n') { format!("▪ {nhan}:\n{chu}") } else { format!("▪ {nhan}: {chu}") });
+        }
+    }
+    ra
+}
+
+async fn beo(tu: NaiveDate, den: NaiveDate, tim: &str, thu: Option<usize>, chon: &Chon) -> Result<Vec<String>, ServerFnError> {
+    let khoang = if tu == den { format!("ngày {}", fmt_full(tu)) } else { format!("{} đến {}", fmt_short(tu), fmt_full(den)) };
+    let ds: Vec<BeoBot> = crate::event_visual::api::beo_cho_bot(tu, den)
+        .await?
+        .into_iter()
+        .filter(|b| {
+            let co = fold(&format!("{} {}", beo_ten(b), b.vi_tri));
+            // Theo từng từ: "a" chỉ khớp tên có chữ A đứng riêng, "fel" khớp Felix
+            let tu: Vec<&str> = co.split(|c: char| !c.is_alphanumeric()).collect();
+            tim.split(|c: char| !c.is_alphanumeric()).filter(|t| !t.is_empty()).all(|t| tu.iter().any(|x| *x == t || (t.len() > 2 && x.starts_with(t))))
+        })
+        .collect();
+    if ds.is_empty() {
+        return Ok(vec![if tim.is_empty() { format!("Không có phiếu BEO nào {khoang}.") } else { format!("Không có phiếu BEO nào {khoang} có \"{tim}\" trong tên tiệc hoặc sảnh.") }]);
+    }
+    if let Some(b) = thu.and_then(|n| ds.get(n.checked_sub(1)?)).or(if ds.len() == 1 && thu.is_none() { ds.first() } else { None }) {
+        return Ok(beo_dong(b, chon));
+    }
+    let mut ra = vec![format!("Có {} phiếu BEO {khoang}. Gõ lại câu vừa hỏi, thêm \"số 1\", \"số 2\"… để xem từng phiếu:", ds.len())];
+    ra.extend(ds.iter().enumerate().map(|(i, b)| format!("{}. {}", i + 1, noi(&[&fmt_short(b.ngay), &b.gio, &beo_ten(b), &b.vi_tri.replace('\n', " ")]))));
+    Ok(ra)
+}
+
+async fn phieu_ma(u: &AuthUser, ma: &str, chon: &Chon) -> Result<Vec<String>, ServerFnError> {
+    use crate::sua_chua::api::{ten_trang_thai, ten_uu_tien};
+    let ds = crate::sua_chua::api::phieu_dang_mo(u, 500).await?.concat();
+    let Some(p) = ds.iter().find(|p| p.code.eq_ignore_ascii_case(ma)) else {
+        return Ok(vec![format!("Không thấy phiếu nào chưa đóng có mã {ma}, hoặc bạn không được xem phiếu này. Gõ \"phiếu chưa sửa\" để xem mã.")]);
+    };
+    let mut ra = vec![format!("{} · {}", p.code, p.target)];
+    let phan_hoi = p.reply.as_ref().map(|r| format!("{}: {}", r.head, r.text)).unwrap_or_default();
+    for (ct, nhan, chu) in [
+        ("trang_thai", "Trạng thái", ten_trang_thai(&p.status, p.confirm_status.as_deref()).to_string()),
+        ("mo_ta", "Mô tả", p.description.clone()),
+        ("vi_tri", "Vị trí", p.location.clone()),
+        ("so_luong", "Số lượng", format!("{} {}", p.quantity, p.unit)),
+        ("uu_tien", "Mức ưu tiên", ten_uu_tien(&p.priority).to_string()),
+        ("nguoi_bao", "Người báo", noi(&[&p.requester, &p.department, &p.reported_at])),
+        ("nguoi_nhan", "Người nhận sửa", noi(&[p.claimer.as_deref().unwrap_or(""), p.claimed_at.as_deref().unwrap_or("")])),
+        ("phan_hoi", "Phản hồi", phan_hoi),
+    ] {
+        if chon.co(ct) && !chu.trim().is_empty() {
+            ra.push(format!("▪ {nhan}: {}", chu.trim()));
+        }
+    }
+    Ok(ra)
+}
+
+async fn phieu(u: &AuthUser, chon: &Chon) -> Result<Vec<String>, ServerFnError> {
     let [cho, dang, duyet] = crate::sua_chua::api::phieu_dang_mo(u, 500).await?;
     if cho.len() + dang.len() + duyet.len() == 0 {
         return Ok(vec!["Không có phiếu sửa chữa nào đang mở.".into()]);
     }
-    let mut ra = vec![format!("Phiếu sửa chữa: {} chờ xử lý, {} đang sửa, {} chờ duyệt", cho.len(), dang.len(), duyet.len())];
-    for (ten, ds) in [("Chờ xử lý", cho), ("Đang sửa", dang), ("Chờ duyệt", duyet)] {
-        if ds.is_empty() {
+    let dem = [("cho", cho.len(), "chờ xử lý"), ("dang", dang.len(), "đang sửa"), ("duyet", duyet.len(), "chờ duyệt")];
+    let dem = dem.iter().filter(|d| chon.co(d.0)).map(|d| format!("{} {}", d.1, d.2)).collect::<Vec<_>>().join(", ");
+    let mut ra = vec![if dem.is_empty() { "Phiếu sửa chữa: chưa chọn loại phiếu nào để gửi.".into() } else { format!("Phiếu sửa chữa: {dem}") }];
+    for (ct, ten, ds) in [("cho", "Chờ xử lý", cho), ("dang", "Đang sửa", dang), ("duyet", "Chờ duyệt", duyet)] {
+        if ds.is_empty() || !chon.co(ct) {
             continue;
         }
         ra.push(format!("{ten}:"));
         ra.extend(ds.iter().map(|p| {
-            let tre = if p.age_level >= 2 { "QUÁ HẠN" } else { "" };
-            format!("• {}", noi(&[&p.code, &p.target, &p.description.replace('\n', " "), &p.location, tre]))
+            let tre = if p.age_level >= 2 && chon.co("qua_han") { "QUÁ HẠN" } else { "" };
+            format!("• {}", noi(&[&p.code, &p.target, chon.neu("mo_ta", &p.description.replace('\n', " ")), chon.neu("vi_tri", &p.location), tre]))
         }));
     }
     Ok(ra)
 }
 
-async fn bao_tri() -> Result<Vec<String>, ServerFnError> {
+async fn bao_tri(chon: &Chon) -> Result<Vec<String>, ServerFnError> {
     let nay = today_vn();
     let o = maintenance_overview::load(db::pool(), PeriodQuery::default().resolve(Day::from(nay)), nay).await.map_err(loi)?;
     let mut ra = vec![format!("Bảo trì {}: {} đã làm, {} sắp đến hạn, {} trễ hạn", o.label.to_lowercase(), o.done, o.upcoming, o.late)];
-    if !o.late_rows.is_empty() {
+    if !o.late_rows.is_empty() && chon.co("tre") {
         ra.push("Trễ hạn:".into());
         ra.extend(o.late_rows.iter().map(|r| format!("• {} · {} · {}", r.code, r.name, if r.days > 0 { format!("{} ngày", r.days) } else { "đến hạn hôm nay".into() })));
     }
-    if o.upcoming_total > 0 {
+    if o.upcoming_total > 0 && chon.co("sap_toi") {
         ra.push(format!("7 ngày tới: {} việc", o.upcoming_total));
         ra.extend(o.upcoming_rows.iter().map(|r| format!("• {} · {} · {}", r.due, r.code, r.name)));
     }
     Ok(ra)
 }
 
-fn dong_vat_tu(v: &VatTu) -> String {
+fn dong_vat_tu(v: &VatTu, chon: &Chon) -> String {
     let so = crate::vat_tu::api::viet_so;
     let con = match v.con {
         None => "chưa kiểm kê".to_string(),
         Some(c) => format!("còn {} {}", so(c), v.dvt),
     };
     let kho: Vec<String> = v.kho.iter().filter(|k| k.con != 0.0).map(|k| format!("{} {}", k.kho, so(k.con))).collect();
-    let kho = if v.con.is_some() && kho.len() > 1 { format!("({})", kho.join(", ")) } else { String::new() };
+    let kho = if chon.co("kho") && v.con.is_some() && kho.len() > 1 { format!("({})", kho.join(", ")) } else { String::new() };
     let it = v.toi_thieu.map(|t| format!("tối thiểu {}", so(t))).unwrap_or_default();
-    format!("• {}", noi(&[&v.ma, &v.ten, &v.quy_cach, format!("{con} {kho}").trim(), &it]))
+    format!("• {}", noi(&[chon.neu("ma", &v.ma), &v.ten, chon.neu("quy_cach", &v.quy_cach), format!("{con} {kho}").trim(), chon.neu("toi_thieu", &it)]))
 }
 
-async fn ton(tim: String) -> Result<Vec<String>, ServerFnError> {
+async fn ton(tim: String, chon: &Chon) -> Result<Vec<String>, ServerFnError> {
     let t = crate::vat_tu::api::tim_vat_tu(&Loc { tim: tim.clone(), trang: 1, ..Default::default() }).await?;
     if t.tong == 0 {
         return Ok(vec![format!("Không tìm thấy vật tư \"{tim}\".")]);
     }
     let mut ra = vec![format!("Vật tư \"{tim}\": {}", t.tong)];
-    ra.extend(t.dong.iter().take(KE).map(dong_vat_tu));
+    ra.extend(t.dong.iter().take(KE).map(|v| dong_vat_tu(v, chon)));
     if t.tong > KE {
         ra.push(format!("… còn {} vật tư. Gõ tên rõ hơn.", t.tong - KE));
     }
     Ok(ra)
 }
 
-async fn sap_het() -> Result<Vec<String>, ServerFnError> {
+async fn sap_het(chon: &Chon) -> Result<Vec<String>, ServerFnError> {
     let theo = |muc: &str| Loc { muc: muc.into(), trang: 1, ..Default::default() };
     let (het, sap) = (theo("het"), theo("sap-het"));
     let (het, sap) = futures_util::try_join!(crate::vat_tu::api::tim_vat_tu(&het), crate::vat_tu::api::tim_vat_tu(&sap))?;
@@ -211,7 +353,7 @@ async fn sap_het() -> Result<Vec<String>, ServerFnError> {
     for (ten, t) in [("Vật tư đã hết", het), ("Vật tư sắp hết", sap)] {
         if t.tong > 0 {
             ra.push(format!("{ten}: {}", t.tong));
-            ra.extend(t.dong.iter().map(dong_vat_tu));
+            ra.extend(t.dong.iter().map(|v| dong_vat_tu(v, chon)));
             if t.tong > t.dong.len() {
                 ra.push(format!("… còn {} vật tư, xem trong app.", t.tong - t.dong.len()));
             }
@@ -220,7 +362,7 @@ async fn sap_het() -> Result<Vec<String>, ServerFnError> {
     Ok(ra)
 }
 
-async fn ho_so() -> Result<Vec<String>, ServerFnError> {
+async fn ho_so(chon: &Chon) -> Result<Vec<String>, ServerFnError> {
     let l = match crate::ho_so::api::danh_sach_cho_bot().await {
         Ok(Some(l)) => l,
         Ok(None) => return Ok(vec!["Hồ sơ chưa có nguồn dữ liệu.".into()]),
@@ -232,31 +374,32 @@ async fn ho_so() -> Result<Vec<String>, ServerFnError> {
         let ds: Vec<_> = l.rows.iter().filter(|r| r.status == ma).collect();
         if !ds.is_empty() {
             ra.push(format!("{ten}:"));
-            ra.extend(ds.iter().map(|r| format!("• {}", noi(&[&r.name, &r.kind, &r.end, &r.label]))));
+            ra.extend(ds.iter().map(|r| format!("• {}", noi(&[&r.name, chon.neu("loai", &r.kind), chon.neu("ngay", &r.end), chon.neu("con", &r.label)]))));
         }
     }
     Ok(ra)
 }
 
-async fn thiet_bi(u: &AuthUser, tim: String) -> Result<Vec<String>, ServerFnError> {
+async fn thiet_bi(u: &AuthUser, tim: String, chon: &Chon) -> Result<Vec<String>, ServerFnError> {
     let p = db::pool();
     let t = equipment::list(p, &EquipmentFilter { search: tim.clone(), page: 1, page_size: KE as i64, ..Default::default() }).await.map_err(loi)?;
     let Some(dau) = t.items.first() else { return Ok(vec![format!("Không tìm thấy thiết bị \"{tim}\".")]) };
     if t.total > 1 {
         let mut ra = vec![format!("Thiết bị \"{tim}\": {}", t.total)];
-        ra.extend(t.items.iter().map(|e| format!("• {}", noi(&[&e.code, &e.name, e.location.as_deref().unwrap_or("")]))));
+        ra.extend(t.items.iter().map(|e| format!("• {}", noi(&[&e.code, &e.name, chon.neu("vi_tri", e.location.as_deref().unwrap_or(""))]))));
         if t.total > KE as i64 {
             ra.push(format!("… còn {} thiết bị. Gõ tên rõ hơn hoặc gõ ID.", t.total - KE as i64));
         }
         return Ok(ra);
     }
-    let mut ra = vec![
-        format!("{} · {}", dau.code, dau.name),
-        format!("Nhóm: {}", dau.group_name),
-        format!("Vị trí: {}", dau.location.as_deref().unwrap_or("chưa ghi")),
-        format!("Tần suất bảo trì: {}", if dau.frequency_label.is_empty() { "chưa ghi" } else { &dau.frequency_label }),
-    ];
-    if feature_allowed(u, "maintenance.equipment_detail").await? {
+    let mut ra = vec![format!("{} · {}", dau.code, dau.name)];
+    let tan_suat = if dau.frequency_label.is_empty() { "chưa ghi" } else { &dau.frequency_label };
+    for (ct, ten, gia) in [("nhom", "Nhóm", dau.group_name.as_str()), ("vi_tri", "Vị trí", dau.location.as_deref().unwrap_or("chưa ghi")), ("tan_suat", "Tần suất bảo trì", tan_suat)] {
+        if chon.co(ct) {
+            ra.push(format!("{ten}: {gia}"));
+        }
+    }
+    if chon.co("bao_tri") && feature_allowed(u, "maintenance.equipment_detail").await? {
         let nay = today_vn();
         if let Some(d) = auto_plan::load_one(p, &dau.code, nay, nay).await.map_err(loi)? {
             ra.push(format!("Bảo trì gần nhất: {}", d.last.map(fmt_full).unwrap_or_else(|| "chưa có".into())));
@@ -268,14 +411,15 @@ async fn thiet_bi(u: &AuthUser, tim: String) -> Result<Vec<String>, ServerFnErro
     Ok(ra)
 }
 
-async fn nang_luong() -> Result<Vec<String>, ServerFnError> {
+async fn nang_luong(chon: &Chon) -> Result<Vec<String>, ServerFnError> {
     let t = crate::nang_luong::api::dung_the(db::pool(), Day::from(today_vn())).await.map_err(loi)?;
     if !t.co_nguon {
         return Ok(vec!["Năng Lượng chưa có nguồn dữ liệu.".into()]);
     }
     let so = crate::vat_tu::api::viet_so;
     let mut ra = vec![t.nhan.clone()];
-    ra.extend(t.so.iter().map(|o| {
+    let bo = bo_dong_ho(chon);
+    ra.extend(t.so.iter().filter(|o| !bo.contains(&o.ten.as_str())).map(|o| {
         let gia = o.gia_tri.map(|g| format!("{} {}", so(g), o.don_vi)).unwrap_or_else(|| "chưa có số liệu".into());
         let hon = match (o.gia_tri, o.ky_truoc.phan_tram) {
             (Some(_), Some(p)) if p != 0.0 => format!("{} {}% so với {}", if p > 0.0 { "tăng" } else { "giảm" }, so(p.abs()), o.ky_truoc.voi),

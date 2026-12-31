@@ -597,6 +597,10 @@ pub use crate::event_visual::server::ngay_tiec::{tiec_theo_ngay, TiecTheoNgay};
 #[cfg(feature = "ssr")]
 pub use crate::event_visual::server::parties::beo_week as tuan_beo;
 
+/// Nội dung phiếu BEO cho bot Zalo (chỉ gọi trong server; người gọi tự xét quyền `events.beo`).
+#[cfg(feature = "ssr")]
+pub use crate::event_visual::server::beo_bot::{beo_cho_bot, BeoBot};
+
 /// Số ngày giữ file BEO và layout kể từ ngày tiệc (người dùng 23/12/2026: xoá file, giữ thông tin).
 pub const FILE_GIU_NGAY: i64 = 30;
 /// Câu báo khi mở file BEO, layout đã quá thời gian lưu.

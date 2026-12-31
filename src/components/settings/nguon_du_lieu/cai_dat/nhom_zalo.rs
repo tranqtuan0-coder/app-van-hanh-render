@@ -13,7 +13,6 @@ use crate::components::ui::{da_doi, err_text, Dialog, DialogActions};
 pub(super) fn NhomZalo(c: ZaloCaiDat, mo: RwSignal<bool>) -> impl IntoView {
     let d = expect_context::<FGCtx>().zalo;
     let toasts = expect_context::<Toasts>();
-    let tai_khoan = StoredValue::new(c.tai_khoan);
     let sua = RwSignal::new(None::<ZaloNhom>);
     let xoa = RwSignal::new(None::<ZaloNhom>);
     let ban = RwSignal::new(false);
@@ -68,7 +67,7 @@ pub(super) fn NhomZalo(c: ZaloCaiDat, mo: RwSignal<bool>) -> impl IntoView {
                     <summary class="cursor-pointer text-ui-accent" on:click=move |_| mo.update(|m| *m = !*m)>{format!("Nhóm đã thêm ({so_da})")}</summary>
                     <ul class="m-0 mt-1 list-none p-0">
                         {da.into_iter().map(|n| {
-                            let so_cho_goi = n.goi.iter().filter(|g| g.user_id.is_empty()).count();
+                            let so_cho_goi = n.goi.iter().filter(|g| !g.cho).count();
                             let (n1, n2) = (n.clone(), n.clone());
                             view! {
                                 <li class=DONG>
@@ -85,7 +84,7 @@ pub(super) fn NhomZalo(c: ZaloCaiDat, mo: RwSignal<bool>) -> impl IntoView {
                     </ul>
                 </details>
             })}
-            {move || sua.get().map(|n| view! { <FormNhom n tai_khoan dong=Callback::new(move |()| sua.set(None)) xong=Callback::new(move |()| { sua.set(None); mo.set(true); d.refetch() }) /> })}
+            {move || sua.get().map(|n| view! { <FormNhom n dong=Callback::new(move |()| sua.set(None)) xong=Callback::new(move |()| { sua.set(None); mo.set(true); d.refetch() }) /> })}
             {move || xoa.get().map(|n| {
                 let so = bao_cao.with_value(|ds| ds.iter().filter(|b| b.nhom.contains(&n.chat)).count());
                 let ten = if n.duyet { n.ten } else { format!("có mã {}", n.ma) };
@@ -98,7 +97,7 @@ pub(super) fn NhomZalo(c: ZaloCaiDat, mo: RwSignal<bool>) -> impl IntoView {
 }
 
 #[component]
-fn FormNhom(n: ZaloNhom, tai_khoan: StoredValue<Vec<(String, String)>>, dong: Callback<()>, xong: Callback<()>) -> impl IntoView {
+fn FormNhom(n: ZaloNhom, dong: Callback<()>, xong: Callback<()>) -> impl IntoView {
     let toasts = expect_context::<Toasts>();
     let (moi, ma) = (!n.duyet, n.ma.clone());
     let goi = n.goi.clone();
@@ -144,29 +143,26 @@ fn FormNhom(n: ZaloNhom, tai_khoan: StoredValue<Vec<(String, String)>>, dong: Ca
                     <ul class="m-0 max-h-72 list-none overflow-y-auto p-0" data-testid="nguoi-goi">
                         {goi.into_iter().map(|g| {
                             let ten = ten_zalo(&g.ten);
-                            // Tài khoản đang gắn nhưng đã khóa thì không có trong danh sách chọn
-                            let khoa = !g.user_id.is_empty() && !tai_khoan.with_value(|ds| ds.iter().any(|t| t.0 == g.user_id));
-                            let (cu, z) = (g.user_id.clone(), g.zalo_id);
+                            let (cu, z) = (g.cho, g.zalo_id);
                             view! {
                                 <li class=DONG>
                                     <span class="min-w-32 flex-1 font-semibold [overflow-wrap:anywhere]">{ten.clone()}</span>
                                     <select
                                         class="h-10 max-w-full rounded-lg border border-ui-line-strong bg-ui-surface px-2 text-sm"
-                                        aria-label=format!("Tài khoản app của {ten}")
+                                        aria-label=format!("Cho {ten} gọi bot")
                                         on:change=move |ev| {
-                                            let v = event_target_value(&ev);
-                                            f.update(|n| if let Some(g) = n.goi.iter_mut().find(|g| g.zalo_id == z) { g.user_id = v })
+                                            let v = event_target_value(&ev) == "1";
+                                            f.update(|n| if let Some(g) = n.goi.iter_mut().find(|g| g.zalo_id == z) { g.cho = v })
                                         }
                                     >
-                                        <option value="" selected=cu.is_empty()>"Không cho gọi"</option>
-                                        {khoa.then(|| view! { <option value=cu.clone() selected=true>{format!("{} (đã khóa)", g.tai_khoan)}</option> })}
-                                        {tai_khoan.with_value(|ds| ds.iter().map(|(id, t)| view! { <option value=id.clone() selected=*id == cu>{t.clone()}</option> }).collect_view())}
+                                        <option value="1" selected=cu>"Cho phép gọi"</option>
+                                        <option value="" selected=!cu>"Không cho gọi"</option>
                                     </select>
                                 </li>
                             }
                         }).collect_view()}
                     </ul>
-                    {move || f.with(|n| n.goi.iter().any(|g| !g.user_id.is_empty())).then(|| view! { <p class="m-0 mt-1 text-ui-warn-ink">"Bot trả lời theo quyền của tài khoản đã chọn, cả nhóm sẽ thấy câu trả lời."</p> })}
+                    {move || f.with(|n| n.goi.iter().any(|g| g.cho)).then(|| view! { <p class="m-0 mt-1 text-ui-warn-ink">"Người được phép hỏi được mọi nội dung bot có, cả nhóm sẽ thấy câu trả lời."</p> })}
                 </fieldset>
                 <CauLoi loi />
                 <DialogActions>

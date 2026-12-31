@@ -329,7 +329,7 @@ fn tin_nhom(ai: &str, chu: &str) -> Tin {
 #[test]
 fn nhom_chi_nguoi_duoc_chi_dinh_goi_bot() {
     chay(async {
-        let Some((p, ai, nv, g)) = co_nguoi().await else { return };
+        let Some((p, ai, _, g)) = co_nguoi().await else { return };
         // Nhóm lạ: chỉ báo mã, một lần; ai gọi thì ghi vào danh sách của nhóm, không cần nhắn riêng
         xu_ly(&p, tin_nhom("z9", "@Bot Thử vật tư sắp hết")).await;
         xu_ly(&p, tin_nhom("z2", "@Bot Thử vật tư sắp hết")).await;
@@ -337,19 +337,17 @@ fn nhom_chi_nguoi_duoc_chi_dinh_goi_bot() {
         let so = da_gui(&g);
         assert_eq!((n.len(), so.len(), xem(&p).await.unwrap().nguoi.len()), (1, 1, 2), "{so:?}");
         assert!(!n[0].duyet && so[0].0 == "nhom-kt" && so[0].1.contains(&n[0].ma));
-        assert!(n[0].goi.len() == 2 && n[0].goi.iter().all(|x| x.ten == "Ai đó" && x.user_id.is_empty()));
+        assert!(n[0].goi.len() == 2 && n[0].goi.iter().all(|x| x.ten == "Ai đó" && !x.cho));
 
         let mut n = n.remove(0);
         assert!(nhom::luu(&p, ai, &n).await.is_err(), "phải đặt tên nhóm");
         n.ten = "Tổ Kỹ thuật".into();
-        let dat = |n: &mut crate::api::zalo::ZaloNhom, u: &str| n.goi.iter_mut().find(|x| x.zalo_id == "z9").unwrap().user_id = u.into();
-        dat(&mut n, "khong-dung");
-        assert!(nhom::luu(&p, ai, &n).await.is_err());
-        dat(&mut n, &nv.to_string());
+        let dat = |n: &mut crate::api::zalo::ZaloNhom, cho: bool| n.goi.iter_mut().find(|x| x.zalo_id == "z9").unwrap().cho = cho;
+        dat(&mut n, true);
         nhom::luu(&p, ai, &n).await.unwrap();
         let c = xem(&p).await.unwrap().nhom;
         assert!(c.len() == 1 && c[0].duyet && c[0].ten == "Tổ Kỹ thuật");
-        assert_eq!(c[0].goi.iter().map(|x| (x.zalo_id.as_str(), x.tai_khoan.as_str())).collect::<Vec<_>>(), [("z2", ""), ("z9", "Nhân Viên")], "chờ cho phép đứng trước");
+        assert_eq!(c[0].goi.iter().map(|x| (x.zalo_id.as_str(), x.cho)).collect::<Vec<_>>(), [("z2", false), ("z9", true)], "chờ cho phép đứng trước");
         assert_eq!(da_gui(&g).last().unwrap().0, "nhom-kt", "báo trong nhóm là đã thêm");
 
         // Người được cho phép gọi thì trả lời vào nhóm; người khác, kể cả admin gốc và người mới, thì im
@@ -370,25 +368,93 @@ fn nhom_chi_nguoi_duoc_chi_dinh_goi_bot() {
         xu_ly(&p, tin("z9", "Ai đó", "vật tư sắp hết")).await;
         assert!(da_gui(&g).last().unwrap().1.contains("chưa được thêm"));
 
-        // Vẫn theo quyền của tài khoản
-        crate::server::apps::set_roles(&p, ai, "vattu", &["ADMIN".to_string()]).await.unwrap();
-        xu_ly(&p, tin_nhom("z9", "@Bot Thử vật tư sắp hết")).await;
-        assert!(da_gui(&g).last().unwrap().1.contains("chưa có quyền"));
-
-        // Tài khoản khóa, hoặc thôi cho phép: im. Không cho phép bằng tài khoản đã khóa
+        // Thôi cho phép: im
         let so = da_gui(&g).len();
-        sqlx::query("UPDATE users SET is_active = false WHERE id = $1").bind(nv).execute(&p).await.unwrap();
-        xu_ly(&p, tin_nhom("z9", "@Bot Thử trợ giúp")).await;
-        dat(&mut n, "");
+        dat(&mut n, false);
         nhom::luu(&p, ai, &n).await.unwrap();
-        dat(&mut n, &nv.to_string());
-        assert!(nhom::luu(&p, ai, &n).await.is_err());
-        sqlx::query("UPDATE users SET is_active = true WHERE id = $1").bind(nv).execute(&p).await.unwrap();
         xu_ly(&p, tin_nhom("z9", "@Bot Thử trợ giúp")).await;
         assert_eq!(da_gui(&g).len(), so);
 
+        // Trả lời theo quyền của admin gốc đã cho phép; admin đó bị khóa thì im
+        dat(&mut n, true);
+        nhom::luu(&p, ai, &n).await.unwrap();
+        crate::server::apps::set_roles(&p, ai, "vattu", &["ADMIN".to_string()]).await.unwrap();
+        xu_ly(&p, tin_nhom("z9", "@Bot Thử vật tư sắp hết")).await;
+        assert!(da_gui(&g).len() == so + 1 && !da_gui(&g).last().unwrap().1.contains("chưa có quyền"));
+        sqlx::query("UPDATE users SET is_active = false WHERE id = $1").bind(ai).execute(&p).await.unwrap();
+        xu_ly(&p, tin_nhom("z9", "@Bot Thử trợ giúp")).await;
+        assert_eq!(da_gui(&g).len(), so + 1);
+        sqlx::query("UPDATE users SET is_active = true WHERE id = $1").bind(ai).execute(&p).await.unwrap();
+
         nhom::bo(&p, ai, "nhom-kt").await.unwrap();
         assert!(xem(&p).await.unwrap().nhom.is_empty());
+    });
+}
+
+#[test]
+fn chi_tiet_beo_va_chon_noi_dung() {
+    chay(async {
+        let Some((p, ai, _, g)) = co_nguoi().await else { return };
+        crate::server::databases::group_migrations::run_bundled_on(&p, "tiec").await.unwrap();
+        crate::server::databases::group_migrations::run_bundled_on(&p, "phieu_yeu_cau").await.unwrap();
+        let nay = crate::server::auto_plan::today_vn();
+        for (ten, sanh, thuc_don) in [("Người Thử A", "FELIX 3", "Súp cua\nGà quay"), ("Người Thử B", "NORA 1", &"Món thử rất dài ".repeat(200) as &str)] {
+            sqlx::query("INSERT INTO events (event_key, event_date, slot, event_type, event_name, location, event_time, technical, menu_text, guests_guaranteed, guests_reserve, contract_no) VALUES ($2, $1, 18, 'HAPPY WEDDING', $2, $3, '18:00–22:00', 'Loa 2 cái', $4, 200, 20, $2)")
+                .bind(nay)
+                .bind(ten)
+                .bind(sanh)
+                .bind(thuc_don)
+                .execute(&p)
+                .await
+                .unwrap();
+        }
+        let hoi = async |c: &str| {
+            g.lock().unwrap().clear();
+            xu_ly(&p, tin("z1", "An", c)).await;
+            da_gui(&g).into_iter().map(|x| x.1).collect::<Vec<_>>()
+        };
+        // Hai phiếu: kể tên để chọn; đúng một phiếu thì gửi chi tiết
+        let t = hoi("chi tiết tiệc hôm nay").await;
+        assert!(t.len() == 1 && t[0].contains("1. ") && t[0].contains("2. ") && !t[0].contains("Súp cua"), "{t:?}");
+        for cau in ["beo felix", "beo hôm nay số 1", "beo người thử a hôm nay"] {
+            let t = hoi(cau).await;
+            assert!(t.len() == 1 && t[0].contains("Súp cua\nGà quay") && t[0].contains("200 đảm bảo, 20 dự phòng") && t[0].contains("Loa 2 cái"), "{cau}: {t:?}");
+        }
+        assert!(hoi("beo hôm nay số 9").await[0].contains("Có 2 phiếu"));
+        assert!(hoi("beo hôm nay khong-co").await[0].contains("Không có phiếu BEO"));
+        // Phiếu dài: nhiều tin, không mất chữ
+        let t = hoi("beo nora").await;
+        assert!(t.len() == 3 && t.iter().all(|x| x.chars().count() <= 2000) && t.concat().matches("Món thử").count() + t.concat().matches("rất dài").count() >= 399, "{}", t.len());
+
+        // Bỏ chi tiết thì không gửi, cả trong báo cáo; tắt nội dung thì không trả lời và không kể ở trợ giúp
+        let nd = |bat, tat: &[&str]| crate::api::zalo::ZaloNoiDung { ma: "beo".into(), bat, tat: tat.iter().map(|t| t.to_string()).collect() };
+        noi_dung::luu(&p, ai, &nd(true, &["thuc_don", "khach"])).await.unwrap();
+        let t = hoi("beo felix").await;
+        assert!(!t[0].contains("Súp cua") && !t[0].contains("dự phòng") && t[0].contains("Loa 2 cái"), "{t:?}");
+        let u = users::theo_id(&p, ai).await.unwrap().unwrap();
+        let t = bao_cao::thu(&p, &u, &bao_cao(&["beo"], &[]), false).await.unwrap().concat();
+        assert!(t.contains("NGƯỜI THỬ A") && t.contains("NGƯỜI THỬ B") && !t.contains("Súp cua"), "{t}");
+        noi_dung::luu(&p, ai, &nd(false, &[])).await.unwrap();
+        assert!(hoi("beo felix").await[0].contains("chưa bật"));
+        assert!(!hoi("trợ giúp").await[0].contains("BEO"));
+        assert!(hoi("abc xyz").await[0].starts_with("Nội dung có thể trả lời\nHỏi được các câu sau"));
+        let het: Vec<&str> = crate::api::zalo::BOT_CO.iter().find(|b| b.ma == "beo").unwrap().chi_tiet.iter().map(|c| c.0).collect();
+        assert!(noi_dung::luu(&p, ai, &nd(true, &het)).await.is_err(), "phải còn ít nhất một chi tiết");
+        noi_dung::luu(&p, ai, &nd(true, &[])).await.unwrap();
+
+        // Cùng quyền với xem phiếu BEO
+        crate::server::apps::set_roles(&p, ai, "events", &["ADMIN".to_string()]).await.unwrap();
+        assert!(hoi("beo felix").await[0].contains("chưa có quyền"));
+
+        // Khoảng nhiều tuần, và câu có ngày bot không hiểu thì hỏi lại
+        crate::server::apps::set_roles(&p, ai, "events", &["ADMIN".to_string(), "EDITOR".to_string(), "VIEWER".to_string()]).await.unwrap();
+        assert!(hoi("gửi thông tin tiệc 7 ngày tới").await[0].contains("2 tiệc"));
+        assert!(hoi("tiệc 30 ngày tới").await[0].contains("2 tiệc"));
+        assert!(hoi("tiệc quý sau").await[0].contains("chưa hiểu ngày"));
+
+        // Phiếu sửa chữa không có mã đó
+        let t = hoi("phiếu SC-2026-999999").await;
+        assert!(t[0].contains("Không thấy phiếu"), "{t:?}");
     });
 }
 

@@ -171,6 +171,8 @@ async fn soan(u: &AuthUser, dau: String, phan: &[String], ky: KyTin) -> Vec<Stri
     let mut ds = vec![dau];
     for ma in phan {
         match tra_loi::phan(u, ma, ky).await {
+            // Phiếu BEO dài: tách thành nhiều tin, không bớt dòng
+            Ok(Some(d)) if ma == "beo" => ds.extend(hoi::tach_tin(&d)),
             Ok(Some(d)) => ds.push(hoi::gon_tin(&d)),
             Ok(None) => {}
             Err(e) => {

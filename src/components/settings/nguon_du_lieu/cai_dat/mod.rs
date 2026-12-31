@@ -8,6 +8,7 @@ mod database;
 mod bao_cao_zalo;
 mod bot_zalo;
 mod nhom_zalo;
+mod noi_dung_zalo;
 mod drive_nguoi_gui;
 mod khoa_google;
 mod may_chu;

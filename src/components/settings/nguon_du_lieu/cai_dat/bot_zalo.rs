@@ -5,6 +5,7 @@ use leptos::prelude::*;
 use super::bao_cao_zalo::BaoCaoTuGui;
 use super::chung::FGCtx;
 use super::nhom_zalo::NhomZalo;
+use super::noi_dung_zalo::NoiDungZalo;
 use crate::api::zalo::{zalo_bo, zalo_luu, zalo_them, zalo_xoa, ZaloCaiDat, ZaloNguoi};
 use crate::components::equipment_table::TableSkeleton;
 use crate::components::toast::Toasts;
@@ -37,6 +38,7 @@ pub(super) fn BotZalo() -> impl IntoView {
     let mo = RwSignal::new(false);
     let mo_bc = RwSignal::new(false);
     let mo_nhom = RwSignal::new(false);
+    let mo_nd = RwSignal::new(false);
     let xong = move |r: Result<(), ServerFnError>, cau: &str| {
         match r {
             Ok(()) => toasts.push(true, cau),
@@ -105,6 +107,7 @@ pub(super) fn BotZalo() -> impl IntoView {
                             <summary class="cursor-pointer text-ui-accent">"Cách gắn bot và thêm người"</summary>
                             <ol class="mb-0 mt-2 flex list-decimal flex-col gap-1.5 pl-5">{BUOC.iter().map(|b| view! { <li>{*b}</li> }).collect_view()}</ol>
                         </details>
+                        <NoiDungZalo luu=c.noi_dung.clone() mo=mo_nd />
                         {(c.co_bot || !c.bao_cao.is_empty()).then(|| view! { <BaoCaoTuGui c=c.clone() mo=mo_bc /> })}
                         {(c.co_bot || !c.nhom.is_empty()).then(|| view! { <NhomZalo c=c.clone() mo=mo_nhom /> })}
                         {(c.co_bot || !c.nguoi.is_empty()).then(|| view! {

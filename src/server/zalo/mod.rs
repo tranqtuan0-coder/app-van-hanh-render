@@ -8,9 +8,10 @@
 pub mod bao_cao;
 mod hoi;
 pub mod nhom;
+pub mod noi_dung;
 #[cfg(test)]
 mod pg_tests;
-mod tra_loi;
+pub mod tra_loi;
 
 use std::collections::VecDeque;
 use std::sync::{LazyLock, Mutex};
@@ -93,7 +94,7 @@ pub async fn xem(p: &PgPool) -> Result<ZaloCaiDat, String> {
     )
     .fetch_all(p);
     let tai_khoan = sqlx::query_as::<_, (Uuid, String)>("SELECT id, full_name FROM users WHERE is_active AND deleted_at IS NULL ORDER BY full_name, id").fetch_all(p);
-    let (bot, nguoi, tai_khoan, bao_cao, nhom) = futures_util::try_join!(bot, nguoi, tai_khoan, bao_cao::doc(p), nhom::doc(p)).map_err(loi_db)?;
+    let (bot, nguoi, tai_khoan, bao_cao, nhom, noi_dung) = futures_util::try_join!(bot, nguoi, tai_khoan, bao_cao::doc(p), nhom::doc(p), noi_dung::doc(p)).map_err(loi_db)?;
     let co_bot = bot.is_some();
     let (ten, dia_chi, loi) = bot.unwrap_or_default();
     Ok(ZaloCaiDat {
@@ -108,6 +109,7 @@ pub async fn xem(p: &PgPool) -> Result<ZaloCaiDat, String> {
         tai_khoan: tai_khoan.into_iter().map(|(id, ten)| (id.to_string(), ten)).collect(),
         bao_cao,
         nhom,
+        noi_dung,
     })
 }
 
@@ -272,7 +274,11 @@ pub async fn webhook(h: HeaderMap, than: Bytes) -> StatusCode {
 async fn xu_ly(p: &PgPool, t: Tin) {
     match cau_tra_loi(p, &t).await {
         Ok(Some((token, chu))) => {
-            let _ = gui(&token, &t.chat, &chu).await;
+            for c in &chu {
+                if gui(&token, &t.chat, c).await.is_err() {
+                    break;
+                }
+            }
         }
         Ok(None) => {}
         Err(e) => {
@@ -285,7 +291,7 @@ fn ma_moi() -> String {
     format!("{:04}", u32::from_le_bytes(random_bytes()) % 10_000)
 }
 
-async fn cau_tra_loi(p: &PgPool, t: &Tin) -> Result<Option<(String, String)>, sqlx::Error> {
+async fn cau_tra_loi(p: &PgPool, t: &Tin) -> Result<Option<(String, Vec<String>)>, sqlx::Error> {
     if t.nhom {
         let Some((token, ten)) = sqlx::query_as::<_, (String, String)>("SELECT token, ten FROM zalo_bot").fetch_optional(p).await? else { return Ok(None) };
         return Ok(nhom::cau_tra_loi(p, t, &ten).await?.map(|c| (token, c)));
@@ -311,14 +317,14 @@ async fn cau_tra_loi(p: &PgPool, t: &Tin) -> Result<Option<(String, String)>, sq
         .bind(&t.chat)
         .fetch_optional(p)
         .await?;
-        return Ok(ma.map(|ma| (token, format!("Bạn chưa được thêm vào app. Báo Admin mã {ma} để được thêm. Chỉ cần làm một lần."))));
+        return Ok(ma.map(|ma| (token, vec![format!("Bạn chưa được thêm vào app. Báo Admin mã {ma} để được thêm. Chỉ cần làm một lần.")])));
     };
     let Some(user) = users::theo_id(p, user_id).await? else {
-        return Ok(Some((token, "Tài khoản của bạn trong app không còn dùng được. Hỏi Admin.".into())));
+        return Ok(Some((token, vec!["Tài khoản của bạn trong app không còn dùng được. Hỏi Admin.".into()])));
     };
     let chu = match &t.chu {
         Some(c) => tra_loi::tra_loi(&user, c).await,
-        None => "Bot chỉ đọc được chữ. Gõ \"trợ giúp\" để xem các câu hỏi được.".into(),
+        None => vec!["Bot chỉ đọc được chữ. Gõ \"trợ giúp\" để xem các câu hỏi được.".into()],
     };
     Ok(Some((token, chu)))
 }

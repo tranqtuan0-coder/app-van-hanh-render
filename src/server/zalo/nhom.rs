@@ -1,5 +1,5 @@
 //! Bot trong nhóm chat (người dùng chốt 30/12/2026): báo cáo gửi được vào nhóm; trong nhóm chỉ người admin gốc cho phép gọi được bot,
-//! người khác gọi thì bot im. Ai gọi bot thì hiện ở danh sách của nhóm để admin gốc chọn tài khoản app, không phải nhắn riêng trước. Zalo chỉ gửi cho bot tin có nhắc tên bot hoặc trả lời tin của bot.
+//! người khác gọi thì bot im. Ai gọi bot thì hiện ở danh sách của nhóm để admin gốc cho phép hoặc không, không phải nhắn riêng trước. Zalo chỉ gửi cho bot tin có nhắc tên bot hoặc trả lời tin của bot.
 
 use sqlx::types::Uuid;
 use sqlx::PgPool;
@@ -11,8 +11,8 @@ use crate::server::auth::users;
 
 pub(super) async fn doc(p: &PgPool) -> Result<Vec<ZaloNhom>, sqlx::Error> {
     let nhom = sqlx::query_as::<_, (String, String, String, bool)>("SELECT chat, ten, ma, duyet FROM zalo_nhom ORDER BY duyet, luc, chat").fetch_all(p);
-    let goi = sqlx::query_as::<_, (String, String, String, Option<Uuid>, Option<String>)>(
-        "SELECT g.chat, g.zalo_id, g.ten, g.user_id, u.full_name FROM zalo_nhom_goi g LEFT JOIN users u ON u.id = g.user_id ORDER BY g.user_id IS NOT NULL, g.luc, g.zalo_id",
+    let goi = sqlx::query_as::<_, (String, String, String, bool)>(
+        "SELECT chat, zalo_id, ten, user_id IS NOT NULL FROM zalo_nhom_goi ORDER BY user_id IS NOT NULL, luc, zalo_id",
     )
     .fetch_all(p);
     let (nhom, goi) = futures_util::try_join!(nhom, goi)?;
@@ -22,7 +22,7 @@ pub(super) async fn doc(p: &PgPool) -> Result<Vec<ZaloNhom>, sqlx::Error> {
             goi: goi
                 .iter()
                 .filter(|g| g.0 == chat)
-                .map(|g| ZaloNhomGoi { zalo_id: g.1.clone(), ten: g.2.clone(), user_id: g.3.map(|u| u.to_string()).unwrap_or_default(), tai_khoan: g.4.clone().unwrap_or_default() })
+                .map(|g| ZaloNhomGoi { zalo_id: g.1.clone(), ten: g.2.clone(), cho: g.3 })
                 .collect(),
             chat,
             ten,
@@ -32,39 +32,25 @@ pub(super) async fn doc(p: &PgPool) -> Result<Vec<ZaloNhom>, sqlx::Error> {
         .collect())
 }
 
-/// Thêm nhóm đang chờ, hoặc sửa tên và người được gọi bot. Người gọi bot sau lúc mở form không có trong `n.goi` thì giữ nguyên.
+/// Thêm nhóm đang chờ, hoặc sửa tên và người được gọi bot. Người dùng 31/12/2026: "1 là cho phép gọi, 2 là không. sao lại có tên tài khoản
+/// ở đây": cả nhóm cùng thấy câu trả lời nên không chọn tài khoản từng người, bot trả lời theo quyền của admin gốc cho phép (như báo cáo). Người gọi bot sau lúc mở form không có trong `n.goi` thì giữ nguyên.
 pub async fn luu(p: &PgPool, ai: Uuid, n: &ZaloNhom) -> Result<(), String> {
     let ten = n.ten.split_whitespace().collect::<Vec<_>>().join(" ");
     if ten.is_empty() || ten.chars().count() > 100 {
         return Err("Đặt tên nhóm, tối đa 100 ký tự.".into());
     }
-    let (mut zalo, mut tk) = (Vec::new(), Vec::new());
-    for g in &n.goi {
-        zalo.push(g.zalo_id.clone());
-        tk.push(if g.user_id.is_empty() { None } else { Some(g.user_id.parse::<Uuid>().map_err(|_| "Yêu cầu không hợp lệ.")?) });
-    }
+    let (zalo, cho): (Vec<String>, Vec<bool>) = n.goi.iter().map(|g| (g.zalo_id.clone(), g.cho)).unzip();
     let mut tx = p.begin().await.map_err(loi_db)?;
     let cu: bool = sqlx::query_scalar("SELECT duyet FROM zalo_nhom WHERE chat = $1 FOR UPDATE").bind(&n.chat).fetch_optional(&mut *tx).await.map_err(loi_db)?.ok_or("Không thấy nhóm này nữa. Tải lại danh sách.")?;
     sqlx::query("UPDATE zalo_nhom SET ten = $2, duyet = true WHERE chat = $1").bind(&n.chat).bind(&ten).execute(&mut *tx).await.map_err(loi_db)?;
-    // Chỉ xét những dòng có đổi: tài khoản bị khóa từ trước không chặn việc sửa chỗ khác
-    let doi: Vec<Option<Uuid>> = sqlx::query_scalar(
-        "UPDATE zalo_nhom_goi g SET user_id = x.u FROM unnest($2::text[], $3::uuid[]) x(z, u) WHERE g.chat = $1 AND g.zalo_id = x.z AND g.user_id IS DISTINCT FROM x.u RETURNING g.user_id",
-    )
-    .bind(&n.chat)
-    .bind(&zalo)
-    .bind(&tk)
-    .fetch_all(&mut *tx)
-    .await
-    .map_err(loi_db)?;
-    let moi: Vec<Uuid> = doi.into_iter().flatten().collect();
-    let hong: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM unnest($1::uuid[]) x(id) LEFT JOIN users u ON u.id = x.id AND u.is_active AND u.deleted_at IS NULL WHERE u.id IS NULL)")
-        .bind(&moi)
-        .fetch_one(&mut *tx)
+    sqlx::query("UPDATE zalo_nhom_goi g SET user_id = CASE WHEN x.cho THEN $4 END FROM unnest($2::text[], $3::bool[]) x(z, cho) WHERE g.chat = $1 AND g.zalo_id = x.z")
+        .bind(&n.chat)
+        .bind(&zalo)
+        .bind(&cho)
+        .bind(ai)
+        .execute(&mut *tx)
         .await
         .map_err(loi_db)?;
-    if hong {
-        return Err("Có tài khoản không còn dùng được. Tải lại danh sách rồi chọn lại.".into());
-    }
     let goi: i64 = sqlx::query_scalar("SELECT count(*) FROM zalo_nhom_goi WHERE chat = $1 AND user_id IS NOT NULL").bind(&n.chat).fetch_one(&mut *tx).await.map_err(loi_db)?;
     ghi_nhat_ky(&mut tx, ai, if cu { "UPDATE" } else { "CREATE" }, format!("{} nhóm Zalo {ten}, {goi} người được gọi bot", if cu { "Sửa" } else { "Thêm" })).await?;
     tx.commit().await.map_err(loi_db)?;
@@ -114,7 +100,7 @@ async fn ghi_nguoi_goi(p: &PgPool, t: &Tin) -> Result<(), sqlx::Error> {
 }
 
 /// Câu trả lời vào nhóm; `None` = im.
-pub(super) async fn cau_tra_loi(p: &PgPool, t: &Tin, ten_bot: &str) -> Result<Option<String>, sqlx::Error> {
+pub(super) async fn cau_tra_loi(p: &PgPool, t: &Tin, ten_bot: &str) -> Result<Option<Vec<String>>, sqlx::Error> {
     let duyet: Option<bool> = sqlx::query_scalar("SELECT duyet FROM zalo_nhom WHERE chat = $1").bind(&t.chat).fetch_optional(p).await?;
     if duyet != Some(true) {
         let ma: Option<String> = sqlx::query_scalar(
@@ -130,7 +116,7 @@ pub(super) async fn cau_tra_loi(p: &PgPool, t: &Tin, ten_bot: &str) -> Result<Op
         .fetch_optional(p)
         .await?;
         ghi_nguoi_goi(p, t).await?;
-        return Ok(ma.map(|ma| format!("Nhóm chưa được thêm vào app. Báo Admin mã {ma} để được thêm.")));
+        return Ok(ma.map(|ma| vec![format!("Nhóm chưa được thêm vào app. Báo Admin mã {ma} để được thêm.")]));
     }
     let nguoi: Option<Uuid> = sqlx::query_scalar::<_, Option<Uuid>>("SELECT user_id FROM zalo_nhom_goi WHERE chat = $1 AND zalo_id = $2").bind(&t.chat).bind(&t.zalo_id).fetch_optional(p).await?.flatten();
     let Some(id) = nguoi else {
