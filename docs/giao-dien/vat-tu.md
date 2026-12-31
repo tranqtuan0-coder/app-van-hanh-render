@@ -61,7 +61,7 @@ Chọn theo loại, theo nhóm, hoặc riêng từng vật tư (riêng > nhóm >
 - Một tab không lấy được thì chỉ khóa tab đó, các tab khác vẫn chọn được. Tab khóa ghi chữ đỏ "Không chọn được: …" kèm lý do; đầu file ghi "4 tab, 1 tab không chọn được".
 - File Excel nằm trên Drive dán bằng link Google Sheet: app tải về đọc như file Excel.
 - Tab chỉ có biểu đồ hoặc ảnh: khóa riêng tab đó.
-- Mức tối đa của một tab tính theo số ô, dòng tăng khi cột giảm (người dùng 30/12/2026): dòng × cột ≤ 1.000.000, tối đa 100 cột. 5 cột 200.000 dòng, 10 cột 100.000, 25 cột 40.000, 100 cột 10.000. Vượt thì khóa riêng tab đó, câu báo ghi số thật: "Tab này có 100.000 dòng, 20 cột. Với 20 cột, app lấy được tối đa 50.000 dòng." File tải lên tối đa 10 MB.
+- Mức tối đa của một tab tính theo số ô, dòng tăng khi cột giảm (người dùng 30/12/2026, CHỐT 31/12/2026): dòng × cột ≤ 1.000.000, tối đa 100 cột. 5 cột 200.000 dòng, 10 cột 100.000, 25 cột 40.000, 100 cột 10.000. Vượt thì khóa riêng tab đó, câu báo ghi số thật: "Tab này có 100.000 dòng, 20 cột. Với 20 cột, app lấy được tối đa 50.000 dòng." File tải lên tối đa 10 MB.
 - Tab chỉ có hàng tiêu đề mà tick chung với tab khác: vào danh sách bỏ qua kèm lý do, các tab còn lại vẫn đưa vào được.
 - Nút × nổi rõ, đứng yên cùng thanh tên khi cuộn: áp dụng cho mọi cửa sổ (`src/components/ui/dialog.rs`, `src/components/modal.rs`).
 - Khung chọn file và tab (`src/components/nhieu_bang.rs`, `src/server/nhieu_bang.rs`) dùng chung với Báo cáo, thẻ tự tạo, Tool hỗ trợ nên các chỗ đó cũng đọc được như trên. Riêng cửa sổ thêm nguồn tự đồng bộ vẫn không nhận file Excel trên Drive, như trước.
