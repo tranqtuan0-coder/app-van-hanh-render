@@ -13,14 +13,15 @@ use crate::giao_dien::{dat, GiaoDien, TheMoi};
 
 /// Đọc vào bộ nhớ: lúc khởi động và sau mỗi lần lưu.
 pub async fn nap(pool: &PgPool) -> Result<(), sqlx::Error> {
-    let chinh = sqlx::query_as::<_, (Json<serde_json::Value>, i64)>(
-        "SELECT cau_hinh, CASE WHEN logo IS NULL THEN 0 ELSE coalesce(extract(epoch FROM logo_luc)::bigint, 1) END FROM giao_dien",
+    let chinh = sqlx::query_as::<_, (Json<serde_json::Value>, i64, i64)>(
+        "SELECT cau_hinh, CASE WHEN logo IS NULL THEN 0 ELSE coalesce(extract(epoch FROM logo_luc)::bigint, 1) END, \
+         CASE WHEN bieu_tuong IS NULL THEN 0 ELSE coalesce(extract(epoch FROM bieu_tuong_luc)::bigint, 1) END FROM giao_dien",
     )
     .fetch_one(pool);
     let the_moi = sqlx::query_as::<_, (i32, String, String)>("SELECT so, cau_hinh->>'ten', coalesce(cau_hinh->>'goi', '') FROM the_tu_tao ORDER BY so").fetch_all(pool);
-    let ((Json(v), logo), the_moi, cot) = tokio::try_join!(chinh, the_moi, ten_cot(pool))?;
+    let ((Json(v), logo, bieu_tuong), the_moi, cot) = tokio::try_join!(chinh, the_moi, ten_cot(pool))?;
     let the_moi = the_moi.into_iter().map(|(so, ten, goi)| TheMoi { khoa: crate::the_tu_tao::khoa(so), ten, goi }).collect();
-    dat(GiaoDien { logo, the_moi, cot, ..serde_json::from_value(v).unwrap_or_default() });
+    dat(GiaoDien { logo, bieu_tuong, the_moi, cot, ..serde_json::from_value(v).unwrap_or_default() });
     Ok(())
 }
 
@@ -77,6 +78,32 @@ pub async fn dat_logo(pool: &PgPool, ai: Uuid, anh: Option<Vec<u8>>) -> Result<(
     ghi(&mut tx, ai, cau, None, None).await?;
     tx.commit().await?;
     nap(pool).await
+}
+
+/// Biểu tượng của app trên màn hình điện thoại; `None` = bỏ biểu tượng riêng, dùng lại logo.
+pub async fn dat_bieu_tuong(pool: &PgPool, ai: Uuid, anh: Option<Vec<u8>>) -> Result<(), sqlx::Error> {
+    let cau = if anh.is_some() { "Đổi biểu tượng app trên điện thoại" } else { "Bỏ biểu tượng app trên điện thoại" };
+    let mut tx = pool.begin().await?;
+    sqlx::query("UPDATE giao_dien SET bieu_tuong = $1, bieu_tuong_luc = now()").bind(anh).execute(&mut *tx).await?;
+    ghi(&mut tx, ai, cau, None, None).await?;
+    tx.commit().await?;
+    nap(pool).await
+}
+
+/// Ảnh có sẵn khi Admin chưa đặt biểu tượng lẫn logo: hình logo mặc định trên nền màu gốc.
+const BIEU_TUONG_GOC: &[u8] = include_bytes!("bieu_tuong.png");
+
+/// Biểu tượng đang dùng: ảnh đặt riêng, không có thì logo, không có nữa thì ảnh có sẵn. Mở được khi chưa đăng nhập, vì điện thoại tự lấy.
+pub async fn bieu_tuong() -> Response {
+    let anh: Result<Option<Vec<u8>>, _> = sqlx::query_scalar("SELECT coalesce(bieu_tuong, logo) FROM giao_dien").fetch_one(crate::server::db::pool()).await;
+    let anh = match anh {
+        Ok(a) => a.unwrap_or_else(|| BIEU_TUONG_GOC.to_vec()),
+        Err(e) => {
+            eprintln!("Lỗi database khi đọc biểu tượng: {e}");
+            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+        }
+    };
+    ([(header::CONTENT_TYPE, "image/png"), (header::CACHE_CONTROL, "public, max-age=3600"), (header::X_CONTENT_TYPE_OPTIONS, "nosniff")], anh).into_response()
 }
 
 /// Logo đang dùng, mở được khi chưa đăng nhập (trang đăng nhập cũng hiện). Địa chỉ có `?v=` đổi theo mỗi lần đổi logo.
@@ -136,6 +163,14 @@ mod tests {
         dat_logo(&p, a, None).await.unwrap();
         assert_eq!(crate::giao_dien::dang().logo, 0);
         assert_eq!(so().await, 3);
+
+        // Biểu tượng trên điện thoại: đổi riêng, không đụng logo; đổi xong địa chỉ khác đi để điện thoại lấy ảnh mới
+        let cu = crate::giao_dien::dia_chi_bieu_tuong();
+        dat_bieu_tuong(&p, a, Some(vec![4, 5])).await.unwrap();
+        assert!(crate::giao_dien::dang().bieu_tuong > 0 && crate::giao_dien::dang().logo == 0);
+        assert_ne!(crate::giao_dien::dia_chi_bieu_tuong(), cu);
+        dat_bieu_tuong(&p, a, None).await.unwrap();
+        assert_eq!((crate::giao_dien::dia_chi_bieu_tuong(), so().await), (cu, 5));
         dat(GiaoDien::default());
     }
 }

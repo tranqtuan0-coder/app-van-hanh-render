@@ -21,6 +21,7 @@ fn is_public(path: &str) -> bool {
         || path == ZALO_WEBHOOK
         || path == "/favicon.ico"
         || path == "/logo"
+        || path == "/bieu-tuong"
         || path == "/event-visual.css"
         || path == "/ho-so.css"
         || path.starts_with("/pkg/")
@@ -124,7 +125,7 @@ mod tests {
         for p in ["/", "/nang-luong/dien", "/api/bao_tri123", "/export/equipment"] {
             assert!(la_dang_dung(p), "{p}");
         }
-        for p in ["/pkg/app.wasm", "/logo", "/healthz", "/login", "/api/bong_bong_so123", "/tien-do"] {
+        for p in ["/pkg/app.wasm", "/logo", "/bieu-tuong", "/healthz", "/login", "/api/bong_bong_so123", "/tien-do"] {
             assert!(!la_dang_dung(p), "{p}");
         }
     }
@@ -135,6 +136,7 @@ mod tests {
             "/login",
             "/favicon.ico",
             "/logo",
+            "/bieu-tuong",
             "/event-visual.css",
             "/ho-so.css",
             "/pkg/maintenance_dashboard.css",

@@ -39,6 +39,8 @@ pub fn shell(options: LeptosOptions) -> impl IntoView {
                 // Tên biểu tượng khi thêm app vào màn hình chính (iPhone, Android)
                 <meta name="apple-mobile-web-app-title" content=ten_app()/>
                 <meta name="application-name" content=ten_app()/>
+                <link rel="apple-touch-icon" href=crate::giao_dien::dia_chi_bieu_tuong()/>
+                <link rel="icon" type="image/png" href=crate::giao_dien::dia_chi_bieu_tuong()/>
                 // Đứng trước wasm: bọc fetch để báo mất kết nối
                 <script src="/xem/ket-noi.js"></script>
                 // Sau `ket-noi.js`: hiện tiến độ khi lưu lâu

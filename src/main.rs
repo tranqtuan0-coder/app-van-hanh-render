@@ -216,6 +216,7 @@ async fn main() {
             axum::routing::post(maintenance_dashboard::server::anh_thiet_bi::gui_len).layer(axum::extract::DefaultBodyLimit::max(3 * 1024 * 1024)),
         )
         .route("/logo", get(maintenance_dashboard::server::giao_dien::logo))
+        .route("/bieu-tuong", get(maintenance_dashboard::server::giao_dien::bieu_tuong))
         .route("/equipment/anh/{id}", get(maintenance_dashboard::server::anh_thiet_bi::xem))
         .route("/events/xuat", get(maintenance_dashboard::event_visual::http::export_handler))
         .route("/ho-so/xuat", get(maintenance_dashboard::ho_so::http::export_handler))

@@ -68,6 +68,12 @@ pub fn nguyen(a: AnhGoc) -> Picked {
 /// Ảnh vẽ lên khung canvas, thu nhỏ còn cạnh dài `canh` px.
 #[cfg(feature = "hydrate")]
 pub async fn ve(file: &web_sys::Blob, canh: f64) -> Result<web_sys::HtmlCanvasElement, String> {
+    ve_khung(file, canh, false).await
+}
+
+/// `vuong`: khung vuông, ảnh nằm giữa, chỗ trống là nền trắng.
+#[cfg(feature = "hydrate")]
+async fn ve_khung(file: &web_sys::Blob, canh: f64, vuong: bool) -> Result<web_sys::HtmlCanvasElement, String> {
     use wasm_bindgen::JsCast;
     use wasm_bindgen_futures::JsFuture;
 
@@ -87,8 +93,9 @@ pub async fn ve(file: &web_sys::Blob, canh: f64) -> Result<web_sys::HtmlCanvasEl
         .map_err(|_| "Không xử lý được ảnh.".to_string())?
         .dyn_into()
         .map_err(|_| "Không xử lý được ảnh.".to_string())?;
-    canvas.set_width(cw as u32);
-    canvas.set_height(ch as u32);
+    let (kw, kh) = if vuong { (cw.max(ch), cw.max(ch)) } else { (cw, ch) };
+    canvas.set_width(kw as u32);
+    canvas.set_height(kh as u32);
     let ctx: web_sys::CanvasRenderingContext2d = canvas
         .get_context("2d")
         .map_err(|_| "Không xử lý được ảnh.".to_string())?
@@ -97,26 +104,26 @@ pub async fn ve(file: &web_sys::Blob, canh: f64) -> Result<web_sys::HtmlCanvasEl
         .map_err(|_| "Không xử lý được ảnh.".to_string())?;
     // JPEG không có nền trong suốt: tô trắng trước, không thì ảnh PNG thành nền đen
     ctx.set_fill_style_str("#fff");
-    ctx.fill_rect(0.0, 0.0, cw, ch);
-    ctx.draw_image_with_image_bitmap_and_dw_and_dh(&bmp, 0.0, 0.0, cw, ch).map_err(|_| "Không vẽ được ảnh.".to_string())?;
+    ctx.fill_rect(0.0, 0.0, kw, kh);
+    ctx.draw_image_with_image_bitmap_and_dw_and_dh(&bmp, ((kw - cw) / 2.0).floor(), ((kh - ch) / 2.0).floor(), cw, ch).map_err(|_| "Không vẽ được ảnh.".to_string())?;
     bmp.close();
     Ok(canvas)
 }
 
-/// Ảnh vừa chọn, thu nhỏ còn cạnh dài `canh` px, dạng PNG viết bằng base64. `None` = chưa chọn ảnh.
-pub async fn chon_png(ev: leptos::ev::Event, canh: f64) -> Result<Option<String>, String> {
+/// Ảnh vừa chọn, thu nhỏ còn cạnh dài `canh` px, dạng PNG viết bằng base64. `vuong` như ở `ve_khung`. `None` = chưa chọn ảnh.
+pub async fn chon_png(ev: leptos::ev::Event, canh: f64, vuong: bool) -> Result<Option<String>, String> {
     #[cfg(feature = "hydrate")]
     {
         let input = leptos::prelude::event_target::<web_sys::HtmlInputElement>(&ev);
         let file = input.files().and_then(|l| l.get(0));
         input.set_value("");
         let Some(file) = file else { return Ok(None) };
-        let url = ve(&file, canh).await?.to_data_url().map_err(|_| "Không đọc được ảnh.".to_string())?;
+        let url = ve_khung(&file, canh, vuong).await?.to_data_url().map_err(|_| "Không đọc được ảnh.".to_string())?;
         Ok(url.split_once(',').map(|(_, d)| d.to_string()))
     }
     #[cfg(not(feature = "hydrate"))]
     {
-        let _ = (ev, canh);
+        let _ = (ev, canh, vuong);
         Err("Chỉ chọn được ảnh từ trình duyệt.".to_string())
     }
 }

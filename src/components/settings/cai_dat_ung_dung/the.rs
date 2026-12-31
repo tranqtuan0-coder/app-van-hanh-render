@@ -6,13 +6,13 @@ use leptos::prelude::*;
 use super::chung::{Actions, ScopeData, Switch};
 use super::thu_tu::dept_summary;
 use crate::api::apps::{set_app_enabled, AppAdminItem};
-use crate::api::giao_dien::{giao_dien_logo, giao_dien_luu};
+use crate::api::giao_dien::{giao_dien_bieu_tuong, giao_dien_logo, giao_dien_luu};
 use crate::components::anh::nen::chon_png;
 use crate::components::app_header::Logo;
 use crate::components::nav::{card_name_goc, card_order, card_keys, muc_cua};
 use crate::components::toast::Toasts;
 use crate::components::ui::{err_text, Dialog, DialogActions};
-use crate::giao_dien::{dang, dat_moi, mau_goc, theo_doi, GiaoDien, MAU_GOC, TEN_DAI};
+use crate::giao_dien::{dang, dat_moi, dia_chi_bieu_tuong, mau_goc, theo_doi, GiaoDien, MAU_GOC, TEN_DAI};
 use crate::home::config::APP_NAME;
 
 const O: &str = "h-10 min-w-0 rounded-lg border border-ui-line-strong bg-ui-surface px-2.5 text-sm text-ui-ink";
@@ -49,7 +49,7 @@ pub(super) fn GiaoDienChung(
     actions: Actions,
 ) -> impl IntoView {
     let toasts = expect_context::<Toasts>();
-    let goc = RwSignal::new(GiaoDien { logo: 0, the_moi: Vec::new(), cot: Default::default(), ..(*dang()).clone() });
+    let goc = RwSignal::new(GiaoDien { logo: 0, bieu_tuong: 0, the_moi: Vec::new(), cot: Default::default(), ..(*dang()).clone() });
     let nhap = RwSignal::new(goc.get_untracked());
     let ban = RwSignal::new(false);
     let hoi = RwSignal::new(None::<Vec<(String, String)>>);
@@ -69,7 +69,7 @@ pub(super) fn GiaoDienChung(
             let r = giao_dien_luu(gui.clone()).await;
             if let (Ok(()), Ok(moi)) = (&r, gui.sach()) {
                 let cu = dang();
-                dat_moi(GiaoDien { logo: cu.logo, the_moi: cu.the_moi.clone(), cot: cu.cot.clone(), ..moi.clone() });
+                dat_moi(GiaoDien { logo: cu.logo, bieu_tuong: cu.bieu_tuong, the_moi: cu.the_moi.clone(), cot: cu.cot.clone(), ..moi.clone() });
                 let _ = goc.try_set(moi.clone());
                 let _ = nhap.try_set(moi);
                 let _ = hoi.try_set(None);
@@ -89,25 +89,31 @@ pub(super) fn GiaoDienChung(
             }
         }
     };
-    let gui_logo = move |anh: String| {
+    // `bt`: biểu tượng trên điện thoại, không thì logo
+    let gui_anh = move |bt: bool, anh: String| {
         ban.set(true);
         leptos::task::spawn_local(async move {
-            xong(giao_dien_logo(anh).await.map(|logo| dat_moi(GiaoDien { logo, ..(*dang()).clone() })));
+            let r = if bt {
+                giao_dien_bieu_tuong(anh).await.map(|v| GiaoDien { bieu_tuong: v, ..(*dang()).clone() })
+            } else {
+                giao_dien_logo(anh).await.map(|v| GiaoDien { logo: v, ..(*dang()).clone() })
+            };
+            xong(r.map(dat_moi));
             let _ = ban.try_set(false);
         });
     };
-    let chon_logo = move |ev: leptos::ev::Event| {
+    let chon_anh = move |bt: bool, ev: leptos::ev::Event| {
         leptos::task::spawn_local(async move {
-            match chon_png(ev, LOGO_CANH).await {
-                Ok(Some(a)) => gui_logo(a),
+            match chon_png(ev, LOGO_CANH, bt).await {
+                Ok(Some(a)) => gui_anh(bt, a),
                 Ok(None) => {}
                 Err(m) => toasts.push(false, m),
             }
         });
     };
-    let co_logo = move || {
+    let co_anh = move |bt: bool| {
         theo_doi();
-        dang().logo != 0
+        if bt { dang().bieu_tuong != 0 } else { dang().logo != 0 }
     };
     let thu_tu = Memo::new(move |_| xep(&nhap.with(|g| g.thu_tu.clone())));
 
@@ -143,12 +149,32 @@ pub(super) fn GiaoDienChung(
                     <Logo class="size-9 shrink-0" />
                     <label class=NUT>
                         "Đổi logo"
-                        <input type="file" accept="image/png,image/jpeg,image/webp" class="hidden" data-testid="chon-logo" on:change=chon_logo />
+                        <input type="file" accept="image/png,image/jpeg,image/webp" class="hidden" data-testid="chon-logo" on:change=move |ev| chon_anh(false, ev) />
                     </label>
-                    {move || co_logo().then(|| view! {
-                        <button type="button" class=NUT disabled=move || ban.get() on:click=move |_| gui_logo(String::new())>"Bỏ logo"</button>
+                    {move || co_anh(false).then(|| view! {
+                        <button type="button" class=NUT disabled=move || ban.get() on:click=move |_| gui_anh(false, String::new())>"Bỏ logo"</button>
                     })}
                 </div>
+            </div>
+            <div class="flex flex-col gap-1 text-xs text-ui-ink-3">
+                "Biểu tượng trên điện thoại"
+                <div class="flex flex-wrap items-center gap-2">
+                    // Bo góc như điện thoại hiện
+                    <img
+                        src=move || { theo_doi(); dia_chi_bieu_tuong() }
+                        alt="Biểu tượng trên điện thoại"
+                        class="size-14 shrink-0 rounded-[13px] border border-ui-line object-cover"
+                        data-testid="bieu-tuong"
+                    />
+                    <label class=NUT>
+                        "Đổi biểu tượng"
+                        <input type="file" accept="image/png,image/jpeg,image/webp" class="hidden" data-testid="chon-bieu-tuong" on:change=move |ev| chon_anh(true, ev) />
+                    </label>
+                    {move || co_anh(true).then(|| view! {
+                        <button type="button" class=NUT disabled=move || ban.get() on:click=move |_| gui_anh(true, String::new())>"Bỏ biểu tượng"</button>
+                    })}
+                </div>
+                <span>"Máy đã lưu app: xóa biểu tượng cũ rồi thêm lại vào màn hình chính."</span>
             </div>
         </section>
 

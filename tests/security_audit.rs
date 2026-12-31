@@ -241,6 +241,7 @@ const ADMIN: &[&str] = &[
     "giao_dien_cot",
     "giao_dien_luu",
     "giao_dien_logo",
+    "giao_dien_bieu_tuong",
     "mua_xoa",
     "set_app_enabled",
     "set_app_roles", "set_feature_enabled", "set_feature_roles",

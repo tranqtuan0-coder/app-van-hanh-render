@@ -35,6 +35,8 @@ pub struct GiaoDien {
     pub mau: String,
     /// Dấu thời gian của logo đang dùng; 0 = logo mặc định. Không lưu trong cấu hình.
     pub logo: i64,
+    /// Dấu thời gian của biểu tượng trên màn hình điện thoại; 0 = chưa đặt riêng. Không lưu trong cấu hình.
+    pub bieu_tuong: i64,
     /// Khóa thẻ (`apps::APPS`) hoặc đường dẫn mục (`/equipment`) → tên
     pub ten: BTreeMap<String, String>,
     /// Khóa thẻ → màu "#rrggbb"
@@ -100,6 +102,12 @@ pub fn giu(s: &str) -> &'static str {
     let c: &'static str = Box::leak(s.to_string().into_boxed_str());
     t.insert(c);
     c
+}
+
+/// Biểu tượng khi thêm app vào màn hình chính. Số bản đổi theo mỗi lần đổi biểu tượng hoặc logo, để máy không dùng ảnh cũ.
+pub fn dia_chi_bieu_tuong() -> String {
+    let g = dang();
+    format!("/bieu-tuong?v={}-{}", g.bieu_tuong, g.logo)
 }
 
 pub fn ten_app() -> &'static str {
@@ -252,6 +260,7 @@ impl GiaoDien {
         let the = card_keys();
         let gon = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
         self.logo = 0;
+        self.bieu_tuong = 0;
         self.the_moi.clear();
         self.cot.clear();
         self.ten_app = gon(&self.ten_app);

@@ -11,7 +11,9 @@
 
 | Ngày | Yêu cầu (nguyên văn) | Các bước |
 |---|---|---|
-| 31/12 | Hỏi: "bot có tự thông báo nếu nội dung mới hay không, ví dụ có người nhập phiếu yêu cầu sửa chữa. cách mà bot có thể nhận được" | ✓ Đã trả lời: hiện chưa có · ○ Chờ người dùng quyết có làm không, báo việc nào, báo cho ai |
+| 31/12 | "Rồi ảnh giao diện khi lưu quá xấu, chỉ có mỗi chữ Q. Tôi muốn nó đổi được như đổi logo trong app" (ảnh màn hình iPhone: biểu tượng app lưu ra màn hình chính) | ✓ Đổi được biểu tượng ở Cài đặt giao diện, cạnh Logo; dùng lại phần đổi logo có sẵn · ✓ Kiểm trên máy tính và điện thoại giả lập, merge · ○ Người dùng xem trên iPhone sau khi đẩy qua app vận hành |
+| 31/12 | "Không chỉ là tự báo phiếu mới mà có thể báo luôn lịch tiệc mới, beo mới cập nhật, tức là app có thay đổi mới đều có thể báo được ( nhưng phải do người dùng chọn nội dung)" | ▶ Bot tự báo khi bảng nào của app có dòng mới, sửa, xóa; chọn nội dung, kiểu thay đổi, người và nhóm nhận ở mục G · ○ Kiểm trên app thử với phiếu mới, tiệc mới, BEO cập nhật, thẻ tự tạo · ○ Merge, đẩy |
+| 31/12 | Hỏi: "bot có tự thông báo nếu nội dung mới hay không, ví dụ có người nhập phiếu yêu cầu sửa chữa. cách mà bot có thể nhận được" | ✓ Đã trả lời: hiện chưa có · ✓ Người dùng quyết: làm, xem dòng trên |
 | 31/12 | "đổi bot chưa hiểu câu này thành: nội dung có thể trả lời" | ✓ Câu đầu của tin bot gửi khi không khớp câu hỏi nào |
 | 31/12 | "tôi muốn trong app có thông tin gì thì bot có thể trả lời thông tin đó" | ✓ So từng thẻ trong app với danh sách bot đang có, liệt kê phần thiếu · ✓ Thêm 16 bảng, thẻ tự tạo, Dữ liệu chung; mỗi phần bật tắt và chọn cột được · ✓ Hỏi thử trên app: các bảng có dữ liệu mẫu ra đúng dòng; Hồ sơ, Hướng dẫn mới kiểm được câu báo chưa đọc được Sheet vì app thử không có file |
 | 31/12 | Ảnh bot trong nhóm: "bot không hiểu câu lệnh" (hỏi "gửi thông tin tiệc 7 ngày tới", bot trả lời hôm nay) | ✓ Bot hiểu N ngày tới, N tuần tới, thứ, cuối tuần, tháng, từ ngày đến ngày · ✓ Có nói ngày mà bot không hiểu thì hỏi lại, không tự lấy hôm nay |

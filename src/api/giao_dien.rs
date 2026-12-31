@@ -31,19 +31,31 @@ pub async fn giao_dien_luu(moi: GiaoDien) -> Result<(), ServerFnError> {
 /// `anh` = nội dung PNG dạng base64; rỗng = về logo mặc định. Trả số bản của logo (0 = mặc định).
 #[server]
 pub async fn giao_dien_logo(anh: String) -> Result<i64, ServerFnError> {
-    use base64::Engine;
     let me = crate::api::auth::require_admin().await?;
-    let du_lieu = if anh.is_empty() {
-        None
-    } else {
-        let d = base64::engine::general_purpose::STANDARD.decode(&anh).map_err(|_| ServerFnError::new("Ảnh không hợp lệ."))?;
-        if !d.starts_with(b"\x89PNG\r\n\x1a\n") || d.len() > LOGO_TOI_DA {
-            return Err(ServerFnError::new("Ảnh không hợp lệ."));
-        }
-        Some(d)
-    };
-    crate::server::giao_dien::dat_logo(crate::server::db::pool(), me.id, du_lieu).await.map_err(loi)?;
+    crate::server::giao_dien::dat_logo(crate::server::db::pool(), me.id, doc_png(&anh)?).await.map_err(loi)?;
     Ok(crate::giao_dien::dang().logo)
+}
+
+/// Biểu tượng của app trên màn hình điện thoại; rỗng = bỏ, dùng lại logo. Trả số bản (0 = chưa đặt riêng).
+#[server]
+pub async fn giao_dien_bieu_tuong(anh: String) -> Result<i64, ServerFnError> {
+    let me = crate::api::auth::require_admin().await?;
+    crate::server::giao_dien::dat_bieu_tuong(crate::server::db::pool(), me.id, doc_png(&anh)?).await.map_err(loi)?;
+    Ok(crate::giao_dien::dang().bieu_tuong)
+}
+
+#[cfg(feature = "ssr")]
+fn doc_png(anh: &str) -> Result<Option<Vec<u8>>, ServerFnError> {
+    use base64::Engine;
+    if anh.is_empty() {
+        return Ok(None);
+    }
+    base64::engine::general_purpose::STANDARD
+        .decode(anh)
+        .ok()
+        .filter(|d| d.starts_with(b"\x89PNG\r\n\x1a\n") && d.len() <= LOGO_TOI_DA)
+        .map(Some)
+        .ok_or_else(|| ServerFnError::new("Ảnh không hợp lệ."))
 }
 
 #[cfg(feature = "ssr")]
